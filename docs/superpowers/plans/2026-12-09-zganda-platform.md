@@ -108,8 +108,9 @@ carries those entries into `REGISTER.md`.
   - The Windows toolset and SDK are not written anywhere: they are read on the runner.
   - Packages installed with apt in the Linux container carry no version. Each Linux job records
     the versions it installed (`dpkg-query`) in its layer record and SBOM, and the versions the
-    probe job resolves for a layer's packages are part of that layer's identity, as the MSVC
-    toolset is on Windows (Tasks 8, 14, 22).
+    probe job resolves for a layer's packages, and for every package in their dependency
+    closure, are part of that layer's identity, as the MSVC toolset is on Windows (Tasks 8, 14,
+    22).
   - Renovate moves every pin, with a three-day minimum release age.
 - Workflows:
   - Actions are pinned by commit, and `permissions: {}` is the default.
@@ -564,8 +565,9 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
     have no apt probe, and never a word such as `all`. It has no version,
     by the developer's decision: apt installs what the pinned image's archive offers. The
-    versions actually installed are read on the runner instead, enter the identity of the Linux
-    layers that use the package (Task 8) and are recorded in each layer record and SBOM
+    versions actually installed, of the package and of everything apt pulls in with it, are
+    read on the runner instead, enter the identity of the Linux layers that use the package
+    (Task 8) and are recorded in each layer record and SBOM
     (Tasks 10, 22), as the MSVC toolset is on Windows;
   - `[[schema]]`: a document schema the tests validate against, with `name`, `url` and `sha256`.
 
@@ -677,7 +679,13 @@ export function applyPatches(c: Component, sourceRoot: string, repoRoot: string)
 ### Task 8: Layers and their identities
 
 **Files:**
-- Create: `src/layers.ts`, `src/identity.ts`, `test/identity.test.ts`
+- Create: `src/layers.ts`; `src/identity.ts`, which re-exports the identity modules below, so a
+  caller imports from it alone; `src/build-code.ts` (`BUILD_CODE`, `BUILD_TOOLS`, reading the
+  repository); `src/build-pin.ts` (`BuildPin`); `src/layer-environment.ts` (the environment and
+  its key names); `src/probe.ts` (the MSVC probe) and `src/apt-probe.ts` (the apt probe).
+- Create: `test/identity.test.ts`, `test/identity-scope.test.ts`, `test/layers.test.ts`,
+  `test/probe.test.ts`, and their helpers `test/identity-support.ts` and `test/apt-fixture.ts`.
+  The lint's limits (300 lines a file, 3 parameters a function) shape the split.
 
 **Interfaces:**
 - Consumes: `LayerName`, `Component`, `Environment`, `AptPackage`, `componentsOf` (Task 6); `Variant`,
@@ -694,14 +702,28 @@ export function closureOf(layer: LayerName): LayerName[];
 export function layersOfVariant(v: Variant): { layer: LayerName; key: string }[];
   // "every layer of a variant": every layer with its key, in build order, `fonts@all` included,
   // and `dictionaries@all` on Linux only
-export const BUILD_CODE: readonly string[];  // globs of files every layer's identity hashes
+export const BUILD_CODE: readonly string[];  // globs of tracked files every identity hashes; "!" excludes
 export const BUILD_TOOLS: readonly string[]; // the mise.toml tools a build runs, by name
+export const IDENTITY_SCHEME: number;        // hashed into every identity; raise it to rebuild all
+export interface BuildPin {                  // the fields of a Component that shape its build
+  name: string; version: string; sha256?: string; assets?: Partial<Record<AssetKey, { sha256: string }>>;
+  build: BuildSystem; options: string[]; optionsBy: Component["optionsBy"];
+  platforms?: PlatformId[]; patches: Patch[]; omitted?: string[];
+}
+export function buildPinOf(c: Component): BuildPin;
 export interface IdentityInputs {
-  layer: LayerName; key: string; pins: Component[]; files: Record<string, string>;
+  scheme: number; layer: LayerName; key: string; pins: BuildPin[]; files: Record<string, string>;
   below: Record<string, string>; environment: Record<string, string>;
 }
+export interface IdentitySources { pins: Component[]; env: Environment; probed: Probed; repoRoot: string }
+export interface LayerSources extends IdentitySources {
+  below: Record<string, string>;  // "<layer>@<key>" of each layer directly beneath → identity
+}
 export interface MsvcProbe { vcToolsVersion: string; windowsSdkVersion: string; msvcFullVersion: string }
-export interface AptProbe { packages: Record<string, string> }  // apt package → installed version
+export interface AptProbe {
+  packages: Record<string, string>;  // every package of any closure → installed version
+  closures: Record<string, string[]>; // each [[apt]] package → its closure, itself included, sorted
+}
 export interface Probed {
   msvc: Partial<Record<"windows-x64" | "windows-arm64", MsvcProbe>>;
   apt: Partial<Record<"linux-x64" | "linux-arm64", AptProbe>>;
@@ -712,19 +734,31 @@ export function readProbe(env: Record<string, string | undefined>, clBanner: str
   // RefusalError when any of the three is missing
 export const MSVC_KEYS = { toolset: "msvc_toolset", sdk: "windows_sdk", fullVersion: "msvc_full_version" } as const;
   // the keys of the three in IdentityInputs.environment and LayerRecord.environment
+export const DPKG_QUERY_FORMAT: string;
+  // "${Package}\t${db:Status-Abbrev}\t${Version}\t${Pre-Depends}\t${Depends}\t${Provides}\n"
 export function readAptProbe(dpkgQuery: string, wanted: AptPackage[]): AptProbe;
-  // parses `dpkg-query -W -f '${Package}\t${Version}\n'` after every `[[apt]]` package is
-  // installed; RefusalError when a wanted package is missing from the output
+  // parses `dpkg-query -W -f "$DPKG_QUERY_FORMAT"` after every `[[apt]]` package is installed,
+  // and computes each wanted package's dependency closure; RefusalError when a wanted package is
+  // not installed, or a dependency in a closure is satisfied by nothing installed
+export function aptVersionsOf(probe: AptProbe, names: string[]): Record<string, string>;
+  // "apt:<package>" → installed version, for every package in the closures of `names`
 export const APT_KEY_PREFIX = "apt:";
-  // "apt:<package>" → installed version, in IdentityInputs.environment and LayerRecord.environment
+export const ENVIRONMENT_KEYS = { linuxContainer: "linux_container", sourceDateEpoch: "source_date_epoch",
+  variant: "variant", xcode: "xcode" } as const;
+export const MISE_KEY_PREFIX = "mise:";      // "mise:<tool>" → the version mise.toml pins
+export const TOOL_KEY_PREFIX = "tool:";      // "tool:<name>" → a [[tool]]'s version
+export const TOOL_SHA256_SUFFIX = ":sha256"; // "tool:<name>:sha256" → its checksums
+  // the environment's key names, which LayerRecord.environment and the SBOM repeat
 export function identityOf(i: IdentityInputs): string;  // sha256 hex of canonical JSON, keys sorted
-export function gatherInputs(layer: LayerSpec, v: Variant | undefined, pins: Component[],
-  env: Environment, probed: Probed, below: Record<string, string>, repoRoot: string):
+export function belowKeys(layer: LayerSpec, v?: Variant): string[];
+  // "<layer>@<key>" of each layer directly beneath, keyed for `v`: the keys `below` must hold
+export function gatherInputs(layer: LayerSpec, sources: LayerSources, v?: Variant):
   Promise<IdentityInputs>;
-  // RefusalError when a Windows layer's platform is missing from `probed.msvc`, or a Linux
-  // layer's from `probed.apt`
-export function allIdentities(pins: Component[], env: Environment, probed: Probed, repoRoot: string):
-  Promise<Map<string, string>>;  // "<layer>@<key>" → identity, for every layer and key
+  // `v` is absent exactly for a layer of scope "all". RefusalError when a variant is given for an
+  // "all" layer, when `sources.below` does not hold exactly `belowKeys(layer, v)`, or when a
+  // Windows layer's platform is missing from `probed.msvc`, or a Linux layer's from `probed.apt`
+export function allIdentities(sources: IdentitySources): Promise<Map<string, string>>;
+  // "<layer>@<key>" → identity, for every layer and key, in build order
 ```
 
   The layers in build order, with their scope and the layers beneath each:
@@ -754,16 +788,25 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
   `media@linux-x64-debug`, `qt-tools@linux-x64` and `qt@linux-x64-debug`. The identities still
   chain through the direct edges in `below`.
 
-  `BUILD_CODE` lists the files that affect the bytes a layer produces: every file under `src/`,
-  except these, which do not:
+  `BUILD_CODE` lists the files that affect the bytes a layer produces: every file git tracks
+  under `src/` (`git ls-files`, never the worktree), except these, which do not:
   - `src/sbom/**`, `src/oci.ts`, `src/publish.ts`, `src/compare.ts`;
   - `src/smoke.ts`, `src/desktop.ts`, `src/plan.ts`, `src/blocked.ts`, `src/pin-sums.ts`;
   - the read-only checks `src/checks/hardening.ts`, `src/checks/needs.ts`, `src/checks/llvm.ts`
-    and `src/checks/ffmpeg.ts`.
+    and `src/checks/ffmpeg.ts`;
+  - the identity machinery, which decides identities and builds nothing: `src/identity.ts`,
+    `src/build-code.ts`, `src/build-pin.ts`, `src/layer-environment.ts`, `src/probe.ts` and
+    `src/apt-probe.ts`. A change to it that changes no input but must rebuild raises
+    `IDENTITY_SCHEME`.
 
-  The layer's patches are hashed with it. The workflows are not.
+  The layer's patch files are hashed with it. The workflows are not. `pins` holds each
+  component's `BuildPin`, not the producer, licence, purl, CPE or download address, which only
+  describe it: the checksum pins the bytes. `package.json` has no runtime `dependencies`, which a
+  test checks; if a recipe ever needs one, `bun.lock` joins `BUILD_CODE`.
 
-  `environment` holds:
+  `environment` holds, under the key names `ENVIRONMENT_KEYS`, `MISE_KEY_PREFIX`,
+  `TOOL_KEY_PREFIX`, `TOOL_SHA256_SUFFIX`, `MSVC_KEYS` and `APT_KEY_PREFIX` give:
+  - the id of the variant the layer is built as, for a layer that is not of scope "all";
   - on Linux, the container digest;
   - on macOS, the Xcode version;
   - on Windows, the MSVC toolset, Windows SDK and compiler full version from `probed` for the
@@ -771,11 +814,16 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
   - `source_date_epoch`;
   - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv`,
     and from Task 10 `python` and `pipx:meson`), never the whole `[tools]` table;
-  - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer;
-  - on Linux, under `APT_KEY_PREFIX`, the installed version of each `[[apt]]` package whose
-    `jobs` include the layer, from `probed.apt` for the layer's platform. `[[apt]]` entries carry
-    no version (Task 6): the probe job reads what the pinned image's archive installs today, so a
-    package that changed rebuilds the layers that use it instead of reusing a stale one.
+  - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer and whose
+    `platforms`, when given, include the layer's platform;
+  - on Linux, under `APT_KEY_PREFIX`, the installed version of every package in the dependency
+    closure of the `[[apt]]` packages whose `jobs` include the layer, from `probed.apt` for the
+    layer's platform (`aptVersionsOf`). The closure follows Pre-Depends and Depends,
+    recursively, over installed packages: of alternatives (`a | b`), the first installed by its
+    own name, or else the installed providers of a virtual package; version constraints are
+    ignored, since dpkg checked them. `[[apt]]` entries carry no version (Task 6): the probe job
+    reads what the pinned image's archive installs today, so a package that changed, the ones
+    apt pulled in included, rebuilds the layers that use it instead of reusing a stale one.
 
 - [ ] **Step 1: Write the failing tests.**
   - `identityOf` is stable when the keys of `files`, `below` and `environment` are given in a
@@ -795,33 +843,40 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
     - for a Windows layer, `vcToolsVersion`, `windowsSdkVersion` or `msvcFullVersion` in
       `probed.msvc`;
     - for a Linux layer, the installed version of one `[[apt]]` package whose `jobs` include it,
-      in `probed.apt`.
+      and of one package in its closure, in `probed.apt`;
+    - `IDENTITY_SCHEME`.
 
     There is one test case per field, generated from a list.
   - Changing the version of an `[[apt]]` package whose `jobs` do not include a layer leaves that
     layer's identity unchanged, and changing `probed.apt["linux-x64"]` changes no
     `linux-arm64`, `macos-arm64` or `windows-*` identity.
-  - `readAptProbe` of a captured `dpkg-query` output returns each wanted package's version, and
-    throws a `RefusalError` naming a wanted package the output lacks.
+  - A dependency's version changes the identities of the layers whose closure holds it, and
+    only those (and the layers above them); a package in no closure changes none.
+  - `readAptProbe` of a captured `dpkg-query` output returns each wanted package's closure,
+    following Pre-Depends, alternatives and virtual packages, and throws a `RefusalError` naming
+    a wanted package the output lacks or has not installed, or a dependency nothing satisfies.
   - Changing `probed.msvc["windows-x64"]` changes no `macos-arm64`, `linux-*` or `windows-arm64`
     identity.
   - `readProbe({ VCToolsVersion: "", WindowsSDKVersion: "10.0.26100.0\\" }, banner)` throws a
     `RefusalError`, and so does a banner with no version; with both variables set and a captured
     `cl` banner of 19.52.37029 it returns them, the SDK without its trailing backslash, and
     `msvcFullVersion` `"195237029"`.
-  - Changing `src/sbom/model.ts` or `src/plan.ts` leaves every identity unchanged.
+  - Changing `src/sbom/model.ts`, `src/plan.ts` or `src/identity.ts`, or adding a file under
+    `src/` that git does not track, leaves every identity unchanged.
+  - Changing a component's licence, purl, CPE, producer or url leaves every identity unchanged.
+  - `package.json` has no runtime `dependencies`.
   - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
   - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input
     is gathered with the baseline level.
   - `layerKey(fonts)` with no variant is `"all"`, and `gatherInputs` for `fonts` accepts no
-    variant. `layerKey(kde)` with no variant throws a `RefusalError`.
+    variant and refuses one. `layerKey(kde)` with no variant throws a `RefusalError`.
   - `closureOf("kde")` equals `["toolchain", "base", "icu", "media", "qt-tools", "qt"]`.
   - `layersOfVariant(linux-x64-debug)` contains `fonts@all` and `dictionaries@all`;
     `layersOfVariant(macos-arm64-debug)` contains `fonts@all` and not `dictionaries@all`.
   - `allIdentities` returns 102 keys: 15 for each of the six variant-scope layers, 5 for each of
     the two platform-scope layers, `fonts@all` and `dictionaries@all`.
-- [ ] **Step 2: Run `bun test test/identity.test.ts`.** Expected: FAIL.
-- [ ] **Step 3: Implement `src/layers.ts` and `src/identity.ts`.** For canonical JSON, sort keys
+- [ ] **Step 2: Run the four test files.** Expected: FAIL.
+- [ ] **Step 3: Implement the modules of the Files list.** For canonical JSON, sort keys
   recursively and keep array order.
 - [ ] **Step 4: Run the tests again.** Expected: PASS.
 - [ ] **Step 5: Commit.** Commit `driver: give every layer a content-hash identity`.
@@ -894,17 +949,20 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
   and `pipx:meson`, as Task 3 approved them. The Meson recipe is the first user of both, and
   every later layer that runs Meson or Python (fontconfig's and ICU's generators, QtPdf's build)
   takes them from here.
-- Modify: `src/identity.ts`: add `python` and `pipx:meson` to `BUILD_TOOLS`, so that their
-  versions enter every layer's identity. `test/identity.test.ts`'s case for a `BUILD_TOOLS`
-  version covers them.
+- Modify: `src/build-code.ts`: add `python` and `pipx:meson` to `BUILD_TOOLS` in the same commit
+  as `mise.toml`, so that their versions enter every layer's identity; a `BUILD_TOOLS` name that
+  `mise.toml` lacks is refused. Add both to `MISE` in `test/identity-support.ts`;
+  `test/identity.test.ts`'s generated case for each `BUILD_TOOLS` version then covers them.
 
 **Interfaces:**
 - Consumes:
   - `flagsFor`, `Flags`, `Toolchain` (Task 5);
   - `Component`, `optionsFor`, `readPins`, `readEnvironment` (Task 6);
   - `fetchSource`, `unpackSource`, `applyPatches` (Task 7);
-  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf`, `readProbe`, `readAptProbe`,
-    `APT_KEY_PREFIX`, `MSVC_KEYS` (Task 8);
+  - `LAYERS`, `layerKey`, `belowKeys`, `gatherInputs(layer, sources: LayerSources, v?)`,
+    `identityOf`, `readProbe`, `readAptProbe`, `aptVersionsOf`, `DPKG_QUERY_FORMAT`,
+    `APT_KEY_PREFIX`, `MSVC_KEYS`, `ENVIRONMENT_KEYS`, `MISE_KEY_PREFIX`, `TOOL_KEY_PREFIX`,
+    `TOOL_SHA256_SUFFIX` (Task 8, all from `src/identity.ts`);
   - `snapshot`, `addedFiles`, `packLayer`, `findBuildPaths` (Task 9).
 - Produces:
 
@@ -938,14 +996,19 @@ export interface LayerRecord {
   refused for those two. The command:
     1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
        `--deps` is a prefix that already holds the layers below. On Windows it reads its own
-       toolset with `readProbe(process.env, <banner of cl>)`; on Linux it reads the installed
-       versions of the `[[apt]]` packages whose `jobs` include the layer, with
-       `readAptProbe(<dpkg-query output>, env.apt.filter((a) => a.jobs.includes(layer)))`, the
-       same set the identity hashes (Task 8): a layer job installs only its own packages.
-       When `--identity` is given and differs from the identity it computes, it refuses, naming
-       both: the runner's toolset or packages are not the ones the plan saw. The record's
-       `environment` holds the same values as the identity's, so the installed apt versions are
-       recorded under `APT_KEY_PREFIX`;
+       toolset with `readProbe(process.env, <banner of cl>)`; on Linux it runs
+       `dpkg-query -W -f "$DPKG_QUERY_FORMAT"` and reads its own `AptProbe` with
+       `readAptProbe(<output>, own)`, where `own = env.apt.filter((a) => a.jobs.includes(layer))`:
+       a layer job installs only its own packages. It then computes the identity with
+       `gatherInputs(LAYERS entry, { pins, env, probed, repoRoot: ".", below }, variant)`, where
+       `probed` holds the probe it just read for its own platform, and `below` maps each of
+       `belowKeys(layer, variant)` to the identity in that layer's record under `--deps`. So
+       the identity hashes the same apt closure, `aptVersionsOf(probe, own names)`, as the
+       plan's did (Task 8). When `--identity` is given and differs from the identity it
+       computes, it refuses, naming both and, where they differ, the `apt:` or MSVC entries of
+       the two environments: the runner's toolset or packages are not the ones the plan saw.
+       The record's `environment` is the identity's `environment`, so the installed versions of
+       the whole closure are recorded under `APT_KEY_PREFIX`;
     2. builds each component in file order into that prefix, running the layer's
        `HOOKS[layer].beforeComponent` before each and `HOOKS[layer].afterComponent` after each;
     3. deletes `.la` files;
@@ -992,7 +1055,8 @@ export interface LayerRecord {
 - [ ] **Step 2: Write the failing test** in `test/build.test.ts`. A fixture layer of one tiny
   CMake project from `test/fixtures/hello/`, built with the host's compiler, produces:
   - an archive;
-  - a record whose `identity` equals `identityOf(gatherInputs(...))`;
+  - a record whose `identity` equals
+    `identityOf(await gatherInputs(layer, { pins, env, probed, repoRoot, below }, variant))`;
   - a second build of the same inputs with the byte-identical archive.
 
   A second case asserts that building a layer whose component's `build` has no entry in
@@ -1223,8 +1287,9 @@ milestone).
 - Modify: `mise.toml`: add `oras`, in the `aqua:` style, as Task 3 approved it
 
 **Interfaces:**
-- Consumes: `allIdentities`, `Probed`, `readProbe`, `readAptProbe`, `LAYERS`, `layerKey`,
-  `closureOf` (Task 8);
+- Consumes: `allIdentities(sources: IdentitySources)`, `IdentitySources`, `Probed`,
+  `readProbe`, `readAptProbe`, `DPKG_QUERY_FORMAT`, `LAYERS`, `layerKey`, `closureOf` (Task 8,
+  all from `src/identity.ts` and `src/layers.ts`);
   `VARIANTS` and `PLATFORMS` (Task 4); `readPins`, `readEnvironment` (Task 6); `unpackLayer`
   (Task 9).
 - Produces:
@@ -1247,7 +1312,9 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   `dictionaries` run on `ubuntu-26.04-arm` with an empty `below`.
 
   The CLI is `bun src/plan.ts --probed <json>`, where `<json>` is the `Probed` value the probe
-  jobs report (below); it computes the identities with `allIdentities` and calls `plan`. The JSON
+  jobs report (below); it computes the identities with
+  `allIdentities({ pins, env, probed, repoRoot: "." })`, the pins read with
+  `readPins("pins", { forBuild: true })` and `env` with `readEnvironment()`, and calls `plan`. The JSON
   it prints has one array per layer. These are the `matrix.include` arrays of `build.yml`'s jobs.
 
 - [ ] **Step 1: Write the failing tests** in `test/plan.test.ts`.
@@ -1279,9 +1346,10 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
        in the pinned container;
     3. `mise install`, the `[[tool]]` entries whose `jobs` include the layer, and on Linux the
        `[[apt]]` entries whose `jobs` include it, by name (they carry no version; `build.ts`
-       refuses if what apt installs differs from what the probe saw). When an Ubuntu update
-       lands between the probe and a later layer job, that job refuses with a message naming
-       the package and both versions, and the run (the nightly included) fails rather than
+       refuses if the dependency closure of those packages, as `aptVersionsOf` gives it from
+       its own `dpkg-query -W -f "$DPKG_QUERY_FORMAT"`, differs from what the probe saw). When
+       an Ubuntu update lands between the probe and a later layer job, that job refuses with a
+       message naming the package and both versions, and the run (the nightly included) fails rather than
        build on packages its identity does not describe; the next run probes again and builds
        against the new versions;
     4. download the layers in `below` from this run's artifacts (named
@@ -1302,8 +1370,11 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
     `readProbe`'s result (from its environment and `cl`'s banner) out as a job output (Windows
     layer identities depend on the image's toolset, which only a Windows runner can read);
   - one `probe` job on each Linux runner, in the pinned container, which installs every
-    `[[apt]]` package and passes `readAptProbe`'s result out as a job output (the packages carry
-    no version, so Linux layer identities depend on what the archive installs that day);
+    `[[apt]]` package, runs `dpkg-query -W -f "$DPKG_QUERY_FORMAT"`, and passes
+    `readAptProbe(<output>, env.apt)`'s result, every package's dependency closure with the
+    installed versions, out as a job output (the packages carry no version, so Linux layer
+    identities depend on what the archive installs that day, the packages apt pulls in
+    included);
   - one `plan` job, which `needs` the four probes and passes their outputs, assembled into one
     `Probed` value, as `--probed`;
   - one job per layer, each calling `layer.yml` with `strategy.matrix.include:
@@ -1942,7 +2013,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 
 **Interfaces:**
 - Consumes: `LayerRecord` (Task 10); `Component`, `readEnvironment` (Task 6); `APT_KEY_PREFIX`,
-  `MSVC_KEYS` (Task 8).
+  `MSVC_KEYS`, `ENVIRONMENT_KEYS`, `MISE_KEY_PREFIX`, `TOOL_KEY_PREFIX`, `TOOL_SHA256_SUFFIX`
+  (Task 8, from `src/identity.ts`): the SBOM reads a record's `environment` by these names,
+  never by literal strings.
 - Produces:
 
 ```ts
@@ -1970,8 +2043,9 @@ export function disagreements(cdx: object, spdx: object): string[];
   or if either document fails its validator: `cyclonedx validate` against CycloneDX 1.7 for the
   first, `spdx3-validate` for the second, each run as a process with the fetched schemas.
 
-  The packages a Linux layer installed with apt carry no version in the pins (Task 6); their
-  installed versions are in each record's `environment` under `APT_KEY_PREFIX` (Task 8). The
+  The packages a Linux layer installed with apt carry no version in the pins (Task 6); the
+  installed versions of their whole dependency closure, the packages apt pulled in included, are
+  in each record's `environment` under `APT_KEY_PREFIX` (Task 8). The
   SBOM records them as the build environment: in CycloneDX's `formulation`, as each package's
   `pkg:deb/ubuntu/<name>@<version>?arch=<arch>&distro=ubuntu-24.04` purl, and in SPDX on the
   build element. They are not components of the platform: none is packed into a layer.
