@@ -86,7 +86,11 @@ carries those entries into `REGISTER.md`.
 - Hardening in every variant: spec §5.2's standard set, control-flow protection, and the C++
   library's fast hardening mode.
 - Static linking unless shown not to work. The exceptions allowed to stay shared are the ones in
-  spec §5.3.
+  spec §5.3 and those `docs/DEPENDENCIES.md` lists under "Shared, and why". On Linux these are
+  the system's GLib (libglib, libgobject, libgio, libgthread, used by qtbase, QtPdf and the
+  speech-dispatcher client), libmount and libblkid (KCoreAddons, KIO), libva, libva-drm and
+  libdrm (FFmpeg's VAAPI, linked directly), and libpulse (libcanberra's PulseAudio driver), with
+  glibc, EGL and GL, and libwayland. Qt Multimedia uses PipeWire, loaded at run time.
 - Qt is built without:
   - X11 and xcb;
   - Qt's OpenSSL on macOS and Windows. Linux Qt has OpenSSL loaded at run time, because KIO
@@ -102,6 +106,10 @@ carries those entries into `REGISTER.md`.
     - the commits of actions and the Renovate image's digest, which live in the workflows;
     - the smoke program's crate versions, which live in `smoke/Cargo.lock`.
   - The Windows toolset and SDK are not written anywhere: they are read on the runner.
+  - Packages installed with apt in the Linux container carry no version. Each Linux job records
+    the versions it installed (`dpkg-query`) in its layer record and SBOM, and the versions the
+    probe job resolves for a layer's packages are part of that layer's identity, as the MSVC
+    toolset is on Windows (Tasks 8, 14, 22).
   - Renovate moves every pin, with a three-day minimum release age.
 - Workflows:
   - Actions are pinned by commit, and `permissions: {}` is the default.
@@ -513,7 +521,7 @@ export interface Component extends Source {
   platforms?: PlatformId[]; patches: Patch[]; omitted?: string[];
 }
 export interface Tool extends Source { name: string; version: string; jobs: LayerName[] }
-export interface AptPackage { name: string; version: string; jobs: (LayerName | "smoke")[] }
+export interface AptPackage { name: string; jobs: (LayerName | "smoke")[] }  // no version: see `[[apt]]`
 export interface Schema { name: string; url: string; sha256: string }
 export interface Environment {
   linuxContainer: string; xcode: string;
@@ -551,7 +559,11 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     (under a `# renovate:` comment), `url` and `sha256` or `assets`, and `jobs`, the layers whose
     jobs install it;
   - `[[apt]]`: a package installed with apt in the Linux container, for building or for tests,
-    with `name`, an exact `version`, and `jobs`, the layers (or `"smoke"`) whose jobs install it;
+    with `name` and `jobs`, the layers (or `"smoke"`) whose jobs install it. It has no version,
+    by the developer's decision: apt installs what the pinned image's archive offers. The
+    versions actually installed are read on the runner instead, enter the identity of the Linux
+    layers that use the package (Task 8) and are recorded in each layer record and SBOM
+    (Tasks 10, 22), as the MSVC toolset is on Windows;
   - `[[schema]]`: a document schema the tests validate against, with `name`, `url` and `sha256`.
 
 - [ ] **Step 1: Write the failing tests** in `test/pins.test.ts`, against fixtures:
@@ -573,7 +585,8 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     `linux-x64` asset with `{version}` substituted, and refuses `windows-x64`. A `url` holding
     `{minor}` for version `6.140.0` gets `6.140`.
   - `readEnvironment` of a fixture with one `[[tool]]`, one `[[apt]]` and one `[[schema]]` returns
-    them in `tools`, `apt` and `schemas`; an unknown key in any of the three is refused.
+    them in `tools`, `apt` and `schemas`; an unknown key in any of the three is refused, and so
+    is a `version` key in an `[[apt]]` entry.
 - [ ] **Step 2: Write the failing tests** in `test/pin-sums.test.ts`. A `Bun.serve` on
   localhost serves a tarball.
   - An empty `sha256` is filled with the tarball's hash, for a component, for each of a
@@ -591,9 +604,10 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
       Xcodes can carry one SDK);
     - no MSVC toolset or Windows SDK: they are read on the runner (Global Constraints);
     - `source_date_epoch`;
-    - a `[[tool]]` entry for each build tool Task 3 placed here (for example nasm, gperf, bison,
-      flex and gettext's `msgfmt`), with the layers that use it in `jobs`;
-    - an `[[apt]]` entry for each apt package Task 3 approved, with its `jobs`.
+    - a `[[tool]]` entry for each build tool Task 3 placed here (pkgconf, NASM for Windows x64,
+      zstd for macOS, MSYS2 with its packages, gas-preprocessor), with the layers that use it in
+      `jobs`;
+    - an `[[apt]]` entry for each apt package Task 3 approved, with its `jobs` and no version.
   - `pins/toolchain.toml`: one LLVM component, version 23.1.5, with one entry in `assets` per
     platform (the `.tar.zst` archives on macOS and Linux) and `assets.source`, the
     `llvm-project-{version}.src.tar.xz` from which Task 12 builds libc++ on Linux. On Windows,
@@ -602,7 +616,8 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     `https://releases.llvm.org/release-keys.asc`, listed in `REUSE.toml`, against which Task 12
     verifies each LLVM archive's `.sig`.
   - `pins/base.toml`: the approved base libraries.
-  - Every entry carries a `# renovate:` marker. The Xcode pin carries one too, with a datasource,
+  - Every entry carries a `# renovate:` marker, except the `[[apt]]` entries, which have no
+    version to move. The Xcode pin carries one too, with a datasource,
     if Renovate has one for it; otherwise it is left to Task 25, which asks the developer. Then
     run `bun src/pin-sums.ts pins`.
 - [ ] **Step 6: Write `renovate.json`.** Follow zganda's settings: `minimumReleaseAge` of
@@ -661,7 +676,7 @@ export function applyPatches(c: Component, sourceRoot: string, repoRoot: string)
 - Create: `src/layers.ts`, `src/identity.ts`, `test/identity.test.ts`
 
 **Interfaces:**
-- Consumes: `LayerName`, `Component`, `Environment`, `componentsOf` (Task 6); `Variant`,
+- Consumes: `LayerName`, `Component`, `Environment`, `AptPackage`, `componentsOf` (Task 6); `Variant`,
   `PlatformId`, `PLATFORMS` (Task 4); `RefusalError` (Task 1).
 - Produces:
 
@@ -682,17 +697,28 @@ export interface IdentityInputs {
   below: Record<string, string>; environment: Record<string, string>;
 }
 export interface MsvcProbe { vcToolsVersion: string; windowsSdkVersion: string; msvcFullVersion: string }
-export type Probed = Partial<Record<PlatformId, MsvcProbe>>;  // the two Windows platforms
+export interface AptProbe { packages: Record<string, string> }  // apt package → installed version
+export interface Probed {
+  msvc: Partial<Record<"windows-x64" | "windows-arm64", MsvcProbe>>;
+  apt: Partial<Record<"linux-x64" | "linux-arm64", AptProbe>>;
+}
 export function readProbe(env: Record<string, string | undefined>, clBanner: string): MsvcProbe;
   // `VCToolsVersion` and `WindowsSDKVersion` after vcvarsall, and `_MSC_FULL_VER` from the banner
   // `cl` prints with no arguments ("Version 19.52.37029" gives "195237029");
   // RefusalError when any of the three is missing
 export const MSVC_KEYS = { toolset: "msvc_toolset", sdk: "windows_sdk", fullVersion: "msvc_full_version" } as const;
   // the keys of the three in IdentityInputs.environment and LayerRecord.environment
+export function readAptProbe(dpkgQuery: string, wanted: AptPackage[]): AptProbe;
+  // parses `dpkg-query -W -f '${Package}\t${Version}\n'` after every `[[apt]]` package is
+  // installed; RefusalError when a wanted package is missing from the output
+export const APT_KEY_PREFIX = "apt:";
+  // "apt:<package>" → installed version, in IdentityInputs.environment and LayerRecord.environment
 export function identityOf(i: IdentityInputs): string;  // sha256 hex of canonical JSON, keys sorted
 export function gatherInputs(layer: LayerSpec, v: Variant | undefined, pins: Component[],
   env: Environment, probed: Probed, below: Record<string, string>, repoRoot: string):
-  Promise<IdentityInputs>;  // RefusalError when a Windows layer's platform is missing from `probed`
+  Promise<IdentityInputs>;
+  // RefusalError when a Windows layer's platform is missing from `probed.msvc`, or a Linux
+  // layer's from `probed.apt`
 export function allIdentities(pins: Component[], env: Environment, probed: Probed, repoRoot: string):
   Promise<Map<string, string>>;  // "<layer>@<key>" → identity, for every layer and key
 ```
@@ -741,8 +767,11 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
   - `source_date_epoch`;
   - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv` and
     the rest a build runs), never the whole `[tools]` table;
-  - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer, and the version
-    of each `[[apt]]` whose `jobs` include it, on Linux.
+  - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer;
+  - on Linux, under `APT_KEY_PREFIX`, the installed version of each `[[apt]]` package whose
+    `jobs` include the layer, from `probed.apt` for the layer's platform. `[[apt]]` entries carry
+    no version (Task 6): the probe job reads what the pinned image's archive installs today, so a
+    package that changed rebuilds the layers that use it instead of reusing a stale one.
 
 - [ ] **Step 1: Write the failing tests.**
   - `identityOf` is stable when the keys of `files`, `below` and `environment` are given in a
@@ -760,10 +789,17 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
     - the version of a tool in `BUILD_TOOLS`;
     - the version of a `[[tool]]` whose `jobs` include the layer;
     - for a Windows layer, `vcToolsVersion`, `windowsSdkVersion` or `msvcFullVersion` in
-      `probed`.
+      `probed.msvc`;
+    - for a Linux layer, the installed version of one `[[apt]]` package whose `jobs` include it,
+      in `probed.apt`.
 
     There is one test case per field, generated from a list.
-  - Changing `probed["windows-x64"]` changes no `macos-arm64`, `linux-*` or `windows-arm64`
+  - Changing the version of an `[[apt]]` package whose `jobs` do not include a layer leaves that
+    layer's identity unchanged, and changing `probed.apt["linux-x64"]` changes no
+    `linux-arm64`, `macos-arm64` or `windows-*` identity.
+  - `readAptProbe` of a captured `dpkg-query` output returns each wanted package's version, and
+    throws a `RefusalError` naming a wanted package the output lacks.
+  - Changing `probed.msvc["windows-x64"]` changes no `macos-arm64`, `linux-*` or `windows-arm64`
     identity.
   - `readProbe({ VCToolsVersion: "", WindowsSDKVersion: "10.0.26100.0\\" }, banner)` throws a
     `RefusalError`, and so does a banner with no version; with both variables set and a captured
@@ -856,7 +892,7 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
   - `flagsFor`, `Flags`, `Toolchain` (Task 5);
   - `Component`, `optionsFor`, `readPins`, `readEnvironment` (Task 6);
   - `fetchSource`, `unpackSource`, `applyPatches` (Task 7);
-  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf`, `readProbe` (Task 8);
+  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf`, `readProbe`, `readAptProbe` (Task 8);
   - `snapshot`, `addedFiles`, `packLayer`, `findBuildPaths` (Task 9).
 - Produces:
 
@@ -890,9 +926,12 @@ export interface LayerRecord {
   refused for those two. The command:
     1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
        `--deps` is a prefix that already holds the layers below. On Windows it reads its own
-       toolset with `readProbe(process.env, <banner of cl>)`, and when `--identity` is given and
-       differs from the identity it computes, it refuses, naming both: the runner's toolset is
-       not the one the plan saw;
+       toolset with `readProbe(process.env, <banner of cl>)`; on Linux it reads the installed
+       versions of the `[[apt]]` packages with `readAptProbe(<dpkg-query output>, env.apt)`.
+       When `--identity` is given and differs from the identity it computes, it refuses, naming
+       both: the runner's toolset or packages are not the ones the plan saw. The record's
+       `environment` holds the same values as the identity's, so the installed apt versions are
+       recorded under `APT_KEY_PREFIX`;
     2. builds each component in file order into that prefix, running the layer's
        `HOOKS[layer].beforeComponent` before each and `HOOKS[layer].afterComponent` after each;
     3. deletes `.la` files;
@@ -1121,6 +1160,24 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
     the project has such options;
   - `fontconfig` has `-Dsysconfdir=/etc`, `-Dlocalstatedir=/var` and `-Dcache-build=disabled`, so
     it reads the system's and the user's configuration (spec §5.5).
+  - `libdbus` builds the library alone (no message bus, no tools), so that Qt links it
+    (`dbus_linked=ON`, Task 16);
+  - `libcups` (Linux) has `--with-tls=openssl` against the layer's static OpenSSL and
+    `--with-dnssd=no`, and installs no programs or server;
+  - `openssl` (Linux) is static (`no-shared`), with no programs, tests or documentation; it
+    exists for libcups alone;
+  - `libcanberra` (Linux) is static with its PulseAudio driver built into the library, against
+    the static libvorbis, libogg and libltdl; it links the system's libpulse, shared;
+  - `speech-dispatcher` (Linux) builds and installs only its client library, `libspeechd`,
+    against the system's GLib (`libglib2.0-dev`, an `[[apt]]` entry); dotconf and libsndfile are
+    built only because its `configure` asks for them, and are packed into no layer;
+  - `gettext` and `libiconv` on Windows are built by the platform's own recipe from their release
+    tarballs, configured from MSYS2 with MSVC's `cl` through automake's `compile` and `ar-lib`
+    wrappers; on macOS gettext is built with the toolchain's clang. Both install `msgfmt` and
+    `msgmerge` for the later layers.
+
+  No static GLib or libffi is built: qtbase, QtPdf and the speech client all use the system's
+  shared GLib, because two copies of GLib in one process break GObject's type registry.
 
   It also asserts that `flagsJson` of a `Flags` value parses back to an equal value, with keys
   in sorted order.
@@ -1129,7 +1186,10 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Build the layer for all fifteen variants on the runners,** by pushing the work
   branch so that `build.yml` runs. Expected: every job green, every relocation check clean, and
-  every archive under the job's disk.
+  every archive under the job's disk. On Linux, check with `llvm-nm` that the static OpenSSL's
+  symbols are not exported from a test executable linking libcups (`--exclude-libs` for its
+  archives if they are), since Qt loads the system's libssl into the same process at run time;
+  report to the developer if they cannot be kept apart.
 - [ ] **Step 6: Commit.** Commit `base: build the compression, image, text and font libraries`.
 - [ ] **Step 7: Open pull request 1 to `main`.** It holds Milestones 0 and 1. Confirm first that
   one run of `build.yml` builds the toolchain and base layers on all five platforms. The body is
@@ -1149,7 +1209,8 @@ milestone).
 - Modify: `mise.toml`: add `oras`, in the `aqua:` style, as Task 3 approved it
 
 **Interfaces:**
-- Consumes: `allIdentities`, `Probed`, `readProbe`, `LAYERS`, `layerKey`, `closureOf` (Task 8);
+- Consumes: `allIdentities`, `Probed`, `readProbe`, `readAptProbe`, `LAYERS`, `layerKey`,
+  `closureOf` (Task 8);
   `VARIANTS` and `PLATFORMS` (Task 4); `readPins`, `readEnvironment` (Task 6); `unpackLayer`
   (Task 9).
 - Produces:
@@ -1185,7 +1246,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
     `qt@linux-x64-debug`, in that order.
   - Entries of a platform in `blocked` are absent.
   - Every `container` on Linux equals the pinned digest, and the other platforms have none.
-  - The CLI refuses a `--probed` value that lacks `windows-x64` or `windows-arm64`.
+  - The CLI refuses a `--probed` value whose `msvc` lacks `windows-x64` or `windows-arm64`, or
+    whose `apt` lacks `linux-x64` or `linux-arm64`.
 - [ ] **Step 2: Write the failing tests** in `test/blocked.test.ts`. `readBlocked` of a fixture
   with one entry returns it; an unknown key or an unknown platform is refused; the empty
   `blocked.toml` gives `[]`.
@@ -1202,7 +1264,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
        <x64|arm64>` and export its environment to the later steps; on Linux the job already runs
        in the pinned container;
     3. `mise install`, the `[[tool]]` entries whose `jobs` include the layer, and on Linux the
-       `[[apt]]` entries whose `jobs` include it, at their exact versions;
+       `[[apt]]` entries whose `jobs` include it, by name (they carry no version; `build.ts`
+       refuses if what apt installs differs from what the probe saw);
     4. download the layers in `below` from this run's artifacts (named
        `layer-<layer>-<key>-<identity>`) into one prefix with `unpackLayer`;
     5. run `bun src/build.ts layer … --identity <identity>`, without `--variant` for `fonts` and
@@ -1219,9 +1282,12 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   It has:
   - one `probe` job on each Windows runner, which runs `vcvarsall.bat <x64|arm64>` and passes
     `readProbe`'s result (from its environment and `cl`'s banner) out as a job output (Windows
-    layer identities depend on the image's
-    toolset, which only a Windows runner can read);
-  - one `plan` job, which `needs` both probes and passes their outputs as `--probed`;
+    layer identities depend on the image's toolset, which only a Windows runner can read);
+  - one `probe` job on each Linux runner, in the pinned container, which installs every
+    `[[apt]]` package and passes `readAptProbe`'s result out as a job output (the packages carry
+    no version, so Linux layer identities depend on what the archive installs that day);
+  - one `plan` job, which `needs` the four probes and passes their outputs, assembled into one
+    `Probed` value, as `--probed`;
   - one job per layer, each calling `layer.yml` with `strategy.matrix.include:
     ${{ fromJSON(needs.plan.outputs.<layer>) }}`.
 
@@ -1232,7 +1298,7 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
 
   Comments explain why each layer is its own job: no job may run more than six hours.
 - [ ] **Step 7: Run `mise exec -- just ci`.** actionlint, zizmor and pinact pass.
-- [ ] **Step 8: Push `work/build`.** Expected: both `probe` jobs and the `plan` job are green, and
+- [ ] **Step 8: Push `work/build`.** Expected: the four `probe` jobs and the `plan` job are green, and
   the `toolchain` jobs
   fail with the `RefusalError` that names `llvm-release` or `msvc`, which have no recipe until
   Task 12; the
@@ -1260,8 +1326,12 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
 - Produces:
   - an `icu` layer per variant: static ICU, with its data in `libicudata.a`;
   - a `media` layer per variant:
-    - dav1d, libavif, libheif and its decoders, libjxl with highway and lcms2;
-    - FFmpeg, static and decode-only.
+    - libwebp and libtiff (for qtimageformats), dav1d, libavif, libheif with libde265, libjxl
+      with Highway and lcms2;
+    - for KImageFormats' further formats: OpenJPEG (JPEG 2000), OpenEXR with Imath, libdeflate
+      and OpenJPH, and LibRaw. OpenEXR would otherwise download libdeflate and OpenJPH during
+      its configure, so the pins provide them and the build has no network;
+    - FFmpeg, static and decode-only, with libdav1d.
   - `checkFfmpegConfig(configH: string, configComponentsH: string): string[]`: the list of
     violations. It reads `FFMPEG_CONFIGURATION` from `config.h`, and the `CONFIG_*_ENCODER`,
     `CONFIG_*_MUXER` and `CONFIG_*_PROTOCOL` lines set to 1 from `config_components.h`. (With
@@ -1285,8 +1355,10 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   - a missing `--disable-autodetect`.
 
   It reports nothing for the approved configuration, which enables:
-  - the hardware decoders VideoToolbox (macOS), D3D11VA (Windows) and VAAPI (Linux, through the
-    system libva, loaded at run time);
+  - the hardware decoders VideoToolbox (macOS), D3D11VA (Windows) and VAAPI (Linux, linked
+    directly against the system's shared libva, libva-drm and libdrm, which become needed
+    libraries of every Linux binary, by the developer's decision);
+  - `--enable-libdav1d`, for software AV1 decoding;
   - the decoders the approved list names.
   `relocateText` of each kind, on a sample holding `/w/prefix` (and for `pc`, also
   `C:/w/prefix` and `/c/w/prefix`), returns text with no spelling of the prefix left, and the
@@ -1301,8 +1373,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   - FFmpeg installs into the shared prefix, the one Qt is built into, so the `.prl` files Qt
     Multimedia writes name it through `$$[QT_INSTALL_LIBS]` (`docs/SPIKES.md`, item 3).
   - Per platform, as the spike built it: on Linux the toolchain's tools as `--cc`, `--cxx`,
-    `--ar`, `--ranlib` and `--nm`, `-fuse-ld=lld`, nasm on x64, and VAAPI with libdrm if Task 3
-    approved it; on Windows `--toolchain=msvc --target-os=win64` with `--arch` for the platform
+    `--ar`, `--ranlib` and `--nm`, `-fuse-ld=lld`, nasm on x64, and `--enable-vaapi
+    --enable-libdrm` (with `libva-dev` and `libdrm-dev` as `[[apt]]` entries); on Windows `--toolchain=msvc --target-os=win64` with `--arch` for the platform
     and `--enable-d3d11va --enable-dxva2`, run from MSYS2 with MSYS2's own `link.exe` off `PATH`
     (it hides MSVC's), and on arm64 with gas-preprocessor driving `armasm64.exe`.
 - [ ] **Step 4: Run the test again.** Expected: PASS. Then build both layers on all fifteen
@@ -1355,16 +1427,23 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   - Linux variants have:
     - `-DFEATURE_wayland=ON`;
     - `-DFEATURE_xkbcommon=ON`;
-    - `-DFEATURE_dbus=ON`;
-    - `-DFEATURE_cups=ON`;
+    - `-DFEATURE_dbus=ON` and `-DFEATURE_dbus_linked=ON`, against the `base` layer's static
+      libdbus;
+    - `-DFEATURE_cups=ON`, against the `base` layer's static libcups;
     - the `xdgdesktopportal` and `gtk3` choice: `xdgdesktopportal` on, `gtk3` off;
     - qtwayland's decoration plugins `adwaita` and `bradient` on, and
       `-DFEATURE_wayland_server=OFF`;
-    - `-DFEATURE_glib` as Task 3 decided.
+    - `-DFEATURE_glib=ON`, against the system's shared GLib (`libglib2.0-dev`, an `[[apt]]`
+      entry), by the developer's decision; the speech client links the same GLib.
   - Windows qtbase has `-DFEATURE_static_compiler_runtime=ON`, Qt 6.12's hybrid C runtime
     option, the name the spike built with (`docs/SPIKES.md`, item 1).
   - qtmultimedia has `-DFEATURE_ffmpeg=ON`, `-DQT_DEPLOY_FFMPEG=OFF`, and on Linux
-    `-DFEATURE_gstreamer=OFF`; `qtOptions` adds `-DFFMPEG_DIR=<prefix>`.
+    `-DFEATURE_gstreamer=OFF`, `-DFEATURE_pipewire=ON` (`INPUT_pipewire=yes`, so that
+    `pipewire_symbolloader` loads libpipewire at run time), `-DFEATURE_pulseaudio=OFF` and
+    `-DFEATURE_vaapi=ON`; `qtOptions` adds `-DFFMPEG_DIR=<prefix>`.
+  - qtimageformats has `-DFEATURE_system_webp=ON` and `-DFEATURE_system_tiff=ON`, against the
+    `media` layer's libwebp and libtiff.
+  - qtspeech has the speech-dispatcher plugin on Linux and flite off.
   - No variant has a Qt option for forced assertions: debug variants get `QT_FORCE_ASSERTS` as a
     define from `Flags` (Task 5), its one place.
   - Release variants have `-DFEATURE_ltcg=ON`.
@@ -1384,8 +1463,9 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   - Qt is built with its top-level CMake per module, in the order above, into the shared prefix;
     `qt-tools` into `<prefix>/host`.
   - Qt Multimedia is built against the `media` layer's FFmpeg in the same prefix. On Linux it
-    needs the pulseaudio development files (`libpulse-dev`, an `[[apt]]` entry with
-    `jobs = ["qt"]`) before it accepts FFmpeg.
+    needs PipeWire's headers (`libpipewire-0.3-dev`, an `[[apt]]` entry with `jobs = ["qt"]`)
+    before it accepts FFmpeg; Qt loads libpipewire at run time, so it is no needed library of
+    the binary. `libva-dev` and `libdrm-dev` serve its `vaapi` feature.
   - The `qt` layer's `afterComponent` hook (`src/layers/qt.ts`) rewrites, with `relocateText`,
     `lib/cmake/Qt6FFmpegMediaPluginImplPrivate/Qt6FFmpegMediaPluginImplPrivateDependencies.cmake`
     (`cmake`) and `mkspecs/modules/qt_lib_multimedia_private.pri` (`pri`) after qtmultimedia,
@@ -1439,6 +1519,14 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
     `-DFEATURE_qtpdf_quick_build=ON` and `-DFEATURE_qtpdf_widgets_build=OFF`, and on Windows
     exactly one `-DQT_FEATURE_static_runtime=` option. `readEnvironment().tools` has no Node.js
     and no `html5lib`: QtPdf needs neither.
+  - Every `webengine_system_*` feature QtPdf defines is set `OFF`, so PDFium uses Chromium's
+    bundled copies on every platform, by the developer's decision; the one exception is
+    `-DFEATURE_webengine_system_glib=ON` on Linux, the system's shared GLib, which Chromium does
+    not bundle. The test lists the features from Qt WebEngine 6.140.0's `configure.cmake`
+    (`zlib`, `libpng`, `libjpeg`, `freetype`, `harfbuzz`, `lcms2`, `libopenjpeg2`, `libtiff`,
+    `libwebp`, `icu`, `re2`, `opus`, `libvpx`, `snappy`, `minizip`, `libxml`, `libpci`,
+    `libudev`, `openh264` and the `ffmpeg` ones) and fails if a pinned version defines one it
+    does not set.
   - In `test/qtpdf.test.ts`:
     - `qtPdfBuild` for `macos-arm64-release-apple-m1` gives flags with no `-flto=thin` and no
       `-lto_library`, keeps `-mcpu=apple-m1` and the hardening flags, and names Xcode's
@@ -1497,10 +1585,14 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 **Files:**
 - Create: `pins/kde.toml`. Start from zganda's `kde/pins.toml` (the 31 libraries, versions and
   checksums) and add:
-  - KImageFormats, built with AVIF, HEIF and JXL;
-  - KStatusNotifierItem;
+  - KImageFormats, built with AVIF, HEIF, JPEG XL, JPEG 2000 (OpenJPEG), OpenEXR and LibRaw
+    against the `media` layer, and JPEG XR off;
+  - KNotifications and KStatusNotifierItem;
   - plasma-integration (Linux only);
-  - fcitx5-qt (Linux only), if it was approved in Task 3.
+  - fcitx5-qt's Qt 6 input-context plugin (Linux only), with its own `-DBUILD_ONLY_PLUGIN=ON`
+    and `-DBUILD_STATIC_PLUGIN=ON`, `-DENABLE_QT5=OFF` and `-DENABLE_X11=OFF`;
+  - SnoreToast (Windows only), KNotifications' toast back end, a program that KNotifications
+    starts, installed in `bin/`.
 
   breeze-icons is already one of the 31: add `-DWITH_ICONS_LIBRARY=ON` to its options, which
   builds the icons into a resource library (`KF6BreezeIcons`).
@@ -1556,7 +1648,14 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     spec §5.4 says.
   - Sonnet has `-DSONNET_USE_QML=ON` everywhere, and `-DBUILD_HUNSPELL=ON` only in its Linux
     options.
-  - KNotifications on Windows names SnoreToast only if Task 3 approved it.
+  - KNotifications' Windows options build it with SnoreToast (`WITH_SNORETOAST`), and on Linux it
+    finds the `base` layer's static libcanberra, as upstream requires.
+  - Solid's Linux options contain `-DUDEV_DISABLED=ON`, and KIO's
+    `-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON`.
+  - KImageFormats' options contain `-DKIMAGEFORMATS_HEIF=ON`, `-DKIMAGEFORMATS_JXL=ON`,
+    `-DKIMAGEFORMATS_JP2=ON` and `-DKIMAGEFORMATS_WITH_KNOWN_CRASHES_JXR=OFF`.
+  - fcitx5-qt's `platforms` is `["linux-x64", "linux-arm64"]`, and SnoreToast's
+    `["windows-x64", "windows-arm64"]`.
   - plasma-integration's `platforms` is `["linux-x64", "linux-arm64"]`.
   - breeze-icons' options contain `-DWITH_ICONS_LIBRARY=ON`.
   - The common options contain `-DKDE_INSTALL_USE_QT_SYS_PATHS=ON`, so one QML import path and
@@ -1574,10 +1673,12 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   - kstatusnotifieritem: `-DWITHOUT_X11=ON` (it finds the X11 headers itself and includes
     `KWindowInfo`).
   - KDE's i18n macros require `msgfmt` and `msgmerge` on `PATH` in every job that finds
-    KF6I18n's package (the `[[tool]]` entry of Task 3).
+    KF6I18n's package: apt's `gettext` on Linux, the `base` layer's gettext on macOS and
+    Windows.
   - On Linux, KWindowSystem needs wayland-protocols 1.46 or later (Ubuntu 24.04 has 1.34): the
     base layer's wayland-protocols must be at least that. The KIO chain needs flex, bison and
-    gperf (`[[tool]]` entries) and libmount and OpenSSL's headers (`[[apt]]` entries).
+    gperf, and the development files of the system's shared libmount, which KCoreAddons and KIO
+    link (`libmount-dev`, by the developer's decision), all `[[apt]]` entries.
   - On Windows, breeze-icons' archive must unpack with its symbolic links as native NTFS links,
     or its resource generator stops on duplicate files. Confirm that Task 7's bsdtar does so;
     otherwise unpack that archive with Git's tar under `MSYS=winsymlinks:nativestrict`.
@@ -1625,15 +1726,28 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   whose link line the program uses
 - Create: `smoke/fixtures/fileapi/`: a CMake file-API reply captured from the probe, for
   `build.rs`'s unit test
-- Create: `smoke/fixtures/`: one small file per image format (PNG, JPEG, WebP, AVIF, HEIF, JXL,
-  SVG), a one-page PDF, a one-second video (AV1 in MP4, and H.264 in MP4), and an Opus file.
+- Create: `smoke/fixtures/`: one small file per image format (PNG, JPEG, WebP, TIFF, AVIF, HEIF,
+  JXL, JPEG 2000, OpenEXR, a camera raw file, SVG), a one-page PDF, a one-second video (AV1 in MP4, and H.264 in MP4), and an Opus file.
   Each is listed in `REUSE.toml`.
-- Create: `smoke/expect/needs-<platform>.txt`, one per platform
+- Create: `smoke/expect/needs-<platform>.txt`, one per platform. The Linux lists hold exactly:
+  glibc's libraries (`libc.so.6`, `libm.so.6`, `libresolv.so.2`, the loader), `libEGL.so.1`,
+  `libGL.so.1`, `libwayland-client.so.0`, `libwayland-cursor.so.0`, `libwayland-egl.so.1`, the
+  system GLib (`libglib-2.0.so.0`, `libgobject-2.0.so.0`, `libgio-2.0.so.0`,
+  `libgthread-2.0.so.0`), `libmount.so.1` (with `libblkid.so.1` behind it), `libva.so.2`,
+  `libva-drm.so.2`, `libdrm.so.2` and `libpulse.so.0`, each the developer's decision recorded in
+  `docs/DEPENDENCIES.md` ("Shared system libraries" and "Shared, and why"). No libssl, libcrypto,
+  libpipewire, libdbus, libcups or libcanberra: OpenSSL and PipeWire are loaded at run time, and
+  the rest are static. A library outside the list fails the check, and so does one missing from
+  it
 - Create: `src/smoke.ts`, `test/smoke.test.ts`
 - Create: `.github/workflows/smoke.yml` (reusable)
 - Modify: `mise.toml`: add a stable `rust`, with the minimal profile, as Task 3 approved it. It
   is for the smoke program alone, a separate fact from zganda's Rust pin, and Renovate moves it
   (spec §5.1).
+
+  `smoke/Cargo.toml` takes `cxx-qt`, `cxx-qt-lib` and `cxx-qt-build` from the same git revision
+  zganda pins (`2e0365c0a18e216b408c484d7a8d80360ddce839` when Task 3 was approved), so the
+  smoke test exercises what zganda links; Renovate moves the revision in `smoke/Cargo.lock`.
 
 **Interfaces:**
 - Consumes: all layers; `layersOfVariant` (Task 8); `unpackLayer` (Task 9);
@@ -1773,9 +1887,10 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   5. compares the theme and decoration with `expectedDesktop`.
 - [ ] **Step 4: Implement `smoke/src/desktop.rs`.**
 - [ ] **Step 5: Add a Linux-only step to `smoke.yml`.** It runs on every Linux variant: it
-  installs weston, sway, dbus, python3-dbusmock and fonts-dejavu-core in the container (the test
-  tools approved in Task 3, at the exact versions of their `[[apt]]` entries in
-  `pins/environment.toml`) and runs `bun src/desktop.ts`.
+  installs weston, sway, dbus-daemon, python3-dbusmock and fonts-dejavu-core in the container
+  (the test tools approved in Task 3, the `[[apt]]` entries with `jobs` holding `"smoke"` in
+  `pins/environment.toml`, by name), records the versions installed with `dpkg-query` in the
+  smoke job's log and result, and runs `bun src/desktop.ts`.
 - [ ] **Step 6: Run the tests again.** Expected: PASS. Then run the Linux smoke jobs: every
   `desktop-*` check prints `ok` for every desktop and compositor.
 - [ ] **Step 7: Commit.** Commit `smoke: check the Linux desktop integration headless`.
@@ -1797,6 +1912,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 - Modify: `justfile`: a `schemas` recipe that fetches each `[[schema]]` into `schemas/` and
   verifies its sha256; `test` depends on it
 - Modify: `.gitignore`: `schemas/`, which is fetched, never committed
+- Modify: `mise.toml`: the two validators the developer chose in Task 3, CycloneDX CLI
+  (`github:CycloneDX/cyclonedx-cli`, 0.33.1, which publishes binaries for all five platforms)
+  and spdx3-validate (`pipx:spdx3-validate`, 0.0.7, which also runs SPDX's SHACL shapes)
 
 **Interfaces:**
 - Consumes: `LayerRecord` (Task 10); `Component`, `readEnvironment` (Task 6).
@@ -1824,7 +1942,14 @@ export function disagreements(cdx: object, spdx: object): string[];
 
   The CLI is `bun src/sbom/model.ts --variant <id> --records <dir> --out <dir>`. It writes
   `sbom.cdx.json` and `sbom.spdx.json`, and fails if `cisaGaps` or `disagreements` is non-empty,
-  or if either document fails its schema.
+  or if either document fails its validator: `cyclonedx validate` against CycloneDX 1.7 for the
+  first, `spdx3-validate` for the second, each run as a process with the fetched schemas.
+
+  The packages a Linux layer installed with apt carry no version in the pins (Task 6); their
+  installed versions are in each record's `environment` under `APT_KEY_PREFIX` (Task 8). The
+  SBOM records them as the build environment: in CycloneDX's `formulation`, as each package's
+  `pkg:deb/ubuntu/<name>@<version>?arch=<arch>&distro=ubuntu-24.04` purl, and in SPDX on the
+  build element. They are not components of the platform: none is packed into a layer.
 
 - [ ] **Step 1: Write the failing tests.** Use a fixture of two layer records and their pins.
   - `modelFrom` gives one component per pin used. Its `timestamp` is the one given, and the
@@ -1837,7 +1962,8 @@ export function disagreements(cdx: object, spdx: object): string[];
     - the document's `formulation`, which holds each component's options and flags and refers
       to the component by its `bom-ref`, and for a Windows record the MSVC toolset, Windows SDK
       and compiler full version from the record's `environment` (`msvc_toolset`, `windows_sdk`,
-      `msvc_full_version`, the keys of `MSVC_KEYS`, Task 8);
+      `msvc_full_version`, the keys of `MSVC_KEYS`, Task 8), and for a Linux record every
+      `apt:` entry of its `environment` as a `pkg:deb` purl with its installed version;
     - for FFmpeg, `vulnerabilities` entries of VEX state `not_affected` with justification
       `code_not_present`, one per `omitted` entry.
   - `toSpdx` has the same component names, versions, hashes, licences and purls.
@@ -1845,7 +1971,8 @@ export function disagreements(cdx: object, spdx: object): string[];
   - `cisaGaps` is `[]` for both documents. Removing a component's hash from either makes it name
     `component hash` and the component, and the same goes for each element in `docs/SBOM.md`'s
     table, one generated case per element.
-  - Both documents validate against `schemas/`.
+  - Both documents pass `cyclonedx validate` and `spdx3-validate` against `schemas/`; a document
+    with one required field removed fails each.
 - [ ] **Step 2: Run `bun test test/sbom.test.ts`.** Expected: FAIL.
 - [ ] **Step 3: Implement the model, both writers and the checks.** Confirm the places of
   `formulation`, `pedigree.patches` and `properties` against the CycloneDX 1.7 schema before
@@ -2076,15 +2203,22 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
     `CXXFLAGS`, `RUSTFLAGS` for cross-language LTO, `PKG_CONFIG_PATH` and
     `MACOSX_DEPLOYMENT_TARGET`, each read from `flags.json` and `toolchain.json` rather than
     written out;
-  - how a consumer runs `checkLlvm` against its own rustc.
+  - how a consumer runs `checkLlvm` against its own rustc;
+  - the shared system libraries a Linux binary needs at run time, as `smoke/expect/needs-*.txt`
+    lists them (glibc, EGL and GL, libwayland, GLib, libmount and libblkid, libva, libva-drm,
+    libdrm, libpulse), and the ones loaded only when present (OpenSSL, PipeWire), so that
+    packaging names their packages.
 
 - [ ] **Step 1: Write `renovate.yml`.** It cannot run yet: the `renovate` environment deploys
   from `main` only, so its first run waits for Step 6.
 - [ ] **Step 2: Ask about the pins with no Renovate marker.** For each pin in
   `pins/environment.toml` that Task 6 left without one (for example the Xcode version, if
   Renovate has no datasource for it), ask the developer, one question at a time, how it moves.
-  The MSVC toolset and Windows SDK are not pinned (Global Constraints). Write the answer into the
-  pin's comment or marker. No pin is left silently manual.
+  The MSVC toolset and Windows SDK are not pinned (Global Constraints), and neither are the
+  `[[apt]]` packages: they carry no version, so Renovate has nothing to move for them, and the
+  probe job's resolved versions in each Linux layer's identity (Task 8) rebuild a layer whose
+  packages changed. Write the answer into the pin's comment or marker. No pin is left silently
+  manual.
 - [ ] **Step 3: Write the documentation.** It states the current design and cites `pins/` and
   `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says whether the Linux build
   step runs without network (`unshare -rn`, Task 14) or keeps it, because the container refused.

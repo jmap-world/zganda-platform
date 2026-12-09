@@ -227,11 +227,23 @@ Fifteen variants per build:
 ### 5.3 Static linking
 
 - Everything is static unless shown not to work. Shared regardless:
-  - **Linux:** glibc; the graphics driver's EGL and GL; libwayland-client (Mesa's EGL loads its
-    own copy, and two copies break). Also libva, libpipewire/libpulse and similar libraries that
-    load system plugins or drivers. With a static FFmpeg, Qt makes no stubs for libva, so libva,
-    libva-drm and libdrm are direct dependencies of the binary. OpenSSL's libssl is not linked:
-    Qt loads it at run time, for KIO.
+  - **Linux:** glibc; the graphics driver's EGL and GL; libwayland-client, with
+    libwayland-cursor and libwayland-egl from the same package (Mesa's EGL loads its own copy,
+    and two copies break). Also libva, libpulse and similar libraries that load system plugins
+    or drivers:
+    - FFmpeg has VAAPI, linked directly: with a static FFmpeg, Qt makes no stubs for libva, so
+      libva, libva-drm and libdrm are direct dependencies of the binary.
+    - libpulse is a direct dependency through libcanberra's PulseAudio driver, which
+      KNotifications uses for notification sounds. Qt Multimedia itself uses PipeWire, which Qt
+      loads at run time when present.
+    - The system's GLib (libglib, libgobject, libgio, libgthread), used by qtbase, QtPdf and the
+      speech-dispatcher client. One copy serves all three: two copies of GLib in one process
+      break GObject's type registry.
+    - The system's libmount, with libblkid, which KCoreAddons and KIO link.
+    - OpenSSL's libssl is not linked: Qt loads the system's at run time, for KIO. The static
+      OpenSSL inside libcups (§5.4) is kept apart from it.
+
+    The register (`docs/DEPENDENCIES.md`, "Shared, and why") gives the reason for each.
   - **macOS:** Apple's frameworks.
   - **Windows:** system DLLs.
 - **When a library will not link statically,** it ships as a shared library inside the platform,
@@ -270,14 +282,16 @@ Fifteen variants per build:
 - **Qt Multimedia** uses the **FFmpeg backend everywhere**, built decode-only: no encoders, no
   network protocols, LGPL parts only. It plays audio and video attachments and drives the camera
   (§5.5). Hardware decoding uses VideoToolbox, D3D11 and VAAPI (VAAPI through the system's libva,
-  a direct dependency, §5.3). Qt's FFmpeg back end reports as decodable only what it can also
+  a direct dependency, §5.3); AV1 decodes in software through dav1d. On Linux its audio goes
+  through PipeWire, loaded at run time. Qt's FFmpeg back end reports as decodable only what it can also
   encode, so with a decode-only FFmpeg `QMediaFormat` lists nothing; the layer record lists the
   decoders FFmpeg was configured with, and consumers use that list.
 
 **KDE:**
 
-- **Libraries:** the 31 libraries of `kde/pins.toml`, plus KImageFormats (AVIF, HEIF, JPEG XL),
-  KNotifications and KStatusNotifierItem on every platform, and plasma-integration's platform
+- **Libraries:** the 31 libraries of `kde/pins.toml`, plus KImageFormats (AVIF, HEIF, JPEG XL,
+  JPEG 2000, OpenEXR and camera raw), KNotifications (with SnoreToast on Windows and libcanberra
+  for sounds on Linux) and KStatusNotifierItem on every platform, and plasma-integration's platform
   theme on Linux. All are static, with the patch set of §5.3.
 - **Two KDE back ends are loadable modules upstream:** KWindowSystem's Wayland back end and
   `KIconEnginePlugin`. A static build would lose them, and with them Wayland window activation and
@@ -286,16 +300,25 @@ Fifteen variants per build:
 - **Translations:** KDE's and Qt's own catalogues are built in every language they ship. This
   ends `KF_SKIP_PO_PROCESSING`.
 
-**Libraries underneath** *(builder's call to complete, from each module's configure summary)*:
+**Libraries underneath**, completed from each module's configure summary and approved by the
+developer:
 
 - zlib, zstd, xz, bzip2, brotli
-- libpng, libjpeg-turbo, libwebp, libtiff where wanted, dav1d, libavif, libheif and its decoders,
-  libjxl with highway and lcms2
+- libpng, libjpeg-turbo, libwebp, libtiff, dav1d, libavif, libheif with libde265, libjxl with
+  highway and lcms2
+- for KImageFormats' further formats: OpenJPEG (JPEG 2000), OpenEXR with Imath, libdeflate and
+  OpenJPH, and LibRaw
 - HarfBuzz, FreeType, ICU, PCRE2, Hunspell
-- libintl (macOS and Windows)
-- **Linux only:** fontconfig and expat, libxkbcommon, libdbus, libcups, the speech-dispatcher
-  client, the Wayland protocols
-- FFmpeg
+- gettext's libintl and tools (macOS and Windows, built from source; on Windows with GNU
+  libiconv)
+- **Linux only:** fontconfig and expat, libxkbcommon, libdbus (linked by Qt), libcups with a
+  static OpenSSL, libcanberra with libvorbis, libogg and libltdl, the speech-dispatcher client,
+  the Wayland protocols
+- FFmpeg, with dav1d for AV1
+
+The complete register, with versions, licences, alternatives and the developer's decisions, is
+`docs/DEPENDENCIES.md`. QtPdf uses Chromium's bundled third-party libraries on every platform,
+not the platform's.
 
 **Data** (fetched, not built: upstream release files at pinned versions, checked against sha256
 values written in the pin table, and recorded in the SBOM as data):
@@ -342,8 +365,9 @@ dictionaries.
   | Window decorations | server-side, through `xdg-decoration` | client-side, qtwayland's `adwaita` plugin | server-side where offered, else qtwayland's `bradient` |
 
   On every desktop:
-  - Input methods use Wayland's `text-input-v3` and Qt's built-in IBus support. Fcitx5's Qt
-    plugin, built against our Qt, is a candidate on the dependency list.
+  - Input methods use Wayland's `text-input-v3`, Qt's built-in IBus support, and Fcitx 5's Qt
+    plugin (fcitx5-qt), built statically against our Qt, for Fcitx 5 where text-input does not
+    reach it, as on GNOME.
   - A window raised from a notification gets focus through `xdg-activation`, which KWindowSystem's
     Wayland back end, ported to a static plugin (§5.4), provides.
   - Breeze icons are built into the binary as a resource, so no icon is missing on a desktop
@@ -397,12 +421,16 @@ A layer's **identity** is a hash of:
 - its pin-table entries, patches and recipe code;
 - the identities of the layers beneath it;
 - the variant;
-- the environment: the container digest and the Xcode version, which are pinned, and on Windows
-  the MSVC toolset and Windows SDK versions the runner provides, read on the runner before the
-  identities are computed.
+- the environment: the container digest and the Xcode version, which are pinned; on Windows
+  the MSVC toolset and Windows SDK versions the runner provides; and on Linux the versions of
+  the packages the layer installs with apt. The apt packages carry no version in the pin table:
+  apt installs what the pinned image's archive offers that day. Like the MSVC versions, they are
+  read on a runner before the identities are computed, so a changed package rebuilds the layers
+  that use it instead of reusing a stale one.
 
 The runner image's own version is left out, because it changes weekly; anything it supplies that
-matters is pinned, or on Windows read and recorded, and so part of the identity. Every layer is
+matters is pinned, or read and recorded (MSVC on Windows, apt packages on Linux), and so part
+of the identity. Every layer is
 planned to finish well under the 6-hour limit on its slowest runner, with a job timeout set below
 it. The slowest runner is Windows x64, two to four times slower than the others on Qt; there the
 measured Qt modules suggest about 110 minutes for the whole Qt layer, so Qt stays one layer. Any
@@ -455,8 +483,10 @@ zganda's Renovate then opens the bump pull request.
   scanning), and both **CycloneDX 1.7** and **SPDX 3.0** are produced from it. A check confirms
   the two agree and that every element of CISA's 2026 minimum elements is present in each.
   - CycloneDX carries pedigree (patches and commits), formulation (the recipe, the flags and,
-    on Windows, the MSVC toolset and SDK the build used) and VEX statements for code left out,
-    such as FFmpeg's encoders.
+    on Windows, the MSVC toolset and SDK the build used, on Linux the apt packages installed and
+    their versions) and VEX statements for code left out, such as FFmpeg's encoders.
+  - Each document is checked by its format's own validator: CycloneDX CLI for CycloneDX, and
+    spdx3-validate, which also runs SPDX's SHACL shapes, for SPDX.
   - Components built but not run on hardware would be marked as such; with the levels chosen,
     there are none.
 - **Provenance:** GitHub artifact attestations for build provenance and for each SBOM, signed
@@ -499,13 +529,12 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
   request the developer approves, one per milestone (for example, the toolchain and base
   libraries on all five platforms). Nothing is published to GHCR before the first such merge.
 - **Dependencies:**
-  - The plan's first task works out the full list of underlying libraries and build tools, from
-    each module's configure summary and the spikes.
-  - Each entry gives its facts: version, licence, why it is needed, and the alternatives where
-    there is a choice.
-  - The developer approves that list before any layer is built. Anything found later goes to the
-    developer on its own.
-  - The repository keeps a dependency register in the manner of zganda's `docs/DEPENDENCIES.md`.
+  - The repository keeps a dependency register, `docs/DEPENDENCIES.md`, in the manner of
+    zganda's: every component, tool and apt package, worked out from each module's configure
+    summary and the spikes, with its version, licence, why it is needed, and the alternatives
+    where there is a choice.
+  - The developer has approved the list, deciding each entry that involved a choice; the register
+    records each decision. Anything found later goes to the developer on its own.
 
 ### 5.10 zganda's side
 
@@ -561,18 +590,21 @@ developer to check while reading:
 - porting KWindowSystem's Wayland back end and `KIconEnginePlugin` to static plugins (§5.4).
 
 Decided by the developer: MSVC and the Windows SDK unpinned (§5.1), OpenSSL on
-Linux only (§5.4), and the Kirigami patch that keeps QML's network access off (§5.4).
+Linux only (§5.4), the Kirigami patch that keeps QML's network access off (§5.4), and every
+entry of the dependency register that involved a choice, among them the system's GLib, libmount
+and libpulse and the directly linked libva on Linux (§5.3), apt packages without versions
+(§5.6), and Chromium's own libraries inside QtPdf (§5.4). `docs/DEPENDENCIES.md` records each.
 
 ## 8. Left to the builder
 
-- The full list of underlying libraries and each one's configure options, starting from what
-  every Qt and KDE module's configure summary asks for.
+- Each underlying library's configure options, within the register the developer approved.
 - How layers are cut, provided each finishes well within 6 hours on its slowest runner.
 - The exact OCI media types, tags and annotations; the layout of the index.
 - The full set of reproducibility flags per toolchain.
 - How the pinned Xcode is selected, and how the runner's MSVC toolset and Windows SDK are entered
   and recorded.
-- How the build tools are pinned: Python, Perl if any, nasm, meson, gperf, bison and flex.
+- How each build tool is pinned, within the places the register names (`mise.toml`, a
+  `[[tool]]` entry, or an `[[apt]]` package in the Linux container).
 - The mapping table from CISA's 2026 elements to fields in each format.
 
 ## 9. Unknowns
