@@ -15,7 +15,8 @@ export const refuse = (where: string, problem: string): never => {
   throw new RefusalError(`${where}: ${problem}`);
 };
 
-const parseToml = (content: string, path: string): unknown => {
+/** What a TOML text holds; a text that does not parse is refused, naming its file. */
+export const parseToml = (content: string, path: string): unknown => {
   try {
     return TOML.parse(content);
   } catch (error) {

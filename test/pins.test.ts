@@ -107,7 +107,7 @@ const REFUSALS: readonly (readonly [string, string, string, string])[] = [
   ["an unknown platform in an options key", "options_macos", "options_freebsd", "freebsd"],
   ["a missing license", 'license = "MIT"\n', "", "license"],
   ["a missing producer", 'producer = "The Alpha Project"\n', "", "producer"],
-  ["a missing purl", 'purl = "pkg:generic/alpha@1.2.3"\n', "", "purl"],
+  ["a missing purl", 'purl = "pkg:generic/alpha@{version}"\n', "", "purl"],
   ["no url and no assets", ALPHA_SOURCE, "", "url"],
 ];
 
@@ -141,6 +141,20 @@ test("readPins refuses a component with both `url` and `assets`", async () => {
 test("readPins refuses a name given twice, naming the file and the name", async () => {
   const text = changed(VALID, 'name = "beta"', 'name = "alpha"');
   await expectRefusal(loadPins(text), ["case.toml", "`alpha`", "twice"]);
+});
+
+test("readPins refuses a name given in two files, naming the second file", async () => {
+  const dir = await dirWith({ "a.toml": upTo(VALID, "beta"), "b.toml": upTo(VALID, "beta") });
+  await expectRefusal(readPins(dir, { forBuild: true }), ["b.toml", "`alpha`", "twice"]);
+});
+
+test("readPins refuses empty `assets`", async () => {
+  const assets = VALID.slice(
+    VALID.indexOf("assets.linux-x64.sha256"),
+    VALID.indexOf('producer = "The Gamma'),
+  );
+  const text = changed(VALID, assets, "assets = {}\n");
+  await expectRefusal(loadPins(text), ["case.toml", "`gamma`", "assets"]);
 });
 
 test("readPins refuses an empty sha256 for a build, and accepts it otherwise", async () => {

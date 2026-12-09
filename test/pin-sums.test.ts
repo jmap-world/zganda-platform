@@ -118,3 +118,26 @@ test("pin-sums refuses an empty sha256 with no url in its table", async () => {
   expect(stderr).toContain("base.toml:");
   expect(await textOf(dir, "base.toml")).toBe(base);
 });
+
+test("pin-sums refuses an empty sha256 in an inline table before it downloads, naming the entry", async () => {
+  const base = BASE_TABLE.replace(
+    "options = []\n",
+    'options = []\npatches = [{ file = "patches/one/fix.patch", sha256 = "" }]\n',
+  );
+  const dir = await dirWith({ "base.toml": base, "environment.toml": ENVIRONMENT });
+  const { code, stderr } = await pinSums(dir);
+  expect(code).not.toBe(SUCCESS);
+  expect(stderr).toContain("base.toml");
+  expect(stderr).toContain("`one`");
+  expect(stderr).toContain("patches");
+  expect(stderr).not.toContain("downloading");
+  expect(await textOf(dir, "base.toml")).toBe(base);
+});
+
+test("pin-sums does not read an array element on a line of its own as a table header", async () => {
+  const url = `url = "${BASE}/files/one-{version}.tar.gz"\n`;
+  const base = BASE_TABLE.replace(`${EMPTY}\n${url}`, `${EMPTY}\nomitted = [\n  ["x"]\n]\n${url}`);
+  const dir = await dirWith({ "base.toml": base, "environment.toml": ENVIRONMENT });
+  expect(await pinSums(dir)).toMatchObject({ code: SUCCESS });
+  expect(await textOf(dir, "base.toml")).toBe(base.replaceAll(EMPTY, FILLED));
+});

@@ -11,6 +11,7 @@
  */
 
 import { CryptoHasher, argv, fetch, write } from "bun";
+import { isTable, parseToml } from "./toml-table";
 import { readFile, readdir } from "node:fs/promises";
 import { RefusalError } from "./lib";
 import { expandUrl } from "./sources";
@@ -22,6 +23,7 @@ const FAILURE = 1;
 const NONE = 0;
 /** Lines are counted from 1 in messages, as editors count them. */
 const FIRST_LINE = 1;
+const SHA256_LENGTH = 64;
 
 /** A `version`, `url` or `sha256` key, plain or dotted (`assets.source.url`), with its string. */
 interface Key {
@@ -52,14 +54,29 @@ interface PinFile {
   readonly gaps: readonly Gap[];
 }
 
+/** Stands in for each checksum while a file is checked for one that cannot be filled. */
+const STAND_IN = "0".repeat(SHA256_LENGTH);
+
 const HEADER = /^\s*(?<open>\[\[?)\s*(?<name>[^\]]+?)\s*\]\]?\s*(?:#.*)?$/u;
 const KEY =
   /^\s*(?<prefix>(?:[A-Za-z0-9_-]+\.)*)(?<field>version|url|sha256)\s*=\s*"(?<value>[^"]*)"\s*(?:#.*)?$/u;
 
-/** What a line opens: a table, a sub-table, or nothing. */
-const headerOf = (line: string): "none" | "sub" | "table" => {
+/** What a line's strings and comment hide from the bracket count. */
+const STRINGS_AND_COMMENT = /"(?:[^"\\]|\\.)*"|'[^']*'|#.*$/gu;
+
+/** How many more arrays are open after a line than before it. */
+const depthChange = (line: string): number => {
+  const bare = line.replaceAll(STRINGS_AND_COMMENT, "");
+  return bare.split("[").length - bare.split("]").length;
+};
+
+/**
+ * What a line opens: a table, a sub-table, or nothing. Inside an array that spans lines (`depth`
+ * above zero) a line holding a bracketed element is a value, not a header.
+ */
+const headerOf = (line: string, depth: number): "none" | "sub" | "table" => {
   const match = HEADER.exec(line);
-  if (match === null) {
+  if (match === null || depth > NONE) {
     return "none";
   }
   const { open = "", name = "" } = match.groups ?? {};
@@ -78,12 +95,22 @@ const keyOf = (line: string, index: number): Key[] => {
   return [{ field, line: index, prefix, value }];
 };
 
+/** What each line opens, counting the arrays open at its start. */
+const headersOf = (lines: readonly string[]): ("none" | "sub" | "table")[] => {
+  let depth = NONE;
+  return lines.map((line) => {
+    const header = headerOf(line, depth);
+    depth += depthChange(line);
+    return header;
+  });
+};
+
 const blocksOf = (lines: readonly string[]): Block[] => {
-  const blocks: { sub: boolean; keys: Key[] }[] = [];
+  const headers = headersOf(lines);
   let current: { sub: boolean; keys: Key[] } = { keys: [], sub: false };
-  blocks.push(current);
+  const blocks = [current];
   for (const [index, line] of lines.entries()) {
-    const header = headerOf(line);
+    const header = headers[index] ?? "none";
     if (header !== "none") {
       current = { keys: [], sub: header === "sub" };
       blocks.push(current);
@@ -136,21 +163,13 @@ const sumOf = async (url: string): Promise<string> => {
   if (!response.ok || response.body === null) {
     throw new RefusalError(`${url}: the server answered ${String(response.status)}; fix the url`);
   }
-  const reader = response.body.getReader();
   const hasher = new CryptoHasher("sha256");
-  const drain = async (): Promise<void> => {
-    const chunk: { readonly done: boolean; readonly value?: unknown } = await reader.read();
-    if (chunk.done) {
-      return;
-    }
-    const { value } = chunk;
-    if (!(value instanceof Uint8Array)) {
+  for await (const chunk of response.body) {
+    if (!(chunk instanceof Uint8Array)) {
       throw new RefusalError(`${url}: the response is not a stream of bytes`);
     }
-    hasher.update(value);
-    await drain();
-  };
-  await drain();
+    hasher.update(chunk);
+  }
   return hasher.digest("hex");
 };
 
@@ -168,18 +187,70 @@ const sumsOf = async (urls: readonly string[]): Promise<Map<string, string>> => 
   return sums.set(first, sum);
 };
 
+/** The lines with each gap filled by the checksum of its address. */
+const filledLines = (pin: PinFile, sumFor: (url: string) => string): string[] => {
+  const filled = [...pin.lines];
+  for (const { line, url } of pin.gaps) {
+    filled[line] = (pin.lines[line] ?? "").replace('""', `"${sumFor(url)}"`);
+  }
+  return filled;
+};
+
+/** Where a key sits under another, as a dotted path. */
+const under = (at: string, key: string): string => {
+  if (at === "") {
+    return key;
+  }
+  return `${at}.${key}`;
+};
+
+/** The empty `sha256` values in a parsed TOML value, each with the entry it belongs to. */
+const emptySums = (value: unknown, at: string, entry: string): string[] => {
+  if (Array.isArray(value)) {
+    return value.flatMap((item: unknown, index) =>
+      emptySums(item, `${at}[${String(index)}]`, entry),
+    );
+  }
+  if (!isTable(value)) {
+    return [];
+  }
+  const { name } = value;
+  let owner = entry;
+  if (typeof name === "string") {
+    owner = name;
+  }
+  return Object.keys(value).flatMap((key) => {
+    const item = value[key];
+    if (key === "sha256" && item === "") {
+      return [`\`${under(at, key)}\` of \`${owner}\``];
+    }
+    return emptySums(item, under(at, key), owner);
+  });
+};
+
+/**
+ * Refuses a file with an empty checksum the line scan cannot fill, such as one inside an inline
+ * table, before anything is downloaded: filled, the file must hold no empty `sha256`.
+ */
+const refuseUnfillable = (pin: PinFile): void => {
+  const left = emptySums(parseToml(filledLines(pin, () => STAND_IN).join("\n"), pin.path), "", "");
+  if (left.length > NONE) {
+    throw new RefusalError(
+      `${pin.path}: pin-sums cannot fill ${left.join(", ")}; write each \`sha256 = ""\` on a line of its own, in the table of its \`url\``,
+    );
+  }
+};
+
 const readPinFile = async (path: string): Promise<PinFile> => {
   const content = await readFile(path, "utf8");
   const lines = content.split("\n");
-  return { gaps: gapsOf(path, lines), lines, path };
+  const pin = { gaps: gapsOf(path, lines), lines, path };
+  refuseUnfillable(pin);
+  return pin;
 };
 
 const writeSums = async (pin: PinFile, sums: Readonly<Record<string, string>>): Promise<void> => {
-  const filled = [...pin.lines];
-  for (const { line, url } of pin.gaps) {
-    filled[line] = (pin.lines[line] ?? "").replace('""', `"${sums[url] ?? ""}"`);
-  }
-  await write(pin.path, filled.join("\n"));
+  await write(pin.path, filledLines(pin, (url) => sums[url] ?? "").join("\n"));
   process.stdout.write(`${pin.path}: ${String(pin.gaps.length)} checksums written\n`);
 };
 

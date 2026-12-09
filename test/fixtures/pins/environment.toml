@@ -14,6 +14,7 @@ name = "pkgconf"
 version = "3.0.11"
 sha256 = "6666666666666666666666666666666666666666666666666666666666666666"
 url = "https://example.org/pkgconf-{version}.tar.xz"
+platforms = ["macos-arm64", "windows-x64"]
 jobs = ["base", "kde"]
 
 [[apt]]
