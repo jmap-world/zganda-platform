@@ -1,0 +1,378 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The base libraries: compression, images, text, fonts, and on Linux the desktop's services. One
+# [[component]] per release tarball. Every key is described by src/pins.ts, which reads this file.
+#
+# Renovate reads the `# renovate:` comment above each `version`, and its update empties the
+# `sha256` on the next line; `bun src/pin-sums.ts pins` then fills it from the new tarball. So the
+# comment, `version` and `sha256` stay together, in that order. `{version}` in `url` and `purl` is
+# the version; a component without `platforms` is built on every platform.
+
+[[component]]
+name = "zlib"
+layer = "base"
+# renovate: datasource=github-releases depName=madler/zlib extractVersion=^v(?<version>.+)$
+version = "1.4"
+sha256 = "4f11c512053d7bab8d9e9b89bde3575add3e4c50a383b42ef6cb837035fc5a7c"
+url = "https://github.com/madler/zlib/releases/download/v{version}/zlib-{version}.tar.xz"
+producer = "Jean-loup Gailly and Mark Adler"
+license = "Zlib"
+purl = "pkg:github/madler/zlib@v{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "zstd"
+layer = "base"
+# renovate: datasource=github-releases depName=facebook/zstd extractVersion=^v(?<version>.+)$
+version = "1.6.0"
+sha256 = "2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
+url = "https://github.com/facebook/zstd/releases/download/v{version}/zstd-{version}.tar.gz"
+producer = "Meta Platforms"
+license = "BSD-3-Clause OR GPL-2.0-only"
+purl = "pkg:github/facebook/zstd@v{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "xz"
+layer = "base"
+# renovate: datasource=github-releases depName=tukaani-project/xz extractVersion=^v(?<version>.+)$
+version = "5.8.5"
+sha256 = "753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2"
+url = "https://github.com/tukaani-project/xz/releases/download/v{version}/xz-{version}.tar.xz"
+producer = "The Tukaani Project"
+license = "0BSD"
+purl = "pkg:github/tukaani-project/xz@v{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "bzip2"
+layer = "base"
+# renovate: datasource=custom.html-index depName=bzip2 registryUrl=https://sourceware.org/pub/bzip2/ extractVersion=^bzip2-(?<version>[\d.]+)\.tar\.gz$
+version = "1.0.8"
+sha256 = "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"
+url = "https://sourceware.org/pub/bzip2/bzip2-{version}.tar.gz"
+producer = "Julian Seward"
+license = "bzip2-1.0.6"
+purl = "pkg:generic/bzip2@{version}"
+build = "configure"
+options = []
+
+[[component]]
+name = "brotli"
+layer = "base"
+# renovate: datasource=github-releases depName=google/brotli extractVersion=^v(?<version>.+)$
+version = "1.2.1"
+sha256 = "98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f"
+url = "https://github.com/google/brotli/archive/refs/tags/v{version}.tar.gz"
+producer = "Google"
+license = "MIT"
+purl = "pkg:github/google/brotli@v{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "libpng"
+layer = "base"
+# renovate: datasource=github-tags depName=pnggroup/libpng extractVersion=^v(?<version>.+)$
+version = "1.6.59"
+sha256 = "d80dd2a38a37f803cb9b6ac7b14bd6e74ddc3b654780a8380bdf93523fdb4389"
+url = "https://downloads.sourceforge.net/project/libpng/libpng16/{version}/libpng-{version}.tar.xz"
+producer = "The PNG Reference Library authors"
+license = "libpng-2.0"
+purl = "pkg:github/pnggroup/libpng@v{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "libjpeg-turbo"
+layer = "base"
+# renovate: datasource=github-releases depName=libjpeg-turbo/libjpeg-turbo
+version = "3.2.1"
+sha256 = "c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f"
+url = "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/{version}/libjpeg-turbo-{version}.tar.gz"
+producer = "The libjpeg-turbo Project"
+license = "IJG AND BSD-3-Clause AND Zlib"
+purl = "pkg:github/libjpeg-turbo/libjpeg-turbo@{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "freetype"
+layer = "base"
+# renovate: datasource=custom.html-index depName=freetype registryUrl=https://download.savannah.gnu.org/releases/freetype/ extractVersion=^freetype-(?<version>[\d.]+)\.tar\.xz$
+version = "2.15.0"
+sha256 = "93cd47eb719c325107f2d3cf087d06299e944c3b48a40b55537302304dea1dd5"
+url = "https://download.savannah.gnu.org/releases/freetype/freetype-{version}.tar.xz"
+producer = "The FreeType Project"
+license = "FTL OR GPL-2.0-or-later"
+purl = "pkg:generic/freetype@{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "harfbuzz"
+layer = "base"
+# renovate: datasource=github-releases depName=harfbuzz/harfbuzz
+version = "15.2.0"
+sha256 = "e2ec49090744383cdbe7df808c1cedaafba06a97be8dc4211fe546ba585f12cb"
+url = "https://github.com/harfbuzz/harfbuzz/releases/download/{version}/harfbuzz-{version}.tar.xz"
+producer = "The HarfBuzz authors"
+license = "MIT-Modern-Variant"
+purl = "pkg:github/harfbuzz/harfbuzz@{version}"
+build = "meson"
+options = []
+
+[[component]]
+name = "pcre2"
+layer = "base"
+# renovate: datasource=github-releases depName=PCRE2Project/pcre2 extractVersion=^pcre2-(?<version>.+)$
+version = "10.49"
+sha256 = "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384"
+url = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-{version}/pcre2-{version}.tar.bz2"
+producer = "The PCRE2 Project"
+license = "BSD-3-Clause WITH PCRE2-exception"
+purl = "pkg:github/pcre2project/pcre2@pcre2-{version}"
+build = "cmake"
+options = []
+
+[[component]]
+name = "expat"
+layer = "base"
+# renovate: datasource=custom.html-index depName=expat registryUrl=https://sourceforge.net/projects/expat/files/expat/ extractVersion=^/projects/expat/files/expat/(?<version>[\d.]+)/$
+version = "2.11.0"
+sha256 = "61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa"
+url = "https://downloads.sourceforge.net/project/expat/expat/{version}/expat-{version}.tar.xz"
+producer = "The Expat developers"
+license = "MIT"
+purl = "pkg:generic/expat@{version}"
+build = "cmake"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "fontconfig"
+layer = "base"
+# renovate: datasource=gitlab-tags depName=fontconfig/fontconfig registryUrl=https://gitlab.freedesktop.org
+version = "2.18.4"
+sha256 = "95013637eff5f81d4871dd16cd098c273264c16d0f9f0b27cc43b81b2794bee3"
+url = "https://gitlab.freedesktop.org/api/v4/projects/890/packages/generic/fontconfig/{version}/fontconfig-{version}.tar.xz"
+producer = "The fontconfig authors"
+license = "HPND-sell-variant"
+purl = "pkg:generic/fontconfig@{version}"
+build = "meson"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libxkbcommon"
+layer = "base"
+# renovate: datasource=github-tags depName=xkbcommon/libxkbcommon extractVersion=^xkbcommon-(?<version>.+)$
+version = "1.13.2"
+sha256 = "acc4d5f7c3cbba5f9f8d08d8bdbeede84ecede46792f47929aa9321873385528"
+url = "https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-{version}.tar.gz"
+producer = "The xkbcommon authors"
+license = "MIT AND X11"
+purl = "pkg:github/xkbcommon/libxkbcommon@xkbcommon-{version}"
+build = "meson"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libdbus"
+layer = "base"
+# renovate: datasource=custom.html-index depName=dbus registryUrl=https://dbus.freedesktop.org/releases/dbus/ extractVersion=^dbus-(?<version>[\d.]+)\.tar\.xz$
+version = "1.16.6"
+sha256 = "b22886548ec21a2a8347b47f32f0b97ec911c4cac86c421dc1e9ac52ed4d354a"
+url = "https://dbus.freedesktop.org/releases/dbus/dbus-{version}.tar.xz"
+producer = "The D-Bus authors"
+license = "AFL-2.1 OR GPL-2.0-or-later"
+purl = "pkg:generic/dbus@{version}"
+build = "meson"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libcups"
+layer = "base"
+# renovate: datasource=github-releases depName=OpenPrinting/cups extractVersion=^v(?<version>.+)$
+version = "2.4.20"
+sha256 = "ab4d9cd7f3e58060091d2b24972223d6401675f11c49b65abf4f6ef31dea22ff"
+url = "https://github.com/OpenPrinting/cups/releases/download/v{version}/cups-{version}-source.tar.gz"
+producer = "OpenPrinting"
+license = "Apache-2.0 WITH LLVM-exception"
+purl = "pkg:github/openprinting/cups@v{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "openssl"
+layer = "base"
+# renovate: datasource=github-releases depName=openssl/openssl extractVersion=^openssl-(?<version>.+)$
+version = "4.1.1"
+sha256 = "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
+url = "https://github.com/openssl/openssl/releases/download/openssl-{version}/openssl-{version}.tar.gz"
+producer = "The OpenSSL Project"
+license = "Apache-2.0"
+purl = "pkg:github/openssl/openssl@openssl-{version}"
+build = "configure"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "speech-dispatcher"
+layer = "base"
+# renovate: datasource=github-releases depName=brailcom/speechd
+version = "0.12.1"
+sha256 = "b14a5238d287d2dcce4dd42bbd66ca65fa228e7e683708267f7b34036f7ba4b4"
+url = "https://github.com/brailcom/speechd/releases/download/{version}/speech-dispatcher-{version}.tar.gz"
+producer = "Brailcom"
+license = "LGPL-2.1-or-later"
+purl = "pkg:github/brailcom/speechd@{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "dotconf"
+layer = "base"
+# renovate: datasource=github-tags depName=williamh/dotconf extractVersion=^v(?<version>.+)$
+version = "1.4.1"
+sha256 = "5922c46cacf99b2ecc4853d28a2bda4a489292e73276e604bd9cba29dfca892d"
+url = "https://github.com/williamh/dotconf/archive/refs/tags/v{version}.tar.gz"
+producer = "The dotconf authors"
+license = "LGPL-2.1-or-later"
+purl = "pkg:github/williamh/dotconf@v{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libsndfile"
+layer = "base"
+# renovate: datasource=github-releases depName=libsndfile/libsndfile
+version = "1.2.2"
+sha256 = "3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e"
+url = "https://github.com/libsndfile/libsndfile/releases/download/{version}/libsndfile-{version}.tar.xz"
+producer = "The libsndfile authors"
+license = "LGPL-2.1-or-later"
+purl = "pkg:github/libsndfile/libsndfile@{version}"
+build = "cmake"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "hunspell"
+layer = "base"
+# renovate: datasource=github-releases depName=hunspell/hunspell extractVersion=^v(?<version>.+)$
+version = "1.7.6"
+sha256 = "9c650ace31d4d8cc1da925a9507c3de1d50f1a54857af2f72429f517d5d53467"
+url = "https://github.com/hunspell/hunspell/releases/download/v{version}/hunspell-{version}.tar.gz"
+producer = "The Hunspell authors"
+license = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
+purl = "pkg:github/hunspell/hunspell@v{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libcanberra"
+layer = "base"
+# renovate: datasource=custom.html-index depName=libcanberra registryUrl=https://0pointer.de/lennart/projects/libcanberra/ extractVersion=^libcanberra-(?<version>[\d.]+)\.tar\.xz$
+version = "0.30"
+sha256 = "c2b671e67e0c288a69fc33dc1b6f1b534d07882c2aceed37004bf48c601afa72"
+url = "https://0pointer.de/lennart/projects/libcanberra/libcanberra-{version}.tar.xz"
+producer = "Lennart Poettering"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/libcanberra@{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libvorbis"
+layer = "base"
+# renovate: datasource=github-releases depName=xiph/vorbis extractVersion=^v(?<version>.+)$
+version = "1.3.7"
+sha256 = "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
+url = "https://downloads.xiph.org/releases/vorbis/libvorbis-{version}.tar.xz"
+producer = "Xiph.Org Foundation"
+license = "BSD-3-Clause"
+purl = "pkg:github/xiph/vorbis@v{version}"
+build = "cmake"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libogg"
+layer = "base"
+# renovate: datasource=github-releases depName=xiph/ogg extractVersion=^v(?<version>.+)$
+version = "1.3.6"
+sha256 = "5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061"
+url = "https://downloads.xiph.org/releases/ogg/libogg-{version}.tar.xz"
+producer = "Xiph.Org Foundation"
+license = "BSD-3-Clause"
+purl = "pkg:github/xiph/ogg@v{version}"
+build = "cmake"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libltdl"
+layer = "base"
+# renovate: datasource=custom.html-index depName=libtool registryUrl=https://ftp.gnu.org/gnu/libtool/ extractVersion=^libtool-(?<version>[\d.]+)\.tar\.xz$
+version = "2.6.2"
+sha256 = "2ef1067c16c97db930fd740cc9bc3d3ba9a583804ae5ac42cc3e8719e49e191e"
+url = "https://ftp.gnu.org/gnu/libtool/libtool-{version}.tar.xz"
+producer = "The GNU Project"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/libtool@{version}"
+build = "autotools"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "wayland-protocols"
+layer = "base"
+# renovate: datasource=gitlab-tags depName=wayland/wayland-protocols registryUrl=https://gitlab.freedesktop.org
+version = "1.50"
+sha256 = "4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5"
+url = "https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/{version}/downloads/wayland-protocols-{version}.tar.xz"
+producer = "The Wayland project"
+license = "MIT"
+purl = "pkg:generic/wayland-protocols@{version}"
+build = "meson"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "gettext"
+layer = "base"
+# renovate: datasource=custom.html-index depName=gettext registryUrl=https://ftp.gnu.org/gnu/gettext/ extractVersion=^gettext-(?<version>[\d.]+)\.tar\.xz$
+version = "1.0"
+sha256 = "71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7"
+url = "https://ftp.gnu.org/gnu/gettext/gettext-{version}.tar.xz"
+producer = "The GNU Project"
+license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
+purl = "pkg:generic/gettext@{version}"
+build = "autotools"
+options = []
+platforms = ["macos-arm64", "windows-x64", "windows-arm64"]
+
+[[component]]
+name = "libiconv"
+layer = "base"
+# renovate: datasource=custom.html-index depName=libiconv registryUrl=https://ftp.gnu.org/gnu/libiconv/ extractVersion=^libiconv-(?<version>[\d.]+)\.tar\.gz$
+version = "1.19.1"
+sha256 = "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab"
+url = "https://ftp.gnu.org/gnu/libiconv/libiconv-{version}.tar.gz"
+producer = "The GNU Project"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/libiconv@{version}"
+build = "autotools"
+options = []
+platforms = ["windows-x64", "windows-arm64"]

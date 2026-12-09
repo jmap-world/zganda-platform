@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# A pin table with checksums to fill. The tests serve every file under @BASE@/files/ and replace
+# @BASE@ with the server's address.
+
+[[component]]
+name = "one"
+layer = "base"
+# renovate: datasource=github-releases depName=example/one
+version = "1.0.0"
+sha256 = ""
+url = "@BASE@/files/one-{version}.tar.gz"
+producer = "One"
+license = "MIT"
+purl = "pkg:generic/one@1.0.0"
+build = "cmake"
+options = []
+
+# Two assets written as dotted keys: one to fill, one already set, which must stay as it is.
+[[component]]
+name = "two"
+layer = "toolchain"
+# renovate: datasource=github-releases depName=example/two
+version = "6.140.0"
+assets.source.sha256 = ""
+assets.linux-x64.sha256 = "8888888888888888888888888888888888888888888888888888888888888888"
+assets.source.url = "@BASE@/files/{minor}/two-{version}.src.tar.xz"
+assets.linux-x64.url = "@BASE@/files/two-{version}-linux-x64.tar.zst"
+producer = "Two"
+license = "MIT"
+purl = "pkg:generic/two@6.140.0"
+build = "llvm-release"
+options = []
+
+# An asset written as a table of its own.
+[component.assets.windows-x64]
+url = "@BASE@/files/two-{version}-windows-x64.tar.zst"
+sha256 = ""

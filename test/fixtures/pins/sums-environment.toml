@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# An environment with checksums to fill, served as sums.toml's files are.
+
+# renovate: datasource=docker depName=ubuntu
+linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+xcode = "26.6"
+source_date_epoch = 1767225600
+
+[[tool]]
+name = "tool"
+# renovate: datasource=github-tags depName=example/tool
+version = "3.0.11"
+sha256 = ""
+url = "@BASE@/files/tool-{version}.tar.xz"
+jobs = ["base"]
+
+[[schema]]
+name = "schema"
+url = "@BASE@/files/schema.json"
+sha256 = ""

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The toolchain: LLVM's official release build, one archive per platform, and its source, from
+# which libc++, libc++abi and libunwind are built with the platform's hardening on Linux. On
+# Windows only `llvm-readobj` and `llvm-nm` are taken from it, for the checks. Every archive has a
+# detached OpenPGP signature (`<url>.sig`), checked against keys/llvm-release-keys.asc, and a
+# Sigstore bundle (`<url>.jsonl`). The macOS and Linux archives are zstd with a 1 GiB window,
+# which `zstd -d` reads only with `--long=30` or more.
+#
+# Renovate's update of `version` empties the six `assets.<key>.sha256` lines beneath it, which
+# must stay in this order: source, macos-arm64, linux-x64, linux-arm64, windows-x64,
+# windows-arm64. `bun src/pin-sums.ts pins` then fills them from the new release.
+
+[[component]]
+name = "llvm"
+layer = "toolchain"
+# renovate: datasource=github-releases depName=llvm/llvm-project extractVersion=^llvmorg-(?<version>.+)$
+version = "23.1.5"
+assets.source.sha256 = "fb50b1eac93ddeb3aa8dab4cfe324dff74f4a9c2bdee6160c9e36188f8d06a6e"
+assets.macos-arm64.sha256 = "503de30ef90311e0b143623801b19af2250adac6d69faed65ad0051170202e3b"
+assets.linux-x64.sha256 = "c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065"
+assets.linux-arm64.sha256 = "830ceb70edf63849ce66e97bf85310a3bf2bdd04c860a9f2fa4ef1560e290cef"
+assets.windows-x64.sha256 = "b2be33385ddc86e83511417a060de927ae8b09d1f3017cc3cdce5c73cd5029d7"
+assets.windows-arm64.sha256 = "cb523582d9fe00862c5584ce5f7715f963037c11bba95181fa98425f48e06863"
+assets.source.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/llvm-project-{version}.src.tar.xz"
+assets.macos-arm64.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/LLVM-{version}-macOS-ARM64.tar.zst"
+assets.linux-x64.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/LLVM-{version}-Linux-X64.tar.zst"
+assets.linux-arm64.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/LLVM-{version}-Linux-ARM64.tar.zst"
+assets.windows-x64.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/clang+llvm-{version}-x86_64-pc-windows-msvc.tar.zst"
+assets.windows-arm64.url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{version}/clang+llvm-{version}-aarch64-pc-windows-msvc.tar.zst"
+producer = "The LLVM Project"
+license = "Apache-2.0 WITH LLVM-exception"
+purl = "pkg:github/llvm/llvm-project@llvmorg-{version}"
+build = "llvm-release"
+options = []

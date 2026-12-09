@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# An environment the tests load as it is, and change one line at a time to see each refusal.
+
+# renovate: datasource=docker depName=ubuntu
+linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+xcode = "26.6"
+source_date_epoch = 1767225600
+
+[[tool]]
+name = "pkgconf"
+# renovate: datasource=github-tags depName=pkgconf/pkgconf
+version = "3.0.11"
+sha256 = "6666666666666666666666666666666666666666666666666666666666666666"
+url = "https://example.org/pkgconf-{version}.tar.xz"
+jobs = ["base", "kde"]
+
+[[apt]]
+name = "libc6-dev"
+jobs = ["toolchain", "smoke"]
+
+[[schema]]
+name = "cyclonedx-1.7"
+url = "https://example.org/bom-1.7.schema.json"
+sha256 = "7777777777777777777777777777777777777777777777777777777777777777"

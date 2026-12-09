@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# A pin table the tests load as it is, and change one line at a time to see each refusal.
+
+[[component]]
+name = "alpha"
+layer = "base"
+# renovate: datasource=github-releases depName=example/alpha
+version = "1.2.3"
+sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
+url = "https://example.org/alpha-{version}.tar.xz"
+producer = "The Alpha Project"
+license = "MIT"
+purl = "pkg:generic/alpha@1.2.3"
+cpe = "cpe:2.3:a:example:alpha:1.2.3:*:*:*:*:*:*:*"
+build = "cmake"
+options = ["-DCOMMON=ON"]
+options_linux = ["-DOS=linux"]
+options_release = ["-DKIND=release"]
+options_linux-x64 = ["-DPLATFORM=linux-x64"]
+options_macos = ["-DOS=macos"]
+patches = [
+  { file = "patches/alpha/fix.patch", sha256 = "2222222222222222222222222222222222222222222222222222222222222222" },
+]
+omitted = ["the network back end"]
+
+[[component]]
+name = "beta"
+layer = "base"
+# renovate: datasource=github-tags depName=example/beta
+version = "6.140.0"
+sha256 = "3333333333333333333333333333333333333333333333333333333333333333"
+url = "https://example.org/{minor}/{version}/beta-{version}.tar.xz"
+producer = "The Beta Project"
+license = "Zlib"
+purl = "pkg:generic/beta@6.140.0"
+build = "meson"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "gamma"
+layer = "toolchain"
+# renovate: datasource=github-releases depName=example/gamma
+version = "2.0.1"
+assets.linux-x64.sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
+assets.macos-arm64.sha256 = "5555555555555555555555555555555555555555555555555555555555555555"
+assets.linux-x64.url = "https://example.org/gamma-{version}-linux-x64.tar.zst"
+assets.macos-arm64.url = "https://example.org/gamma-{version}-macos-arm64.tar.zst"
+producer = "The Gamma Project"
+license = "Apache-2.0"
+purl = "pkg:generic/gamma@2.0.1"
+build = "llvm-release"
+options = []
