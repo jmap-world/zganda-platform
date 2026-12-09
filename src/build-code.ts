@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { RefusalError, sha256File } from "./lib";
+import { isTable, readTable } from "./toml-table";
+import { Glob } from "bun";
+import { join } from "node:path/posix";
+
+/**
+ * The files whose content decides the bytes a layer's build produces: every file under `src/`
+ * but those that publish, describe, plan or check the builds without changing them. An entry
+ * that starts with `!` takes files out.
+ */
+export const BUILD_CODE: readonly string[] = [
+  "src/**",
+  "!src/sbom/**",
+  "!src/oci.ts",
+  "!src/publish.ts",
+  "!src/compare.ts",
+  "!src/smoke.ts",
+  "!src/desktop.ts",
+  "!src/plan.ts",
+  "!src/blocked.ts",
+  "!src/pin-sums.ts",
+  "!src/checks/hardening.ts",
+  "!src/checks/needs.ts",
+  "!src/checks/llvm.ts",
+  "!src/checks/ffmpeg.ts",
+];
+
+/**
+ * The tools of mise.toml's `[tools]` that a build runs, each named by its key or by the last part
+ * of its key, lowercased (`aqua:Kitware/CMake` is `cmake`). The other tools check the repository
+ * and never touch a build, so a new version of one rebuilds nothing.
+ */
+export const BUILD_TOOLS: readonly string[] = ["bun", "cmake", "ninja", "uv"];
+
+/** What a repository gives every layer's identity: its build code and its build tools. */
+export interface Repository {
+  readonly root: string;
+  /** Repository path → sha256, for each file `BUILD_CODE` selects. */
+  readonly code: Readonly<Record<string, string>>;
+  /** Name in `BUILD_TOOLS` → the version mise.toml pins. */
+  readonly tools: Readonly<Record<string, string>>;
+}
+
+const EXCLUDE = "!";
+const NONE = 0;
+const ONE = 1;
+const LAST = -1;
+
+/** The files under `root` that the globs match, with `/` between the parts of each path. */
+const scanAll = async (root: string, globs: readonly string[]): Promise<string[]> => {
+  const scans = await Promise.all(
+    globs.map(async (glob) => {
+      const paths = await Array.fromAsync(
+        new Glob(glob).scan({ cwd: root, dot: true, onlyFiles: true }),
+      );
+      return paths;
+    }),
+  );
+  return scans.flat().map((path) => path.replaceAll("\\", "/"));
+};
+
+/** The repository paths `BUILD_CODE` selects, sorted. */
+const codePaths = async (root: string): Promise<string[]> => {
+  const [included, excluded] = await Promise.all([
+    scanAll(
+      root,
+      BUILD_CODE.filter((glob) => !glob.startsWith(EXCLUDE)),
+    ),
+    scanAll(
+      root,
+      BUILD_CODE.filter((glob) => glob.startsWith(EXCLUDE)).map((glob) =>
+        glob.slice(EXCLUDE.length),
+      ),
+    ),
+  ]);
+  const left = new Set(included).difference(new Set(excluded));
+  return [...left].toSorted();
+};
+
+/** Repository path → sha256, for each of the paths. */
+export const sumsOf = async (
+  root: string,
+  paths: readonly string[],
+): Promise<Record<string, string>> => {
+  const sums = await Promise.all(
+    paths.map(async (path) => {
+      const sum = await sha256File(join(root, path));
+      return [path, sum] as const;
+    }),
+  );
+  return Object.fromEntries(sums);
+};
+
+/** The last part of a mise tool key, lowercased: `aqua:Kitware/CMake` gives `cmake`. */
+const shortName = (key: string): string => (key.split(/[:/]/u).at(LAST) ?? key).toLowerCase();
+
+/** The version mise.toml pins for each tool of `BUILD_TOOLS`. */
+const buildToolVersions = async (root: string): Promise<Record<string, string>> => {
+  const path = join(root, "mise.toml");
+  const { tools = {} } = await readTable(path);
+  if (!isTable(tools)) {
+    throw new RefusalError(`${path}: \`[tools]\` is not a table`);
+  }
+  return Object.fromEntries(
+    BUILD_TOOLS.map((name) => {
+      const keys = Object.keys(tools).filter((key) => key === name || shortName(key) === name);
+      const [key = ""] = keys;
+      const { [key]: version } = tools;
+      if (keys.length !== ONE || typeof version !== "string") {
+        throw new RefusalError(
+          `${path}: build tool \`${name}\` must be one key of \`[tools]\` with a version string`,
+        );
+      }
+      return [name, version];
+    }),
+  );
+};
+
+/** The build code and build tools of the repository at `root`. */
+export const readRepository = async (root: string): Promise<Repository> => {
+  const paths = await codePaths(root);
+  if (paths.length === NONE) {
+    throw new RefusalError(`${root} holds no build code under src/: pass the repository's root`);
+  }
+  const [code, tools] = await Promise.all([sumsOf(root, paths), buildToolVersions(root)]);
+  return { code, root, tools };
+};
