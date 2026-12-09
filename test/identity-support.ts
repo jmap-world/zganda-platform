@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import type { Component, Environment, LayerName, Tool } from "../src/pins";
+import {
+  type IdentityInputs,
+  type IdentitySources,
+  type MsvcProbe,
+  type Probed,
+  allIdentities,
+  belowKeys,
+  gatherInputs,
+} from "../src/identity";
+import { changed, sumOf } from "./pins-support";
+import { dirname, join } from "node:path/posix";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { layerNamed } from "../src/layers";
+import { tmpdir } from "node:os";
+import { variantById } from "../src/platform";
+
+/** Everything identities are computed from, as plain values a test can change one at a time. */
+export interface World {
+  readonly pins: readonly Component[];
+  readonly env: Environment;
+  readonly probed: Probed;
+  /** Repository path → content. */
+  readonly files: Readonly<Record<string, string>>;
+  /** What the identities below are made from. */
+  readonly belowSeed: string;
+}
+
+export const MISE = `[tools]
+bun = "1.4.5"
+"aqua:Kitware/CMake" = "4.5.1"
+"aqua:ninja-build/ninja" = "1.13.2"
+"aqua:astral-sh/uv" = "0.13.13"
+"aqua:rhysd/actionlint" = "1.7.12"
+"pipx:reuse" = "6.3.0"
+`;
+
+const ALPHA: Component = {
+  build: "cmake",
+  layer: "base",
+  license: "MIT",
+  name: "alpha",
+  options: ["-DCOMMON=ON"],
+  optionsBy: { linux: ["-DOS=linux"] },
+  patches: [{ file: "patches/alpha/fix.patch", sha256: sumOf("2") }],
+  producer: "The Alpha Project",
+  purl: "pkg:generic/alpha@1.2.3",
+  sha256: sumOf("1"),
+  url: "https://example.org/alpha-{version}.tar.xz",
+  version: "1.2.3",
+};
+
+const QT: Component = {
+  build: "qt",
+  layer: "qt",
+  license: "LGPL-3.0-only",
+  name: "qtbase",
+  options: ["-DFEATURE_xcb=OFF"],
+  optionsBy: {},
+  patches: [],
+  producer: "The Qt Company",
+  purl: "pkg:generic/qtbase@6.11.1",
+  sha256: sumOf("3"),
+  url: "https://example.org/qtbase-{version}.tar.xz",
+  version: "6.11.1",
+};
+
+export const BASE_WORLD: World = {
+  belowSeed: "first",
+  env: {
+    apt: [
+      { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
+      { jobs: ["qt"], name: "libdbus-1-dev" },
+    ],
+    linuxContainer:
+      "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+    schemas: [],
+    sourceDateEpoch: 1_767_225_600,
+    tools: [
+      {
+        jobs: ["base", "kde"],
+        name: "pkgconf",
+        platforms: ["macos-arm64", "windows-x64", "windows-arm64"],
+        sha256: sumOf("6"),
+        url: "https://example.org/pkgconf-{version}.tar.xz",
+        version: "3.0.11",
+      },
+      {
+        assets: {
+          "linux-arm64": { sha256: sumOf("8"), url: "https://example.org/gen-{version}-a.zip" },
+          "linux-x64": { sha256: sumOf("7"), url: "https://example.org/gen-{version}-x.zip" },
+        },
+        jobs: ["base"],
+        name: "generator",
+        version: "2.1",
+      },
+    ],
+    xcode: "26.6",
+  },
+  files: {
+    "mise.toml": MISE,
+    "patches/alpha/fix.patch": "--- a/x\n+++ b/x\n",
+    "src/flags.ts": "export const level = 1;\n",
+    "src/plan.ts": "export const plan = 1;\n",
+    "src/sbom/model.ts": "export const model = 1;\n",
+  },
+  pins: [ALPHA, QT],
+  probed: {
+    apt: {
+      "linux-arm64": { packages: { "libc6-dev": "2.39-0ubuntu8.4", "libdbus-1-dev": "1.14.10-4" } },
+      "linux-x64": { packages: { "libc6-dev": "2.39-0ubuntu8.4", "libdbus-1-dev": "1.14.10-4" } },
+    },
+    msvc: {
+      "windows-arm64": {
+        msvcFullVersion: "195237029",
+        vcToolsVersion: "14.52.37029",
+        windowsSdkVersion: "10.0.26100.0",
+      },
+      "windows-x64": {
+        msvcFullVersion: "195237029",
+        vcToolsVersion: "14.52.37029",
+        windowsSdkVersion: "10.0.26100.0",
+      },
+    },
+  },
+};
+
+const made: string[] = [];
+const FIRST = 0;
+
+/** A fresh repository holding the files, removed by `removeRepos`. */
+export const repoOf = async (files: Readonly<Record<string, string>>): Promise<string> => {
+  const root = await mkdtemp(join(tmpdir(), "identity-test-"));
+  made.push(root);
+  await Promise.all(
+    Object.keys(files).map(async (path) => {
+      await mkdir(dirname(join(root, path)), { recursive: true });
+      await writeFile(join(root, path), files[path] ?? "");
+    }),
+  );
+  return root;
+};
+
+export const removeRepos = async (): Promise<void> => {
+  const roots = made.splice(FIRST);
+  await Promise.all(
+    roots.map(async (root) => {
+      await rm(root, { force: true, recursive: true });
+    }),
+  );
+};
+
+/** A copy of a value with some of its fields replaced. */
+export const merged = <Value extends object>(
+  base: Value,
+  change: Readonly<Partial<Value>>,
+): Value => Object.assign(globalThis.structuredClone(base), change);
+
+/** The world with one file's content replaced. */
+export const withFile = (world: World, path: string, content: string): World =>
+  merged(world, {
+    files: Object.assign(globalThis.structuredClone(world.files), { [path]: content }),
+  });
+
+/** The sources of a world's identities, in a fresh repository holding its files. */
+export const sourcesOf = async (world: World): Promise<IdentitySources> => {
+  const repoRoot = await repoOf(world.files);
+  return { env: world.env, pins: world.pins, probed: world.probed, repoRoot };
+};
+
+/** The inputs of one layer for one variant, or for none, with made-up identities below. */
+export const inputsIn = async (
+  world: World,
+  name: LayerName,
+  variantId?: string,
+): Promise<IdentityInputs> => {
+  const layer = layerNamed(name);
+  const sources = await sourcesOf(world);
+  if (typeof variantId !== "string") {
+    return gatherInputs(layer, Object.assign(sources, { below: {} }));
+  }
+  const variant = variantById(variantId);
+  const below = Object.fromEntries(
+    belowKeys(layer, variant).map((key) => [key, `${world.belowSeed} ${key}`]),
+  );
+  return gatherInputs(layer, Object.assign(sources, { below }), variant);
+};
+
+/** Every identity of the world. */
+export const identitiesOf = async (world: World): Promise<Map<string, string>> => {
+  const sources = await sourcesOf(world);
+  return allIdentities(sources);
+};
+
+/** The world with the component `alpha` changed. */
+export const withAlpha = (world: World, change: Readonly<Partial<Component>>): World =>
+  merged(world, {
+    pins: world.pins.map((entry) => {
+      if (entry.name !== "alpha") {
+        return entry;
+      }
+      return merged(entry, change);
+    }),
+  });
+
+/** The world with one `[[tool]]` changed. */
+export const withTool = (world: World, name: string, change: Readonly<Partial<Tool>>): World =>
+  merged(world, {
+    env: merged(world.env, {
+      tools: world.env.tools.map((tool) => {
+        if (tool.name !== name) {
+          return tool;
+        }
+        return merged(tool, change);
+      }),
+    }),
+  });
+
+/** The world with the MSVC probe of windows-x64 changed. */
+export const withMsvc = (world: World, change: Readonly<Partial<MsvcProbe>>): World => {
+  const { "windows-x64": probe } = world.probed.msvc;
+  if (!probe) {
+    throw new Error("the world has no MSVC probe of windows-x64");
+  }
+  const msvc = merged(world.probed.msvc, { "windows-x64": merged(probe, change) });
+  return merged(world, { probed: merged(world.probed, { msvc }) });
+};
+
+/** The world with the version the apt probe of linux-x64 read for one package changed. */
+export const withApt = (world: World, change: Readonly<Record<string, string>>): World => {
+  const { "linux-x64": probe } = world.probed.apt;
+  if (!probe) {
+    throw new Error("the world has no apt probe of linux-x64");
+  }
+  const apt = merged(world.probed.apt, {
+    "linux-x64": { packages: merged(probe.packages, change) },
+  });
+  return merged(world, { probed: merged(world.probed, { apt }) });
+};
+
+/** The world with mise.toml's version of one build tool changed. */
+export const withBuildTool = (world: World, name: string): World => {
+  const line = MISE.split("\n").find((entry) =>
+    new RegExp(`^"?(?:[^"]*[:/])?${name}"? = `, "iu").test(entry),
+  );
+  if (typeof line !== "string") {
+    throw new TypeError(`mise.toml has no line for ${name}`);
+  }
+  return withFile(world, "mise.toml", changed(MISE, line, line.replace(/"[^"]+"$/u, '"0.0.1"')));
+};
