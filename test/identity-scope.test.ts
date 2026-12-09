@@ -3,6 +3,7 @@
 
 import {
   BASE_WORLD,
+  LOCK,
   MISE,
   type World,
   identitiesOf,
@@ -19,12 +20,15 @@ import { changed, sumOf } from "./pins-support";
 import type { Component } from "../src/pins";
 import { EXCLUDED_MODULES } from "./component-fixture";
 import { file } from "bun";
+import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
+import { runtimePackages } from "../src/runtime-packages";
 
 afterAll(removeRepos);
 
 const IDENTITY_COUNT = 102;
 const NONE = 0;
+const LAST = -1;
 
 /** The `<layer>@<key>` entries whose identity differs between the two worlds. */
 const differing = async (first: World, second: World): Promise<string[]> => {
@@ -126,11 +130,50 @@ test.each(DESCRIPTIONS)(
   },
 );
 
-test("package.json has no runtime dependencies, which the build code would load", async () => {
-  const manifest: unknown = await file(join(import.meta.dir, "..", "package.json")).json();
-  expect(manifest).not.toHaveProperty("dependencies");
+test.each([
+  ["a run-time package", '"packer@1.0.0", "", {', '"packer@1.0.1", "", {'],
+  ["a package a run-time package needs", '"sha512-helper"', '"sha512-other"'],
+])("a new version of %s changes every identity", async (_what, from, to) => {
+  const keys = await differing(
+    BASE_WORLD,
+    withFile(BASE_WORLD, "bun.lock", changed(LOCK, from, to)),
+  );
+  expect(keys).toHaveLength(IDENTITY_COUNT);
+});
+
+test("a new version of a development package changes no identity", async () => {
+  const lock = changed(LOCK, '"linter@2.0.0"', '"linter@2.1.0"');
+  expect(await differing(BASE_WORLD, withFile(BASE_WORLD, "bun.lock", lock))).toHaveLength(NONE);
+});
+
+/** A JSON file of the repository, as a table. */
+const jsonAt = async (...path: readonly string[]): Promise<Readonly<Record<string, unknown>>> => {
+  const found: unknown = await file(join(import.meta.dir, "..", ...path)).json();
+  if (!isTable(found)) {
+    throw new TypeError(`${path.join("/")} is not a JSON object`);
+  }
+  return found;
+};
+
+test("package.json's only run-time dependency is tar-stream, with no optional or peer ones", async () => {
+  const manifest = await jsonAt("package.json");
+  const { dependencies } = manifest;
+  expect(isTable(dependencies) && Object.keys(dependencies)).toEqual(["tar-stream"]);
   expect(manifest).not.toHaveProperty("optionalDependencies");
   expect(manifest).not.toHaveProperty("peerDependencies");
+});
+
+test("the packages hashed are those installed for package.json's dependencies", async () => {
+  const packages = await runtimePackages(join(import.meta.dir, ".."));
+  const installed = await Promise.all(
+    Object.keys(packages).map(async (key) => {
+      const { version } = await jsonAt("node_modules", key, "package.json");
+      return [key, `${String(version)} ${String(packages[key]).split(" ").at(LAST)}`];
+    }),
+  );
+  expect(Object.fromEntries(installed)).toEqual(packages);
+  expect(Object.keys(packages)).toContain("tar-stream");
+  expect(Object.keys(packages)).toContain("streamx");
 });
 
 test("changing a component asset's download address leaves every identity unchanged", async () => {

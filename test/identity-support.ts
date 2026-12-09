@@ -44,6 +44,23 @@ bun = "1.4.5"
 "pipx:reuse" = "6.3.0"
 `;
 
+/** A Bun lockfile: `packer` and its dependency `helper` are loaded at run time; `linter` is not. */
+export const LOCK = `{
+  "lockfileVersion": 1,
+  "workspaces": {
+    "": {
+      "dependencies": { "packer": "1.0.0" },
+      "devDependencies": { "linter": "2.0.0" },
+    },
+  },
+  "packages": {
+    "helper": ["helper@3.1.0", "", {}, "sha512-helper"],
+    "linter": ["linter@2.0.0", "", {}, "sha512-linter"],
+    "packer": ["packer@1.0.0", "", { "dependencies": { "helper": "^3.0.0" } }, "sha512-packer"],
+  }
+}
+`;
+
 const BASE_ENV: Environment = {
   apt: [
     { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
@@ -83,6 +100,7 @@ export const BASE_WORLD: World = {
   files: Object.assign(
     Object.fromEntries(EXCLUDED_MODULES.map((path) => [path, "export const machinery = 1;\n"])),
     {
+      "bun.lock": LOCK,
       "mise.toml": MISE,
       "patches/alpha/fix.patch": "--- a/x\n+++ b/x\n",
       "src/flags.ts": "export const level = 1;\n",

@@ -21,6 +21,9 @@ export const ENVIRONMENT_KEYS = {
 /** The prefix of a build tool's key: `mise:<name>` → the version mise.toml pins. */
 export const MISE_KEY_PREFIX = "mise:";
 
+/** The prefix of a run-time package's key: `npm:<lock key>` → `<version> <integrity>`. */
+export const PACKAGE_KEY_PREFIX = "npm:";
+
 /**
  * The prefix of a `[[tool]]`'s keys: `tool:<name>` → its version, and
  * `tool:<name>` + `TOOL_SHA256_SUFFIX` → its checksums.
@@ -40,10 +43,22 @@ const toolSums = ({ assets = {}, sha256 = "" }: Readonly<Tool>): string => {
     .join(" ");
 };
 
+/** Each key of a record with a prefix put before it. */
+const prefixed = (
+  prefix: string,
+  record: Readonly<Record<string, string>>,
+): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(record).map(([key, value]: readonly [string, string]) => [
+      `${prefix}${key}`,
+      value,
+    ]),
+  );
+
 /**
- * What every layer's environment holds: the epoch, the build tools of mise.toml, and each
- * `[[tool]]` the layer's jobs install. A tool limited to some platforms counts for a layer of a
- * platform only when that platform is one of them.
+ * What every layer's environment holds: the epoch, the build tools of mise.toml, the packages
+ * the build code loads, and each `[[tool]]` the layer's jobs install. A tool limited to some
+ * platforms counts for a layer of a platform only when that platform is one of them.
  */
 const commonEnvironment = (
   layer: LayerName,
@@ -51,12 +66,11 @@ const commonEnvironment = (
   platform?: PlatformId,
 ): Record<string, string> => {
   const { env, repository } = sources;
-  const found: Record<string, string> = {
-    [ENVIRONMENT_KEYS.sourceDateEpoch]: String(env.sourceDateEpoch),
-  };
-  for (const [name, version] of Object.entries(repository.tools)) {
-    found[`${MISE_KEY_PREFIX}${name}`] = version;
-  }
+  const found = Object.assign(
+    prefixed(MISE_KEY_PREFIX, repository.tools),
+    prefixed(PACKAGE_KEY_PREFIX, repository.packages),
+    { [ENVIRONMENT_KEYS.sourceDateEpoch]: String(env.sourceDateEpoch) },
+  );
   const installed = env.tools.filter(
     (tool) =>
       tool.jobs.includes(layer) &&

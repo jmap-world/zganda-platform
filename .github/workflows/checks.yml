@@ -53,3 +53,49 @@ jobs:
       - run: just ci
         env:
           GITHUB_TOKEN: ${{ github.token }}
+
+  # The tests on Windows, inside the runner's own MSVC environment, which the Windows builds use.
+  tests-windows-arm64:
+    name: tests (windows-11-arm)
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
+      # everything on D:.
+      - name: Put the temporary directory on drive D
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+
+      - run: mise exec -- bun install --frozen-lockfile
+
+      # vcvarsall.bat reports success even when the toolset it was asked for is missing, leaving
+      # VCToolsVersion unset and no cl.exe on PATH, so both variables are checked after it. Its
+      # environment is read back through `set` into this PowerShell session.
+      - name: Enter the MSVC environment and run the tests
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          cmd /c "`"$vcvars`" arm64 >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2])
+            }
+          }
+          if (-not $env:VCToolsVersion) { throw 'vcvarsall.bat set no VCToolsVersion: the MSVC toolset is missing' }
+          if (-not $env:WindowsSDKVersion) { throw 'vcvarsall.bat set no WindowsSDKVersion: the Windows SDK is missing' }
+          Write-Output "MSVC toolset $env:VCToolsVersion, Windows SDK $env:WindowsSDKVersion"
+          mise exec -- bun test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

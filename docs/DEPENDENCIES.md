@@ -321,6 +321,22 @@ Pinned in `smoke/Cargo.lock` (Task 20).
 | `cxx` | 1.0.205, 2026-10-11 | <https://github.com/dtolnay/cxx> | MIT OR Apache-2.0 | The C++ bridge under CXX-Qt | Approved 2026-12-10 |
 | `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build` | git revision `2e0365c0a18e216b408c484d7a8d80360ddce839` (2026-11-17), the one zganda pins | <https://github.com/KDAB/cxx-qt> | MIT OR Apache-2.0 | The smoke program is built the way zganda is (§5.8) | **Decided 2026-12-10:** zganda's git revision. Lost: the crates.io release 0.10.0 |
 
+## The scripts' packages
+
+The npm packages the driver loads at run time, pinned in `package.json` and `bun.lock`. Their
+resolved versions and integrity hashes are part of every layer's identity, because they write
+the layer archives. The development packages (Oxlint, Oxfmt, tsrs, `@types/bun`) were approved
+with Task 1 and change no build.
+
+| Package | Version judged | Upstream | Licence | Why | Alternatives; status |
+| --- | --- | --- | --- | --- | --- |
+| tar-stream | 3.3.0, 2026-11-23 | <https://github.com/mafintosh/tar-stream> | MIT | Writes and reads the layer archives as streams, with every header field set by the driver, so that the same files give the same bytes (§5.6) | **Decided 2026-12-10:** tar-stream, replacing `Bun.Archive`. Bun 1.4.5's `Bun.Archive` stamps each entry with the current time, stores every mode as `0644`, writes `Bun.file()` entries empty, and holds the whole archive in memory. Lost: normalising `Bun.Archive`'s headers in our own code; the system `tar` |
+
+tar-stream brings, at the versions `bun.lock` resolves: streamx, fast-fifo, b4a, text-decoder,
+events-universal and teex (MIT or Apache-2.0, by the same authors), and bare-fs with bare-events,
+bare-path, bare-stream, bare-url and bare-buffer (Apache-2.0), which serve the Bare runtime;
+under Bun, Node's own `fs` and `events` are loaded instead.
+
 ## How a later task records what it adds
 
 A component, tool or package found after this approval goes to the developer on its own (§5.9),

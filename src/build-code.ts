@@ -5,6 +5,7 @@ import { RefusalError, run, sha256File } from "./lib";
 import { isTable, readTable } from "./toml-table";
 import { Glob } from "bun";
 import { join } from "node:path/posix";
+import { runtimePackages } from "./runtime-packages";
 
 /**
  * The files whose content decides the bytes a layer's build produces: every file git tracks under
@@ -28,12 +29,14 @@ export const BUILD_CODE: readonly string[] = [
   "!src/checks/needs.ts",
   "!src/checks/llvm.ts",
   "!src/checks/ffmpeg.ts",
+  "!src/checks/relocatable.ts",
   "!src/identity.ts",
   "!src/build-code.ts",
   "!src/layer-environment.ts",
   "!src/probe.ts",
   "!src/apt-probe.ts",
   "!src/build-pin.ts",
+  "!src/runtime-packages.ts",
 ];
 
 /**
@@ -43,13 +46,18 @@ export const BUILD_CODE: readonly string[] = [
  */
 export const BUILD_TOOLS: readonly string[] = ["bun", "cmake", "ninja", "uv"];
 
-/** What a repository gives every layer's identity: its build code and its build tools. */
+/**
+ * What a repository gives every layer's identity: its build code, its build tools and the
+ * packages the build code loads.
+ */
 export interface Repository {
   readonly root: string;
   /** Repository path → sha256, for each file `BUILD_CODE` selects. */
   readonly code: Readonly<Record<string, string>>;
   /** Name in `BUILD_TOOLS` → the version mise.toml pins. */
   readonly tools: Readonly<Record<string, string>>;
+  /** Lock key → `<version> <integrity>` of each package the build code loads at run time. */
+  readonly packages: Readonly<Record<string, string>>;
 }
 
 const EXCLUDE = "!";
@@ -125,7 +133,7 @@ const buildToolVersions = async (root: string): Promise<Record<string, string>> 
   );
 };
 
-/** The build code and build tools of the repository at `root`. */
+/** The build code, build tools and run-time packages of the repository at `root`. */
 export const readRepository = async (root: string): Promise<Repository> => {
   const paths = await codePaths(root);
   if (paths.length === NONE) {
@@ -133,6 +141,10 @@ export const readRepository = async (root: string): Promise<Repository> => {
       `git tracks no build code under ${root}/src: pass the repository's root`,
     );
   }
-  const [code, tools] = await Promise.all([sumsOf(root, paths), buildToolVersions(root)]);
-  return { code, root, tools };
+  const [code, tools, packages] = await Promise.all([
+    sumsOf(root, paths),
+    buildToolVersions(root),
+    runtimePackages(root),
+  ]);
+  return { code, packages, root, tools };
 };
