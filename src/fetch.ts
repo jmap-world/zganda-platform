@@ -97,8 +97,11 @@ const isDirectory = async (path: string): Promise<boolean> => {
   try {
     const found = await stat(path);
     return found.isDirectory();
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissing(error)) {
+      return false;
+    }
+    throw error;
   }
 };
 
@@ -140,10 +143,18 @@ interface PatchTarget {
 const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): Promise<void> => {
   const { name, repoRoot, sourceRoot } = target;
   const path = join(repoRoot, patch.file);
+  if (patch.sha256 === NO_SUM) {
+    throw new RefusalError(
+      `patch ${patch.file} of \`${name}\` has no pinned sha256; run \`bun src/pin-sums.ts pins\``,
+    );
+  }
   const actual = await sumIfPresent(path);
+  if (actual === NO_SUM) {
+    throw new RefusalError(`patch ${patch.file} of \`${name}\` is missing: ${path}`);
+  }
   if (actual !== patch.sha256) {
     throw new RefusalError(
-      `patch ${patch.file} of \`${name}\` has sha256 ${actual || "(missing)"}, but the pin is ${patch.sha256}; re-pin it`,
+      `patch ${patch.file} of \`${name}\` has sha256 ${actual}, but the pin is ${patch.sha256}; re-pin it`,
     );
   }
   await run(["git", "apply", "-p1", path], {

@@ -148,6 +148,24 @@ test("applyPatches refuses a patch whose hash differs, before applying it", asyn
   expect(await readFile(join(tree, "hello.txt"), "utf8")).toBe("hello\n");
 });
 
+test("applyPatches refuses a patch with an empty pin, naming it", async () => {
+  const { repo, tree } = await treeWithPatch(PATCH);
+  const error = await rejection(
+    applyPatches(componentWith([{ file: "fix.patch", sha256: "" }]), tree, repo),
+  );
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining("fix.patch"));
+});
+
+test("applyPatches refuses a patch file that is missing, naming it", async () => {
+  const { repo, sum, tree } = await treeWithPatch(PATCH);
+  const error = await rejection(
+    applyPatches(componentWith([{ file: "gone.patch", sha256: sum }]), tree, repo),
+  );
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining("gone.patch"));
+});
+
 test("applyPatches refuses a patch that does not apply, naming it", async () => {
   const bad = PATCH.replace("-hello", "-absent");
   const { repo, sum, tree } = await treeWithPatch(bad);
