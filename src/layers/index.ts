@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import type { BuildContext, FlagsView } from "../recipes";
+import type { LayerName } from "../pins";
+import type { Toolchain } from "../flags";
+import type { Variant } from "../platform";
+
+/** What a layer's prefix is packed from, after its components are built. */
+export interface PackContext {
+  readonly prefix: string;
+  readonly variant?: Variant;
+  readonly flags?: FlagsView;
+  readonly toolchain?: Toolchain;
+}
+
+/** The work a layer does around its recipes, which no build system does for it. */
+export interface LayerHook {
+  /** Runs once a component's source is unpacked and patched, before anything is configured. */
+  readonly beforeComponent?: (ctx: BuildContext) => Promise<void>;
+  /** Runs once a component is installed, while its build tree still exists. */
+  readonly afterComponent?: (ctx: BuildContext) => Promise<void>;
+  /** Runs once every component is installed and checked, before the layer is packed. */
+  readonly beforePack?: (ctx: PackContext) => Promise<void>;
+}
+
+/** The hooks of each layer that has any. */
+export const HOOKS: Readonly<Partial<Record<LayerName, LayerHook>>> = {};

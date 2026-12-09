@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { RefusalError } from "./lib";
+import process from "node:process";
 
 export type PlatformId =
   | "macos-arm64"
@@ -114,3 +115,24 @@ export const variantById = (id: string): Variant => {
 /** The variants built on one platform, in the order of `VARIANTS`. */
 export const variantsOf = (platform: PlatformId): Variant[] =>
   VARIANTS.filter((variant) => variant.platform === platform);
+
+const HOST_PLATFORMS: Readonly<Record<string, PlatformId>> = {
+  "darwin-arm64": "macos-arm64",
+  "linux-arm64": "linux-arm64",
+  "linux-x64": "linux-x64",
+  "win32-arm64": "windows-arm64",
+  "win32-x64": "windows-x64",
+};
+
+/** The platform this process runs on, or a refusal: every platform builds natively. */
+export const hostPlatform = (
+  host: Readonly<{ platform: string; arch: string }> = process,
+): PlatformId => {
+  const { [`${host.platform}-${host.arch}`]: found } = HOST_PLATFORMS;
+  if (!found) {
+    throw new RefusalError(
+      `this machine (${host.platform}, ${host.arch}) is none of the platforms: ${Object.values(HOST_PLATFORMS).join(", ")}`,
+    );
+  }
+  return found;
+};

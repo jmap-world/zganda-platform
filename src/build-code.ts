@@ -44,7 +44,14 @@ export const BUILD_CODE: readonly string[] = [
  * of its key, lowercased (`aqua:Kitware/CMake` is `cmake`). The other tools check the repository
  * and never touch a build, so a new version of one rebuilds nothing.
  */
-export const BUILD_TOOLS: readonly string[] = ["bun", "cmake", "ninja", "uv"];
+export const BUILD_TOOLS: readonly string[] = [
+  "bun",
+  "cmake",
+  "ninja",
+  "uv",
+  "python",
+  "pipx:meson",
+];
 
 /**
  * What a repository gives every layer's identity: its build code, its build tools and the

@@ -18,13 +18,19 @@ export class RefusalError extends Error {
 export interface RunOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
+  /**
+   * Passes the command's standard output on to ours instead of returning it: a build prints far
+   * more than is worth holding in memory, and its progress is what a failed job's log needs.
+   */
+  readonly showOutput?: boolean;
 }
 
 /**
  * Runs a command, directly and not through a shell, so that a name such as `rm` is the system's
- * tool and not a shell builtin. Returns its standard output. What the command writes to its error
- * stream is passed on to ours, so a failing tool's own message is seen. A command that cannot
- * start, or that exits with a non-zero code, is refused with an error naming it.
+ * tool and not a shell builtin. Returns its standard output, unless `showOutput` passes it on.
+ * What the command writes to its error stream is passed on to ours, so a failing tool's own
+ * message is seen. A command that cannot start, or that exits with a non-zero code, is refused
+ * with an error naming it.
  */
 export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promise<string> => {
   const name = cmd.join(" ");
@@ -33,9 +39,20 @@ export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promis
     ...Object.entries(opts.env ?? {}),
   ]);
   const finished = async (): Promise<{ code: number; stdout: string }> => {
+    const cwd = opts.cwd ?? process.cwd();
+    if (opts.showOutput === true) {
+      const shown = spawn({
+        cmd: [...cmd],
+        cwd,
+        env: environment,
+        stderr: "inherit",
+        stdout: "inherit",
+      });
+      return { code: await shown.exited, stdout: "" };
+    }
     const child = spawn({
       cmd: [...cmd],
-      cwd: opts.cwd ?? process.cwd(),
+      cwd,
       env: environment,
       stderr: "inherit",
       stdout: "pipe",

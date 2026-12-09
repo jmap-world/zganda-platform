@@ -17,6 +17,11 @@ bun = "1.4.5"
 "aqua:casey/just" = "1.59.0"
 # mise's pipx backend shells out to this uv, so it is listed before the pipx tools.
 "aqua:astral-sh/uv" = "0.13.13"
+# The Python that Meson and the builds' own generators run on: python-build-standalone, which has
+# a build for every platform, Windows on Arm included.
+python = "3.15.2"
+# The build tool of the libraries that use Meson.
+"pipx:meson" = "1.12.1"
 # REUSE compliance.
 "pipx:reuse" = "6.3.0"
 # Workflow lint.

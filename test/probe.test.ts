@@ -11,6 +11,7 @@ import {
 import { DPKG, LIBC6_DEV_CLOSURE } from "./apt-fixture";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
+import { parseProbed } from "../src/probe";
 
 // What `cl` prints with no arguments, after vcvarsall, on windows-2025.
 const BANNER = `Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029 for x64
@@ -107,4 +108,33 @@ test("aptVersionsOf gives the union of the closures, keyed for the environment",
   expect(versions[`${APT_KEY_PREFIX}libsystemd0`]).toBe("255.4-1ubuntu8.6");
   expect(Object.keys(aptVersionsOf(probe, ["libc6-dev"]))).toHaveLength(LIBC6_DEV_CLOSURE.length);
   expect(() => aptVersionsOf(probe, ["zlib1g"])).toThrow("zlib1g");
+});
+
+test("parseProbed reads back the JSON of the probes it was written from", () => {
+  const probed = {
+    apt: { "linux-arm64": readAptProbe(DPKG, [LIBC6_DEV, LIBDBUS_DEV]) },
+    msvc: {
+      "windows-x64": readProbe({ VCToolsVersion: "14.52.37029", WindowsSDKVersion: SDK }, BANNER),
+    },
+  };
+  expect(parseProbed(JSON.stringify(probed), "probed.json")).toEqual(probed);
+});
+
+test.each([
+  ["no msvc object", { apt: {} }],
+  ["an apt probe for a platform without apt", { apt: { "macos-arm64": {} }, msvc: {} }],
+  [
+    "a closure that is not a list of names",
+    { apt: { "linux-x64": { closures: { libfoo: [true] }, packages: {} } }, msvc: {} },
+  ],
+  [
+    "a version that is not a string",
+    { apt: { "linux-x64": { closures: {}, packages: { libfoo: true } } }, msvc: {} },
+  ],
+  [
+    "an MSVC probe without its SDK",
+    { apt: {}, msvc: { "windows-arm64": { msvcFullVersion: "1", vcToolsVersion: "1" } } },
+  ],
+] as const)("parseProbed refuses %s", (_what, value) => {
+  expect(() => parseProbed(JSON.stringify(value), "probed.json")).toThrow(RefusalError);
 });

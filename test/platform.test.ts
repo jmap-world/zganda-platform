@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { PLATFORMS, VARIANTS, variantById, variantsOf } from "../src/platform";
+import { PLATFORMS, VARIANTS, hostPlatform, variantById, variantsOf } from "../src/platform";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
 
@@ -80,4 +80,14 @@ test("variantsOf returns the variants of one platform", () => {
       .toSorted(),
   ).toEqual(["macos-arm64-debug", "macos-arm64-release-apple-m1"]);
   expect(variantsOf("linux-x64")).toHaveLength(LINUX_X64_VARIANT_COUNT);
+});
+
+test("hostPlatform names the platform of a Node platform and architecture", () => {
+  expect(hostPlatform({ arch: "arm64", platform: "darwin" })).toBe("macos-arm64");
+  expect(hostPlatform({ arch: "x64", platform: "linux" })).toBe("linux-x64");
+  expect(hostPlatform({ arch: "arm64", platform: "win32" })).toBe("windows-arm64");
+});
+
+test("hostPlatform refuses a machine that is none of the platforms", () => {
+  expect(() => hostPlatform({ arch: "x64", platform: "darwin" })).toThrow(RefusalError);
 });
