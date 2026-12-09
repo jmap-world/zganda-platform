@@ -9,6 +9,7 @@ import {
   removeRepos,
   withAlpha,
   withBuildTool,
+  withComponent,
   withDpkg,
   withFile,
   withMsvc,
@@ -45,6 +46,41 @@ const CHANGES: readonly Change[] = [
     change: (world) => withAlpha(world, { sha256: sumOf("9") }),
     variant: LINUX,
     what: "a component's sha256",
+  },
+  {
+    change: (world) => withAlpha(world, { build: "meson" }),
+    variant: LINUX,
+    what: "a component's build system",
+  },
+  {
+    change: (world) => withAlpha(world, { name: "alpha-ng" }),
+    variant: LINUX,
+    what: "a component's name",
+  },
+  {
+    change: (world) =>
+      withComponent(world, "delta", {
+        assets: {
+          "linux-arm64": {
+            sha256: sumOf("d"),
+            url: "https://example.org/delta-{version}-a.tar.xz",
+          },
+          "linux-x64": { sha256: sumOf("f"), url: "https://example.org/delta-{version}-x.tar.xz" },
+        },
+      }),
+    variant: LINUX,
+    what: "the sha256 of a component's asset",
+  },
+  {
+    change: (world) => withComponent(world, "delta", { omitted: ["the examples", "the tests"] }),
+    variant: LINUX,
+    what: "a component's omitted features",
+  },
+  {
+    change: (world) =>
+      withComponent(world, "delta", { platforms: ["linux-x64", "linux-arm64", "macos-arm64"] }),
+    variant: LINUX,
+    what: "a component's platforms",
   },
   {
     change: (world) => withAlpha(world, { options: ["-DCOMMON=OFF"] }),
