@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import type { AssetKey, Component } from "./pins";
+import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
+import { PLATFORMS, type PlatformId, type Variant } from "./platform";
+import { RefusalError, inOrder, run } from "./lib";
+import { applyPatches, fetchSource, unpackSource } from "./fetch";
+import { dirname, join } from "node:path/posix";
+import { mkdir, rm } from "node:fs/promises";
+import type { LayerHook } from "./layers/index";
+import type { Toolchain } from "./flags";
+import { bannerOf } from "./build-inputs";
+import { which } from "bun";
+
+/** What every component of one layer's build shares. */
+export interface LayerBuild {
+  /** The variant the layer is built as; absent for a layer of every platform. */
+  readonly built?: Variant;
+  readonly flags?: FlagsView;
+  readonly toolchain?: Toolchain;
+  readonly prefix: string;
+  readonly work: string;
+  readonly cache: string;
+  readonly repoRoot: string;
+  readonly epoch: number;
+  readonly jobs: number;
+  readonly hook: LayerHook;
+}
+
+const LINE_BREAK = /\r?\n/u;
+const VERSION_LINE = /[Vv]ersion/u;
+
+/** The absolute path of a program on PATH, with forward slashes, or a refusal naming it. */
+const onPath = (name: string): string => {
+  const found = which(name);
+  if (typeof found !== "string") {
+    throw new RefusalError(`\`${name}\` is not on PATH: run vcvarsall.bat <x64|arm64> first`);
+  }
+  return found.replaceAll("\\", "/");
+};
+
+/** Whether a layer is built for a Windows variant. */
+export const isWindowsBuild = (built?: Variant): boolean => {
+  if (!built) {
+    return false;
+  }
+  return PLATFORMS[built.platform].os === "windows";
+};
+
+/** The asset a layer's components are downloaded as: the platform's, or the source. */
+export const assetKeyOf = (built?: Variant): AssetKey => {
+  if (!built) {
+    return "source";
+  }
+  return built.platform;
+};
+
+/**
+ * The programs of the toolchain layer in a prefix, by absolute path. On Windows the layer holds no
+ * compiler: MSVC is the runner's, and vcvarsall put it on PATH.
+ */
+export const layerToolchain = (prefix: string, platform: PlatformId): Toolchain => {
+  if (PLATFORMS[platform].os === "windows") {
+    const cl = onPath("cl");
+    const lib = onPath("lib");
+    const dumpbin = onPath("dumpbin");
+    return {
+      ar: lib,
+      cc: cl,
+      cxx: cl,
+      nm: dumpbin,
+      ranlib: lib,
+      readobj: dumpbin,
+      root: dirname(cl),
+    };
+  }
+  const bin = join(prefix, "bin");
+  return {
+    ar: join(bin, "llvm-ar"),
+    cc: join(bin, "clang"),
+    cxx: join(bin, "clang++"),
+    nm: join(bin, "llvm-nm"),
+    ranlib: join(bin, "llvm-ranlib"),
+    readobj: join(bin, "llvm-readobj"),
+    root: prefix,
+  };
+};
+
+/** What a compiler prints about itself: `--version` for clang, the banner for MSVC's `cl`. */
+const printedBy = async (compiler: string, windows: boolean): Promise<string> => {
+  if (windows) {
+    const banner = await bannerOf(compiler);
+    return banner;
+  }
+  const printed = await run([compiler, "--version"]);
+  return printed;
+};
+
+/** The line of what a compiler prints that names its version. */
+const versionOf = async (compiler: string, windows: boolean): Promise<string> => {
+  const printed = await printedBy(compiler, windows);
+  const lines = printed.split(LINE_BREAK).map((line) => line.trim());
+  const [first = ""] = lines;
+  return lines.find((line) => VERSION_LINE.test(line)) ?? first;
+};
+
+/** The compilers a layer was built with, each as the version it reports. */
+export const compilersOf = async (build: LayerBuild): Promise<Record<string, string>> => {
+  const { built, toolchain } = build;
+  if (!toolchain) {
+    return {};
+  }
+  const windows = isWindowsBuild(built);
+  const [cc, cxx] = await Promise.all([
+    versionOf(toolchain.cc, windows),
+    versionOf(toolchain.cxx, windows),
+  ]);
+  return { cc, cxx };
+};
+
+/** The context a recipe and the hooks see for one component. */
+const contextOf = (
+  build: LayerBuild,
+  component: Component,
+  dirs: Readonly<{ source: string; build: string }>,
+): BuildContext => {
+  const shared = {
+    build: dirs.build,
+    component,
+    epoch: build.epoch,
+    jobs: build.jobs,
+    prefix: build.prefix,
+    source: dirs.source,
+  };
+  const { built: variant, flags, toolchain } = build;
+  if (variant && flags && toolchain) {
+    return Object.assign(shared, { flags, toolchain, variant });
+  }
+  return shared;
+};
+
+/** Runs the steps of a recipe one after another, each on what the one before it left. */
+const runSteps = async (steps: readonly Step[]): Promise<void> => {
+  const ran: string[] = [];
+  const running = inOrder(steps, async (step) => {
+    await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
+    return step.cmd.join(" ");
+  });
+  for await (const command of running) {
+    ran.push(command);
+  }
+};
+
+/** Unpacks and patches a component's source, and makes its empty build tree. */
+const prepare = async (build: LayerBuild, component: Component): Promise<BuildContext> => {
+  const { built, cache, repoRoot, work } = build;
+  const archive = await fetchSource(component, assetKeyOf(built), cache);
+  const source = await unpackSource(archive, join(work, component.name, "source"));
+  await applyPatches(component, source, repoRoot);
+  const tree = join(work, component.name, "build");
+  await mkdir(tree, { recursive: true });
+  return contextOf(build, component, { build: tree, source });
+};
+
+/**
+ * Fetches, unpacks, patches, builds and installs one component into the prefix, with the layer's
+ * hooks around its recipe, then deletes its source and build trees, which a large layer has no
+ * room to keep.
+ */
+export const buildComponent = async (build: LayerBuild, component: Component): Promise<void> => {
+  const recipe = recipeOf(component);
+  const { afterComponent, beforeComponent } = build.hook;
+  const ctx = await prepare(build, component);
+  if (beforeComponent) {
+    await beforeComponent(ctx);
+  }
+  await runSteps(recipe(ctx));
+  if (afterComponent) {
+    await afterComponent(ctx);
+  }
+  await rm(join(build.work, component.name), { force: true, recursive: true });
+};

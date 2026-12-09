@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The environment of the layer the build test builds. Its one apt package is installed on every
+# Linux runner, so that the test reads a real dependency closure there.
+
+linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+xcode = "26.6"
+source_date_epoch = 1767225600
+
+[[apt]]
+name = "libc6-dev"
+jobs = ["base"]

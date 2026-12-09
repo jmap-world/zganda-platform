@@ -3,6 +3,7 @@
 
 import type { AptProbe } from "./apt-probe";
 import { RefusalError } from "./lib";
+import { isTable } from "./toml-table";
 
 export {
   APT_KEY_PREFIX,
@@ -84,3 +85,103 @@ export const readProbe = (
   vcToolsVersion: vcvar(env, "VCToolsVersion"),
   windowsSdkVersion: vcvar(env, "WindowsSDKVersion"),
 });
+
+const MSVC_FIELDS = ["vcToolsVersion", "windowsSdkVersion", "msvcFullVersion"] as const;
+
+const refuseProbed = (where: string, problem: string): never => {
+  throw new RefusalError(`${where} is not a probe: ${problem}`);
+};
+
+/** A JSON object whose every value is a string. */
+const stringsOf = (value: unknown, where: string, what: string): Record<string, string> => {
+  if (!isTable(value)) {
+    return refuseProbed(where, `${what} must be an object`);
+  }
+  const found: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry !== "string") {
+      refuseProbed(where, `${what}.${key} must be a string`);
+    }
+    found[key] = String(entry);
+  }
+  return found;
+};
+
+const msvcOf = (value: unknown, where: string): MsvcProbe => {
+  const fields = stringsOf(value, where, "an MSVC probe");
+  const [vcToolsVersion = "", windowsSdkVersion = "", msvcFullVersion = ""] = MSVC_FIELDS.map(
+    (field) => fields[field] ?? refuseProbed(where, `an MSVC probe needs \`${field}\``),
+  );
+  return { msvcFullVersion, vcToolsVersion, windowsSdkVersion };
+};
+
+const isNames = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) && value.every((member) => typeof member === "string");
+
+/** Each `[[apt]]` package → the package names of its closure. */
+const closuresOf = (value: unknown, where: string): Record<string, string[]> => {
+  if (!isTable(value)) {
+    return refuseProbed(where, "an apt probe's `closures` must be an object");
+  }
+  const lists: Record<string, string[]> = {};
+  for (const [name, members] of Object.entries(value)) {
+    if (!isNames(members)) {
+      return refuseProbed(where, `the closure of \`${name}\` must be a list of package names`);
+    }
+    lists[name] = [...members];
+  }
+  return lists;
+};
+
+const aptOf = (value: unknown, where: string): AptProbe => {
+  if (!isTable(value)) {
+    return refuseProbed(where, "an apt probe must be an object");
+  }
+  return {
+    closures: closuresOf(value["closures"], where),
+    packages: stringsOf(value["packages"], where, "an apt probe's `packages`"),
+  };
+};
+
+/** Each platform's probe of one kind, refusing a platform that has none of that kind. */
+const probesOf = <Probe>(
+  value: unknown,
+  where: string,
+  kind: Readonly<{
+    name: string;
+    platforms: readonly string[];
+    read: (probe: unknown, where: string) => Probe;
+  }>,
+): Record<string, Probe> => {
+  if (!isTable(value)) {
+    return refuseProbed(where, `it needs an \`${kind.name}\` object`);
+  }
+  const found: Record<string, Probe> = {};
+  for (const [platform, probe] of Object.entries(value)) {
+    if (!kind.platforms.includes(platform)) {
+      refuseProbed(where, `\`${platform}\` has no ${kind.name} probe`);
+    }
+    found[platform] = kind.read(probe, where);
+  }
+  return found;
+};
+
+/** The probes of every platform, from the JSON the probe jobs' results were assembled into. */
+export const parseProbed = (text: string, where: string): Probed => {
+  const parsed: unknown = JSON.parse(text);
+  if (!isTable(parsed)) {
+    return refuseProbed(where, "it needs `apt` and `msvc` objects");
+  }
+  return {
+    apt: probesOf(parsed["apt"], where, {
+      name: "apt",
+      platforms: ["linux-x64", "linux-arm64"],
+      read: aptOf,
+    }),
+    msvc: probesOf(parsed["msvc"], where, {
+      name: "msvc",
+      platforms: ["windows-x64", "windows-arm64"],
+      read: msvcOf,
+    }),
+  };
+};

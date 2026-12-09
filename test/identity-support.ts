@@ -40,6 +40,8 @@ bun = "1.4.5"
 "aqua:Kitware/CMake" = "4.5.1"
 "aqua:ninja-build/ninja" = "1.13.2"
 "aqua:astral-sh/uv" = "0.13.13"
+python = "3.15.2"
+"pipx:meson" = "1.12.1"
 "aqua:rhysd/actionlint" = "1.7.12"
 "pipx:reuse" = "6.3.0"
 `;

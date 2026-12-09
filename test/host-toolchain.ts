@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { dirname, join } from "node:path/posix";
+import { realpath, stat } from "node:fs/promises";
+import type { Toolchain } from "../src/flags";
+import process from "node:process";
+import { run } from "../src/lib";
+import { which } from "bun";
+
+/** The absolute path of a program on PATH, or a refusal that names it. */
+const onPath = (name: string): string => {
+  const found = which(name);
+  if (found === null) {
+    throw new Error(`\`${name}\` is not on PATH: the build test needs the host's compiler`);
+  }
+  return found.replaceAll("\\", "/");
+};
+
+const exists = async (path: string): Promise<boolean> => {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The path of one of Xcode's programs. */
+const xcrunFind = async (name: string): Promise<string> => {
+  const found = await run(["xcrun", "-f", name]);
+  return found.trim();
+};
+
+/** Xcode's programs, by the names `xcrun` finds them under. */
+const macosToolchain = async (): Promise<Toolchain> => {
+  const [cc, cxx, ar, ranlib, nm, readobj] = await Promise.all(
+    ["clang", "clang++", "ar", "ranlib", "nm", "otool"].map(async (name) => {
+      const found = await xcrunFind(name);
+      return found;
+    }),
+  );
+  return {
+    ar: ar ?? "",
+    cc: cc ?? "",
+    cxx: cxx ?? "",
+    nm: nm ?? "",
+    ranlib: ranlib ?? "",
+    readobj: readobj ?? "",
+    root: dirname(dirname(cc ?? "")),
+  };
+};
+
+/**
+ * The host's clang and the LLVM programs beside it. A release variant's objects are ThinLTO
+ * bitcode, which only LLVM's archiver indexes; GNU's is used where LLVM's is not installed.
+ */
+const linuxToolchain = async (): Promise<Toolchain> => {
+  const cc = await realpath(onPath("clang"));
+  const bin = dirname(cc);
+  const llvm = async (name: string, fallback: string): Promise<string> => {
+    const beside = join(bin, `llvm-${name}`);
+    if (await exists(beside)) {
+      return beside;
+    }
+    return onPath(fallback);
+  };
+  const [ar, ranlib, nm, readobj] = await Promise.all([
+    llvm("ar", "ar"),
+    llvm("ranlib", "ranlib"),
+    llvm("nm", "nm"),
+    llvm("readobj", "readelf"),
+  ]);
+  return { ar, cc, cxx: join(bin, "clang++"), nm, ranlib, readobj, root: dirname(bin) };
+};
+
+/** MSVC's compiler and librarian, from the environment vcvarsall set up. */
+const windowsToolchain = (): Toolchain => {
+  const cl = onPath("cl");
+  const lib = onPath("lib");
+  const dumpbin = onPath("dumpbin");
+  return {
+    ar: lib,
+    cc: cl,
+    cxx: cl,
+    nm: dumpbin,
+    ranlib: lib,
+    readobj: dumpbin,
+    root: dirname(cl),
+  };
+};
+
+/**
+ * The host's own compilers, standing in for the toolchain layer, which the build test does not
+ * build.
+ */
+export const hostToolchain = async (): Promise<Toolchain> => {
+  if (process.platform === "darwin") {
+    const found = await macosToolchain();
+    return found;
+  }
+  if (process.platform === "win32") {
+    return windowsToolchain();
+  }
+  const found = await linuxToolchain();
+  return found;
+};
