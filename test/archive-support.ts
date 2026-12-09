@@ -17,7 +17,11 @@ import {
 } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 import type { PackRequest } from "../src/archive";
+import { createGzip } from "node:zlib";
+import { createWriteStream } from "node:fs";
+import { pack } from "tar-stream";
 import { permissionsOf } from "../src/tar-entries";
+import { pipeline } from "node:stream/promises";
 import { tmpdir } from "node:os";
 
 export const EPOCH = 1_767_225_600;
@@ -150,4 +154,29 @@ export const modesIn = async (dest: string, paths: readonly string[]): Promise<n
     }),
   );
   return found;
+};
+
+/** An entry of a hand-made archive. */
+export interface RawEntry {
+  readonly name: string;
+  readonly content?: string;
+  readonly linkname?: string;
+}
+
+/**
+ * Writes a gzipped tar archive holding the entries as given, links where `linkname` is set, for
+ * archives that `packLayer` refuses to make.
+ */
+export const writeRawArchive = async (out: string, entries: readonly RawEntry[]): Promise<void> => {
+  const tar = pack();
+  const written = pipeline(tar, createGzip(), createWriteStream(out));
+  for (const entry of entries) {
+    if (typeof entry.linkname === "string") {
+      tar.entry({ linkname: entry.linkname, name: entry.name, type: "symlink" });
+    } else {
+      tar.entry({ name: entry.name }, entry.content ?? "");
+    }
+  }
+  tar.finalize();
+  await written;
 };

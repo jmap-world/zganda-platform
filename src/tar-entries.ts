@@ -51,7 +51,12 @@ export const checkEntryPath = (path: string, where: string): void => {
 /** Refuses a link target that is absolute or that leads out of the tree the link is in. */
 export const checkLinkTarget = (path: string, target: string, where: string): void => {
   const resolved = normalize(join(dirname(path), target));
-  if (target.startsWith("/") || /^[A-Za-z]:/u.test(target) || resolved.startsWith("..")) {
+  if (
+    target.startsWith("/") ||
+    /^[A-Za-z]:/u.test(target) ||
+    resolved === ".." ||
+    resolved.startsWith("../")
+  ) {
     throw new RefusalError(
       `${where}: the link \`${path}\` points to \`${target}\`, outside the tree; make it relative`,
     );

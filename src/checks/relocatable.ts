@@ -40,6 +40,15 @@ const needlesIn = async (path: string, needles: readonly string[]): Promise<stri
  * directory that does not exist there. Binary files are not searched: a path compiled into a
  * library is a debug or diagnostic string, which the prefix maps of the compile flags handle,
  * and its bytes cannot be rewritten in place. Every `.la` file is reported.
+ *
+ * A needle is matched byte for byte, so the caller passes every form in which a build writes a
+ * path of the machine:
+ * - with forward slashes, and on Windows also with backslashes (`D:\a\build`) and with doubled
+ *   backslashes, as C strings and CMake's escaped lists write them (`D:\\a\\build`);
+ * - on Windows, with the drive letter in upper and in lower case (`D:/a`, `d:/a`), since tools
+ *   disagree on it;
+ * - each directory the build used: the prefix, the build tree, the source tree and the
+ *   toolchain's location when it is not the prefix.
  */
 export const findBuildPaths = async (
   prefix: string,

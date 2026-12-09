@@ -10,6 +10,7 @@ import type { Component } from "../src/pins";
 import type { Sourced } from "../src/sources";
 import { URL } from "node:url";
 import { join } from "node:path/posix";
+import process from "node:process";
 import { tmpdir } from "node:os";
 
 /** What a promise rejects with; fails the test when it resolves. */
@@ -137,6 +138,38 @@ test("applyPatches changes a file inside a directory nested in another git repos
   await run(["git", "init", "--quiet", repo]);
   await applyPatches(componentWith([{ file: "fix.patch", sha256: sum }]), tree, repo);
   expect(await readFile(join(tree, "hello.txt"), "utf8")).toBe("goodbye\n");
+});
+
+const GIT_CONFIG_KEYS = ["GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM"] as const;
+
+/** Runs `action` with the global and system Git configuration both read from `config`. */
+const withGitConfig = async (config: string, action: () => Promise<void>): Promise<void> => {
+  const saved = GIT_CONFIG_KEYS.map((key) => [key, process.env[key]] as const);
+  for (const key of GIT_CONFIG_KEYS) {
+    process.env[key] = config;
+  }
+  try {
+    await action();
+  } finally {
+    for (const [key, value] of saved) {
+      if (typeof value === "string") {
+        process.env[key] = value;
+      } else {
+        Reflect.deleteProperty(process.env, key);
+      }
+    }
+  }
+};
+
+test("applyPatches gives the patch's bytes whatever the user's or the system's Git settings", async () => {
+  const patch = PATCH.replace("+goodbye", "+goodbye  ");
+  const { repo, sum, tree } = await treeWithPatch(patch);
+  const config = join(repo, "gitconfig");
+  await writeFile(config, "[core]\n\tautocrlf = true\n[apply]\n\twhitespace = fix\n");
+  await withGitConfig(config, async () => {
+    await applyPatches(componentWith([{ file: "fix.patch", sha256: sum }]), tree, repo);
+  });
+  expect(await readFile(join(tree, "hello.txt"), "utf8")).toBe("goodbye  \n");
 });
 
 test("applyPatches refuses a patch whose hash differs, before applying it", async () => {

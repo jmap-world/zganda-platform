@@ -80,6 +80,41 @@ export interface ArchiveWriter {
   readonly abort: (error: unknown) => Promise<void>;
 }
 
+/** An entry being written: its end, a wait for the sink to drain, and the sink. */
+interface OpenEntry {
+  readonly done: Promise<boolean>;
+  readonly drained: () => Promise<boolean>;
+  readonly sink: ReturnType<ReturnType<typeof pack>["entry"]>;
+}
+
+/**
+ * A promise that never resolves and rejects with the archive's write failure, if there is one.
+ * Every wait of the writer races against it: when the output cannot be opened or the disk is
+ * full, tar-stream stops reading and would otherwise leave the wait pending for ever.
+ */
+const failureOf = async (written: Readonly<Promise<void>>): Promise<never> => {
+  await written;
+  const { promise } = Promise.withResolvers<never>();
+  const never = await promise;
+  return never;
+};
+
+/** Marks a promise as handled; it is awaited, or raced, elsewhere. */
+const handled = (promise: Readonly<Promise<unknown>>): void => {
+  promise.catch(() => false);
+};
+
+/** A function that waits for a promise, or rejects as soon as the archive's write fails. */
+const settlerOf = (written: Readonly<Promise<void>>) => {
+  const failed = failureOf(written);
+  handled(failed);
+  return async <Value>(promise: Readonly<Promise<Value>>): Promise<Value> => {
+    handled(promise);
+    const value = await Promise.race([promise, failed]);
+    return value;
+  };
+};
+
 /**
  * A writer of the archive at `out`. A file's content is streamed and hashed as it is written:
  * one layer file can be larger than a gigabyte, more than one read can return.
@@ -87,28 +122,38 @@ export interface ArchiveWriter {
 export const archiveWriter = (out: string, epoch: number): ArchiveWriter => {
   const tar = pack();
   const written = pipeline(tar, createGzip({ level: GZIP_LEVEL }), createWriteStream(out));
-  const addFile = async (fields: Readonly<EntryFields>, source: string): Promise<string> => {
-    const hasher = new CryptoHasher("sha256");
+  const settle = settlerOf(written);
+  const openEntry = (fields: Readonly<EntryFields>): OpenEntry => {
     const done = entryWritten();
     const sink = tar.entry(headerOf(fields, epoch), done.callback);
+    sink.once("error", done.callback);
+    const drained = async (): Promise<boolean> => {
+      const { promise, resolve } = Promise.withResolvers<boolean>();
+      sink.once("drain", () => {
+        resolve(true);
+      });
+      const ready = await settle(Promise.race([promise, done.promise]));
+      return ready;
+    };
+    return { done: done.promise, drained, sink };
+  };
+  const addFile = async (fields: Readonly<EntryFields>, source: string): Promise<string> => {
+    const hasher = new CryptoHasher("sha256");
+    const { done, drained, sink } = openEntry(fields);
     for await (const chunk of file(source).stream()) {
       hasher.update(chunk);
       if (!sink.write(chunk)) {
-        await new Promise<boolean>((drained) => {
-          sink.once("drain", () => {
-            drained(true);
-          });
-        });
+        await drained();
       }
     }
     sink.end(EMPTY);
-    await done.promise;
+    await settle(done);
     return hasher.digest("hex");
   };
   const addLink = async (fields: Readonly<EntryFields>): Promise<boolean> => {
     const done = entryWritten();
     tar.entry(headerOf(fields, epoch), done.callback);
-    const ended = await done.promise;
+    const ended = await settle(done.promise);
     return ended;
   };
   const finish = async (): Promise<void> => {

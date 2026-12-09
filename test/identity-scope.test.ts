@@ -29,6 +29,7 @@ afterAll(removeRepos);
 const IDENTITY_COUNT = 102;
 const NONE = 0;
 const LAST = -1;
+const ONE = 1;
 
 /** The `<layer>@<key>` entries whose identity differs between the two worlds. */
 const differing = async (first: World, second: World): Promise<string[]> => {
@@ -163,11 +164,44 @@ test("package.json's only run-time dependency is tar-stream, with no optional or
   expect(manifest).not.toHaveProperty("peerDependencies");
 });
 
+/**
+ * The directory, under the repository, of the package at a lock key. A key such as
+ * `bare-fs/bare-path` names a package nested under the one that needs it, and a scoped name
+ * (`@scope/name`) is two parts of the key.
+ */
+const installedPath = (key: string): string[] => {
+  const names: string[] = [];
+  for (const part of key.split("/")) {
+    const last = names.at(LAST) ?? "";
+    if (last.startsWith("@") && !last.includes("/")) {
+      names.splice(LAST, ONE, `${last}/${part}`);
+    } else {
+      names.push(part);
+    }
+  }
+  return names.flatMap((name) => ["node_modules", name]);
+};
+
+test("installedPath finds nested and scoped packages", () => {
+  expect(installedPath("bare-fs/bare-path")).toEqual([
+    "node_modules",
+    "bare-fs",
+    "node_modules",
+    "bare-path",
+  ]);
+  expect(installedPath("parent/@scope/name")).toEqual([
+    "node_modules",
+    "parent",
+    "node_modules",
+    "@scope/name",
+  ]);
+});
+
 test("the packages hashed are those installed for package.json's dependencies", async () => {
   const packages = await runtimePackages(join(import.meta.dir, ".."));
   const installed = await Promise.all(
     Object.keys(packages).map(async (key) => {
-      const { version } = await jsonAt("node_modules", key, "package.json");
+      const { version } = await jsonAt(...installedPath(key), "package.json");
       return [key, `${String(version)} ${String(packages[key]).split(" ").at(LAST)}`];
     }),
   );

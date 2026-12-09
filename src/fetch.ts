@@ -9,6 +9,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
+import { devNull } from "node:os";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tar.bz2", ".tar.zst"] as const;
 const ONE = 1;
@@ -159,7 +160,11 @@ const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): 
   }
   await run(["git", "-c", "core.autocrlf=false", "apply", "-p1", path], {
     cwd: sourceRoot,
-    env: { GIT_CEILING_DIRECTORIES: dirname(sourceRoot) },
+    env: {
+      GIT_CEILING_DIRECTORIES: dirname(sourceRoot),
+      GIT_CONFIG_GLOBAL: devNull,
+      GIT_CONFIG_NOSYSTEM: "1",
+    },
   }).catch((error: unknown) => {
     throw new RefusalError(`patch ${patch.file} of \`${name}\` does not apply`, { cause: error });
   });
@@ -181,9 +186,11 @@ const applyInOrder = async (
  * Applies a component's patches to its source tree, in order. Each patch file is checked against
  * its pin first. `git apply` runs in the tree with discovery of a repository stopped at the
  * tree's parent: inside another repository's worktree it would otherwise treat the tree as a
- * subdirectory, skip the paths it does not track, and still exit with success. It runs with
- * `core.autocrlf` off, which Git for Windows turns on system-wide: on, it writes every line it
- * patches with CRLF.
+ * subdirectory, skip the paths it does not track, and still exit with success. It reads no
+ * user or system configuration, so that the patched bytes depend on the patch alone: settings
+ * such as `apply.whitespace` rewrite the lines they patch. `core.autocrlf` is also set off on
+ * the command line, since Git for Windows turns it on in its built-in defaults too, where it
+ * writes every patched line with CRLF.
  */
 export const applyPatches = async (
   component: Readonly<Component>,

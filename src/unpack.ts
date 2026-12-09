@@ -9,19 +9,14 @@ import {
   eachEntry,
   permissionsOf,
 } from "./tar-entries";
+import { RefusalError, inOrder } from "./lib";
 import { chmod, lstat, mkdir, open, stat, symlink, utimes } from "node:fs/promises";
-import { dirname, join } from "node:path/posix";
-import { RefusalError } from "./lib";
+import { dirname, join, normalize } from "node:path/posix";
 
 const NONE = 0;
 const SHOWN = 10;
 const PARENT = -1;
 const NEXT = 1;
-
-interface Link {
-  readonly path: string;
-  readonly target: string;
-}
 
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -64,6 +59,12 @@ const checkEntry = (entry: Readonly<EntryInfo>, where: string): void => {
   }
 };
 
+/** The directories above a path, each as a path. */
+const ancestorsOf = (path: string): string[] => {
+  const names = path.split("/").slice(NONE, PARENT);
+  return names.map((_name, index) => names.slice(NONE, index + NEXT).join("/"));
+};
+
 /**
  * Why the entry cannot be written into `dest`: something is at its path already, or one of the
  * directories above it is a link or a file. A layer never replaces a file of another layer, and
@@ -73,8 +74,7 @@ const conflictOf = async (dest: string, path: string): Promise<string[]> => {
   if ((await presence(join(dest, path))) !== "none") {
     return [path];
   }
-  const names = path.split("/").slice(NONE, PARENT);
-  const above = names.map((_name, index) => names.slice(NONE, index + NEXT).join("/"));
+  const above = ancestorsOf(path);
   const found = await Promise.all(
     above.map(async (dir) => {
       const kind = await presence(join(dest, dir));
@@ -86,9 +86,34 @@ const conflictOf = async (dest: string, path: string): Promise<string[]> => {
     .map((dir) => `${path} (under ${dir}, which is not a directory)`);
 };
 
-/** Lists the entries and refuses the archive before anything is written. */
-const checkArchive = async (archive: string, dest: string): Promise<void> => {
+/** What the check of an archive learnt: its directories and its links. */
+interface ArchiveIndex {
+  /** Every directory above an entry. */
+  readonly directories: Readonly<Set<string>>;
+  /** Link path → target, as stored. */
+  readonly links: Readonly<Map<string, string>>;
+}
+
+/** Refuses the archive when any conflict was found, naming the first few. */
+const refuseConflicts = (archive: string, dest: string, conflicts: readonly string[]): void => {
+  if (conflicts.length > NONE) {
+    const shown = conflicts.slice(NONE, SHOWN).join(", ");
+    throw new RefusalError(
+      `${archive} holds ${String(conflicts.length)} paths that are already in ${dest}, ` +
+        `or that are both a file and a directory in it: ${shown}`,
+    );
+  }
+};
+
+/**
+ * Lists the entries and refuses the archive before anything is written: when an entry is unsafe
+ * or repeated, when a path is already in `dest`, or when the archive holds a path both as a file
+ * or link and as a directory of another entry.
+ */
+const checkArchive = async (archive: string, dest: string): Promise<ArchiveIndex> => {
   const seen = new Set<string>();
+  const directories = new Set<string>();
+  const links = new Map<string, string>();
   const conflicts: string[] = [];
   await eachEntry(archive, async (entry, content) => {
     await drain(content);
@@ -97,15 +122,17 @@ const checkArchive = async (archive: string, dest: string): Promise<void> => {
       throw new RefusalError(`${archive}: entry \`${entry.name}\` appears more than once`);
     }
     seen.add(entry.name);
+    for (const dir of ancestorsOf(entry.name)) {
+      directories.add(dir);
+    }
+    if (entry.type === "symlink") {
+      links.set(entry.name, entry.linkname);
+    }
     conflicts.push(...(await conflictOf(dest, entry.name)));
   });
-  if (conflicts.length > NONE) {
-    const shown = conflicts.slice(NONE, SHOWN).join(", ");
-    throw new RefusalError(
-      `${archive} holds ${String(conflicts.length)} paths that are already in ${dest}, ` +
-        `so two layers would own them: ${shown}`,
-    );
-  }
+  conflicts.push(...[...seen].filter((name) => directories.has(name)));
+  refuseConflicts(archive, dest, conflicts);
+  return { directories, links };
 };
 
 /** Writes one file entry; `wx` refuses a file that appeared since the check. */
@@ -129,10 +156,10 @@ const writeEntry = async (
   await utimes(path, time, time);
 };
 
-/** Whether a link's target, relative to the link, is a directory: Windows needs to know. */
-const linkType = async (dest: string, link: Readonly<Link>): Promise<"dir" | "file"> => {
+/** What a link's target is on disk, in a layer unpacked before: a directory or not. */
+const kindOnDisk = async (path: string): Promise<"dir" | "file"> => {
   try {
-    const found = await stat(join(dest, dirname(link.path), link.target));
+    const found = await stat(path);
     if (found.isDirectory()) {
       return "dir";
     }
@@ -142,15 +169,42 @@ const linkType = async (dest: string, link: Readonly<Link>): Promise<"dir" | "fi
   }
 };
 
-/** Makes the links one after another, so that a link to a link finds its target's kind. */
-const makeLinks = async (dest: string, links: readonly Link[]): Promise<void> => {
-  const [link, ...rest] = links;
-  if (link) {
-    const at = join(dest, link.path);
-    await mkdir(dirname(at), { recursive: true });
-    await symlink(link.target, at, await linkType(dest, link));
-    await makeLinks(dest, rest);
+/**
+ * Whether a link points to a directory, which Windows must be told when the link is made. The
+ * archive decides for a target inside it, following links of the archive, so that the order in
+ * which links are made does not matter; a target outside it is looked up in `dest`.
+ */
+const linkType = async (
+  dest: string,
+  index: Readonly<ArchiveIndex>,
+  path: string,
+): Promise<"dir" | "file"> => {
+  const visited = new Set<string>();
+  let current = path;
+  while (index.links.has(current) && !visited.has(current)) {
+    visited.add(current);
+    current = normalize(join(dirname(current), index.links.get(current) ?? ""));
   }
+  if (index.directories.has(current)) {
+    return "dir";
+  }
+  const kind = await kindOnDisk(join(dest, current));
+  return kind;
+};
+
+/** Makes the links one after another, and returns their paths. */
+const makeLinks = async (dest: string, index: Readonly<ArchiveIndex>): Promise<string[]> => {
+  const made = inOrder([...index.links], async ([path, target]: readonly [string, string]) => {
+    const at = join(dest, path);
+    await mkdir(dirname(at), { recursive: true });
+    await symlink(target, at, await linkType(dest, index, path));
+    return path;
+  });
+  const paths: string[] = [];
+  for await (const path of made) {
+    paths.push(path);
+  }
+  return paths;
 };
 
 /**
@@ -161,16 +215,14 @@ const makeLinks = async (dest: string, links: readonly Link[]): Promise<void> =>
  */
 export const unpackLayer = async (archive: string, dest: string): Promise<number> => {
   await mkdir(dest, { recursive: true });
-  await checkArchive(archive, dest);
-  const links: Link[] = [];
+  const index = await checkArchive(archive, dest);
   const count = await eachEntry(archive, async (entry, content) => {
     if (entry.type === "symlink") {
       await drain(content);
-      links.push({ path: entry.name, target: entry.linkname });
       return;
     }
     await writeEntry(dest, entry, content);
   });
-  await makeLinks(dest, links);
+  await makeLinks(dest, index);
   return count;
 };
