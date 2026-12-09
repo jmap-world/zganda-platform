@@ -60,16 +60,20 @@ platform build by digest and links it.
 ## 3. Constraints
 
 - **GitHub-hosted runners, public repository** (free standard runners, read 2026-12-09):
-  - Linux and Windows, x64 and arm64: 4 CPUs, 16 GB of RAM, 14 GB of disk.
-  - macOS arm64: 3 M1 cores, 7 GB of RAM, 14 GB of disk.
+  - Linux and Windows, x64 and arm64: 4 CPUs, 16 GB of RAM.
+  - macOS arm64: 3 M1 cores, 7 GB of RAM.
+  - GitHub documents 14 GB of disk, but the runners measured (`docs/SPIKES.md`) had far more
+    free: 86–106 GB on Linux, 95 GB on macOS, 124 GB on `C:` and 220 GB on `D:` on Windows arm64.
+    Windows x64 has only 27–30 GB free on `C:` and 147 GB on `D:`.
   - A job may run for at most **6 hours**.
   - At most 20 jobs run at once, and at most **5 on macOS**. macOS runners are scarce, and jobs on
     them can be abandoned for lack of a runner.
 - **The CPUs behind the runners**, from runners' own reports in public logs, since GitHub names
   only the M1:
-  - Linux x64 lands on a mix of AMD EPYC 7763, EPYC 9V74/9V45, Xeon 8370C and Xeon 8573C.
+  - Linux x64 lands on a mix of AMD EPYC 7763, EPYC 9V74/9V45, Xeon 8370C, Xeon 8573C and
+    Xeon 6975P-C.
   - Windows x64 reports EPYC 7763.
-  - The arm64 runners are Azure Cobalt 100, a Neoverse N2 core (Armv9.0-A).
+  - The arm64 runners have been Azure Cobalt 100 (Neoverse N2, Armv9.0-A) and Neoverse V3.
   - Every CPU level chosen in §5 runs on its runner.
 - **Toolkit support:**
   - Qt 6.12 supports MSVC (2022, 2026) and MinGW on Windows, and MSVC only on Windows on ARM.
@@ -81,6 +85,9 @@ platform build by digest and links it.
 - **Windows C runtime:** Rust always links MSVC's release C runtime, so every Windows variant,
   Debug included, uses it. MSVC's `/GL` objects link only with the exact toolset that compiled
   them.
+- **MSVC cannot be pinned to the newest toolset.** Visual Studio's installer offers versioned
+  components only for older toolsets; the runner image's default toolset (14.52 today) comes from
+  an unversioned component that moves with each Visual Studio update.
 - **Disallowed by the umbrella's rules:**
   - No dependency is adopted without the developer's approval (rule 3).
   - Nothing private is logged (rule 10).
@@ -133,17 +140,30 @@ platform build by digest and links it.
 
 | Platform | Compiler and linker | C++ library | Build environment |
 | --- | --- | --- | --- |
-| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64` | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
-| Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
-| Windows x64, arm64 | MSVC, the exact toolset version pinned, with a pinned Windows SDK | MSVC's library, with the C runtime linked through Qt 6.12's hybrid option (`static_compiler_runtime`) | The runner |
+| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64`. QtPdf alone is built with the pinned Xcode's AppleClang | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
+| Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, built from the same release's source with the platform's hardening, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
+| Windows x64, arm64 | MSVC and the Windows SDK as the runner image provides them, unpinned; the versions found are recorded per build | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner |
 
-- LLVM comes in pinned by checksum and verified against upstream's signature or attestation, as
-  rustup's Rust already is. Renovate moves it. A check fails if rustc's LLVM is newer than the
-  platform's.
-- **The platform publishes its toolchain as a layer** (clang, lld, llvm-ar and, on Linux,
-  libc++). zganda compiles and links with it, so the compiler and the libraries always match.
-  On Windows, where MSVC cannot be redistributed, the platform records the exact toolset and SDK
-  versions, and zganda's Windows jobs install exactly those.
+- LLVM comes in pinned by checksum and verified against upstream's OpenPGP signature and
+  Sigstore attestation, as rustup's Rust already is. Renovate moves it. A check fails if rustc's
+  LLVM is newer than the platform's.
+- **The platform publishes its toolchain as a layer** (clang, lld, llvm-ar and the other tools
+  the builds use and, on Linux, libc++). zganda compiles and links with it, so the compiler and
+  the libraries always match.
+- **On Linux, libc++, libc++abi and libunwind are built from `llvm-project`'s source** of the
+  same release, with the platform's hardening flags and libc++'s fast hardening mode. The ones in
+  LLVM's release archive carry no control-flow protection marks and no stack protector, and a
+  binary that links them loses its IBT/SHSTK or BTI/PAC marking.
+- **On Windows, MSVC and the Windows SDK are the runner image's own, unpinned,** because the
+  newest toolset cannot be pinned (§3). Each Windows job records the toolset and SDK versions it
+  found. They are part of every Windows layer's identity, so an image update rebuilds those
+  layers, and they are written to the layer record and the SBOM. MSVC cannot be redistributed, so
+  zganda's Windows jobs check that their runner's toolset equals the one the platform recorded,
+  since `/GL` objects link only with it, and fail naming both versions when it does not; the next
+  nightly, built on the new image, brings them back in line.
+- **On macOS, QtPdf is built with the pinned Xcode's AppleClang** *(builder's call)*. QtPdf's
+  build accepts no other compiler on macOS. Its archives hold ordinary objects, not LLVM 23
+  bitcode, so QtPdf takes no part in cross-language LTO there.
 - Rust stays pinned in zganda, for zganda.
 - The platform pins a stable Rust of its own, for its smoke test alone. It is a separate fact,
   moved by Renovate on the same schedule *(builder's call)*.
@@ -169,7 +189,7 @@ Fifteen variants per build:
   its platform.
 - **Release:**
   - `-O2`; ThinLTO inside the C and C++ libraries, which ship as bitcode archives; cross-language
-    ThinLTO with Rust on macOS and Linux.
+    ThinLTO with Rust on macOS and Linux. QtPdf on macOS is the one exception (§5.1).
   - On Windows, `/O2 /GL` with `/LTCG` at zganda's link.
   - No `-O3`. Profile-guided optimisation comes later (§10).
 - **Debug:**
@@ -177,7 +197,7 @@ Fifteen variants per build:
     information.
   - Qt's and KDE's internal assertions are on (`QT_FORCE_ASSERTS`), so misuse of Qt from the shim
     or a bridge stops at the faulty call.
-  - The release C runtime is used on Windows.
+  - The release C runtime is used on Windows (`/MT`, as in Release).
 - **ASan+UBSan:**
   - Both Linux platforms only, where the fuzzers and the slow tests run.
   - Qt, KDE and the C libraries are instrumented, so a memory error inside Qt reached from a
@@ -206,14 +226,22 @@ Fifteen variants per build:
 - Everything is static unless shown not to work. Shared regardless:
   - **Linux:** glibc; the graphics driver's EGL and GL; libwayland-client (Mesa's EGL loads its
     own copy, and two copies break). Also libva, libpipewire/libpulse and similar libraries that
-    load system plugins or drivers; Qt loads libva through its own stubs.
+    load system plugins or drivers. With a static FFmpeg, Qt makes no stubs for libva, so libva,
+    libva-drm and libdrm are direct dependencies of the binary. OpenSSL's libssl is not linked:
+    Qt loads it at run time, for KIO.
   - **macOS:** Apple's frameworks.
   - **Windows:** system DLLs.
 - **When a library will not link statically,** it ships as a shared library inside the platform,
   found by run path. The failure is entered in zganda's `docs/REGISTER.md`, with what would let
-  it go static, and that is retried each time its pin moves. Static KF6 QML plugins (Kirigami,
-  Kirigami Addons, the desktop style, Breeze), linked through CXX-Qt's `link_qt_object_files`, are
-  the first thing to try (§9).
+  it go static, and that is retried each time its pin moves.
+- **Static KDE plugins.** Kirigami, Kirigami Addons, the desktop style, Breeze and
+  plasma-integration link statically into a CXX-Qt program on all three systems, with a patch
+  set the platform carries (17 patches when first built, 4 of them from vcpkg): upstream exports
+  neither the QML plugins nor the KDE Qt plugins of a static build. CXX-Qt's
+  `link_qt_object_files` reaches none of the plugins. A program links through a small CMake project that finds the packages and
+  imports the plugins as a C++ program would; the program's `build.rs` reads that project's link
+  line through CMake's file API. KDE's own Qt plugins (Breeze's style, the Kirigami platform
+  plugin, plasma-integration's theme) are named with `Q_IMPORT_PLUGIN` in C++.
 
 ### 5.4 What the platform contains
 
@@ -222,26 +250,35 @@ Fifteen variants per build:
 - **Modules:** `qtbase`, `qtdeclarative`, `qtshadertools`, `qtsvg`, `qtimageformats`, `qtwayland`
   (Linux), `qtmultimedia`, `qtspeech`, `qttranslations`, plus `qttools`' translation tools as
   build tools only.
-- **QtPdf**, built from the `qtwebengine` tree with WebEngine itself off
-  (`QT_FEATURE_qtwebengine_build=OFF`). Its build needs Node.js and Python's `html5lib` on the
-  runner, pinned there. Node never enters the zganda repository.
+- **QtPdf**, built from Qt WebEngine's source with WebEngine itself off
+  (`FEATURE_qtwebengine_build=OFF`). Qt WebEngine is released apart from Qt, with its own
+  version line (6.140.0 builds against Qt 6.12.1), so it is its own pin. Without WebEngine its
+  build needs neither Node.js nor `html5lib`.
+- **Qt's OpenSSL** is off on macOS and Windows. On Linux Qt is built with OpenSSL loaded at run
+  time, because KIO, which plasma-integration brings in, needs Qt's TLS classes. zganda's own TLS
+  is `rustls` over `aws-lc-rs` on every platform.
 - **Turned off:**
   - X11/xcb, so Linux is Wayland only.
-  - Qt's OpenSSL. zganda's TLS is `rustls` over `aws-lc-rs`; QtNetwork remains for KIO, without
-    TLS.
   - **QML's own network access** (`-no-feature-qml-network`), so "the QML engine has no network"
-    holds by construction.
+    holds by construction. Kirigami does not compile without that feature; the platform carries a
+    patch that guards Kirigami's remote icon loading with it.
   - Quick 3D, WebEngine, Designer plugins, examples and tests.
 - **Kept:** accessibility everywhere; xdg-desktop-portal support and IBus support on Linux.
 - **Qt Multimedia** uses the **FFmpeg backend everywhere**, built decode-only: no encoders, no
   network protocols, LGPL parts only. It plays audio and video attachments and drives the camera
-  (§5.5). Hardware decoding uses VideoToolbox, D3D11 and VAAPI (VAAPI through the system's libva).
+  (§5.5). Hardware decoding uses VideoToolbox, D3D11 and VAAPI (VAAPI through the system's libva,
+  a direct dependency, §5.3). Qt's FFmpeg back end reports as decodable only what it can also
+  encode, so with a decode-only FFmpeg `QMediaFormat` lists nothing; the layer record lists the
+  decoders FFmpeg was configured with, and consumers use that list.
 
 **KDE:**
 
 - **Libraries:** the 31 libraries of `kde/pins.toml`, plus KImageFormats (AVIF, HEIF, JPEG XL),
   KNotifications and KStatusNotifierItem on every platform, and plasma-integration's platform
-  theme on Linux.
+  theme on Linux. All are static, with the patch set of §5.3.
+- **Two KDE back ends are loadable modules upstream:** KWindowSystem's Wayland back end and
+  `KIconEnginePlugin`. A static build would lose them, and with them Wayland window activation and
+  KDE's icon theming. The platform's patches port both to static Qt plugins *(builder's call)*.
 - **Sonnet:** Hunspell on Linux, and the system's spell checker on macOS and Windows.
 - **Translations:** KDE's and Qt's own catalogues are built in every language they ship. This
   ends `KF_SKIP_PO_PROCESSING`.
@@ -304,7 +341,8 @@ dictionaries.
   On every desktop:
   - Input methods use Wayland's `text-input-v3` and Qt's built-in IBus support. Fcitx5's Qt
     plugin, built against our Qt, is a candidate on the dependency list.
-  - A window raised from a notification gets focus through `xdg-activation`.
+  - A window raised from a notification gets focus through `xdg-activation`, which KWindowSystem's
+    Wayland back end, ported to a static plugin (§5.4), provides.
   - Breeze icons are built into the binary as a resource, so no icon is missing on a desktop
     without them.
   - Accessibility goes through AT-SPI over D-Bus.
@@ -356,15 +394,19 @@ A layer's **identity** is a hash of:
 - its pin-table entries, patches and recipe code;
 - the identities of the layers beneath it;
 - the variant;
-- the pinned parts of the environment: the container digest, the Xcode version, the MSVC toolset
-  and the SDK versions.
+- the environment: the container digest and the Xcode version, which are pinned, and on Windows
+  the MSVC toolset and Windows SDK versions the runner provides, read on the runner before the
+  identities are computed.
 
 The runner image's own version is left out, because it changes weekly; anything it supplies that
-matters is pinned and so part of the identity. Every layer is planned to finish well under the
-6-hour limit on its slowest runner, with a job timeout set below it. Any layer measured over
-budget is split further, for example Qt into `qtbase` and the rest. Sources come as release
-tarballs rather than git checkouts, and build directories are removed between steps, to stay
-within 14 GB of disk.
+matters is pinned, or on Windows read and recorded, and so part of the identity. Every layer is
+planned to finish well under the 6-hour limit on its slowest runner, with a job timeout set below
+it. The slowest runner is Windows x64, two to four times slower than the others on Qt; there the
+measured Qt modules suggest about 110 minutes for the whole Qt layer, so Qt stays one layer. Any
+layer measured over budget is split further, Qt after `qtdeclarative`. Sources come as release
+tarballs rather than git checkouts, and build directories are removed between steps. On Windows
+the builds run on `D:`, because the static `qtdeclarative` build needs about 40 GB and Windows
+x64 has less than that free on `C:`.
 
 **The nightly**, after Renovate's run:
 
@@ -390,7 +432,7 @@ zganda's Renovate then opens the bump pull request.
   the nightly leaves a blocked platform out of the set and publishes the rest. The blocked
   platform keeps its last published build, and zganda's pin for it stays where it is until the
   gap is fixed. Ordinary failures (a flaky build, a failing test, a bad bump) still stop the whole
-  set. The likeliest case is QtPdf under MSVC on Windows arm64 (§9).
+  set. QtPdf under MSVC on Windows arm64, once the likeliest case, builds.
 
 **Reproducibility measures** *(builder's call on the full list)*:
 
@@ -409,8 +451,9 @@ zganda's Renovate then opens the bump pull request.
 - **SBOM:** one internal record is written from the pin table and the build records (not by
   scanning), and both **CycloneDX 1.7** and **SPDX 3.0** are produced from it. A check confirms
   the two agree and that every element of CISA's 2026 minimum elements is present in each.
-  - CycloneDX carries pedigree (patches and commits), formulation (the recipe and flags) and VEX
-    statements for code left out, such as FFmpeg's encoders.
+  - CycloneDX carries pedigree (patches and commits), formulation (the recipe, the flags and,
+    on Windows, the MSVC toolset and SDK the build used) and VEX statements for code left out,
+    such as FFmpeg's encoders.
   - Components built but not run on hardware would be marked as such; with the levels chosen,
     there are none.
 - **Provenance:** GitHub artifact attestations for build provenance and for each SBOM, signed
@@ -421,7 +464,8 @@ zganda's Renovate then opens the bump pull request.
 
 A small Rust and CXX-Qt program, built against each variant the way zganda is. It checks:
 
-- A Kirigami window opens offscreen, with Addons, Breeze and the desktop style.
+- A Kirigami window opens offscreen, with Addons, Breeze and the desktop style, and the KDE
+  icon theme finds a Breeze icon.
 - Every QML module imports.
 - A sample of each image format decodes; a PDF page renders; a video frame and an audio packet
   decode.
@@ -472,7 +516,11 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
   - Add a `just platform` recipe that pulls the variant needed, verifies its attestation and
     unpacks it under `build/`. A development build defaults to Debug; release builds take a
     Release level.
-  - Point CXX-Qt's qmake lookup, `build-support/qmake.rs`, and the C compiler at the platform.
+  - Point CXX-Qt's qmake lookup, `build-support/qmake.rs`, and the C compiler at the platform,
+    and link the way the smoke program does (`docs/CONSUMING.md` in the platform repository): the
+    plugins through a CMake project read by CMake's file API, KDE's Qt plugins named with
+    `Q_IMPORT_PLUGIN`, libc++ named on the Rust link line on Linux, and on Windows the C runtime
+    flags `WINDOWS_CRT` names.
   - Remove Homebrew's Qt, llvm and gettext, the aqtinstall steps, `kde/` and `tools/kde.ts`.
   - Rewrite `ARCHITECTURE.md` §13 (its statement that "Qt is not built from source" changes) and
     `docs/PLATFORMS.md`.
@@ -505,7 +553,12 @@ developer to check while reading:
 - the platform's own Rust pin for its smoke test (§5.1);
 - how the ASan variants follow the fuzz nightly's LLVM, if they must (§9, item 8);
 - naming MSVC's library hardening switch (§5.2);
-- how each Linux desktop is integrated, and the headless checks of it (§5.5, §5.8).
+- how each Linux desktop is integrated, and the headless checks of it (§5.5, §5.8);
+- building QtPdf on macOS with AppleClang, without LTO bitcode (§5.1);
+- porting KWindowSystem's Wayland back end and `KIconEnginePlugin` to static plugins (§5.4).
+
+Decided by the developer after the spikes: MSVC and the Windows SDK unpinned (§5.1), OpenSSL on
+Linux only (§5.4), and the Kirigami patch that keeps QML's network access off (§5.4).
 
 ## 8. Left to the builder
 
@@ -514,27 +567,34 @@ developer to check while reading:
 - How layers are cut, provided each finishes well within 6 hours on its slowest runner.
 - The exact OCI media types, tags and annotations; the layout of the index.
 - The full set of reproducibility flags per toolchain.
-- How the pinned Xcode, MSVC toolset and Windows SDK are installed and selected on the runners.
-- How the build tools are pinned: Python, Node.js (QtPdf only), Perl if any, nasm, meson, gperf,
-  bison and flex.
+- How the pinned Xcode is selected, and how the runner's MSVC toolset and Windows SDK are entered
+  and recorded.
+- How the build tools are pinned: Python, Perl if any, nasm, meson, gperf, bison and flex.
 - The mapping table from CISA's 2026 elements to fields in each format.
 
-## 9. Unknowns, to spike first
+## 9. Unknowns
 
-1. Kirigami, Kirigami Addons, the desktop style, Breeze and plasma-integration as static plugins
-   linked through CXX-Qt into a Rust program, on all three systems.
-2. QtPdf built statically with MSVC on Windows arm64, and with LLVM 23 on macOS and Linux.
-3. A static FFmpeg in Qt Multimedia (the path baked into `libQt6FFmpegMediaPluginImpl.prl` needs
-   rewriting).
-4. Whether LLVM's release builds include libc++ for Linux, or it must be built from the same
-   release's sources.
-5. Input methods under Wayland text-input with our own Qt, on each desktop in §5.5.
-6. The time and disk each layer takes on the macOS runner, which is the tightest.
-7. What breaks the first weekly bit-for-bit comparison.
-8. Whether the ASan runtime that rustc's nightly links into a fuzz target accepts C++ instrumented
-   by the platform's LLVM. If it does not, the ASan variants are built with the LLVM major of the
-   nightly that zganda's fuzzers pin, read from zganda by the platform's workflow rather than
-   pinned a second time *(builder's call)*.
+The spikes answered items 1–4, 6 and 8; `docs/SPIKES.md` holds the evidence, and §5 states what
+follows from it.
+
+1. Static KDE plugins linked through CXX-Qt into a Rust program, on all three systems: they link,
+   with a patch set and a CMake-probe link route (§5.3).
+2. QtPdf built statically: it builds on all five platforms, with MSVC on Windows, with AppleClang
+   on macOS and with LLVM 23 on Linux (§5.1, §5.4).
+3. A static FFmpeg in Qt Multimedia: it works; three files that name FFmpeg's location are
+   rewritten to relative paths before packing.
+4. libc++ for Linux: LLVM's release archives carry it, built with PIC but without hardening, so
+   the platform builds it from the same release's source (§5.1).
+5. **Open:** input methods under Wayland text-input with our own Qt, on each desktop in §5.5.
+   Checked live in the adoption stage (§5.10).
+6. Time and disk: the slowest runner is Windows x64, not macOS; every layer fits well under the
+   job limit, and the Windows builds need `D:` (§5.6).
+7. **Open:** what breaks the first weekly bit-for-bit comparison.
+8. The ASan runtime that rustc's nightly links into a fuzz target accepts C++ instrumented by the
+   platform's LLVM, so the ASan variants use the platform's LLVM. Should a nightly on a newer
+   LLVM major ever refuse it, the ASan variants are built with the LLVM major of the nightly that
+   zganda's fuzzers pin, read from zganda by the platform's workflow rather than pinned a second
+   time *(builder's call)*.
 
 ## 10. Later
 
