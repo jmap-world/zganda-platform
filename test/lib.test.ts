@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { RefusalError, run, sha256File } from "../src/lib";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path/posix";
+import { tmpdir } from "node:os";
+
+/** What a promise rejects with; fails the test when it resolves. */
+const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("the promise resolved");
+};
+
+const made = await mkdtemp(join(tmpdir(), "lib-test-"));
+const root = await realpath(made);
+
+/** A fresh directory under the root that `afterAll` removes. */
+const tempDir = async (): Promise<string> => {
+  const dir = await mkdtemp(join(root, "case-"));
+  return dir;
+};
+
+afterAll(async () => {
+  await rm(root, { recursive: true });
+});
+
+test("run returns the standard output of a command", async () => {
+  expect(await run(["echo", "hello"])).toBe("hello\n");
+});
+
+test("run refuses a failing command, naming it and its exit code", async () => {
+  const error = await rejection(run(["false"]));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining("false"));
+  expect(error).toHaveProperty("message", expect.stringContaining("exit 1"));
+});
+
+test("run refuses a command that does not exist", async () => {
+  const error = await rejection(run(["zganda-platform-no-such-tool"]));
+  expect(error).toBeInstanceOf(RefusalError);
+});
+
+test("run passes the working directory and the extra environment on", async () => {
+  const dir = await tempDir();
+  const out = await run(["sh", "-c", 'echo "$ZGANDA_TEST_VALUE"; pwd -P'], {
+    cwd: dir,
+    env: { ZGANDA_TEST_VALUE: "set" },
+  });
+  expect(out).toBe(`set\n${dir}\n`);
+});
+
+test("sha256File returns the lowercase hex digest of a file", async () => {
+  const path = join(await tempDir(), "abc.txt");
+  await writeFile(path, "abc");
+  expect(await sha256File(path)).toBe(
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+  );
+});

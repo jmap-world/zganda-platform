@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+version = 1
+
+# Files that cannot hold a comment (GPL-3.0-only). Every other file carries its own two-line
+# header.
+[[annotations]]
+path = ["bun.lock", "**/*.json"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "GPL-3.0-only"
+
+# Documentation (CC-BY-4.0). "override": documents quote the header lines of other files in code
+# blocks, which reuse would otherwise read as their own.
+[[annotations]]
+path = ["docs/**", "**/*.md"]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "CC-BY-4.0"

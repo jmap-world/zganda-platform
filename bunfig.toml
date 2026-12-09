@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+[install]
+# Seconds: no package version published less than three days ago is resolved, the figure
+# Renovate uses.
+minimumReleaseAge = 259200
