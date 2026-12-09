@@ -791,17 +791,19 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
   under `src/` (`git ls-files`, never the worktree), except these, which do not:
   - `src/sbom/**`, `src/oci.ts`, `src/publish.ts`, `src/compare.ts`;
   - `src/smoke.ts`, `src/desktop.ts`, `src/plan.ts`, `src/blocked.ts`, `src/pin-sums.ts`;
-  - the read-only checks `src/checks/hardening.ts`, `src/checks/needs.ts`, `src/checks/llvm.ts`
-    and `src/checks/ffmpeg.ts`;
+  - the read-only checks `src/checks/hardening.ts`, `src/checks/needs.ts`, `src/checks/llvm.ts`,
+    `src/checks/ffmpeg.ts` and `src/checks/relocatable.ts`;
   - the identity machinery, which decides identities and builds nothing: `src/identity.ts`,
-    `src/build-code.ts`, `src/build-pin.ts`, `src/layer-environment.ts`, `src/probe.ts` and
-    `src/apt-probe.ts`. A change to it that changes no input but must rebuild raises
+    `src/build-code.ts`, `src/build-pin.ts`, `src/layer-environment.ts`, `src/probe.ts`,
+    `src/apt-probe.ts` and `src/runtime-packages.ts`. A change to it that changes no input but must rebuild raises
     `IDENTITY_SCHEME`.
 
   The layer's patch files are hashed with it. The workflows are not. `pins` holds each
   component's `BuildPin`, not the producer, licence, purl, CPE or download address, which only
-  describe it: the checksum pins the bytes. `package.json` has no runtime `dependencies`, which a
-  test checks; if a recipe ever needs one, `bun.lock` joins `BUILD_CODE`.
+  describe it: the checksum pins the bytes. The packages the build code loads at run time
+  (`package.json`'s `dependencies`, tar-stream, and everything they need) enter every layer's
+  `environment` as `npm:<lock key>` → `<version> <integrity>`, read from `bun.lock` by
+  `src/runtime-packages.ts`; development packages do not.
 
   `environment` holds, under the key names `ENVIRONMENT_KEYS`, `MISE_KEY_PREFIX`,
   `TOOL_KEY_PREFIX`, `TOOL_SHA256_SUFFIX`, `MSVC_KEYS` and `APT_KEY_PREFIX` give:
@@ -861,12 +863,14 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
     `RefusalError`, and so does a banner with no version; with both variables set and a captured
     `cl` banner of 19.52.37029 it returns them, the SDK without its trailing backslash, and
     `msvcFullVersion` `"195237029"`.
-  - Changing `src/sbom/model.ts`, `src/plan.ts` or any of the six identity modules, or adding
+  - Changing `src/sbom/model.ts`, `src/plan.ts` or any of the seven identity modules, or adding
     a file under `src/` that git does not track, leaves every identity unchanged.
   - Changing a component's licence, purl, CPE, producer, url or an asset's url leaves every
     identity unchanged; changing its name, build, an asset's sha256, `omitted` or `platforms`
     gives a new identity (Review Focus 1 list).
-  - `package.json` has no runtime `dependencies`.
+  - A new version of a run-time package, or of a package one needs, changes every identity; a
+    new version of a development package changes none. `package.json`'s only run-time
+    dependency is tar-stream.
   - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
   - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input
     is gathered with the baseline level.
@@ -898,7 +902,8 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
 export function snapshot(prefix: string): Promise<Map<string, string>>;  // relative path → sha256
 export function addedFiles(before: Map<string, string>, prefix: string): Promise<string[]>;
   // sorted; RefusalError if a file from `before` changed or vanished
-export function packLayer(layer: LayerName, prefix: string, files: string[], out: string, epoch: number,
+export interface PackRequest { layer: LayerName; prefix: string; files: string[]; out: string; epoch: number }
+export function packLayer(request: PackRequest,
   deps?: { afterWrite?: (out: string) => Promise<void> }): Promise<{ sha256: string; entries: number }>;
   // `afterWrite` runs between writing and re-reading; tests use it to damage the archive
 export function unpackLayer(archive: string, dest: string): Promise<number>;
@@ -907,11 +912,16 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
 ```
 
   How packing works:
-  - Use `Bun.Archive` with `compress: "gzip", level: 12`.
-  - Entries go in sorted path order, with `mode` taken from disk masked to `0o755` or `0o644`.
-  - Every file's mtime is set to `epoch` first.
-  - Symbolic links are written to `.zganda/links/<layer>.tsv` as `path<TAB>target` and recreated
-    by `unpackLayer`, because `Bun.Archive` stores regular files only.
+  - Stream tar-stream's `pack` through `node:zlib`'s `createGzip({ level: 9 })` into the file.
+    A streaming gzip has no level above 9. Byte 9 of the gzip header, the operating system,
+    is set to 255 ("unknown"), because zlib writes the system it was built for; zlib already
+    writes no time and no name.
+  - Entries go in sorted path order (UTF-16 code units), each with `mtime` = `epoch`, uid and gid
+    0, empty uname and gname, and mode `0o755` when any execute bit is set on disk, `0o644`
+    otherwise.
+  - Symbolic links are stored as tar symlink entries; a target that is absolute or leaves the
+    prefix is refused. `unpackLayer` refuses the whole archive before writing anything when a
+    path exists in `dest` or an entry is not a file or a link, and makes links last.
 
 - [ ] **Step 1: Write the failing tests** in `test/archive.test.ts`.
   - The same tree packed twice, a second apart and with the files touched in between, gives

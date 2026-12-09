@@ -17,6 +17,7 @@ export { type BuildPin, buildPinOf } from "./build-pin";
 export {
   ENVIRONMENT_KEYS,
   MISE_KEY_PREFIX,
+  PACKAGE_KEY_PREFIX,
   TOOL_KEY_PREFIX,
   TOOL_SHA256_SUFFIX,
 } from "./layer-environment";

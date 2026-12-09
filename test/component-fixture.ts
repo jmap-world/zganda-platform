@@ -27,6 +27,7 @@ export const EXCLUDED_MODULES = [
   "src/layer-environment.ts",
   "src/probe.ts",
   "src/apt-probe.ts",
+  "src/runtime-packages.ts",
 ];
 
 /** A component of the base layer downloaded per platform, as LLVM's release is. */

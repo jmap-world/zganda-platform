@@ -471,7 +471,8 @@ zganda's Renovate then opens the bump pull request.
 - `SOURCE_DATE_EPOCH` and `-ffile-prefix-map`;
 - deterministic archives: `ar D`, `ZERO_AR_DATE`, and `/Brepro` with deterministic PDB paths on
   Windows;
-- sorted tar files with fixed times and owners;
+- sorted tar files with fixed times, modes and owners, gzipped at level 9 with no time and an
+  unknown operating system in the gzip header;
 - the network off during the build steps wherever the platform allows it.
 
 ### 5.7 Publishing and provenance
