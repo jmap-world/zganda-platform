@@ -66,3 +66,17 @@ export const sha256File = async (path: string): Promise<string> => {
   }
   return hasher.digest("hex");
 };
+
+/**
+ * The results of `step` on each item, each step started only once the one before has finished,
+ * for a `for await` loop. A tar archive is written in order, and a chain of tens of thousands of
+ * promises built up front would hold every step at once.
+ */
+export const inOrder = async function* inOrder<Item, Result>(
+  items: readonly Item[],
+  step: (item: Item) => Promise<Result>,
+): AsyncGenerator<Result> {
+  for (const item of items) {
+    yield step(item);
+  }
+};

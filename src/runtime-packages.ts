@@ -92,25 +92,23 @@ const resolvedOf = (lock: Readonly<Lock>, key: string): string => {
   return `${version} ${integrity}`;
 };
 
-/** The resolved packages reached from `wanted`, added to `found`. */
+/** The resolved packages reached from `wanted`, each visited once, in one pass. */
 const closureOf = (
   lock: Readonly<Lock>,
   wanted: readonly (readonly [string, string, boolean])[],
-  found: Readonly<Record<string, string>>,
 ): Record<string, string> => {
-  const [next, ...rest] = wanted;
-  if (!next) {
-    return Object.fromEntries(Object.entries(found));
+  const found = new Map<string, string>();
+  const queue = [...wanted];
+  for (const next of queue) {
+    const key = lockedKey(lock, next);
+    if (key !== "" && !found.has(key)) {
+      found.set(key, resolvedOf(lock, key));
+      for (const [dep, soft] of dependenciesOf(infoOf(lock, key))) {
+        queue.push([key, dep, soft]);
+      }
+    }
   }
-  const key = lockedKey(lock, next);
-  if (key === "" || key in found) {
-    return closureOf(lock, rest, found);
-  }
-  const below = dependenciesOf(infoOf(lock, key)).map(([dep, soft]) => [key, dep, soft] as const);
-  const added = Object.assign(Object.fromEntries(Object.entries(found)), {
-    [key]: resolvedOf(lock, key),
-  });
-  return closureOf(lock, [...rest, ...below], added);
+  return Object.fromEntries(found);
 };
 
 /**
@@ -130,5 +128,5 @@ export const runtimePackages = async (root: string): Promise<Record<string, stri
   const wanted = dependenciesOf(workspace)
     .filter(([name]) => name !== "")
     .map(([name, optional]) => ["", name, optional] as const);
-  return closureOf(lock, wanted, {});
+  return closureOf(lock, wanted);
 };

@@ -921,7 +921,11 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
     otherwise.
   - Symbolic links are stored as tar symlink entries; a target that is absolute or leaves the
     prefix is refused. `unpackLayer` refuses the whole archive before writing anything when a
-    path exists in `dest` or an entry is not a file or a link, and makes links last.
+    path exists in `dest`, the archive holds a path both as a file and as a directory, or an
+    entry is not a file or a link, and makes links last, typed on Windows by what the archive
+    says their target is.
+  - A failed write (a full disk, an output that cannot be opened) rejects promptly with a
+    `RefusalError` naming the layer; memory stays flat in the number of files.
 
 - [ ] **Step 1: Write the failing tests** in `test/archive.test.ts`.
   - The same tree packed twice, a second apart and with the files touched in between, gives

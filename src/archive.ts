@@ -10,7 +10,7 @@ import {
   eachEntry,
   isExecutable,
 } from "./tar-entries";
-import { RefusalError, sha256File } from "./lib";
+import { RefusalError, inOrder, sha256File } from "./lib";
 import { lstat, readlink } from "node:fs/promises";
 import { CryptoHasher } from "bun";
 import type { LayerName } from "./pins";
@@ -83,19 +83,29 @@ const addPath = async (
   return { content: sum, name, type: "file" };
 };
 
-/** Adds the paths in order, the order a tar archive is written in. */
+/** Adds the paths one after another, the order a tar archive is written in. */
 const addInOrder = async (
   writer: ArchiveWriter,
   request: Readonly<PackRequest>,
   names: readonly string[],
 ): Promise<readonly Expected[]> => {
-  const [name = "", ...later] = names;
-  if (names.length === NONE) {
-    return [];
+  const added: Expected[] = [];
+  const entries = inOrder(names, async (name) => {
+    const entry = await addPath(writer, request, name);
+    return entry;
+  });
+  for await (const entry of entries) {
+    added.push(entry);
   }
-  const added = await addPath(writer, request, name);
-  const rest = await addInOrder(writer, request, later);
-  return [added, ...rest];
+  return added;
+};
+
+/** The message of an error, for a refusal that wraps it. */
+const reasonOf = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
 };
 
 /** Writes the archive and returns what each entry must read back as. */
@@ -111,7 +121,13 @@ const writeArchive = async (
     },
     async (error: unknown) => {
       await writer.abort(error);
-      throw error;
+      if (error instanceof RefusalError) {
+        throw error;
+      }
+      throw new RefusalError(
+        `layer \`${request.layer}\`: cannot write ${request.out}: ${reasonOf(error)}`,
+        { cause: error },
+      );
     },
   );
   const expected = await adding;
@@ -149,14 +165,6 @@ const verify = async (out: string, expected: readonly Expected[]): Promise<void>
   if (count !== expected.length) {
     throw new RefusalError(`it holds ${String(count)} entries of ${String(expected.length)}`);
   }
-};
-
-/** The message of an error, for a refusal that wraps it. */
-const reasonOf = (error: unknown): string => {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
 };
 
 /**

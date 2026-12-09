@@ -16,14 +16,15 @@ import {
   tempDir,
   touch,
   writeFiles,
+  writeRawArchive,
   writeSample,
 } from "./archive-support";
 import { addedFiles, packLayer, snapshot, unpackLayer } from "../src/archive";
 import { afterAll, expect, test } from "bun:test";
+import { dirname, join } from "node:path/posix";
 import { file, sleep } from "bun";
-import { readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, symlink, truncate, writeFile } from "node:fs/promises";
 import { RefusalError } from "../src/lib";
-import { join } from "node:path/posix";
 import process from "node:process";
 
 const MILLISECONDS = 1000;
@@ -33,6 +34,14 @@ const GZIP_OS = 9;
 const UNKNOWN_OS = 255;
 const NONE = 0;
 const HALF = 2;
+const MEBIBYTE = 1_048_576;
+const BIG_FILE_MIB = 8;
+const MEMORY_GROWTH_LIMIT_MIB = 256;
+const MANY_FILES = 20_000;
+const PER_DIRECTORY = 100;
+const MANY_FILES_TIMEOUT_MS = 30_000;
+/** Packing must not hold the entries already written: 20,000 of them once took 5 GB. */
+const MEMORY_GROWTH_LIMIT = MEMORY_GROWTH_LIMIT_MIB * MEBIBYTE;
 
 afterAll(removeTemp);
 
@@ -194,4 +203,73 @@ test("unpacking two archives that hold the same path into one directory is refus
   expect(String(error)).toContain("lib/libshared.a");
   expect(await readFile(join(dest, "lib/libshared.a"), "utf8")).toBe("first");
   expect(await file(join(dest, "lib/libonly.a")).exists()).toBe(false);
+});
+
+test("packing to a destination that cannot be written rejects promptly, naming the layer", async () => {
+  const prefix = await tempDir();
+  await writeFiles(prefix, { big: "x".repeat(BIG_FILE_MIB * MEBIBYTE), small: "y" });
+  const out = join(prefix, "no-such-directory", "layer.tar.gz");
+  const error = await rejection(packLayer(request(prefix, ["big", "small"], out)));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(String(error)).toContain("layer `base`");
+  expect(String(error)).toContain(out);
+});
+
+/** Writes `count` empty files in directories of a hundred and returns their paths. */
+const manyFiles = async (prefix: string, count: number): Promise<string[]> => {
+  const paths = Array.from({ length: count }, (_unused, index) => {
+    const dir = Math.floor(index / PER_DIRECTORY);
+    return `d${String(dir)}/f${String(index)}`;
+  });
+  const directories = [...new Set(paths.map((path) => dirname(path)))];
+  await Promise.all(
+    directories.map(async (dir) => {
+      await mkdir(join(prefix, dir));
+    }),
+  );
+  await Promise.all(
+    paths.map(async (path) => {
+      await writeFile(join(prefix, path), "");
+    }),
+  );
+  return paths;
+};
+
+test(
+  "packing twenty thousand files keeps memory flat",
+  async () => {
+    const prefix = await tempDir();
+    const files = await manyFiles(prefix, MANY_FILES);
+    const out = join(await tempDir(), "many.tar.gz");
+    const before = process.memoryUsage().rss;
+    const packed = await packLayer(request(prefix, files, out));
+    expect(packed.entries).toBe(MANY_FILES);
+    expect(process.memoryUsage().rss - before).toBeLessThan(MEMORY_GROWTH_LIMIT);
+  },
+  MANY_FILES_TIMEOUT_MS,
+);
+
+test("an archive that holds a path both as a file and as a directory is refused", async () => {
+  const archive = join(await tempDir(), "both.tar.gz");
+  await writeRawArchive(archive, [
+    { content: "file", name: "lib/a" },
+    { content: "inside", name: "lib/a/b" },
+  ]);
+  const dest = await tempDir();
+  const error = await rejection(unpackLayer(archive, dest));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(String(error)).toContain("lib/a");
+  expect(await file(join(dest, "lib/a")).exists()).toBe(false);
+});
+
+test("a link to a link to a directory of the archive leads to that directory", async () => {
+  const archive = join(await tempDir(), "links.tar.gz");
+  await writeRawArchive(archive, [
+    { linkname: "b-link", name: "a-link" },
+    { linkname: "dir", name: "b-link" },
+    { content: "inside", name: "dir/file" },
+  ]);
+  const dest = await tempDir();
+  await unpackLayer(archive, dest);
+  expect(await readFile(join(dest, "a-link/file"), "utf8")).toBe("inside");
 });
