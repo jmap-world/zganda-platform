@@ -27,6 +27,7 @@ import { tmpdir } from "node:os";
 export const EPOCH = 1_767_225_600;
 export const EXECUTABLE = 0o755;
 export const PLAIN = 0o644;
+const PER_DIRECTORY = 100;
 
 /** What a promise rejects with; fails the test when it resolves. */
 export const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
@@ -179,4 +180,24 @@ export const writeRawArchive = async (out: string, entries: readonly RawEntry[])
   }
   tar.finalize();
   await written;
+};
+
+/** Writes `count` empty files in directories of a hundred and returns their paths. */
+export const manyFiles = async (prefix: string, count: number): Promise<string[]> => {
+  const paths = Array.from({ length: count }, (_unused, index) => {
+    const dir = Math.floor(index / PER_DIRECTORY);
+    return `d${String(dir)}/f${String(index)}`;
+  });
+  const directories = [...new Set(paths.map((path) => dirname(path)))];
+  await Promise.all(
+    directories.map(async (dir) => {
+      await mkdir(join(prefix, dir));
+    }),
+  );
+  await Promise.all(
+    paths.map(async (path) => {
+      await writeFile(join(prefix, path), "");
+    }),
+  );
+  return paths;
 };

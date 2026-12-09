@@ -3,6 +3,7 @@
 
 import { CryptoHasher, file } from "bun";
 import { type Header, pack } from "tar-stream";
+import { RefusalError, messageOf } from "./lib";
 import { createGzip } from "node:zlib";
 import { createWriteStream } from "node:fs";
 import { open } from "node:fs/promises";
@@ -115,16 +116,41 @@ const settlerOf = (written: Readonly<Promise<void>>) => {
   };
 };
 
+/** Sets the operating system of the gzip header at the start of `out` to "unknown". */
+const markSystemUnknown = async (out: string): Promise<void> => {
+  const handle = await open(out, "r+");
+  await handle.write(Uint8Array.of(GZIP_OS_UNKNOWN), NONE, ONE_BYTE, GZIP_OS_OFFSET);
+  await handle.close();
+};
+
+/**
+ * The chunks of a source file. A failure to read it, such as a file removed or made unreadable
+ * since it was listed, is a refusal naming the source, told apart from a failure to write.
+ */
+const chunksOf = async function* chunksOf(
+  source: string,
+  where: string,
+): AsyncGenerator<Uint8Array> {
+  try {
+    yield* file(source).stream();
+  } catch (error) {
+    throw new RefusalError(`${where}: cannot read ${source}: ${messageOf(error)}`, {
+      cause: error,
+    });
+  }
+};
+
 /**
  * A writer of the archive at `out`. A file's content is streamed and hashed as it is written:
  * one layer file can be larger than a gigabyte, more than one read can return.
  */
-export const archiveWriter = (out: string, epoch: number): ArchiveWriter => {
+export const archiveWriter = (out: string, epoch: number, where: string): ArchiveWriter => {
   const tar = pack();
   const written = pipeline(tar, createGzip({ level: GZIP_LEVEL }), createWriteStream(out));
   const settle = settlerOf(written);
   const openEntry = (fields: Readonly<EntryFields>): OpenEntry => {
     const done = entryWritten();
+    handled(done.promise);
     const sink = tar.entry(headerOf(fields, epoch), done.callback);
     sink.once("error", done.callback);
     const drained = async (): Promise<boolean> => {
@@ -140,7 +166,7 @@ export const archiveWriter = (out: string, epoch: number): ArchiveWriter => {
   const addFile = async (fields: Readonly<EntryFields>, source: string): Promise<string> => {
     const hasher = new CryptoHasher("sha256");
     const { done, drained, sink } = openEntry(fields);
-    for await (const chunk of file(source).stream()) {
+    for await (const chunk of chunksOf(source, where)) {
       hasher.update(chunk);
       if (!sink.write(chunk)) {
         await drained();
@@ -159,9 +185,7 @@ export const archiveWriter = (out: string, epoch: number): ArchiveWriter => {
   const finish = async (): Promise<void> => {
     tar.finalize();
     await written;
-    const handle = await open(out, "r+");
-    await handle.write(Uint8Array.of(GZIP_OS_UNKNOWN), NONE, ONE_BYTE, GZIP_OS_OFFSET);
-    await handle.close();
+    await markSystemUnknown(out);
   };
   const abort = async (error: unknown): Promise<void> => {
     tar.destroy(new Error("packing stopped", { cause: error }));

@@ -80,3 +80,11 @@ export const inOrder = async function* inOrder<Item, Result>(
     yield step(item);
   }
 };
+
+/** The message of an error, for a refusal that wraps it. */
+export const messageOf = (error: unknown): string => {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  return String(error);
+};
