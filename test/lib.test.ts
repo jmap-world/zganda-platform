@@ -44,6 +44,8 @@ test("run refuses a failing command, naming it and its exit code", async () => {
 test("run refuses a command that does not exist", async () => {
   const error = await rejection(run(["zganda-platform-no-such-tool"]));
   expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining("zganda-platform-no-such-tool"));
+  expect(error).toHaveProperty("cause", expect.any(Error));
 });
 
 test("run passes the working directory and the extra environment on", async () => {

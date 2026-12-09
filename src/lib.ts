@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { $, CryptoHasher, env, file, stderr, write } from "bun";
+import { CryptoHasher, env, file, spawn } from "bun";
 import process from "node:process";
 
 const SUCCESS = 0;
@@ -9,6 +9,10 @@ const SUCCESS = 0;
 /** A refusal the user can act on. The message names the fix. */
 export class RefusalError extends Error {
   public override name = "RefusalError";
+
+  public constructor(message: string, options?: Readonly<{ cause?: unknown }>) {
+    super(message, options);
+  }
 }
 
 export interface RunOptions {
@@ -17,27 +21,37 @@ export interface RunOptions {
 }
 
 /**
- * Runs a command and returns its standard output. What the command writes to its error stream is
- * passed on to ours, so a failing tool's own message is seen. A command that exits with a non-zero
- * code, or cannot start (the shell reports exit 127), is refused with an error naming it.
+ * Runs a command, directly and not through a shell, so that a name such as `rm` is the system's
+ * tool and not a shell builtin. Returns its standard output. What the command writes to its error
+ * stream is passed on to ours, so a failing tool's own message is seen. A command that cannot
+ * start, or that exits with a non-zero code, is refused with an error naming it.
  */
 export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promise<string> => {
+  const name = cmd.join(" ");
   const environment = Object.fromEntries([
     ...Object.entries(env),
     ...Object.entries(opts.env ?? {}),
   ]);
-  const result = await $`${cmd}`
-    .cwd(opts.cwd ?? process.cwd())
-    .env(environment)
-    .nothrow()
-    .quiet();
-  await write(stderr, result.stderr);
-  if (result.exitCode !== SUCCESS) {
-    throw new RefusalError(
-      `\`${cmd.join(" ")}\` failed (exit ${String(result.exitCode)}): read its output above`,
-    );
+  const finished = async (): Promise<{ code: number; stdout: string }> => {
+    const child = spawn({
+      cmd: [...cmd],
+      cwd: opts.cwd ?? process.cwd(),
+      env: environment,
+      stderr: "inherit",
+      stdout: "pipe",
+    });
+    const [stdout, code] = await Promise.all([child.stdout.text(), child.exited]);
+    return { code, stdout };
+  };
+  const { code, stdout } = await finished().catch((error: unknown) => {
+    throw new RefusalError(`could not start \`${name}\`: install the tool or fix the path`, {
+      cause: error,
+    });
+  });
+  if (code !== SUCCESS) {
+    throw new RefusalError(`\`${name}\` failed (exit ${String(code)}): read its output above`);
   }
-  return result.stdout.toString();
+  return stdout;
 };
 
 /** The SHA-256 of a file's bytes, as lowercase hexadecimal. */
