@@ -10,7 +10,7 @@ import {
   eachEntry,
   isExecutable,
 } from "./tar-entries";
-import { RefusalError, inOrder, sha256File } from "./lib";
+import { RefusalError, inOrder, messageOf, sha256File } from "./lib";
 import { lstat, readlink } from "node:fs/promises";
 import { CryptoHasher } from "bun";
 import type { LayerName } from "./pins";
@@ -100,20 +100,12 @@ const addInOrder = async (
   return added;
 };
 
-/** The message of an error, for a refusal that wraps it. */
-const reasonOf = (error: unknown): string => {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return String(error);
-};
-
 /** Writes the archive and returns what each entry must read back as. */
 const writeArchive = async (
   request: Readonly<PackRequest>,
   names: readonly string[],
 ): Promise<readonly Expected[]> => {
-  const writer = archiveWriter(request.out, request.epoch);
+  const writer = archiveWriter(request.out, request.epoch, `layer \`${request.layer}\``);
   const adding = addInOrder(writer, request, names).then(
     async (expected) => {
       await writer.finish();
@@ -125,7 +117,7 @@ const writeArchive = async (
         throw error;
       }
       throw new RefusalError(
-        `layer \`${request.layer}\`: cannot write ${request.out}: ${reasonOf(error)}`,
+        `layer \`${request.layer}\`: cannot write ${request.out}: ${messageOf(error)}`,
         { cause: error },
       );
     },
@@ -190,7 +182,7 @@ export const packLayer = async (
     await deps.afterWrite(out);
   }
   await verify(out, expected).catch((error: unknown) => {
-    throw new RefusalError(`layer \`${layer}\`: ${out} does not read back: ${reasonOf(error)}`, {
+    throw new RefusalError(`layer \`${layer}\`: ${out} does not read back: ${messageOf(error)}`, {
       cause: error,
     });
   });

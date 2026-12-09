@@ -11,12 +11,14 @@ import {
 } from "./tar-entries";
 import { RefusalError, inOrder } from "./lib";
 import { chmod, lstat, mkdir, open, stat, symlink, utimes } from "node:fs/promises";
-import { dirname, join, normalize } from "node:path/posix";
+import { dirname, join } from "node:path/posix";
 
 const NONE = 0;
 const SHOWN = 10;
 const PARENT = -1;
 const NEXT = 1;
+/** The links followed in one path before it is taken as a cycle, the limit Linux uses. */
+const MAX_HOPS = 40;
 
 const isMissing = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
@@ -169,6 +171,46 @@ const kindOnDisk = async (path: string): Promise<"dir" | "file"> => {
   }
 };
 
+/** The names of a path, without the empty and `.` names of doubled and trailing slashes. */
+const namesOf = (path: string): string[] =>
+  path.split("/").filter((name) => name !== "" && name !== ".");
+
+/** One step of resolving a path: the directory reached, and the names still to walk. */
+interface Walk {
+  readonly reached: readonly string[];
+  readonly rest: readonly string[];
+  readonly hops: number;
+}
+
+/**
+ * Takes the next name of a walk. A link of the archive met on the way is replaced by its target,
+ * relative to the directory it is in, so a target that runs through a link partway along
+ * (`b-link/sub`) resolves too. Each link followed counts a hop.
+ */
+const stepOf = (index: Readonly<ArchiveIndex>, walk: Readonly<Walk>): Walk => {
+  const [name = "", ...rest] = walk.rest;
+  if (name === "..") {
+    return { hops: walk.hops, reached: walk.reached.slice(NONE, PARENT), rest };
+  }
+  const target = index.links.get([...walk.reached, name].join("/"));
+  if (typeof target === "string" && walk.hops < MAX_HOPS) {
+    return { hops: walk.hops + NEXT, reached: walk.reached, rest: [...namesOf(target), ...rest] };
+  }
+  return { hops: walk.hops, reached: [...walk.reached, name], rest };
+};
+
+/**
+ * The path, inside the archive's tree, that `path` leads to through the archive's own links.
+ * The number of links followed is bounded, as the kernel bounds it, so a cycle ends.
+ */
+const resolveInArchive = (index: Readonly<ArchiveIndex>, path: string): string => {
+  let walk: Walk = { hops: NONE, reached: [], rest: namesOf(path) };
+  while (walk.rest.length > NONE) {
+    walk = stepOf(index, walk);
+  }
+  return walk.reached.join("/");
+};
+
 /**
  * Whether a link points to a directory, which Windows must be told when the link is made. The
  * archive decides for a target inside it, following links of the archive, so that the order in
@@ -179,16 +221,11 @@ const linkType = async (
   index: Readonly<ArchiveIndex>,
   path: string,
 ): Promise<"dir" | "file"> => {
-  const visited = new Set<string>();
-  let current = path;
-  while (index.links.has(current) && !visited.has(current)) {
-    visited.add(current);
-    current = normalize(join(dirname(current), index.links.get(current) ?? ""));
-  }
-  if (index.directories.has(current)) {
+  const resolved = resolveInArchive(index, path);
+  if (index.directories.has(resolved)) {
     return "dir";
   }
-  const kind = await kindOnDisk(join(dest, current));
+  const kind = await kindOnDisk(join(dest, resolved));
   return kind;
 };
 
