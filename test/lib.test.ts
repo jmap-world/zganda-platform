@@ -4,6 +4,7 @@
 import { RefusalError, run, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { CryptoHasher } from "bun";
 import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
 
@@ -17,6 +18,8 @@ const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> 
   throw new Error("the promise resolved");
 };
 
+const LARGE_FILE_BYTES = 20_000_000;
+const LARGE_FILE_FILL = 7;
 const made = await mkdtemp(join(tmpdir(), "lib-test-"));
 const root = await realpath(made);
 
@@ -63,4 +66,11 @@ test("sha256File returns the lowercase hex digest of a file", async () => {
   expect(await sha256File(path)).toBe(
     "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   );
+});
+
+test("sha256File hashes a file larger than one stream chunk", async () => {
+  const path = join(await tempDir(), "large.bin");
+  const bytes = new Uint8Array(LARGE_FILE_BYTES).fill(LARGE_FILE_FILL);
+  await writeFile(path, bytes);
+  expect(await sha256File(path)).toBe(new CryptoHasher("sha256").update(bytes).digest("hex"));
 });

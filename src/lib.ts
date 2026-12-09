@@ -54,8 +54,15 @@ export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promis
   return stdout;
 };
 
-/** The SHA-256 of a file's bytes, as lowercase hexadecimal. */
+/**
+ * The SHA-256 of a file's bytes, as lowercase hexadecimal. Chunks are hashed as they arrive: a
+ * release archive of over a gigabyte must not be held in memory, and one read of more than 2 GB
+ * fails.
+ */
 export const sha256File = async (path: string): Promise<string> => {
-  const bytes = await file(path).arrayBuffer();
-  return new CryptoHasher("sha256").update(bytes).digest("hex");
+  const hasher = new CryptoHasher("sha256");
+  for await (const chunk of file(path).stream()) {
+    hasher.update(chunk);
+  }
+  return hasher.digest("hex");
 };
