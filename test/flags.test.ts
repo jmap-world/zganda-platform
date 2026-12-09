@@ -68,6 +68,7 @@ test("linux-x64-release-x86-64-v3 is optimised, hardened and links libc++ static
     "-flto=thin",
     "-stdlib=libc++",
     "-static-libstdc++",
+    "-static-libgcc",
     "-rtlib=compiler-rt",
     "-unwindlib=libunwind",
     "-Wl,-Bstatic",
@@ -93,8 +94,10 @@ test("the -Wl,-Bstatic group keeps libc++abi and libunwind inside it", () => {
   const { ldflags } = flagsOf("linux-x64-release-x86-64-v3");
   const start = ldflags.indexOf("-Wl,-Bstatic");
   const end = ldflags.indexOf("-Wl,-Bdynamic");
-  expect(start).toBeLessThan(ldflags.indexOf("-lc++abi"));
-  expect(ldflags.indexOf("-lunwind")).toBeLessThan(end);
+  for (const library of ["-lc++abi", "-lunwind"]) {
+    expect(ldflags.indexOf(library)).toBeGreaterThan(start);
+    expect(ldflags.indexOf(library)).toBeLessThan(end);
+  }
 });
 
 test("linux-arm64-release-armv8-a uses branch protection, not x64's CET", () => {
@@ -125,6 +128,7 @@ test("linux-x64-asan instruments compile and link, without _FORTIFY_SOURCE", () 
   const asan = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-O1", "-g"];
   expectAll(flags.cflags, asan);
   expectAll(flags.ldflags, asan);
+  expectAll(flags.rustflags, ["-Clink-arg=-fsanitize=address,undefined"]);
   expectNone(everyList(flags), ["-D_FORTIFY_SOURCE=3"]);
 });
 
@@ -160,9 +164,10 @@ test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime",
     "/guard:cf",
     "/Brepro",
     "/MT",
-    "/D_MSVC_STL_HARDENING=1",
     `/pathmap:${BUILD_ROOT}=.`,
   ]);
+  expectAll(flags.cxxflags, ["/D_MSVC_STL_HARDENING=1"]);
+  expectNone(flags.cflags, ["/D_MSVC_STL_HARDENING=1"]);
   expectAll(flags.ldflags, [
     "/LTCG",
     "/DYNAMICBASE",
@@ -177,6 +182,9 @@ test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime",
   expectAll(flags.rustflags, [
     "-Ctarget-cpu=x86-64-v3",
     "-Ctarget-feature=+crt-static",
+    "-Clink-arg=/LTCG",
+    "-Clink-arg=/Brepro",
+    "-Clink-arg=/PDBALTPATH:%_PDB%",
     "-Clink-arg=/NODEFAULTLIB:libucrt.lib",
     "-Clink-arg=/DEFAULTLIB:ucrt.lib",
   ]);
@@ -200,7 +208,8 @@ test("windows-arm64-release-armv8.2-a has control-flow guard but no CET", () => 
 test("windows-x64-debug keeps the release C runtime and has no /GL", () => {
   const flags = flagsOf("windows-x64-debug");
   expectAll(flags.cflags, ["/O1", "/Zi", "/DQT_FORCE_ASSERTS", "/MT"]);
-  expectNone(everyList(flags), ["/GL", "/MD", "/MDd", "/MTd"]);
+  expectNone(everyList(flags), ["/GL", "/MD", "/MDd", "/MTd", "/LTCG", "-Clink-arg=/LTCG"]);
+  expectAll(flags.rustflags, ["-Clink-arg=/Brepro", "-Clink-arg=/PDBALTPATH:%_PDB%"]);
 });
 
 test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => {
