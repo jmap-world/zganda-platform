@@ -1,11 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { APT_KEY_PREFIX, MSVC_KEYS, type Probed } from "./probe";
 import type { Environment, LayerName, Tool } from "./pins";
+import { MSVC_KEYS, type Probed, aptVersionsOf } from "./probe";
 import type { PlatformId, Variant } from "./platform";
 import { RefusalError } from "./lib";
 import type { Repository } from "./build-code";
+
+/**
+ * The names of the keys of an identity's environment, which layer records and SBOMs repeat.
+ * `MSVC_KEYS` and `APT_KEY_PREFIX` name the Windows and apt keys.
+ */
+export const ENVIRONMENT_KEYS = {
+  linuxContainer: "linux_container",
+  sourceDateEpoch: "source_date_epoch",
+  variant: "variant",
+  xcode: "xcode",
+} as const;
+
+/** The prefix of a build tool's key: `mise:<name>` → the version mise.toml pins. */
+export const MISE_KEY_PREFIX = "mise:";
+
+/**
+ * The prefix of a `[[tool]]`'s keys: `tool:<name>` → its version, and
+ * `tool:<name>` + `TOOL_SHA256_SUFFIX` → its checksums.
+ */
+export const TOOL_KEY_PREFIX = "tool:";
+export const TOOL_SHA256_SUFFIX = ":sha256";
 
 /** A tool's checksums: its one `sha256`, or `<asset>=<sha256>` for each of its assets. */
 const toolSums = ({ assets = {}, sha256 = "" }: Readonly<Tool>): string => {
@@ -30,9 +51,11 @@ const commonEnvironment = (
   platform?: PlatformId,
 ): Record<string, string> => {
   const { env, repository } = sources;
-  const found: Record<string, string> = { source_date_epoch: String(env.sourceDateEpoch) };
+  const found: Record<string, string> = {
+    [ENVIRONMENT_KEYS.sourceDateEpoch]: String(env.sourceDateEpoch),
+  };
   for (const [name, version] of Object.entries(repository.tools)) {
-    found[`mise:${name}`] = version;
+    found[`${MISE_KEY_PREFIX}${name}`] = version;
   }
   const installed = env.tools.filter(
     (tool) =>
@@ -40,8 +63,8 @@ const commonEnvironment = (
       (!platform || !tool.platforms || tool.platforms.includes(platform)),
   );
   for (const tool of installed) {
-    found[`tool:${tool.name}`] = tool.version;
-    found[`tool:${tool.name}:sha256`] = toolSums(tool);
+    found[`${TOOL_KEY_PREFIX}${tool.name}`] = tool.version;
+    found[`${TOOL_KEY_PREFIX}${tool.name}${TOOL_SHA256_SUFFIX}`] = toolSums(tool);
   }
   return found;
 };
@@ -53,7 +76,10 @@ export interface EnvironmentSources {
   readonly repository: Repository;
 }
 
-/** The container, and the version the probe read of each apt package the layer installs. */
+/**
+ * The container, and the version the probe read of every package in the dependency closure of
+ * the apt packages the layer's jobs install.
+ */
 const linuxEnvironment = (
   layer: LayerName,
   platform: "linux-x64" | "linux-arm64",
@@ -63,17 +89,10 @@ const linuxEnvironment = (
   if (!probe) {
     throw new RefusalError(`no apt probe for ${platform}: run the probe job on ${platform} first`);
   }
-  const found: Record<string, string> = { linux_container: env.linuxContainer };
-  for (const { name } of env.apt.filter((entry) => entry.jobs.includes(layer))) {
-    const { [name]: version } = probe.packages;
-    if (typeof version !== "string") {
-      throw new RefusalError(
-        `the apt probe of ${platform} has no version of \`${name}\`: probe again with every [[apt]] package`,
-      );
-    }
-    found[`${APT_KEY_PREFIX}${name}`] = version;
-  }
-  return found;
+  const names = env.apt.filter((entry) => entry.jobs.includes(layer)).map((entry) => entry.name);
+  return Object.assign(aptVersionsOf(probe, names), {
+    [ENVIRONMENT_KEYS.linuxContainer]: env.linuxContainer,
+  });
 };
 
 /** What a layer's builds run in on its platform. */
@@ -86,7 +105,7 @@ const platformEnvironment = (
     return linuxEnvironment(layer, platform, sources);
   }
   if (platform === "macos-arm64") {
-    return { xcode: sources.env.xcode };
+    return { [ENVIRONMENT_KEYS.xcode]: sources.env.xcode };
   }
   const { [platform]: probe } = sources.probed.msvc;
   if (!probe) {
@@ -114,8 +133,6 @@ export const environmentOf = (
   return Object.assign(
     commonEnvironment(layer, sources, built.platform),
     platformEnvironment(layer, built.platform, sources),
-    {
-      variant: built.id,
-    },
+    { [ENVIRONMENT_KEYS.variant]: built.id },
   );
 };

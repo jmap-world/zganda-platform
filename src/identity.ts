@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { type BuildPin, buildPinOf } from "./build-pin";
 import { type Component, type Environment, type LayerName, componentsOf } from "./pins";
 import { type EnvironmentSources, environmentOf } from "./layer-environment";
 import { LAYERS, type LayerSpec, baselineOf, builtAs, layerKey, layerNamed } from "./layers";
@@ -12,9 +13,18 @@ import { RefusalError } from "./lib";
 import { isTable } from "./toml-table";
 
 export { BUILD_CODE, BUILD_TOOLS } from "./build-code";
+export { type BuildPin, buildPinOf } from "./build-pin";
+export {
+  ENVIRONMENT_KEYS,
+  MISE_KEY_PREFIX,
+  TOOL_KEY_PREFIX,
+  TOOL_SHA256_SUFFIX,
+} from "./layer-environment";
 export {
   APT_KEY_PREFIX,
   type AptProbe,
+  DPKG_QUERY_FORMAT,
+  aptVersionsOf,
   MSVC_KEYS,
   type MsvcProbe,
   type Probed,
@@ -22,11 +32,18 @@ export {
   readProbe,
 } from "./probe";
 
+/**
+ * The version of the way identities are computed. It is hashed into every identity, so that
+ * raising it rebuilds every layer: the code that computes identities is not part of their inputs.
+ */
+export const IDENTITY_SCHEME = 1;
+
 /** Everything a layer's build depends on. Its hash is the layer's identity. */
 export interface IdentityInputs {
+  readonly scheme: number;
   readonly layer: LayerName;
   readonly key: string;
-  readonly pins: readonly Component[];
+  readonly pins: readonly BuildPin[];
   /** Repository path → sha256 of the file: the build code and the layer's patches. */
   readonly files: Readonly<Record<string, string>>;
   /** `<layer>@<key>` of each layer directly beneath → its identity. */
@@ -95,9 +112,15 @@ const patchSums = async (
 ): Promise<Record<string, string>> => {
   const paths = components.flatMap((entry) => entry.patches.map((patch) => patch.file));
   const sums = await sumsOf(root, paths).catch((error: unknown) => {
-    throw new RefusalError(`a patch file is missing; the layer's patches are ${paths.join(", ")}`, {
-      cause: error,
-    });
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      throw new RefusalError(
+        `a patch file is missing; the layer's patches are ${paths.join(", ")}`,
+        {
+          cause: error,
+        },
+      );
+    }
+    throw error;
   });
   return sums;
 };
@@ -121,15 +144,16 @@ const inputsOf = async (
   context: Context,
   built?: Variant,
 ): Promise<IdentityInputs> => {
-  const pins = layerPins(layer.name, context.pins, built);
-  const patches = await patchSums(pins, context.repository.root);
+  const components = layerPins(layer.name, context.pins, built);
+  const patches = await patchSums(components, context.repository.root);
   return {
     below: context.below,
     environment: environmentOf(layer.name, context, built),
     files: Object.assign(patches, context.repository.code),
     key: layerKey(layer, built),
     layer: layer.name,
-    pins,
+    pins: components.map((entry) => buildPinOf(entry)),
+    scheme: IDENTITY_SCHEME,
   };
 };
 
@@ -156,6 +180,11 @@ export const gatherInputs = async (
   sources: Readonly<LayerSources>,
   variant?: Variant,
 ): Promise<IdentityInputs> => {
+  if (layer.scope === "all" && variant) {
+    throw new RefusalError(
+      `layer \`${layer.name}\` is built once for every platform: gather it with no variant`,
+    );
+  }
   const repository = await readRepository(sources.repoRoot);
   const { below, env, pins, probed } = sources;
   const context: Context = { below, env, pins, probed, repository };

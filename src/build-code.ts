@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { RefusalError, sha256File } from "./lib";
+import { RefusalError, run, sha256File } from "./lib";
 import { isTable, readTable } from "./toml-table";
 import { Glob } from "bun";
 import { join } from "node:path/posix";
 
 /**
- * The files whose content decides the bytes a layer's build produces: every file under `src/`
- * but those that publish, describe, plan or check the builds without changing them. An entry
- * that starts with `!` takes files out.
+ * The files whose content decides the bytes a layer's build produces: every file git tracks under
+ * `src/` but those that publish, describe, plan or check the builds without changing them, and
+ * those that compute the identities. An entry that starts with `!` takes files out. A change to
+ * how identities are computed changes them by itself where it changes their inputs; where it must
+ * rebuild without that, it raises `IDENTITY_SCHEME`.
  */
 export const BUILD_CODE: readonly string[] = [
   "src/**",
@@ -26,6 +28,12 @@ export const BUILD_CODE: readonly string[] = [
   "!src/checks/needs.ts",
   "!src/checks/llvm.ts",
   "!src/checks/ffmpeg.ts",
+  "!src/identity.ts",
+  "!src/build-code.ts",
+  "!src/layer-environment.ts",
+  "!src/probe.ts",
+  "!src/apt-probe.ts",
+  "!src/build-pin.ts",
 ];
 
 /**
@@ -49,35 +57,33 @@ const NONE = 0;
 const ONE = 1;
 const LAST = -1;
 
-/** The files under `root` that the globs match, with `/` between the parts of each path. */
-const scanAll = async (root: string, globs: readonly string[]): Promise<string[]> => {
-  const scans = await Promise.all(
-    globs.map(async (glob) => {
-      const paths = await Array.fromAsync(
-        new Glob(glob).scan({ cwd: root, dot: true, onlyFiles: true }),
-      );
-      return paths;
-    }),
-  );
-  return scans.flat().map((path) => path.replaceAll("\\", "/"));
-};
+const matches = (pattern: string, path: string): boolean => new Glob(pattern).match(path);
 
-/** The repository paths `BUILD_CODE` selects, sorted. */
+/**
+ * The paths git tracks under `src/` that `BUILD_CODE` selects, sorted. Only tracked files count:
+ * a file left in the worktree by an editor or a test is not part of any build that CI runs.
+ */
 const codePaths = async (root: string): Promise<string[]> => {
-  const [included, excluded] = await Promise.all([
-    scanAll(
-      root,
-      BUILD_CODE.filter((glob) => !glob.startsWith(EXCLUDE)),
-    ),
-    scanAll(
-      root,
-      BUILD_CODE.filter((glob) => glob.startsWith(EXCLUDE)).map((glob) =>
-        glob.slice(EXCLUDE.length),
-      ),
-    ),
-  ]);
-  const left = new Set(included).difference(new Set(excluded));
-  return [...left].toSorted();
+  const listed = await run(["git", "ls-files", "-z", "--", "src"], { cwd: root }).catch(
+    (error: unknown) => {
+      throw new RefusalError(`${root} is not a git checkout: pass the repository's root`, {
+        cause: error,
+      });
+    },
+  );
+  const included = BUILD_CODE.filter((glob) => !glob.startsWith(EXCLUDE));
+  const excluded = BUILD_CODE.filter((glob) => glob.startsWith(EXCLUDE)).map((glob) =>
+    glob.slice(EXCLUDE.length),
+  );
+  return listed
+    .split("\0")
+    .filter(
+      (path) =>
+        path !== "" &&
+        included.some((glob) => matches(glob, path)) &&
+        !excluded.some((glob) => matches(glob, path)),
+    )
+    .toSorted();
 };
 
 /** Repository path → sha256, for each of the paths. */
@@ -123,7 +129,9 @@ const buildToolVersions = async (root: string): Promise<Record<string, string>> 
 export const readRepository = async (root: string): Promise<Repository> => {
   const paths = await codePaths(root);
   if (paths.length === NONE) {
-    throw new RefusalError(`${root} holds no build code under src/: pass the repository's root`);
+    throw new RefusalError(
+      `git tracks no build code under ${root}/src: pass the repository's root`,
+    );
   }
   const [code, tools] = await Promise.all([sumsOf(root, paths), buildToolVersions(root)]);
   return { code, root, tools };

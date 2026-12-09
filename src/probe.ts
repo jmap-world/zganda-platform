@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { AptPackage } from "./environment";
+import type { AptProbe } from "./apt-probe";
 import { RefusalError } from "./lib";
+
+export {
+  APT_KEY_PREFIX,
+  type AptProbe,
+  DPKG_QUERY_FORMAT,
+  aptVersionsOf,
+  readAptProbe,
+} from "./apt-probe";
 
 /**
  * The MSVC toolset, Windows SDK and compiler a Windows runner provides. They are not pinned, so
@@ -13,11 +21,6 @@ export interface MsvcProbe {
   readonly windowsSdkVersion: string;
   /** The compiler's `_MSC_FULL_VER`, such as `195237029`. */
   readonly msvcFullVersion: string;
-}
-
-/** The version apt installed of each package, read in the pinned image on one platform. */
-export interface AptProbe {
-  readonly packages: Readonly<Record<string, string>>;
 }
 
 /** What the probe jobs read on the runners before the identities are computed. */
@@ -32,9 +35,6 @@ export const MSVC_KEYS = {
   sdk: "windows_sdk",
   toolset: "msvc_toolset",
 } as const;
-
-/** The prefix of an apt package's key in an identity's environment and in a layer record. */
-export const APT_KEY_PREFIX = "apt:";
 
 // `cl` with no arguments prints, for example,
 // "Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029.1 for x64".
@@ -84,55 +84,3 @@ export const readProbe = (
   vcToolsVersion: vcvar(env, "VCToolsVersion"),
   windowsSdkVersion: vcvar(env, "WindowsSDKVersion"),
 });
-
-const FIELDS_PER_LINE = 2;
-
-/** One line of `dpkg-query -W -f '${Package}\t${Version}\n'`, as package and version. */
-const dpkgLine = (line: string): readonly [string, string] => {
-  const fields = line.split("\t");
-  const [name = "", version = ""] = fields;
-  if (fields.length !== FIELDS_PER_LINE || name === "") {
-    throw new RefusalError(
-      `\`dpkg-query\` printed \`${line}\`; run it as \`dpkg-query -W -f '\${Package}\\t\${Version}\\n'\``,
-    );
-  }
-  return [name, version];
-};
-
-/** The lines of `dpkg-query`'s output, as package → version. */
-const dpkgLines = (output: string): Map<string, string> => {
-  const found = new Map<string, string>();
-  for (const [name, version] of output
-    .split("\n")
-    .filter((line) => line.trim() !== "")
-    .map((line) => dpkgLine(line))) {
-    const before = found.get(name) ?? version;
-    if (before !== version) {
-      throw new RefusalError(
-        `\`dpkg-query\` lists \`${name}\` at both ${before} and ${version}; install one architecture of it`,
-      );
-    }
-    found.set(name, version);
-  }
-  return found;
-};
-
-/**
- * The installed version of each wanted package, from `dpkg-query`'s output after every apt package
- * is installed. A package known to dpkg but not installed has an empty version, and is refused
- * like one that is absent.
- */
-export const readAptProbe = (dpkgQuery: string, wanted: readonly AptPackage[]): AptProbe => {
-  const installed = dpkgLines(dpkgQuery);
-  const packages: Record<string, string> = {};
-  for (const { name } of wanted) {
-    const version = installed.get(name) ?? "";
-    if (version === "") {
-      throw new RefusalError(
-        `apt package \`${name}\` is not installed: install every [[apt]] package before the probe reads them`,
-      );
-    }
-    packages[name] = version;
-  }
-  return { packages };
-};

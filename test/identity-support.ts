@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { Component, Environment, LayerName, Tool } from "../src/pins";
+import { DPKG, withVersion } from "./apt-fixture";
 import {
   type IdentityInputs,
   type IdentitySources,
@@ -10,11 +11,13 @@ import {
   allIdentities,
   belowKeys,
   gatherInputs,
+  readAptProbe,
 } from "../src/identity";
 import { changed, sumOf } from "./pins-support";
 import { dirname, join } from "node:path/posix";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { layerNamed } from "../src/layers";
+import { run } from "../src/lib";
 import { tmpdir } from "node:os";
 import { variantById } from "../src/platform";
 
@@ -25,6 +28,8 @@ export interface World {
   readonly probed: Probed;
   /** Repository path → content. */
   readonly files: Readonly<Record<string, string>>;
+  /** Repository path → content, of files git does not track. */
+  readonly untracked: Readonly<Record<string, string>>;
   /** What the identities below are made from. */
   readonly belowSeed: string;
 }
@@ -68,51 +73,53 @@ const QT: Component = {
   version: "6.11.1",
 };
 
+const BASE_ENV: Environment = {
+  apt: [
+    { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
+    { jobs: ["qt"], name: "libdbus-1-dev" },
+  ],
+  linuxContainer:
+    "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+  schemas: [],
+  sourceDateEpoch: 1_767_225_600,
+  tools: [
+    {
+      jobs: ["base", "kde"],
+      name: "pkgconf",
+      platforms: ["macos-arm64", "windows-x64", "windows-arm64"],
+      sha256: sumOf("6"),
+      url: "https://example.org/pkgconf-{version}.tar.xz",
+      version: "3.0.11",
+    },
+    {
+      assets: {
+        "linux-arm64": { sha256: sumOf("8"), url: "https://example.org/gen-{version}-a.zip" },
+        "linux-x64": { sha256: sumOf("7"), url: "https://example.org/gen-{version}-x.zip" },
+      },
+      jobs: ["base"],
+      name: "generator",
+      version: "2.1",
+    },
+  ],
+  xcode: "26.6",
+};
+
+const BASE_APT = readAptProbe(DPKG, BASE_ENV.apt);
+
 export const BASE_WORLD: World = {
   belowSeed: "first",
-  env: {
-    apt: [
-      { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
-      { jobs: ["qt"], name: "libdbus-1-dev" },
-    ],
-    linuxContainer:
-      "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
-    schemas: [],
-    sourceDateEpoch: 1_767_225_600,
-    tools: [
-      {
-        jobs: ["base", "kde"],
-        name: "pkgconf",
-        platforms: ["macos-arm64", "windows-x64", "windows-arm64"],
-        sha256: sumOf("6"),
-        url: "https://example.org/pkgconf-{version}.tar.xz",
-        version: "3.0.11",
-      },
-      {
-        assets: {
-          "linux-arm64": { sha256: sumOf("8"), url: "https://example.org/gen-{version}-a.zip" },
-          "linux-x64": { sha256: sumOf("7"), url: "https://example.org/gen-{version}-x.zip" },
-        },
-        jobs: ["base"],
-        name: "generator",
-        version: "2.1",
-      },
-    ],
-    xcode: "26.6",
-  },
+  env: BASE_ENV,
   files: {
     "mise.toml": MISE,
     "patches/alpha/fix.patch": "--- a/x\n+++ b/x\n",
     "src/flags.ts": "export const level = 1;\n",
+    "src/identity.ts": "export const scheme = 1;\n",
     "src/plan.ts": "export const plan = 1;\n",
     "src/sbom/model.ts": "export const model = 1;\n",
   },
   pins: [ALPHA, QT],
   probed: {
-    apt: {
-      "linux-arm64": { packages: { "libc6-dev": "2.39-0ubuntu8.4", "libdbus-1-dev": "1.14.10-4" } },
-      "linux-x64": { packages: { "libc6-dev": "2.39-0ubuntu8.4", "libdbus-1-dev": "1.14.10-4" } },
-    },
+    apt: { "linux-arm64": BASE_APT, "linux-x64": BASE_APT },
     msvc: {
       "windows-arm64": {
         msvcFullVersion: "195237029",
@@ -126,21 +133,36 @@ export const BASE_WORLD: World = {
       },
     },
   },
+  untracked: {},
 };
 
 const made: string[] = [];
 const FIRST = 0;
 
-/** A fresh repository holding the files, removed by `removeRepos`. */
-export const repoOf = async (files: Readonly<Record<string, string>>): Promise<string> => {
-  const root = await mkdtemp(join(tmpdir(), "identity-test-"));
-  made.push(root);
+/** Writes the files under `root`. */
+const writeAll = async (root: string, files: Readonly<Record<string, string>>): Promise<void> => {
   await Promise.all(
     Object.keys(files).map(async (path) => {
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), files[path] ?? "");
     }),
   );
+};
+
+/**
+ * A fresh git repository whose index holds the files, with the untracked files beside them,
+ * removed by `removeRepos`.
+ */
+export const repoOf = async (
+  files: Readonly<Record<string, string>>,
+  untracked: Readonly<Record<string, string>> = {},
+): Promise<string> => {
+  const root = await mkdtemp(join(tmpdir(), "identity-test-"));
+  made.push(root);
+  await writeAll(root, files);
+  await run(["git", "init", "--quiet"], { cwd: root });
+  await run(["git", "add", "--all"], { cwd: root });
+  await writeAll(root, untracked);
   return root;
 };
 
@@ -167,7 +189,7 @@ export const withFile = (world: World, path: string, content: string): World =>
 
 /** The sources of a world's identities, in a fresh repository holding its files. */
 export const sourcesOf = async (world: World): Promise<IdentitySources> => {
-  const repoRoot = await repoOf(world.files);
+  const repoRoot = await repoOf(world.files, world.untracked);
   return { env: world.env, pins: world.pins, probed: world.probed, repoRoot };
 };
 
@@ -229,15 +251,10 @@ export const withMsvc = (world: World, change: Readonly<Partial<MsvcProbe>>): Wo
   return merged(world, { probed: merged(world.probed, { msvc }) });
 };
 
-/** The world with the version the apt probe of linux-x64 read for one package changed. */
-export const withApt = (world: World, change: Readonly<Record<string, string>>): World => {
-  const { "linux-x64": probe } = world.probed.apt;
-  if (!probe) {
-    throw new Error("the world has no apt probe of linux-x64");
-  }
-  const apt = merged(world.probed.apt, {
-    "linux-x64": { packages: merged(probe.packages, change) },
-  });
+/** The world whose apt probe of linux-x64 read one package at another version. */
+export const withDpkg = (world: World, name: string, version: string): World => {
+  const probe = readAptProbe(withVersion(DPKG, name, version), world.env.apt);
+  const apt = merged(world.probed.apt, { "linux-x64": probe });
   return merged(world, { probed: merged(world.probed, { apt }) });
 };
 

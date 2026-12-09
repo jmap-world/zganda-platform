@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { BASE_WORLD, inputsIn, merged, removeRepos, sourcesOf } from "./identity-support";
+import {
+  BASE_WORLD,
+  inputsIn,
+  merged,
+  removeRepos,
+  sourcesOf,
+  withAlpha,
+} from "./identity-support";
 import { LAYERS, closureOf, layerKey, layerNamed, layersOfVariant } from "../src/layers";
 import { afterAll, expect, test } from "bun:test";
+import { expectRefusal, sumOf } from "./pins-support";
 import { gatherInputs, identityOf } from "../src/identity";
 import { LAYER_NAMES } from "../src/pins";
 import { RefusalError } from "../src/lib";
-import { expectRefusal } from "./pins-support";
 import { variantById } from "../src/platform";
 
 afterAll(removeRepos);
@@ -98,4 +105,27 @@ test("gatherInputs refuses identities below that are not the direct edges", asyn
     variantById(V3),
   );
   await expectRefusal(gathered, ["qt-tools@linux-x64"]);
+});
+
+test("gatherInputs refuses a variant for a layer of every platform", async () => {
+  const sources = await sourcesOf(BASE_WORLD);
+  const gathered = gatherInputs(
+    layerNamed("fonts"),
+    Object.assign(sources, { below: {} }),
+    variantById(V3),
+  );
+  await expectRefusal(gathered, ["fonts", "no variant"]);
+});
+
+test("gatherInputs calls only an absent patch file missing", async () => {
+  const absent = withAlpha(BASE_WORLD, {
+    patches: [{ file: "patches/alpha/gone.patch", sha256: sumOf("2") }],
+  });
+  await expectRefusal(inputsIn(absent, "base", V3), ["missing", "patches/alpha/gone.patch"]);
+  const directory = withAlpha(BASE_WORLD, {
+    patches: [{ file: "patches/alpha", sha256: sumOf("2") }],
+  });
+  const error: unknown = await inputsIn(directory, "base", V3).catch((error_: unknown) => error_);
+  expect(error).toBeInstanceOf(Error);
+  expect(error).not.toBeInstanceOf(RefusalError);
 });

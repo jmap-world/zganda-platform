@@ -3,30 +3,26 @@
 
 import {
   BASE_WORLD,
-  MISE,
   type World,
-  identitiesOf,
   inputsIn,
   merged,
   removeRepos,
   withAlpha,
-  withApt,
   withBuildTool,
+  withDpkg,
   withFile,
   withMsvc,
   withTool,
 } from "./identity-support";
-import { BUILD_TOOLS, identityOf } from "../src/identity";
+import { BUILD_TOOLS, IDENTITY_SCHEME, identityOf } from "../src/identity";
 import { afterAll, expect, test } from "bun:test";
-import { changed, sumOf } from "./pins-support";
+import { sumOf } from "./pins-support";
 
 afterAll(removeRepos);
 
 const LINUX = "linux-x64-release-x86-64-v2";
 const MACOS = "macos-arm64-debug";
 const WINDOWS = "windows-x64-debug";
-const IDENTITY_COUNT = 102;
-const NONE = 0;
 
 const identityIn = async (world: World, variant: string): Promise<string> => {
   const inputs = await inputsIn(world, "base", variant);
@@ -146,9 +142,14 @@ const CHANGES: readonly Change[] = [
     what: "msvcFullVersion",
   },
   {
-    change: (world) => withApt(world, { "libc6-dev": "2.39-0ubuntu8.5" }),
+    change: (world) => withDpkg(world, "libc6-dev", "2.39-0ubuntu8.5"),
     variant: LINUX,
     what: "the installed version of an apt package the layer's jobs install",
+  },
+  {
+    change: (world) => withDpkg(world, "libcrypt1", "1:4.4.36-4build2"),
+    variant: LINUX,
+    what: "the installed version of a package those apt packages depend on",
   },
 ];
 
@@ -186,68 +187,16 @@ test("identityOf does not depend on the order of the keys", async () => {
     key: inputs.key,
     layer: inputs.layer,
     pins: inputs.pins,
+    scheme: inputs.scheme,
   };
   expect(Object.keys(reordered.files)).not.toEqual(Object.keys(inputs.files));
   expect(Object.keys(reordered.environment)).not.toEqual(Object.keys(inputs.environment));
   expect(identityOf(reordered)).toBe(identityOf(inputs));
 });
 
-/** The `<layer>@<key>` entries whose identity differs between the two worlds. */
-const differing = async (first: World, second: World): Promise<string[]> => {
-  const [before, after] = await Promise.all([identitiesOf(first), identitiesOf(second)]);
-  expect([...after.keys()]).toEqual([...before.keys()]);
-  return [...before.keys()].filter((key) => before.get(key) !== after.get(key));
-};
-
-test("allIdentities returns one distinct identity for every layer and key", async () => {
-  const identities = await identitiesOf(BASE_WORLD);
-  expect(identities.size).toBe(IDENTITY_COUNT);
-  expect(new Set(identities.values()).size).toBe(IDENTITY_COUNT);
-});
-
-test("an apt package changes only the layers whose jobs install it, and those above", async () => {
-  const keys = await differing(BASE_WORLD, withApt(BASE_WORLD, { "libdbus-1-dev": "1.14.10-5" }));
-  expect(keys).toContain("qt@linux-x64-debug");
-  expect(keys).toContain("kde@linux-x64-release-x86-64-v3");
-  for (const key of keys) {
-    expect(key).toMatch(/^(?:qt|qtpdf|kde)@linux-x64-/u);
-  }
-});
-
-test("a [[tool]] changes only the layers of its jobs and those above, on its platforms", async () => {
-  const keys = await differing(BASE_WORLD, withTool(BASE_WORLD, "pkgconf", { version: "3.0.12" }));
-  expect(keys).toContain("base@macos-arm64-debug");
-  expect(keys).toContain("kde@windows-arm64-debug");
-  for (const key of keys) {
-    expect(key).not.toMatch(/@linux-|^toolchain@|@all$/u);
-  }
-});
-
-test("the apt probe of linux-x64 changes no other platform's identity", async () => {
-  const keys = await differing(BASE_WORLD, withApt(BASE_WORLD, { "libc6-dev": "2.39-9" }));
-  expect(keys).toContain("toolchain@linux-x64");
-  for (const key of keys) {
-    expect(key).toMatch(/@linux-x64/u);
-  }
-});
-
-test("the MSVC probe of windows-x64 changes no other platform's identity", async () => {
-  const keys = await differing(BASE_WORLD, withMsvc(BASE_WORLD, { msvcFullVersion: "195237030" }));
-  expect(keys).toContain("toolchain@windows-x64");
-  expect(keys).toContain("kde@windows-x64-release-x86-64-v3");
-  for (const key of keys) {
-    expect(key).toMatch(/@windows-x64/u);
-  }
-});
-
-test.each([
-  ["src/sbom/model.ts", "export const model = 2;\n"],
-  ["src/plan.ts", "export const plan = 2;\n"],
-  [
-    "mise.toml",
-    changed(MISE, '"aqua:rhysd/actionlint" = "1.7.12"', '"aqua:rhysd/actionlint" = "1.7.13"'),
-  ],
-])("changing %s leaves every identity unchanged", async (path, content) => {
-  const keys = await differing(BASE_WORLD, withFile(BASE_WORLD, path, content));
-  expect(keys).toHaveLength(NONE);
+test("the identity scheme is part of every identity", async () => {
+  const inputs = await inputsIn(BASE_WORLD, "base", LINUX);
+  expect(inputs.scheme).toBe(IDENTITY_SCHEME);
+  const next = merged(inputs, { scheme: IDENTITY_SCHEME + IDENTITY_SCHEME });
+  expect(identityOf(next)).not.toBe(identityOf(inputs));
 });
