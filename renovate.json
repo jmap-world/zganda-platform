@@ -1,0 +1,109 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Renovate moves every pin of the repository; pull requests merge themselves once CI is green.",
+  "extends": ["config:best-practices"],
+  "prHourlyLimit": 0,
+  "semanticCommits": "disabled",
+  "rebaseWhen": "behind-base-branch",
+  "automerge": true,
+  "automergeType": "pr",
+  "automergeStrategy": "squash",
+  "platformAutomerge": false,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "commitMessagePrefix": "build:",
+  "commitMessageAction": "update",
+  "commitMessageTopic": "{{depName}}",
+  "commitBody": "Renovate moves every pin, so that an upgrade which breaks the build\nshows in CI at once.\n\nDeveloped-by: Aryan Ameri <github@aryan.ameri.coffee>\nAssisted-by: Renovate:renovate-{{{renovateVersion}}}",
+  "customDatasources": {
+    "html-index": {
+      "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version.",
+      "format": "html"
+    }
+  },
+  "packageRules": [
+    {
+      "description": "Action pins and the mise version in the workflows are CI changes.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchFileNames": [".github/workflows/**"],
+      "commitMessagePrefix": "ci:"
+    },
+    {
+      "description": "A pin in pins/ moves its checksums with it: the update empties them, and pin-sums downloads the new files and writes their checksums in the same pull request.",
+      "matchFileNames": ["pins/*.toml"],
+      "commitMessagePrefix": "pins:",
+      "postUpgradeTasks": {
+        "commands": ["bun src/pin-sums.ts pins"],
+        "fileFilters": ["pins/*.toml"],
+        "executionMode": "branch",
+        "installTools": { "bun": {} }
+      }
+    },
+    {
+      "description": "LLVM moves alone, in a pull request of its own: its six archives are a gigabyte each, and every layer is built with it.",
+      "matchDepNames": ["llvm/llvm-project"],
+      "groupName": "LLVM"
+    },
+    {
+      "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves.",
+      "matchDatasources": ["docker"],
+      "matchDepNames": ["ubuntu"],
+      "allowedVersions": "/^24\\.04$/"
+    },
+    {
+      "description": "D-Bus releases its stable lines with an even minor version; an odd minor is a development release.",
+      "matchDepNames": ["dbus"],
+      "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+$/"
+    },
+    {
+      "description": "libcups 3 has no PPD interface, which Qt Print Support uses, so the CUPS pin stays on the 2 line.",
+      "matchDepNames": ["OpenPrinting/cups"],
+      "allowedVersions": "<3"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The version of each entry of pins/*.toml with one source, named by the comment above it, and the sha256 beneath it, which the update empties for pin-sums to fill. The comment, version and sha256 must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^pins/[^/]+\\.toml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nsha256 = \"[0-9a-f]*\"\\n",
+        "version = \"(?<currentValue>[^\"\\n]+)\"\\nsha256 = \"[0-9a-f]*\"\\n"
+      ],
+      "autoReplaceStringTemplate": "version = \"{{{newValue}}}\"\nsha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "The version of each entry of pins/*.toml with one asset per platform, and the six asset checksums beneath it, which the update empties for pin-sums to fill. They must stay adjacent and in this order: source, macos-arm64, linux-x64, linux-arm64, windows-x64, windows-arm64.",
+      "managerFilePatterns": ["/^pins/[^/]+\\.toml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nassets\\.source\\.sha256 = \"[0-9a-f]*\"\\n(?:assets\\.[a-z0-9-]+\\.sha256 = \"[0-9a-f]*\"\\n){5}",
+        "version = \"(?<currentValue>[^\"\\n]+)\"\\nassets\\.source\\.sha256 = \"[0-9a-f]*\"\\nassets\\.macos-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.linux-x64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.linux-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-x64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-arm64\\.sha256 = \"[0-9a-f]*\"\\n"
+      ],
+      "autoReplaceStringTemplate": "version = \"{{{newValue}}}\"\nassets.source.sha256 = \"\"\nassets.macos-arm64.sha256 = \"\"\nassets.linux-x64.sha256 = \"\"\nassets.linux-arm64.sha256 = \"\"\nassets.windows-x64.sha256 = \"\"\nassets.windows-arm64.sha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "An entry of pins/*.toml pinned by commit: its version is the commit at the head of the branch its comment names, and the sha256 beneath it, which the update empties for pin-sums to fill. The comment, version and sha256 must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^pins/[^/]+\\.toml$/"],
+      "matchStringsStrategy": "recursive",
+      "matchStrings": [
+        "# renovate: datasource=git-refs depName=(?<depName>\\S+) branch=(?<currentValue>\\S+)\\nversion = \"[0-9a-f]{40}\"\\nsha256 = \"[0-9a-f]*\"\\n",
+        "version = \"(?<currentDigest>[0-9a-f]{40})\"\\nsha256 = \"[0-9a-f]*\"\\n"
+      ],
+      "datasourceTemplate": "git-refs",
+      "autoReplaceStringTemplate": "version = \"{{{newDigest}}}\"\nsha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "The image of the Linux jobs in pins/environment.toml, a tag pinned by its digest.",
+      "managerFilePatterns": ["/^pins/environment\\.toml$/"],
+      "matchStrings": [
+        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nlinux_container = \"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}

@@ -1,0 +1,326 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The build environment: what every build runs in and with, apart from the tools mise.toml pins.
+# src/pins.ts reads it. The MSVC toolset and the Windows SDK are not written here: each Windows
+# job reads the versions its runner provides, and records them.
+
+# The image every Linux job runs in (glibc 2.39), named by its digest.
+# renovate: datasource=docker depName=ubuntu
+linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+
+# The Xcode macOS jobs select. Its version, not its SDK's, is the pin, since two Xcodes can carry
+# one SDK. Renovate has no datasource for Xcode, so this pin has no marker.
+xcode = "26.6"
+
+# The time every build writes into its outputs in place of the clock's: 2026-01-01T00:00:00Z.
+source_date_epoch = 1767225600
+
+# Build tools that mise does not provide on every platform. `jobs` names the layers whose jobs
+# install the tool. As in the component tables, Renovate's update empties the `sha256` beneath
+# `version`, and `bun src/pin-sums.ts pins` fills it.
+
+# pkg-config for macOS and Windows, built from source; Linux takes apt's `pkg-config`.
+[[tool]]
+name = "pkgconf"
+# renovate: datasource=custom.html-index depName=pkgconf registryUrl=https://distfiles.ariadne.space/pkgconf/ extractVersion=^pkgconf-(?<version>[\d.]+)\.tar\.xz$
+version = "3.0.11"
+sha256 = "d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4"
+url = "https://distfiles.ariadne.space/pkgconf/pkgconf-{version}.tar.xz"
+jobs = ["base", "media", "qt-tools", "qt", "qtpdf", "kde"]
+
+# The assembler of the x86 code in libjpeg-turbo, dav1d and FFmpeg, on Windows x64: the official
+# archive. Linux x64 takes apt's `nasm`.
+[[tool]]
+name = "nasm"
+# renovate: datasource=custom.html-index depName=nasm registryUrl=https://www.nasm.us/pub/nasm/releasebuilds/ extractVersion=^(?<version>[\d.]+)/$
+version = "3.02"
+sha256 = "161d0bfaff53c2f9e9f3e69fd0672323ebabafd1268976a5cec11be92a19aee7"
+url = "https://www.nasm.us/pub/nasm/releasebuilds/{version}/win64/nasm-{version}-win64.zip"
+jobs = ["base", "media"]
+
+# zstd for macOS, built with Xcode's clang before the toolchain exists, to unpack LLVM's archives.
+# The runner image's own zstd is not pinned. Linux takes apt's `zstd`.
+[[tool]]
+name = "zstd"
+# renovate: datasource=github-releases depName=facebook/zstd extractVersion=^v(?<version>.+)$
+version = "1.6.0"
+sha256 = "2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8"
+url = "https://github.com/facebook/zstd/releases/download/v{version}/zstd-{version}.tar.gz"
+jobs = ["toolchain"]
+
+# MSYS2 on Windows, for FFmpeg's `configure` and `make` with MSVC and for gettext's and
+# libiconv's builds. Its programs are x64; on Windows arm64 they run under emulation, and only run
+# build scripts: every object is compiled by the native MSVC. The dated base archive, then each
+# package installed on it.
+[[tool]]
+name = "msys2"
+# renovate: datasource=custom.html-index depName=msys2-base registryUrl=https://repo.msys2.org/distrib/x86_64/ extractVersion=^msys2-base-x86_64-(?<version>\d{8})\.tar\.xz$
+version = "20261120"
+sha256 = "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
+url = "https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-{version}.tar.xz"
+jobs = ["base", "media"]
+
+[[tool]]
+name = "msys2-make"
+# renovate: datasource=custom.html-index depName=msys2-make registryUrl=https://repo.msys2.org/msys/x86_64/ versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<build>\d+)$ extractVersion=^make-(?<version>[\d.]+-\d+)-x86_64\.pkg\.tar\.zst$
+version = "4.4.1-3"
+sha256 = "af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d"
+url = "https://repo.msys2.org/msys/x86_64/make-{version}-x86_64.pkg.tar.zst"
+jobs = ["base", "media"]
+
+[[tool]]
+name = "msys2-diffutils"
+# renovate: datasource=custom.html-index depName=msys2-diffutils registryUrl=https://repo.msys2.org/msys/x86_64/ versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<build>\d+)$ extractVersion=^diffutils-(?<version>[\d.]+-\d+)-x86_64\.pkg\.tar\.zst$
+version = "3.12-1"
+sha256 = "7902c8ce3d4dd69a0f5e98dc9d5c83c17b23314ba486169db57ef6e2835ce3b6"
+url = "https://repo.msys2.org/msys/x86_64/diffutils-{version}-x86_64.pkg.tar.zst"
+jobs = ["base", "media"]
+
+[[tool]]
+name = "msys2-perl"
+# renovate: datasource=custom.html-index depName=msys2-perl registryUrl=https://repo.msys2.org/msys/x86_64/ versioning=regex:^(?<major>\d+)\.(?<minor>\d+)(?:\.(?<patch>\d+))?-(?<build>\d+)$ extractVersion=^perl-(?<version>[\d.]+-\d+)-x86_64\.pkg\.tar\.zst$
+version = "5.44.0-1"
+sha256 = "ac867944ae3ba31d50893acf8e77d03584cd8756a61d89778b8c8db8835e420b"
+url = "https://repo.msys2.org/msys/x86_64/perl-{version}-x86_64.pkg.tar.zst"
+jobs = ["base", "media"]
+
+# Translates FFmpeg's arm64 assembly for `armasm64` on Windows arm64, pinned by commit.
+[[tool]]
+name = "gas-preprocessor"
+# renovate: datasource=git-refs depName=https://github.com/FFmpeg/gas-preprocessor branch=master
+version = "ac1836309c2e77023c228b7184485597286289d3"
+sha256 = "28d8277b7b77eed93927243939be10c21cbf135bc41bc4813f34816508ba85be"
+url = "https://github.com/FFmpeg/gas-preprocessor/archive/{version}.tar.gz"
+jobs = ["media"]
+
+# Packages installed with apt in the Linux container, for building or for tests. They carry no
+# version: apt installs what the pinned image's archive offers. A probe job reads the versions apt
+# resolves, which enter the identity of each layer that installs the package, and each job
+# records what it installed. `jobs` names the container layers, or `smoke`, that install the
+# package; `fonts` and `dictionaries` run outside the container.
+
+# Downloads, `.tar.xz` sources, packing and unpacking.
+[[apt]]
+name = "ca-certificates"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "curl"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "xz-utils"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "tar"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# LLVM's archives.
+[[apt]]
+name = "zstd"
+jobs = ["toolchain"]
+
+# LLVM's signatures.
+[[apt]]
+name = "gpgv"
+jobs = ["toolchain"]
+
+# glibc's headers and start files, the start files clang finds through the GCC installation,
+# and the kernel headers: every job compiles or links.
+[[apt]]
+name = "libc6-dev"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "libgcc-13-dev"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "linux-libc-dev"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# The patch sets.
+[[apt]]
+name = "patch"
+jobs = ["base", "qt-tools", "qt", "qtpdf", "kde"]
+
+# Autotools, ICU and FFmpeg builds.
+[[apt]]
+name = "make"
+jobs = ["base", "icu", "media"]
+
+# Package lookups, in builds and in the smoke program's CMake probe.
+[[apt]]
+name = "pkg-config"
+jobs = ["base", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# x86 assembly of libjpeg-turbo, dav1d and FFmpeg.
+[[apt]]
+name = "nasm"
+jobs = ["base", "media"]
+
+# fontconfig, KCodecs.
+[[apt]]
+name = "gperf"
+jobs = ["base", "kde"]
+
+# libxkbcommon, Solid.
+[[apt]]
+name = "bison"
+jobs = ["base", "kde"]
+
+# Solid.
+[[apt]]
+name = "flex"
+jobs = ["kde"]
+
+# `msgfmt` and `msgmerge`, which KDE's i18n macros run.
+[[apt]]
+name = "gettext"
+jobs = ["qt", "kde"]
+
+# Headers of the OpenSSL that Qt loads at run time; qtbase is built in both layers.
+[[apt]]
+name = "libssl-dev"
+jobs = ["qt-tools", "qt"]
+
+# The system's shared GLib, which the speech-dispatcher client, qtbase and QtPdf link.
+[[apt]]
+name = "libglib2.0-dev"
+jobs = ["base", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# The shared graphics libraries, which the static Qt6Gui names in its link interface.
+[[apt]]
+name = "libegl-dev"
+jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "libgl-dev"
+jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "libgles-dev"
+jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# The shared Wayland libraries and `wayland-scanner`.
+[[apt]]
+name = "libwayland-dev"
+jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+[[apt]]
+name = "libwayland-bin"
+jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
+# The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI.
+[[apt]]
+name = "libdrm-dev"
+jobs = ["media", "qt", "smoke"]
+
+[[apt]]
+name = "libva-dev"
+jobs = ["media", "qt", "smoke"]
+
+# Headers only: Qt loads PipeWire at run time.
+[[apt]]
+name = "libpipewire-0.3-dev"
+jobs = ["qt"]
+
+# The shared libpulse, which libcanberra's PulseAudio driver links.
+[[apt]]
+name = "libpulse-dev"
+jobs = ["base", "kde", "smoke"]
+
+# The shared libmount and libblkid, which KCoreAddons and KIO link.
+[[apt]]
+name = "libmount-dev"
+jobs = ["kde", "smoke"]
+
+# Installed by the smoke job alone, to run the program and its desktop checks.
+
+# Headless Wayland compositor without `xdg-decoration`.
+[[apt]]
+name = "weston"
+jobs = ["smoke"]
+
+# Headless wlroots compositor with `xdg-decoration`.
+[[apt]]
+name = "sway"
+jobs = ["smoke"]
+
+# The private session bus of the desktop checks.
+[[apt]]
+name = "dbus-daemon"
+jobs = ["smoke"]
+
+# The mock portal.
+[[apt]]
+name = "python3-dbusmock"
+jobs = ["smoke"]
+
+# A font in the system font directory, for the fontconfig check.
+[[apt]]
+name = "fonts-dejavu-core"
+jobs = ["smoke"]
+
+# Run time of the shared libraries the smoke program links, and a driver behind libglvnd.
+[[apt]]
+name = "libegl1"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libgl1"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libegl-mesa0"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libgl1-mesa-dri"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libwayland-client0"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libwayland-cursor0"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libwayland-egl1"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libglib2.0-0t64"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libmount1"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libva2"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libva-drm2"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libdrm2"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libpulse0"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libpipewire-0.3-0t64"
+jobs = ["smoke"]
+
+[[apt]]
+name = "libssl3t64"
+jobs = ["smoke"]

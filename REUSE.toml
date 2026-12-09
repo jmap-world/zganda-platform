@@ -18,3 +18,11 @@ path = ["docs/**", "**/*.md"]
 precedence = "override"
 SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# LLVM's release signing keys, byte for byte as https://releases.llvm.org/release-keys.asc serves
+# them, under the LLVM Project's licence.
+[[annotations]]
+path = "pins/keys/llvm-release-keys.asc"
+precedence = "override"
+SPDX-FileCopyrightText = "LLVM Project contributors"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
