@@ -1,0 +1,212 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type Flags, type Toolchain, flagsFor } from "../src/flags";
+import { VARIANTS, variantById } from "../src/platform";
+import { expect, test } from "bun:test";
+
+const TOOLCHAIN: Toolchain = {
+  ar: "/opt/toolchain/bin/llvm-ar",
+  cc: "/opt/toolchain/bin/clang",
+  cxx: "/opt/toolchain/bin/clang++",
+  nm: "/opt/toolchain/bin/llvm-nm",
+  ranlib: "/opt/toolchain/bin/llvm-ranlib",
+  readobj: "/opt/toolchain/bin/llvm-readobj",
+  root: "/opt/toolchain",
+};
+const BUILD_ROOT = "/work/build";
+const EPOCH = 1_765_324_800;
+
+const flagsOf = (id: string): Flags =>
+  flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+
+const expectAll = (list: readonly string[], wanted: readonly string[]): void => {
+  for (const flag of wanted) {
+    expect(list).toContain(flag);
+  }
+};
+
+const expectNone = (list: readonly string[], unwanted: readonly string[]): void => {
+  for (const flag of unwanted) {
+    expect(list).not.toContain(flag);
+  }
+};
+
+type Lists = Readonly<Record<"cflags" | "cxxflags" | "ldflags" | "rustflags", readonly string[]>>;
+
+/** Every list a compiler or linker reads, for checks that a flag appears nowhere. */
+const everyList = (flags: Lists): string[] => [
+  ...flags.cflags,
+  ...flags.cxxflags,
+  ...flags.ldflags,
+  ...flags.rustflags,
+];
+
+test("linux-x64-release-x86-64-v3 is optimised, hardened and links libc++ statically", () => {
+  const flags = flagsOf("linux-x64-release-x86-64-v3");
+  expectAll(flags.cflags, [
+    "-march=x86-64-v3",
+    "-O2",
+    "-flto=thin",
+    "-D_FORTIFY_SOURCE=3",
+    "-fstack-protector-strong",
+    "-fstack-clash-protection",
+    "-fcf-protection=full",
+    "-fPIE",
+    `-ffile-prefix-map=${BUILD_ROOT}=.`,
+  ]);
+  expectAll(flags.cxxflags, [
+    "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST",
+    "-stdlib=libc++",
+  ]);
+  expectAll(flags.ldflags, [
+    "-fuse-ld=lld",
+    "-pie",
+    "-Wl,-z,relro",
+    "-Wl,-z,now",
+    "-Wl,-z,noexecstack",
+    "-flto=thin",
+    "-stdlib=libc++",
+    "-static-libstdc++",
+    "-rtlib=compiler-rt",
+    "-unwindlib=libunwind",
+    "-Wl,-Bstatic",
+    "-lc++abi",
+    "-lunwind",
+    "-Wl,-Bdynamic",
+  ]);
+  expectAll(flags.rustflags, [
+    "-Ctarget-cpu=x86-64-v3",
+    "-Clinker-plugin-lto",
+    "-Clink-arg=-fuse-ld=lld",
+    "-Clink-arg=-stdlib=libc++",
+    "-Clink-arg=-l:libc++.a",
+    "-Clink-arg=-l:libc++abi.a",
+    "-Clink-arg=-lpthread",
+  ]);
+  expect(flags.env["SOURCE_DATE_EPOCH"]).toBe(String(EPOCH));
+  expect(flags.env["CXXSTDLIB"]).toBe("");
+  expectNone(everyList(flags), ["-O3", "-g"]);
+});
+
+test("the -Wl,-Bstatic group keeps libc++abi and libunwind inside it", () => {
+  const { ldflags } = flagsOf("linux-x64-release-x86-64-v3");
+  const start = ldflags.indexOf("-Wl,-Bstatic");
+  const end = ldflags.indexOf("-Wl,-Bdynamic");
+  expect(start).toBeLessThan(ldflags.indexOf("-lc++abi"));
+  expect(ldflags.indexOf("-lunwind")).toBeLessThan(end);
+});
+
+test("linux-arm64-release-armv8-a uses branch protection, not x64's CET", () => {
+  const flags = flagsOf("linux-arm64-release-armv8-a");
+  expectAll(flags.cflags, ["-march=armv8-a", "-mbranch-protection=standard"]);
+  expectAll(flags.ldflags, ["-stdlib=libc++", "-static-libstdc++", "-unwindlib=libunwind"]);
+  expectAll(flags.rustflags, ["-Clink-arg=-l:libc++.a"]);
+  expectNone(everyList(flags), ["-fcf-protection=full"]);
+});
+
+test("linux-arm64-release-armv8.2-a gives Rust the Armv8.2-A features by their stable names", () => {
+  const flags = flagsOf("linux-arm64-release-armv8.2-a");
+  expectAll(flags.cflags, ["-march=armv8.2-a"]);
+  expectAll(flags.rustflags, [
+    "-Ctarget-cpu=generic",
+    "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb",
+  ]);
+});
+
+test("linux-arm64-debug is lightly optimised, asserts, and has no LTO", () => {
+  const flags = flagsOf("linux-arm64-debug");
+  expectAll(flags.cflags, ["-Og", "-g", "-DQT_FORCE_ASSERTS", "-march=armv8-a"]);
+  expectNone(everyList(flags), ["-flto=thin", "-Clinker-plugin-lto"]);
+});
+
+test("linux-x64-asan instruments compile and link, without _FORTIFY_SOURCE", () => {
+  const flags = flagsOf("linux-x64-asan");
+  const asan = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-O1", "-g"];
+  expectAll(flags.cflags, asan);
+  expectAll(flags.ldflags, asan);
+  expectNone(everyList(flags), ["-D_FORTIFY_SOURCE=3"]);
+});
+
+test(
+  "macos-arm64-release-apple-m1 is hardened and uses LLVM's libLTO, " +
+    "without -fstack-clash-protection, which clang ignores on Mach-O",
+  () => {
+    const flags = flagsOf("macos-arm64-release-apple-m1");
+    expectAll(flags.cflags, [
+      "-mcpu=apple-m1",
+      "-mmacosx-version-min=15.0",
+      "-flto=thin",
+      "-D_FORTIFY_SOURCE=3",
+      "-fstack-protector-strong",
+      "-mbranch-protection=standard",
+    ]);
+    expectAll(flags.cxxflags, ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"]);
+    expectAll(flags.ldflags, [`-Wl,-lto_library,${TOOLCHAIN.root}/lib/libLTO.dylib`]);
+    expectAll(flags.rustflags, ["-Ctarget-cpu=apple-m1", "-Clinker-plugin-lto"]);
+    expect(flags.env["MACOSX_DEPLOYMENT_TARGET"]).toBe("15.0");
+    expect(flags.env["ZERO_AR_DATE"]).toBe("1");
+    expectNone(everyList(flags), ["-fuse-ld=lld", "-stdlib=libc++", "-fstack-clash-protection"]);
+  },
+);
+
+test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime", () => {
+  const flags = flagsOf("windows-x64-release-x86-64-v3");
+  expectAll(flags.cflags, [
+    "/arch:AVX2",
+    "/O2",
+    "/GL",
+    "/GS",
+    "/guard:cf",
+    "/Brepro",
+    "/MT",
+    "/D_MSVC_STL_HARDENING=1",
+    `/pathmap:${BUILD_ROOT}=.`,
+  ]);
+  expectAll(flags.ldflags, [
+    "/LTCG",
+    "/DYNAMICBASE",
+    "/HIGHENTROPYVA",
+    "/CETCOMPAT",
+    "/guard:cf",
+    "/Brepro",
+    "/PDBALTPATH:%_PDB%",
+    "/NODEFAULTLIB:libucrt.lib",
+    "/DEFAULTLIB:ucrt.lib",
+  ]);
+  expectAll(flags.rustflags, [
+    "-Ctarget-cpu=x86-64-v3",
+    "-Ctarget-feature=+crt-static",
+    "-Clink-arg=/NODEFAULTLIB:libucrt.lib",
+    "-Clink-arg=/DEFAULTLIB:ucrt.lib",
+  ]);
+  expectNone(everyList(flags), ["-O2", "-Clinker-plugin-lto", "/MD"]);
+});
+
+test("windows-x64-release-x86-64-v2 maps x86-64-v2 to MSVC's public /arch:SSE4.2", () => {
+  const flags = flagsOf("windows-x64-release-x86-64-v2");
+  expectAll(flags.cflags, ["/arch:SSE4.2"]);
+  expectAll(flags.rustflags, ["-Ctarget-cpu=x86-64-v2"]);
+  expectNone(everyList(flags), ["/arch:AVX", "/arch:AVX2", "/d2archSSE42"]);
+});
+
+test("windows-arm64-release-armv8.2-a has control-flow guard but no CET", () => {
+  const flags = flagsOf("windows-arm64-release-armv8.2-a");
+  expectAll(flags.cflags, ["/arch:armv8.2", "/guard:cf", "/O2", "/GL", "/MT"]);
+  expectAll(flags.rustflags, ["-Ctarget-feature=+crt-static"]);
+  expectNone(everyList(flags), ["/CETCOMPAT", "-Clink-arg=/CETCOMPAT"]);
+});
+
+test("windows-x64-debug keeps the release C runtime and has no /GL", () => {
+  const flags = flagsOf("windows-x64-debug");
+  expectAll(flags.cflags, ["/O1", "/Zi", "/DQT_FORCE_ASSERTS", "/MT"]);
+  expectNone(everyList(flags), ["/GL", "/MD", "/MDd", "/MTd"]);
+});
+
+test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => {
+  for (const variant of VARIANTS) {
+    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+    expect(flags.env["SOURCE_DATE_EPOCH"]).toBe(String(EPOCH));
+    expect(flags.rustflags.some((flag) => flag.startsWith("-Ctarget-cpu="))).toBe(true);
+  }
+});
