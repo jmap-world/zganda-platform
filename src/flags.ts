@@ -42,8 +42,7 @@ interface Input {
   readonly ctx: FlagsContext;
 }
 
-/** The oldest macOS supported. */
-const MACOS_MINIMUM = "15.0";
+const OLDEST_MACOS = "15.0";
 
 const C_LEVEL: Readonly<Record<Level, string>> = {
   "apple-m1": "-mcpu=apple-m1",
@@ -54,8 +53,8 @@ const C_LEVEL: Readonly<Record<Level, string>> = {
 };
 
 /**
- * MSVC names x64 levels by their widest vector extension. The x86-64-v2 level is SSE4.2, POPCNT
- * and CMPXCHG16B, which `/arch:SSE4.2` covers.
+ * MSVC names x64 levels by their instruction set extension; `/arch:SSE4.2` enables SSE4.2, the
+ * extension that x86-64-v2 adds to the SSE2 default.
  */
 const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
   "armv8.2-a": "/arch:armv8.2",
@@ -101,9 +100,14 @@ const UNIX_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
   release: [THIN_LTO],
 };
 
-/** In release, the C inside Rust crates and the platform's C are optimised together. */
+/**
+ * In release, the C inside Rust crates and the platform's C are optimised together. Rust links
+ * with `-nodefaultlibs`, and clang adds the sanitizer runtimes only when `-fsanitize=` is on the
+ * link line, so the ASan variants pass it to the link; without it the instrumented libraries
+ * leave `__asan_*` and `__ubsan_*` undefined.
+ */
 const UNIX_RUST_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  asan: [],
+  asan: ["-Clink-arg=-fsanitize=address,undefined"],
   debug: [],
   release: ["-Clinker-plugin-lto"],
 };
@@ -123,7 +127,7 @@ interface UnixSystem {
  */
 const ltoLibrary = (tc: Toolchain): string => `-Wl,-lto_library,${tc.root}/lib/libLTO.dylib`;
 
-const MACOS_DEPLOYMENT = `-mmacosx-version-min=${MACOS_MINIMUM}`;
+const MACOS_DEPLOYMENT = `-mmacosx-version-min=${OLDEST_MACOS}`;
 
 /**
  * Clang ignores `-fstack-clash-protection` on Mach-O, so macOS goes without it. The system's
@@ -133,7 +137,7 @@ const MACOS_DEPLOYMENT = `-mmacosx-version-min=${MACOS_MINIMUM}`;
 const MACOS: UnixSystem = {
   compile: [MACOS_DEPLOYMENT],
   cxx: [],
-  env: { MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM, ZERO_AR_DATE: "1" },
+  env: { MACOSX_DEPLOYMENT_TARGET: OLDEST_MACOS, ZERO_AR_DATE: "1" },
   link: (tc) => [MACOS_DEPLOYMENT, ltoLibrary(tc)],
   rustLink: (tc) => [`-Clink-arg=${ltoLibrary(tc)}`],
 };
@@ -143,22 +147,11 @@ const MACOS: UnixSystem = {
  * program, so it needs only glibc at run time. With `-static-libstdc++` the driver links libc++
  * statically but leaves libc++abi and libunwind to the `-Wl,-Bstatic` group.
  */
-const LINUX_LINK = [
-  "-fuse-ld=lld",
-  "-pie",
-  "-Wl,-z,relro",
-  "-Wl,-z,now",
-  "-Wl,-z,noexecstack",
-  "-stdlib=libc++",
-  "-static-libstdc++",
-  "-static-libgcc",
-  "-rtlib=compiler-rt",
-  "-unwindlib=libunwind",
-  "-Wl,-Bstatic",
-  "-lc++abi",
-  "-lunwind",
-  "-Wl,-Bdynamic",
-];
+const ELF_HARDENING = ["-fuse-ld=lld", "-pie", "-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack"];
+const STATIC_LIBCXX = ["-stdlib=libc++", "-static-libstdc++", "-static-libgcc"];
+const STATIC_RUNTIME = ["-rtlib=compiler-rt", "-unwindlib=libunwind"];
+const STATIC_GROUP = ["-Wl,-Bstatic", "-lc++abi", "-lunwind", "-Wl,-Bdynamic"];
+const LINUX_LINK = [...ELF_HARDENING, ...STATIC_LIBCXX, ...STATIC_RUNTIME, ...STATIC_GROUP];
 
 /**
  * Rust links with `-nodefaultlibs`, so the driver adds no C++ library, and the Rust link names
@@ -190,6 +183,15 @@ const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
 
 const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
   debug: ["/DEBUG"],
+  release: ["/LTCG"],
+};
+
+/**
+ * The libraries hold `/GL` objects, which link.exe links only with `/LTCG`. A debug link adds
+ * nothing here: rustc passes `/DEBUG` itself when it emits debug information.
+ */
+const MSVC_RUST_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
+  debug: [],
   release: ["/LTCG"],
 };
 
@@ -258,28 +260,30 @@ const windowsFlags = (input: Input): Flags => {
     "/guard:cf",
     "/Brepro",
     "/MT",
-    "/D_MSVC_STL_HARDENING=1",
     `/pathmap:${ctx.buildRoot}=.`,
   ];
-  const finalLink = [...MSVC_ARCH_LINK[platform.arch], ...UCRT_FROM_SYSTEM];
+  const finalLink = [
+    ...MSVC_ARCH_LINK[platform.arch],
+    "/Brepro",
+    "/PDBALTPATH:%_PDB%",
+    ...UCRT_FROM_SYSTEM,
+  ];
   return {
     cflags,
-    cxxflags: [...cflags],
+    cxxflags: [...cflags, "/D_MSVC_STL_HARDENING=1"],
     env: toolEnv(input),
     ldflags: [
       ...MSVC_LINK_KIND[variant.kind],
       "/DYNAMICBASE",
       "/HIGHENTROPYVA",
       "/guard:cf",
-      "/Brepro",
-      "/PDBALTPATH:%_PDB%",
       ...finalLink,
     ],
     rustflags: [
       ...RUST_LEVEL[variant.level],
       "-Ctarget-feature=+crt-static",
       "-Ccontrol-flow-guard",
-      ...finalLink.map((arg) => `-Clink-arg=${arg}`),
+      ...[...MSVC_RUST_LINK_KIND[variant.kind], ...finalLink].map((arg) => `-Clink-arg=${arg}`),
       remapRust(input),
     ],
   };
