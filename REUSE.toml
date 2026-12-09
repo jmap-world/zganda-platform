@@ -26,3 +26,12 @@ path = "pins/keys/llvm-release-keys.asc"
 precedence = "override"
 SPDX-FileCopyrightText = "LLVM Project contributors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
+# The archived spike scripts, patches and workflows are a frozen record. Many cannot hold a
+# comment (patches, lock files), so one entry covers the whole folder; it comes last so that it
+# wins over the documentation entry above, which would otherwise make them CC-BY-4.0.
+[[annotations]]
+path = "docs/spikes/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "GPL-3.0-only"

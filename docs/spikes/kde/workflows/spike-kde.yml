@@ -1,0 +1,301 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Throwaway experiments: a static Qt with Kirigami, Kirigami Addons, the desktop style, Breeze
+# and (on Linux) plasma-integration as static plugins, linked into a CXX-Qt program that opens a
+# Kirigami window offscreen; and, on Windows, which C runtime flags let Rust link with a Qt
+# built with Qt's hybrid C runtime. The static Qt, and Qt with KDE, are cached between runs,
+# keyed on their inputs.
+name: spike-kde
+
+on:
+  push:
+    branches: [spike/kde]
+
+permissions: {}
+
+env:
+  RUST_VERSION: 1.100.1
+
+jobs:
+  kde:
+    name: kde (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            container: ""
+          - runner: ubuntu-26.04
+            container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+          - runner: windows-2025
+            container: ""
+            arch: x64
+            triplet: x64-windows-static
+          # Only the C runtime question is asked on Windows arm64.
+          - runner: windows-11-arm
+            container: ""
+            arch: arm64
+            triplet: arm64-windows-static
+            crt_only: true
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ${{ matrix.container }}
+      volumes:
+        - /mnt:/mnt
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            ca-certificates curl git xz-utils zstd unzip patch file python3 perl pkg-config \
+            build-essential libfontconfig-dev libfreetype-dev libxkbcommon-dev libwayland-dev \
+            libwayland-bin wayland-protocols libegl-dev libgl-dev libgles-dev libdbus-1-dev \
+            libmount-dev libcanberra-dev zlib1g-dev libssl-dev fonts-dejavu-core gettext \
+            meson flex bison gperf
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Runner facts
+        run: |
+          uname -a
+          df -h || true
+          if [ -d /mnt ]; then df -h /mnt || true; fi
+          nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo "$NUMBER_OF_PROCESSORS"
+          if [ "$RUNNER_OS" = macOS ]; then xcodebuild -version; xcode-select -p; ls /Applications | grep -i xcode; fi
+
+      - name: Work directory
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then w=/c/w; else w="$RUNNER_TEMP/w"; fi
+          # windows-2025 has about 27 GB free on C:, less than the static Qt Quick build needs;
+          # its D: has 220 GB.
+          if [ "${{ matrix.runner }}" = windows-2025 ] && [ -d /d ]; then w=/d/w; fi
+          if [ "$RUNNER_OS" = Linux ] && [ -w /mnt ]; then w=/mnt/w; fi
+          mkdir -p "$w"
+          # actions/cache reads PREFIX as a native path: on Windows it must be C:/w/prefix, not
+          # /c/w/prefix. WORK keeps the MSYS form, which tar needs.
+          prefix="$w/prefix"
+          out="$w/out"
+          if [ "$RUNNER_OS" = Windows ]; then prefix="$(cygpath -m "$prefix")"; out="$(cygpath -m "$out")"; fi
+          {
+            echo "WORK=$w"
+            echo "PREFIX=$prefix"
+            echo "OUT_NATIVE=$out"
+            if [ "$RUNNER_OS" = Windows ]; then echo "VCPKG_INSTALLED=$(cygpath -m "$w/vcpkg/installed")"; fi
+            echo "TOOLS=$w/tools"
+          } >>"$GITHUB_ENV"
+
+      - name: Tools
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then brew install zstd gettext >/dev/null; fi
+          bash spikes/kde/tools.sh
+
+      - name: Compilers (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          {
+            echo "CC=$(command -v clang)"
+            echo "CXX=$(command -v clang++)"
+            echo "SDKROOT=$(xcrun --show-sdk-path)"
+            echo "MACOSX_DEPLOYMENT_TARGET=15.0"
+            gt="$(brew --prefix gettext)"
+            echo "LIBINTL_LIBRARIES=$gt/lib/libintl.a;-liconv;-framework CoreFoundation"
+            echo "LIBINTL_INCLUDE=$gt/include"
+          } >>"$GITHUB_ENV"
+          clang --version
+
+      - name: Compilers (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          {
+            echo "CC=$(command -v clang)"
+            echo "CXX=$(command -v clang++)"
+            echo "CXXFLAGS=-stdlib=libc++"
+            # libc++.a does not carry the C++ ABI library; it is linked statically beside it.
+            echo "LDFLAGS=-fuse-ld=lld -stdlib=libc++ -static-libstdc++ -l:libc++abi.a"
+            # Rust links through clang++ with the same C++ library. rustc passes -nodefaultlibs,
+            # so clang++ adds no C++ library itself: libc++ and its ABI library are named here,
+            # as static archives. cc adds no C++ library of its own when CXXSTDLIB is empty.
+            echo "CXXSTDLIB="
+            echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=$(command -v clang++)"
+            echo "RUSTFLAGS=-C link-arg=-fuse-ld=lld -C link-arg=-stdlib=libc++ -C link-arg=-l:libc++.a -C link-arg=-l:libc++abi.a -C link-arg=-lpthread"
+          } >>"$GITHUB_ENV"
+          clang --version
+
+      - name: Compilers (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Write-Output "Visual Studio: $vs"
+          $hostArch = if ($env:ARCH -eq 'arm64') { 'arm64' } else { 'x64' }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $hostArch && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+          "CC=cl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Git's bash puts its own link.exe (coreutils) ahead of MSVC's on PATH; name MSVC's.
+          $link = (cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" $hostArch >nul && where link.exe" | Select-Object -First 1)
+          Write-Output "MSVC linker: $link"
+          $triple = if ($env:ARCH -eq 'arm64') { 'AARCH64_PC_WINDOWS_MSVC' } else { 'X86_64_PC_WINDOWS_MSVC' }
+          "CARGO_TARGET_${triple}_LINKER=$link" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CXX=cl" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # Qt is built with the hybrid C runtime (/MT objects, the system's Universal CRT);
+          # Rust's objects must be /MT too.
+          "RUSTFLAGS=-C target-feature=+crt-static -C link-arg=/NODEFAULTLIB:libucrt.lib -C link-arg=/DEFAULTLIB:ucrt.lib" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Rust
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl -fsSL --retry 5 https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+            echo "$HOME/.cargo/bin" >>"$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          echo "CARGO=cargo +$RUST_VERSION" >>"$GITHUB_ENV"
+
+      - name: Restore Qt with KDE
+        id: kde-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PREFIX }}
+          key: kde-${{ matrix.runner }}-${{ hashFiles('spikes/kde/lib.sh', 'spikes/kde/qt.sh', 'spikes/kde/sources.txt', 'spikes/kde/kde.sh', 'spikes/kde/patches/**') }}
+
+      - name: Restore Qt
+        id: qt-cache
+        if: steps.kde-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PREFIX }}
+          key: qt-${{ matrix.runner }}-${{ hashFiles('spikes/kde/lib.sh', 'spikes/kde/qt.sh', 'spikes/kde/sources.txt') }}
+          # Outside Linux, the newest Qt of the runner will do: the last changes to qt.sh
+          # touched only Linux, and the Windows Qt takes an hour.
+          restore-keys: ${{ matrix.runner != 'ubuntu-26.04' && format('qt-{0}-', matrix.runner) || '' }}
+
+      - name: Build static Qt
+        if: steps.kde-cache.outputs.cache-hit != 'true' && steps.qt-cache.outputs.cache-matched-key == ''
+        run: |
+          bash spikes/kde/qt.sh
+          mkdir -p "$PREFIX/spike-metrics"
+          cp "$WORK/metrics.tsv" "$PREFIX/spike-metrics/qt.tsv"
+
+      - name: Save Qt
+        if: steps.kde-cache.outputs.cache-hit != 'true' && steps.qt-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PREFIX }}
+          key: qt-${{ matrix.runner }}-${{ hashFiles('spikes/kde/lib.sh', 'spikes/kde/qt.sh', 'spikes/kde/sources.txt') }}
+
+      - name: CRT experiment
+        if: runner.os == 'Windows' && (matrix.crt_only || vars.SPIKE_CRT_EVERYWHERE == 'true')
+        continue-on-error: true
+        run: bash spikes/kde/crt.sh
+
+      - name: Restore vcpkg packages
+        id: vcpkg-cache
+        if: runner.os == 'Windows' && !matrix.crt_only
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_INSTALLED }}
+          key: vcpkg-${{ matrix.triplet }}-c0706c6ec04ffaa774f72da8d661935ae65848b3-zlib-gettext-tools
+
+      - name: zlib and libintl (Windows)
+        if: >-
+          runner.os == 'Windows' && steps.kde-cache.outputs.cache-hit != 'true' && !matrix.crt_only &&
+          steps.vcpkg-cache.outputs.cache-hit != 'true'
+        env:
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          start=$(date +%s)
+          git clone -q https://github.com/microsoft/vcpkg "$WORK/vcpkg"
+          git -C "$WORK/vcpkg" checkout -q c0706c6ec04ffaa774f72da8d661935ae65848b3
+          "$WORK/vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+          "$WORK/vcpkg/vcpkg.exe" install --triplet "$TRIPLET" zlib "gettext[tools]"
+          echo "TIMING vcpkg seconds=$(($(date +%s) - start))"
+          ls "$WORK/vcpkg/installed/$TRIPLET/lib"
+
+      - name: Save vcpkg packages
+        if: >-
+          runner.os == 'Windows' && steps.kde-cache.outputs.cache-hit != 'true' && !matrix.crt_only &&
+          steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_INSTALLED }}
+          key: vcpkg-${{ matrix.triplet }}-c0706c6ec04ffaa774f72da8d661935ae65848b3-zlib-gettext-tools
+
+      - name: Build KDE
+        if: steps.kde-cache.outputs.cache-hit != 'true' && !matrix.crt_only
+        env:
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            v="$WORK/vcpkg/installed/$TRIPLET"
+            export ZLIB_ROOT="$v"
+            # msgfmt and msgmerge, which the KDE i18n CMake macros require.
+            export PATH="$v/tools/gettext/bin:$PATH"
+            libs=""
+            for l in intl iconv charset; do
+              if [ -f "$v/lib/$l.lib" ]; then libs="$libs;$(cygpath -m "$v/lib/$l.lib")"; fi
+            done
+            export LIBINTL_LIBRARIES="${libs#;}" LIBINTL_INCLUDE="$(cygpath -m "$v/include")"
+            echo "LIBINTL_LIBRARIES=$LIBINTL_LIBRARIES"
+          fi
+          rm -f "$WORK/metrics.tsv"
+          status=0
+          bash spikes/kde/kde.sh || status=$?
+          mkdir -p "$PREFIX/spike-metrics"
+          cp "$WORK/metrics.tsv" "$PREFIX/spike-metrics/kde.tsv" || true
+          exit "$status"
+
+      - name: Save Qt with KDE
+        if: steps.kde-cache.outputs.cache-hit != 'true' && !matrix.crt_only
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.PREFIX }}
+          key: kde-${{ matrix.runner }}-${{ hashFiles('spikes/kde/lib.sh', 'spikes/kde/qt.sh', 'spikes/kde/sources.txt', 'spikes/kde/kde.sh', 'spikes/kde/patches/**') }}
+
+      - name: Hello
+        if: ${{ !matrix.crt_only }}
+        env:
+          TRIPLET: ${{ matrix.triplet }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            # KArchive's package finds zlib; vcpkg calls its static library libzs.lib.
+            v="$(cygpath -m "$WORK/vcpkg/installed/$TRIPLET")"
+            export HELLO_CMAKE_ARGS="-DZLIB_INCLUDE_DIR=$v/include -DZLIB_LIBRARY=$v/lib/libzs.lib"
+            # KF6I18n's package looks for msgfmt and msgmerge in every project that finds it.
+            export PATH="$WORK/vcpkg/installed/$TRIPLET/tools/gettext/bin:$PATH"
+          fi
+          rm -f "$WORK/metrics.tsv"
+          status=0
+          bash spikes/kde/hello.sh || status=$?
+          mkdir -p "$WORK/out"
+          cp "$WORK/metrics.tsv" "$WORK/out/hello.tsv" || true
+          exit "$status"
+
+      - name: Metrics
+        if: always()
+        run: |
+          mkdir -p "$WORK/out"
+          cp "$PREFIX"/spike-metrics/*.tsv "$WORK/out/" 2>/dev/null || true
+          for f in "$WORK"/out/*.tsv; do echo "== $f"; cat "$f"; done
+          du -sm "$PREFIX" "$TOOLS" 2>/dev/null || true
+          df -h || true
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kde-${{ matrix.runner }}
+          path: ${{ env.OUT_NATIVE }}
+          if-no-files-found: ignore

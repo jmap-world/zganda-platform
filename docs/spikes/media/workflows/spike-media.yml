@@ -1,0 +1,222 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Throwaway: builds a static Qt base, then QtPdf on every runner and a static FFmpeg with
+# Qt Multimedia on two, measuring each heavy step.
+name: spike-media
+
+on:
+  push:
+    branches: [spike/media]
+
+permissions: {}
+
+jobs:
+  # The disks an x64 Linux runner offers outside the build container.
+  disk-facts:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          df -h
+          lsblk || true
+          nproc; free -g
+
+  qt-base:
+    name: qt-base ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, container: "", work: /Users/runner/w }
+          - {
+              runner: ubuntu-26.04,
+              container: "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+              work: /w,
+            }
+          - {
+              runner: ubuntu-26.04-arm,
+              container: "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+              work: /w,
+            }
+          - { runner: windows-2025, container: "", work: "D:/w" }
+          - {
+              runner: windows-11-arm,
+              container: "",
+              work: "C:/w",
+              basekey: <sha256 cache key of the qtbase build>,
+            }
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+      SPIKE_WORK: ${{ matrix.work }}
+    steps:
+      - &linux-deps
+        name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          apt-get -o Acquire::Retries=5 update || { sleep 30; apt-get -o Acquire::Retries=5 update; }
+          DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=5 install -y --no-install-recommends \
+            ca-certificates curl git xz-utils zstd tar python3 python3-venv perl make \
+            pkg-config nasm binutils libc6-dev libgcc-13-dev libgl-dev libegl-dev \
+            libdrm-dev libva-dev libpulse-dev libdbus-1-dev
+          python3 -m venv /opt/venv
+          /opt/venv/bin/pip install cmake==4.5.1 ninja==1.13.2
+          echo /opt/venv/bin >> "$GITHUB_PATH"
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &python
+        if: runner.os != 'Linux'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          architecture: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - &pip
+        name: Install CMake and Ninja
+        if: runner.os != 'Linux'
+        shell: bash
+        run: python -m pip install cmake==4.5.1 ninja==1.13.2
+      - &msvc
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+      - &restore
+        id: restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ matrix.work }}/prefix
+          key: media-qt-base-${{ matrix.runner }}-${{ matrix.basekey || hashFiles('spikes/media/qt-base.sh', 'spikes/media/common.sh') }}
+      - name: Runner facts
+        shell: bash
+        run: |
+          uname -a; nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo "$NUMBER_OF_PROCESSORS"
+          df -h || true
+      - name: Build the static Qt base
+        if: steps.restore.outputs.cache-hit != 'true'
+        shell: bash
+        run: spikes/media/qt-base.sh
+      - if: steps.restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ matrix.work }}/prefix
+          key: ${{ steps.restore.outputs.cache-primary-key }}
+      - &upload
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.job }}-${{ matrix.runner }}
+          path: logs
+          if-no-files-found: ignore
+
+  qtpdf:
+    name: qtpdf ${{ matrix.runner }}
+    needs: qt-base
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-26, container: "", work: /Users/runner/w }
+          - {
+              runner: ubuntu-26.04,
+              container: "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+              work: /w,
+            }
+          - {
+              runner: ubuntu-26.04-arm,
+              container: "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+              work: /w,
+            }
+          - { runner: windows-2025, container: "", work: "D:/w" }
+          - {
+              runner: windows-11-arm,
+              container: "",
+              work: "C:/w",
+              basekey: <sha256 cache key of the qtbase build>,
+            }
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+      SPIKE_WORK: ${{ matrix.work }}
+    steps:
+      - *linux-deps
+      - *checkout
+      - *python
+      - *pip
+      - *msvc
+      - *restore
+      - name: Build QtPdf
+        if: steps.restore.outputs.cache-hit == 'true'
+        shell: bash
+        run: spikes/media/qtpdf.sh
+      - *upload
+
+  media:
+    name: media ${{ matrix.runner }}
+    needs: qt-base
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              runner: ubuntu-26.04,
+              container: "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+              work: /w,
+            }
+          - {
+              runner: windows-11-arm,
+              container: "",
+              work: "C:/w",
+              basekey: <sha256 cache key of the qtbase build>,
+            }
+    env:
+      RUNNER_LABEL: ${{ matrix.runner }}
+      SPIKE_WORK: ${{ matrix.work }}
+    steps:
+      - *linux-deps
+      - *checkout
+      - *python
+      - *pip
+      - *msvc
+      - *restore
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2.34.0
+        with:
+          msystem: MSYS
+          path-type: inherit
+          update: false
+          install: make diffutils perl
+      - name: Build FFmpeg and Qt Multimedia (Linux)
+        if: runner.os == 'Linux' && steps.restore.outputs.cache-hit == 'true'
+        shell: bash
+        run: spikes/media/media.sh
+      - name: Build FFmpeg and Qt Multimedia (Windows)
+        if: runner.os == 'Windows' && steps.restore.outputs.cache-hit == 'true'
+        shell: msys2 {0}
+        run: |
+          # MSYS2's coreutils link would shadow MSVC's link.exe for FFmpeg's configure.
+          rm -f /usr/bin/link.exe
+          curl -fsSL -o /usr/bin/gas-preprocessor.pl \
+            https://raw.githubusercontent.com/FFmpeg/gas-preprocessor/ac1836309c2e77023c228b7184485597286289d3/gas-preprocessor.pl
+          echo "7124d70cdecba7c5612f9a71fbf3f28514dd9c2ca3022f58ad793f88bb925fcf  /usr/bin/gas-preprocessor.pl" | sha256sum -c
+          chmod +x /usr/bin/gas-preprocessor.pl
+          which cl link cmake ninja python
+          spikes/media/media.sh
+      - *upload

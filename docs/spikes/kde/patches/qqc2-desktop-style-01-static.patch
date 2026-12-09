@@ -1,0 +1,77 @@
+diff -ruN a/qqc2-desktop-style-6.32.0/CMakeLists.txt b/qqc2-desktop-style-6.32.0/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-08 02:31:20.000000000 +1100
++++ b/CMakeLists.txt	2026-12-09 14:34:19.249242162 +1100
+@@ -190,8 +190,12 @@
+     SOURCES ${_private_qml}
+ )
+ 
+-ecm_finalize_qml_module(org_kde_desktop         DESTINATION ${KDE_INSTALL_QMLDIR})
+-ecm_finalize_qml_module(org_kde_desktop_private DESTINATION ${KDE_INSTALL_QMLDIR})
++ecm_finalize_qml_module(org_kde_desktop         DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KF6QQC2DesktopStyleTargets)
++ecm_finalize_qml_module(org_kde_desktop_private DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KF6QQC2DesktopStyleTargets)
++
++if(NOT BUILD_SHARED_LIBS)
++    install(EXPORT KF6QQC2DesktopStyleTargets NAMESPACE KF6:: DESTINATION "${CMAKECONFIG_INSTALL_DIR}")
++endif()
+ 
+ # See https://bugreports.qt.io/browse/QTBUG-123216
+ add_dependencies(org_kde_desktop qqc2desktopstyleplugin org_kde_desktop_private)
+diff -ruN a/qqc2-desktop-style-6.32.0/KF6QQC2DesktopStyleConfig.cmake.in b/qqc2-desktop-style-6.32.0/KF6QQC2DesktopStyleConfig.cmake.in
+--- a/KF6QQC2DesktopStyleConfig.cmake.in	2026-11-08 02:31:20.000000000 +1100
++++ b/KF6QQC2DesktopStyleConfig.cmake.in	2026-12-09 14:34:19.249844076 +1100
+@@ -7,3 +7,16 @@
+ set(QQC2DesktopStyle_INSTALL_PREFIX "@PACKAGE_CMAKE_INSTALL_PREFIX@")
+ 
+ 
++
++if(NOT @BUILD_SHARED_LIBS@)
++    include(CMakeFindDependencyMacro)
++    find_dependency(Qt6 COMPONENTS Core Gui Widgets Qml Quick QuickControls2)
++    if("@HAVE_DBUS@")
++        find_dependency(Qt6DBus)
++    endif()
++    find_dependency(KF6Config)
++    find_dependency(KF6KirigamiPlatform)
++    find_dependency(KF6IconThemes)
++    find_dependency(KF6ColorScheme)
++    include("${CMAKE_CURRENT_LIST_DIR}/KF6QQC2DesktopStyleTargets.cmake")
++endif()
+diff -ruN a/qqc2-desktop-style-6.32.0/kirigami-plasmadesktop-integration/CMakeLists.txt b/qqc2-desktop-style-6.32.0/kirigami-plasmadesktop-integration/CMakeLists.txt
+--- a/kirigami-plasmadesktop-integration/CMakeLists.txt	2026-11-08 02:31:20.000000000 +1100
++++ b/kirigami-plasmadesktop-integration/CMakeLists.txt	2026-12-09 14:34:19.249633035 +1100
+@@ -5,7 +5,12 @@
+     plasmadesktopunits.cpp
+ )
+ 
+-add_library(org.kde.desktop MODULE ${org.kde.desktop_SRCS})
++if(BUILD_SHARED_LIBS)
++    add_library(org.kde.desktop MODULE ${org.kde.desktop_SRCS})
++else()
++    add_library(org.kde.desktop STATIC ${org.kde.desktop_SRCS})
++    target_compile_definitions(org.kde.desktop PRIVATE QT_STATICPLUGIN)
++endif()
+ 
+ target_link_libraries(org.kde.desktop
+     PUBLIC
+@@ -33,6 +38,11 @@
+     target_link_libraries(org.kde.desktop PRIVATE user32)
+ endif()
+ 
+-install(TARGETS org.kde.desktop DESTINATION ${KDE_INSTALL_PLUGINDIR}/kf6/kirigami/platform)
++if(BUILD_SHARED_LIBS)
++    install(TARGETS org.kde.desktop DESTINATION ${KDE_INSTALL_PLUGINDIR}/kf6/kirigami/platform)
++else()
++    install(TARGETS org.kde.desktop EXPORT KF6QQC2DesktopStyleTargets
++        ARCHIVE DESTINATION ${KDE_INSTALL_PLUGINDIR}/kf6/kirigami/platform)
++endif()
+ 
+ add_subdirectory(autotests)
+diff -ruN a/qqc2-desktop-style-6.32.0/plugin/CMakeLists.txt b/qqc2-desktop-style-6.32.0/plugin/CMakeLists.txt
+--- a/plugin/CMakeLists.txt	2026-11-08 02:31:20.000000000 +1100
++++ b/plugin/CMakeLists.txt	2026-12-09 14:34:19.249470911 +1100
+@@ -15,4 +15,4 @@
+     KF6::KirigamiPlatform
+ )
+ 
+-ecm_finalize_qml_module(qqc2desktopstyleplugin)
++ecm_finalize_qml_module(qqc2desktopstyleplugin EXPORT KF6QQC2DesktopStyleTargets)
