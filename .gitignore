@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Build output and downloads
+build/
+# Bun's packages
+node_modules/
+
+# Machine-specific mise settings, which mise reads after mise.toml
+mise.local.toml
+# Generated lockfiles (regenerate with `mise lock`)
+mise.lock
+
+# Operating system files
+.DS_Store
+Thumbs.db
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Superpowers: documents under docs/superpowers/ are tracked; its work folder is not
+.superpowers/
+
+# AI development tools
+.claude/settings.local.json
+.claude/worktrees/
+.remember/

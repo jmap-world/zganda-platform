@@ -1,0 +1,545 @@
+# zganda-platform: every native dependency, built from source, published nightly
+
+Design, 2026-12-09. Written from a brainstorming session with the developer; every decision in §5
+is the developer's unless marked *(builder's call)*.
+
+## 1. Intent
+
+zganda's native dependencies arrive today by five routes:
+
+- **Qt** comes from Homebrew on the developer's Mac and from Qt's prebuilt binaries (aqtinstall)
+  in CI and in the Linux machine.
+- **The 31 KDE libraries** are built from pinned tarballs by `tools/kde.ts` on every machine, and
+  cached in CI.
+- **System libraries** come from apt (`kde/linux-packages.txt`) and Homebrew (gettext, llvm).
+- **Compilers** are Homebrew's clang on macOS and the runner's GCC on Linux.
+- **Rust** comes from mise.
+
+The result is scattered and not tuned for what an email client uses. Qt's prebuilt Linux binaries
+carry X11 and xcb, which zganda, being Wayland only, never wants (`docs/REGISTER.md`). Nothing in
+the chain gives a complete bill of materials.
+
+**zganda-platform** replaces all of this. Every native dependency is built from source by GitHub
+Actions, natively on each operating system and processor, at pinned versions that Renovate moves.
+Each component is configured for what zganda needs and nothing more. Each build is published as a
+signed, content-addressed set of layers with an SBOM that meets CISA's *2026 Minimum Elements for
+a Software Bill of Materials*. zganda then stops dealing with native dependencies: it names a
+platform build by digest and links it.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- Every native library, every Qt and KDE module, and every data file zganda needs is built (or,
+  for data, fetched) by the platform's own workflows from pinned, checksummed sources. The runner
+  supplies only the operating system, its SDK and, on Windows, MSVC.
+- Five platforms, each built natively on its own GitHub-hosted runner: macOS arm64, Linux x64,
+  Linux arm64, Windows x64, Windows arm64.
+- As much as possible is linked statically; whatever cannot be is listed, with the reason.
+- Release builds are fast: tuned per CPU level, link-time optimised across Rust and C++ where the
+  toolchain allows, and hardened.
+- Builds are reproducible: a cold rebuild gives the same bytes, and this is checked every week.
+- Every published build carries a signed SBOM in CycloneDX 1.7 and SPDX 3.0, and signed build
+  provenance.
+- zganda builds against exactly one platform build per commit, named by digest.
+
+**Non-goals**
+
+- Packaging zganda for users. That is stage 67's work. The platform is a *build input*; users
+  never see it.
+- Building the compilers or Rust from source.
+- Profile-guided optimisation and BOLT in the first version (§10).
+
+**Anti-goals** (failure even if everything builds)
+
+- A nightly that silently reuses a stale or unverified layer.
+- A zganda commit whose platform can no longer be fetched.
+- A component's version written in two places (P6).
+- Work on this colliding with the umbrella's stage work in the zganda repository.
+
+## 3. Constraints
+
+- **GitHub-hosted runners, public repository** (free standard runners, read 2026-12-09):
+  - Linux and Windows, x64 and arm64: 4 CPUs, 16 GB of RAM, 14 GB of disk.
+  - macOS arm64: 3 M1 cores, 7 GB of RAM, 14 GB of disk.
+  - A job may run for at most **6 hours**.
+  - At most 20 jobs run at once, and at most **5 on macOS**. macOS runners are scarce, and jobs on
+    them can be abandoned for lack of a runner.
+- **The CPUs behind the runners**, from runners' own reports in public logs, since GitHub names
+  only the M1:
+  - Linux x64 lands on a mix of AMD EPYC 7763, EPYC 9V74/9V45, Xeon 8370C and Xeon 8573C.
+  - Windows x64 reports EPYC 7763.
+  - The arm64 runners are Azure Cobalt 100, a Neoverse N2 core (Armv9.0-A).
+  - Every CPU level chosen in §5 runs on its runner.
+- **Toolkit support:**
+  - Qt 6.12 supports MSVC (2022, 2026) and MinGW on Windows, and MSVC only on Windows on ARM.
+  - It supports macOS 14.4 and later, built with Xcode 16 or newer.
+  - Qt 6.12 is the last Qt to support Windows 10.
+- **Cross-language LTO:** pinned Rust 1.100.1 is built on LLVM 23.1.5. The rustc book requires a
+  linker plugin at least as new as the newest compiler involved. The runners' own Clang (22.1.2
+  on Ubuntu 26.04) and Xcode's clang are too old to optimise across into Rust.
+- **Windows C runtime:** Rust always links MSVC's release C runtime, so every Windows variant,
+  Debug included, uses it. MSVC's `/GL` objects link only with the exact toolset that compiled
+  them.
+- **Disallowed by the umbrella's rules:**
+  - No dependency is adopted without the developer's approval (rule 3).
+  - Nothing private is logged (rule 10).
+  - Every pin moves by Renovate.
+  - Code comments stand alone (see `CLAUDE.md`).
+  - No emulation of a processor.
+
+## 4. Approaches considered
+
+**How the components are built.**
+
+- **Our own driver over one pin table — chosen.** This is the route `tools/kde.ts` already takes
+  for 31 libraries, grown to every component: Bun scripts read a TOML pin table, fetch each source,
+  check it and build it. Each pin moves on upstream's release day, the configuration is fully
+  ours, and the SBOM is written straight from the pins. Where vcpkg has already solved a static
+  or MSVC problem, its patch file is copied in with its MIT notice rather than rediscovered.
+- **vcpkg** (Microsoft, MIT) was the strong alternative. It has maintained recipes for Qt 6, KF6
+  (Kirigami's recipe is already patched for static builds), FFmpeg and ICU, with Windows ARM64
+  and static triplets. It was rejected because it trails upstream by weeks (Qt 6.12.0 against our
+  6.12.1, Kirigami 6.31 against our 6.32), and keeping pace would mean ever more overlay ports.
+  It also has no Renovate support we could find, and it is one more tool to trust.
+- **KDE Craft** chooses the Qt version and has no Windows on ARM. **Nix** has no native Windows.
+  **Conan** has no KDE recipes.
+
+**Where it lives.**
+
+- **A new repository, `jmap-world/zganda-platform` — chosen.** It has its own CI, Renovate and
+  GHCR package, written to zganda's conventions, as divbast's `native-tools` is to divbast's.
+- **A directory inside zganda** was rejected. It would touch the same CI, Renovate and
+  documentation files as the stage work in progress, which another agent is carrying out.
+
+**How zganda chooses a build.**
+
+- **Pinned by digest, moved nightly by Renovate — chosen.** Every zganda commit rebuilds exactly,
+  bisecting works, and a platform build that breaks zganda is caught on its bump pull request.
+- **"The latest build of the last 24 hours"** was rejected. Two builds of one commit could differ,
+  and one bad platform would break every branch at once.
+
+**What the nightly rebuilds.**
+
+- **Changed layers, plus a weekly cold rebuild that must reproduce what was published bit for
+  bit — chosen.**
+- **Everything cold every night** was rejected: hours of scarce macOS runner time each night.
+- **Changed layers only** was rejected: nothing would prove the chain still builds from nothing
+  or reproduces.
+
+## 5. Decisions
+
+### 5.1 Toolchains
+
+| Platform | Compiler and linker | C++ library | Build environment |
+| --- | --- | --- | --- |
+| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64` | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
+| Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
+| Windows x64, arm64 | MSVC, the exact toolset version pinned, with a pinned Windows SDK | MSVC's library, with the C runtime linked through Qt 6.12's hybrid option (`static_compiler_runtime`) | The runner |
+
+- LLVM comes in pinned by checksum and verified against upstream's signature or attestation, as
+  rustup's Rust already is. Renovate moves it. A check fails if rustc's LLVM is newer than the
+  platform's.
+- **The platform publishes its toolchain as a layer** (clang, lld, llvm-ar and, on Linux,
+  libc++). zganda compiles and links with it, so the compiler and the libraries always match.
+  On Windows, where MSVC cannot be redistributed, the platform records the exact toolset and SDK
+  versions, and zganda's Windows jobs install exactly those.
+- Rust stays pinned in zganda, for zganda.
+- The platform pins a stable Rust of its own, for its smoke test alone. It is a separate fact,
+  moved by Renovate on the same schedule *(builder's call)*.
+- zganda's check that rustc's LLVM is no newer than the platform's applies to its stable
+  toolchain. The dated nightly that builds the fuzz targets is outside it (§9, item 8).
+
+### 5.2 Variants
+
+Fifteen variants per build:
+
+| Platform | Release levels | Debug | ASan+UBSan |
+| --- | --- | --- | --- |
+| Linux x64 | `x86-64-v2`, `x86-64-v3` | at v2 | at v2 |
+| Linux arm64 | `armv8-a`, `armv8.2-a` | at armv8.0 | at armv8.0 |
+| Windows x64 | `x86-64-v2`, `x86-64-v3` | at v2 | — |
+| Windows arm64 | `armv8.2-a` only (Windows 11 24H2 needs ARMv8.1; every supported Windows ARM CPU is 8.2+) | at armv8.2 | — |
+| macOS arm64 | `apple-m1` | at apple-m1 | — |
+
+- **CPU levels.** The levels CI cannot run were dropped by the developer: `x86-64-v4` (AVX-512
+  only on some x64 runners), Armv9.2-A and apple-m4 (no runner has those CPUs). The tools Qt runs
+  during its build (moc, rcc, qmlcachegen, qsb, lrelease) are built once per platform at the
+  baseline level and shared by every variant of it. This lets any level build on any runner of
+  its platform.
+- **Release:**
+  - `-O2`; ThinLTO inside the C and C++ libraries, which ship as bitcode archives; cross-language
+    ThinLTO with Rust on macOS and Linux.
+  - On Windows, `/O2 /GL` with `/LTCG` at zganda's link.
+  - No `-O3`. Profile-guided optimisation comes later (§10).
+- **Debug:**
+  - "Checked, lightly optimised": `-Og` (on Windows, light optimisation with `/Zi`) and full debug
+    information.
+  - Qt's and KDE's internal assertions are on (`QT_FORCE_ASSERTS`), so misuse of Qt from the shim
+    or a bridge stops at the faulty call.
+  - The release C runtime is used on Windows.
+- **ASan+UBSan:**
+  - Both Linux platforms only, where the fuzzers and the slow tests run.
+  - Qt, KDE and the C libraries are instrumented, so a memory error inside Qt reached from a
+    test or fuzz target is reported.
+- **Hardening, in every variant:**
+  - The standard set:
+    - Linux and macOS: `_FORTIFY_SOURCE=3`, `-fstack-protector-strong`,
+      `-fstack-clash-protection`, PIE, full RELRO with bind-now, and a non-executable stack.
+    - The ASan+UBSan variants leave out `_FORTIFY_SOURCE`: fortified calls go to glibc's checked
+      functions, which AddressSanitizer does not intercept, so it would miss errors in them. They
+      keep the rest of the set.
+    - Windows: `/GS`, `/guard:cf`, `/DYNAMICBASE`, `/HIGHENTROPYVA`, `/CETCOMPAT`.
+  - Control-flow protection: `-fcf-protection=full` on x64, `-mbranch-protection=standard` on
+    arm64.
+  - The C++ library's fast bounds checks: `_LIBCPP_HARDENING_MODE=fast`, and MSVC's equivalent
+    where it exists *(builder's call to name it)*.
+  - Every published binary is checked for these before publishing (ELF, Mach-O and PE checks, in
+    the spirit of divbast's `check-elf.sh`).
+- **Oldest systems supported:**
+  - Linux: glibc 2.39 (Ubuntu 24.04, Debian 13, RHEL 10 and newer).
+  - macOS: 15 (`MACOSX_DEPLOYMENT_TARGET=15.0`).
+  - Windows: 11 only.
+
+### 5.3 Static linking
+
+- Everything is static unless shown not to work. Shared regardless:
+  - **Linux:** glibc; the graphics driver's EGL and GL; libwayland-client (Mesa's EGL loads its
+    own copy, and two copies break). Also libva, libpipewire/libpulse and similar libraries that
+    load system plugins or drivers; Qt loads libva through its own stubs.
+  - **macOS:** Apple's frameworks.
+  - **Windows:** system DLLs.
+- **When a library will not link statically,** it ships as a shared library inside the platform,
+  found by run path. The failure is entered in zganda's `docs/REGISTER.md`, with what would let
+  it go static, and that is retried each time its pin moves. Static KF6 QML plugins (Kirigami,
+  Kirigami Addons, the desktop style, Breeze), linked through CXX-Qt's `link_qt_object_files`, are
+  the first thing to try (§9).
+
+### 5.4 What the platform contains
+
+**Qt:**
+
+- **Modules:** `qtbase`, `qtdeclarative`, `qtshadertools`, `qtsvg`, `qtimageformats`, `qtwayland`
+  (Linux), `qtmultimedia`, `qtspeech`, `qttranslations`, plus `qttools`' translation tools as
+  build tools only.
+- **QtPdf**, built from the `qtwebengine` tree with WebEngine itself off
+  (`QT_FEATURE_qtwebengine_build=OFF`). Its build needs Node.js and Python's `html5lib` on the
+  runner, pinned there. Node never enters the zganda repository.
+- **Turned off:**
+  - X11/xcb, so Linux is Wayland only.
+  - Qt's OpenSSL. zganda's TLS is `rustls` over `aws-lc-rs`; QtNetwork remains for KIO, without
+    TLS.
+  - **QML's own network access** (`-no-feature-qml-network`), so "the QML engine has no network"
+    holds by construction.
+  - Quick 3D, WebEngine, Designer plugins, examples and tests.
+- **Kept:** accessibility everywhere; xdg-desktop-portal support and IBus support on Linux.
+- **Qt Multimedia** uses the **FFmpeg backend everywhere**, built decode-only: no encoders, no
+  network protocols, LGPL parts only. It plays audio and video attachments and drives the camera
+  (§5.5). Hardware decoding uses VideoToolbox, D3D11 and VAAPI (VAAPI through the system's libva).
+
+**KDE:**
+
+- **Libraries:** the 31 libraries of `kde/pins.toml`, plus KImageFormats (AVIF, HEIF, JPEG XL),
+  KNotifications and KStatusNotifierItem on every platform, and plasma-integration's platform
+  theme on Linux.
+- **Sonnet:** Hunspell on Linux, and the system's spell checker on macOS and Windows.
+- **Translations:** KDE's and Qt's own catalogues are built in every language they ship. This
+  ends `KF_SKIP_PO_PROCESSING`.
+
+**Libraries underneath** *(builder's call to complete, from each module's configure summary)*:
+
+- zlib, zstd, xz, bzip2, brotli
+- libpng, libjpeg-turbo, libwebp, libtiff where wanted, dav1d, libavif, libheif and its decoders,
+  libjxl with highway and lcms2
+- HarfBuzz, FreeType, ICU, PCRE2, Hunspell
+- libintl (macOS and Windows)
+- **Linux only:** fontconfig and expat, libxkbcommon, libdbus, libcups, the speech-dispatcher
+  client, the Wayland protocols
+- FFmpeg
+
+**Data** (fetched, not built: upstream release files at pinned versions, checked against sha256
+values written in the pin table, and recorded in the SBOM as data):
+
+- The complete Noto family, CJK included, loaded as application fonts, on every platform. They are
+  a fallback that guarantees every script renders; the interface font remains the desktop's, and
+  every system font remains available.
+- LibreOffice's Hunspell dictionaries, bundled on Linux only.
+
+The fonts and the dictionaries are two layers, so that only the Linux variants carry the
+dictionaries.
+
+**Not in the platform:**
+
+- The C bundled inside zganda's Rust crates (SQLite in `rusqlite`, AWS-LC in `aws-lc-rs`).
+  `Cargo.lock` pins them, and Cargo builds them. The platform exports its compiler, flags and CPU
+  level, so they compile exactly as the platform's own C does. zganda's SBOM lists them, and a
+  release SBOM merges zganda's with the platform's.
+- QR decoding: whichever stage adds QR codes chooses that library. The platform supplies only the
+  camera.
+
+### 5.5 Desktop integration
+
+- **Notifications with actions and a tray or menu-bar icon** come through KNotifications and
+  KStatusNotifierItem: D-Bus on Linux, SnoreToast on Windows.
+- **Printing** uses Qt Print Support, with CUPS on Linux.
+- **Text-to-speech** uses Qt TextToSpeech: AVSpeechSynthesizer on macOS, WinRT voices on Windows,
+  speech-dispatcher on Linux.
+- **The camera** uses Qt Multimedia's capture.
+- **Linux desktops.** zganda must integrate properly with:
+  - **KDE Plasma:** plasma-integration built in.
+  - **GNOME:** portal file dialogs, the dark or light setting through the portal, IBus.
+  - **The Wayland tiling compositors** (Sway, Hyprland, niri).
+  - **COSMIC.**
+
+  Distribution Qt plugins cannot be loaded into our Qt, so every integration is built in, each
+  the established way for its desktop *(builder's call, from the developer's direction that this
+  part be done well before it can be tested live)*:
+
+  | Concern | Plasma | GNOME | COSMIC and the tiling compositors |
+  | --- | --- | --- | --- |
+  | Platform theme (palette, fonts, dark or light) | plasma-integration's KDE theme | Qt's built-in GNOME theme, which reads the portal's `color-scheme` | Qt's `xdgdesktopportal` theme |
+  | File dialogs | the portal (KDE's backend) | the portal (GNOME's backend) | the portal (the desktop's backend) |
+  | Window decorations | server-side, through `xdg-decoration` | client-side, qtwayland's `adwaita` plugin | server-side where offered, else qtwayland's `bradient` |
+
+  On every desktop:
+  - Input methods use Wayland's `text-input-v3` and Qt's built-in IBus support. Fcitx5's Qt
+    plugin, built against our Qt, is a candidate on the dependency list.
+  - A window raised from a notification gets focus through `xdg-activation`.
+  - Breeze icons are built into the binary as a resource, so no icon is missing on a desktop
+    without them.
+  - Accessibility goes through AT-SPI over D-Bus.
+  - The tray icon is a StatusNotifierItem. GNOME shows it only with the AppIndicator extension,
+    which is how GNOME works and is accepted.
+  - Fontconfig is static but reads the system's own configuration in `/etc/fonts` and the
+    user's, so the user's fonts and settings apply; the platform's fonts are added, never
+    substituted.
+
+  What can be checked without a live desktop is checked by the smoke test (§5.8). Each desktop is
+  then checked on a live session in zganda's adoption stage (§5.10).
+
+### 5.6 Pipeline
+
+**Repository** `jmap-world/zganda-platform`, public, written to zganda's conventions:
+
+- mise pins every tool; just runs the recipes; scripts are TypeScript on Bun (native on Windows
+  ARM64 since Bun 1.3.10).
+- Actions are pinned by commit; actionlint, zizmor, pinact and REUSE run; `permissions: {}` is the
+  default; Renovate runs self-hosted with a three-day minimum age and merges itself; a stall check
+  watches the nightly.
+
+**The pin table** is the one place every component is named. Each entry gives:
+
+- the upstream source address, version and sha256 (or commit), with a Renovate marker;
+- the layer the component belongs to;
+- the configure options common to all platforms, and those for each platform and variant;
+- any patches, each pinned by sha256.
+
+Renovate custom managers move versions; a post-upgrade task fills in checksums, never
+overwriting a value already set (as divbast's `divbast-pins` does).
+
+**Layers.** Each layer is one job per variant (or per platform, when it does not depend on the CPU
+level), roughly:
+
+1. toolchain
+2. base libraries
+3. ICU
+4. codecs and FFmpeg
+5. Qt's build tools at the baseline level
+6. Qt
+7. QtPdf
+8. KDE
+9. fonts, built once for all platforms
+10. dictionaries, built once and part of the Linux variants only
+
+A layer's **identity** is a hash of:
+
+- its pin-table entries, patches and recipe code;
+- the identities of the layers beneath it;
+- the variant;
+- the pinned parts of the environment: the container digest, the Xcode version, the MSVC toolset
+  and the SDK versions.
+
+The runner image's own version is left out, because it changes weekly; anything it supplies that
+matters is pinned and so part of the identity. Every layer is planned to finish well under the
+6-hour limit on its slowest runner, with a job timeout set below it. Any layer measured over
+budget is split further, for example Qt into `qtbase` and the rest. Sources come as release
+tarballs rather than git checkouts, and build directories are removed between steps, to stay
+within 14 GB of disk.
+
+**The nightly**, after Renovate's run:
+
+1. Compute every layer's identity.
+2. Build only the layers whose identity has no published artefact.
+3. Run the smoke test (§5.8) on every variant.
+4. Write the SBOMs.
+5. Attest and publish.
+
+zganda's Renovate then opens the bump pull request.
+
+- **A nightly publishes all or nothing.** A set is published only when every variant succeeded.
+  On any failure the previous complete set stays current, and the stall check reports it.
+- **A bump pull request** (Renovate moving a pin) builds and smoke-tests every layer it changes,
+  on all five platforms, reusing every layer it does not change. It merges only when all pass, so
+  nothing that has not built reaches `main`.
+- **Weekly**, a cold run rebuilds every layer from nothing and compares each result with the
+  published artefact of the same identity. **A difference is a hard block:** no new set is
+  published until it is fixed. What is already published stays usable.
+- **A component that cannot be built at all on one platform** (not merely not statically) holds
+  that platform back, and only that platform. The platform is recorded as blocked, naming the
+  component, and the gap is brought to the developer. This is the one exception to all or nothing:
+  the nightly leaves a blocked platform out of the set and publishes the rest. The blocked
+  platform keeps its last published build, and zganda's pin for it stays where it is until the
+  gap is fixed. Ordinary failures (a flaky build, a failing test, a bad bump) still stop the whole
+  set. The likeliest case is QtPdf under MSVC on Windows arm64 (§9).
+
+**Reproducibility measures** *(builder's call on the full list)*:
+
+- `SOURCE_DATE_EPOCH` and `-ffile-prefix-map`;
+- deterministic archives: `ar D`, `ZERO_AR_DATE`, and `/Brepro` with deterministic PDB paths on
+  Windows;
+- sorted tar files with fixed times and owners;
+- the network off during the build steps wherever the platform allows it.
+
+### 5.7 Publishing and provenance
+
+- **Where:** GHCR, as OCI artefacts pushed with oras, at `ghcr.io/jmap-world/zganda-platform`.
+  - Each layer is an artefact. Each variant is an index of its layers.
+  - SBOMs and attestations are attached as referrers.
+  - **Nothing is ever deleted,** so every digest zganda's history names stays fetchable.
+- **SBOM:** one internal record is written from the pin table and the build records (not by
+  scanning), and both **CycloneDX 1.7** and **SPDX 3.0** are produced from it. A check confirms
+  the two agree and that every element of CISA's 2026 minimum elements is present in each.
+  - CycloneDX carries pedigree (patches and commits), formulation (the recipe and flags) and VEX
+    statements for code left out, such as FFmpeg's encoders.
+  - Components built but not run on hardware would be marked as such; with the levels chosen,
+    there are none.
+- **Provenance:** GitHub artifact attestations for build provenance and for each SBOM, signed
+  through Sigstore by the platform's own workflow. Consumers verify them with `gh attestation
+  verify --signer-workflow`, as divbast does.
+
+### 5.8 The smoke test
+
+A small Rust and CXX-Qt program, built against each variant the way zganda is. It checks:
+
+- A Kirigami window opens offscreen, with Addons, Breeze and the desktop style.
+- Every QML module imports.
+- A sample of each image format decodes; a PDF page renders; a video frame and an audio packet
+  decode.
+- A QML request for an `http` URL fails because the feature is absent.
+- No X11 or xcb symbol is present.
+- The list of shared libraries the binary needs equals the expected list for its platform (as
+  divbast's `needs.txt` does).
+- The hardening flags are present (§5.2).
+- Translations load.
+- On Linux, under a headless Wayland compositor and a private D-Bus session with a mock portal:
+  - the window maps;
+  - the portal's dark setting turns Qt's colour scheme dark;
+  - a file dialog is sent to the portal;
+  - for each desktop name (`KDE`, `GNOME`, `COSMIC`, `sway`), Qt chooses the theme and the
+    decoration the table in §5.5 names;
+  - fontconfig reports a font installed in the runner's system font directory.
+- Every platform theme, decoration, shell integration and input context plugin of §5.5 is linked
+  into the binary.
+
+Every variant runs it on its own runner; ASan variants run it under the sanitizers.
+
+### 5.9 Working on the platform repository
+
+- **The developer creates** the repository, its GHCR package and the self-hosted Renovate app's
+  credentials.
+- **The builder pushes freely to its own work branches** to run CI, since Linux x64 and both
+  Windows platforms can only be built on GitHub's runners. `main` changes only through a pull
+  request the developer approves, one per milestone (for example, the toolchain and base
+  libraries on all five platforms). Nothing is published to GHCR before the first such merge.
+- **Dependencies:**
+  - The plan's first task works out the full list of underlying libraries and build tools, from
+    each module's configure summary and the spikes.
+  - Each entry gives its facts: version, licence, why it is needed, and the alternatives where
+    there is a choice.
+  - The developer approves that list before any layer is built. Anything found later goes to the
+    developer on its own.
+  - The repository keeps a dependency register in the manner of zganda's `docs/DEPENDENCIES.md`.
+
+### 5.10 zganda's side
+
+- **A new stage, "Platform adoption",** is inserted into the umbrella between two stages without
+  renumbering the others; for example 2.5, or whichever gap it lands in. It has its own SPEC, PLAN
+  and pull request. It starts when the platform publishes every variant and the stage in progress
+  at that point has closed (rule 14). It is needed by the stage after it.
+- **What that stage does:**
+  - Add one file naming the platform digest for each variant, which Renovate moves through
+    GHCR's digests.
+  - Add a `just platform` recipe that pulls the variant needed, verifies its attestation and
+    unpacks it under `build/`. A development build defaults to Debug; release builds take a
+    Release level.
+  - Point CXX-Qt's qmake lookup, `build-support/qmake.rs`, and the C compiler at the platform.
+  - Remove Homebrew's Qt, llvm and gettext, the aqtinstall steps, `kde/` and `tools/kde.ts`.
+  - Rewrite `ARCHITECTURE.md` §13 (its statement that "Qt is not built from source" changes) and
+    `docs/PLATFORMS.md`.
+  - Test the register's Qt rows again. The X11 row and probably the refusing network factory
+    should go.
+  - Build the macOS deployment target 15.0.
+  - Run zganda's Linux CI gate and release builds inside the platform's pinned `ubuntu:24.04`
+    container, whose digest the toolchain layer records. What zganda links on Linux then matches
+    what the platform was built against, and the glibc 2.39 floor holds. A Debug build on a
+    developer's newer distribution may run outside it *(builder's call)*.
+  - Verify §5.5 on live sessions (rule 16): Plasma, GNOME, a tiling compositor and COSMIC, input
+    methods through text-input, and Windows. This is the one point where the developer runs live
+    checks; the platform itself ships on its automated smoke tests.
+- **Until then** nothing in the zganda repository changes. This document lives on its own branch
+  and worktree.
+
+## 6. Coordination
+
+The platform's repository, nightly and Renovate are independent of zganda's. The only shared
+moment is the adoption stage, which waits for the stage in progress to close. Windows variants
+are built and smoke-tested from the start, although zganda's own Windows work stays at stage 62.
+Only the platform moves early.
+
+## 7. What is decided and by whom
+
+All of §5 is the developer's, except where marked *(builder's call)*. The builder's calls, for the
+developer to check while reading:
+
+- where zganda's Linux builds link (§5.10);
+- the platform's own Rust pin for its smoke test (§5.1);
+- how the ASan variants follow the fuzz nightly's LLVM, if they must (§9, item 8);
+- naming MSVC's library hardening switch (§5.2);
+- how each Linux desktop is integrated, and the headless checks of it (§5.5, §5.8).
+
+## 8. Left to the builder
+
+- The full list of underlying libraries and each one's configure options, starting from what
+  every Qt and KDE module's configure summary asks for.
+- How layers are cut, provided each finishes well within 6 hours on its slowest runner.
+- The exact OCI media types, tags and annotations; the layout of the index.
+- The full set of reproducibility flags per toolchain.
+- How the pinned Xcode, MSVC toolset and Windows SDK are installed and selected on the runners.
+- How the build tools are pinned: Python, Node.js (QtPdf only), Perl if any, nasm, meson, gperf,
+  bison and flex.
+- The mapping table from CISA's 2026 elements to fields in each format.
+
+## 9. Unknowns, to spike first
+
+1. Kirigami, Kirigami Addons, the desktop style, Breeze and plasma-integration as static plugins
+   linked through CXX-Qt into a Rust program, on all three systems.
+2. QtPdf built statically with MSVC on Windows arm64, and with LLVM 23 on macOS and Linux.
+3. A static FFmpeg in Qt Multimedia (the path baked into `libQt6FFmpegMediaPluginImpl.prl` needs
+   rewriting).
+4. Whether LLVM's release builds include libc++ for Linux, or it must be built from the same
+   release's sources.
+5. Input methods under Wayland text-input with our own Qt, on each desktop in §5.5.
+6. The time and disk each layer takes on the macOS runner, which is the tightest.
+7. What breaks the first weekly bit-for-bit comparison.
+8. Whether the ASan runtime that rustc's nightly links into a fuzz target accepts C++ instrumented
+   by the platform's LLVM. If it does not, the ASan variants are built with the LLVM major of the
+   nightly that zganda's fuzzers pin, read from zganda by the platform's workflow rather than
+   pinned a second time *(builder's call)*.
+
+## 10. Later
+
+- Profile-guided optimisation and BOLT, once zganda has a real training workload (the
+  million-message read path of the JMAP stages). The layer identities already allow a "profile"
+  input.
+- `x86-64-v4`, Armv9.2-A and apple-m4 builds, once runners with those CPUs exist.
+- Merging the platform's SBOM into zganda's release SBOM, at packaging (stage 67).

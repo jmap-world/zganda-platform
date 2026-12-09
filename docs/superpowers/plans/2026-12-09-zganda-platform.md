@@ -1,0 +1,1784 @@
+# zganda-platform Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development
+> (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use
+> checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A new repository, `jmap-world/zganda-platform`, whose GitHub Actions workflows build every
+native dependency of zganda from pinned source on five native runners, in fifteen variants, and
+publish each nightly set as attested OCI artefacts on GHCR with CycloneDX and SPDX SBOMs.
+
+**Architecture:** A Bun/TypeScript driver reads one pin table (`pins/*.toml`) and builds it in ten
+layers. Each layer runs as its own job per variant or per platform and has a content-hash identity.
+A layer whose identity is already published and attested is reused. Otherwise it is built,
+checked, packed deterministically and handed to the next layer. A nightly publishes the whole set
+or nothing. A weekly cold run rebuilds everything and must match bit for bit. A small Rust and
+CXX-Qt smoke program proves each variant links and works the way zganda will use it.
+
+**Tech Stack:**
+- Bun 1.4.5 with TypeScript; tests with `bun test`.
+- TOML pin table; CMake, Ninja, Meson and autotools.
+- LLVM 23 release binaries on macOS and Linux; MSVC on Windows.
+- Qt 6.12.1, KDE Frameworks 6.32.
+- Rust with cxx-qt for the smoke program.
+- oras, GitHub artifact attestations, self-hosted Renovate.
+
+**Spec:**
+[`../specs/2026-12-09-zganda-platform-design.md`](../specs/2026-12-09-zganda-platform-design.md).
+Executors read it alongside this plan; section numbers below (§5.2 and so on) are the spec's.
+
+## Before Task 1: what the developer does
+
+The builder cannot start until the developer has done these, and asks for them if they are missing:
+
+- created the public repository `jmap-world/zganda-platform`;
+- created the GHCR package `ghcr.io/jmap-world/zganda-platform`, linked to that repository;
+- installed the GitHub App `jmap-world-renovate` on the repository, and created the environment
+  `renovate`, which deploys from `main` only, holding the variable `RENOVATE_APP_CLIENT_ID` and
+  the secret `RENOVATE_APP_PRIVATE_KEY`.
+
+All three are done.
+
+The builder works in a clone at `~/projects/jmap-world/zganda-platform`, never inside the zganda
+repository. The zganda repository does not change at all in this plan (spec §5.10, §6). A library
+that will not link statically, which spec §5.3 enters in zganda's `docs/REGISTER.md`, is recorded
+instead in this repository's `docs/DEPENDENCIES.md`, under "Shared, and why"; the adoption stage
+carries those entries into `REGISTER.md`.
+
+## Global Constraints
+
+- Platforms and runners: `macos-arm64`, `linux-x64`, `linux-arm64`, `windows-x64`,
+  `windows-arm64`, each built natively on its own GitHub-hosted runner, with no emulation.
+- Fifteen variants exactly, as in spec §5.2's table.
+- Compilers:
+  - macOS and Linux: LLVM's official release build, at the LLVM major rustc 1.100.1 uses (23).
+  - Windows: MSVC, with the toolset and Windows SDK versions pinned exactly.
+- Build environments:
+  - Linux builds run in `ubuntu:24.04` pinned by digest (glibc 2.39).
+  - macOS builds set `MACOSX_DEPLOYMENT_TARGET=15.0`.
+  - Windows targets Windows 11 only.
+- Release: `-O2`, ThinLTO; the C and C++ libraries ship as bitcode archives on macOS and Linux.
+  On Windows, `/O2 /GL`. No `-O3`.
+- Debug: `-Og` with full debug information and `QT_FORCE_ASSERTS`. On Windows, `/O1 /Zi` and the
+  release C runtime.
+- ASan+UBSan: Linux only, at the baseline level, without `_FORTIFY_SOURCE`.
+- Hardening in every variant: spec §5.2's standard set, control-flow protection, and the C++
+  library's fast hardening mode.
+- Static linking unless shown not to work. The exceptions allowed to stay shared are the ones in
+  spec §5.3.
+- Qt is built without:
+  - X11 and xcb;
+  - Qt's OpenSSL;
+  - `qml-network` (`-no-feature-qml-network`);
+  - Quick 3D, WebEngine (apart from QtPdf), Designer plugins, examples and tests.
+- Pinning and Renovate:
+  - Every version, checksum and digest is written once, in `pins/` (P6). The exceptions are:
+    - tool versions, which live in `mise.toml`;
+    - the commits of actions and the Renovate image's digest, which live in the workflows;
+    - the smoke program's crate versions, which live in `smoke/Cargo.lock`.
+  - Renovate moves every pin, with a three-day minimum release age.
+- Workflows:
+  - Actions are pinned by commit, and `permissions: {}` is the default.
+  - actionlint, zizmor, pinact, REUSE and betterleaks all pass.
+  - Every job's `timeout-minutes` is at most 330.
+- Branches and publishing:
+  - The builder pushes freely to its own work branches.
+  - The builder's changes reach `main` only through a pull request the developer approves, one
+    per milestone. Renovate's bump pull requests merge themselves once their checks pass, while
+    the repository variable `PLATFORM_AUTOMERGE` is `enabled` (Task 25).
+  - Nothing is pushed to GHCR before the first such merge.
+- Repository conventions (zganda's):
+  - Every non-Markdown file starts with the two SPDX lines: `GPL-3.0-only`, plus
+    `2026 Aryan Ameri <github@aryan.ameri.coffee>`.
+  - Code comments stand alone.
+  - No lint or warning is relaxed by an agent.
+  - No dependency or tool is adopted without the developer's approval (Task 3).
+  - Commits are signed, kernel-style, and end with the `Developed-by:` and `Assisted-by:`
+    trailers, with no other AI attribution.
+- Subagents run on Sonnet (mechanical work) or Opus (judgement), at medium effort, with the model
+  named in every launch.
+- Nothing private is logged.
+- Questions go to the developer one at a time, with the question tool.
+
+## Review Focus
+
+The five conditions that the spec implies, that no headline test exercises, and that would hurt
+most. Each has its test in the task named.
+
+1. **A layer identity that misses an input.** A patch, a recipe helper, a flag, the container
+   digest or a tool version changes, but the identity does not. The nightly then reuses a stale
+   layer, which is anti-goal 1. Task 8 adds a test that changes each input field in turn and
+   expects a new identity each time.
+2. **A partial set made current.** One variant fails after the others have been built. No tag may
+   move unless the failed platform is recorded as blocked. Task 24 adds tests for
+   `decidePublish`.
+3. **Paths of the build machine left inside the prefix.** `.pc`, `.prl`, CMake config files and
+   `qt.conf` can name the runner's build directory, and break once the platform is unpacked
+   anywhere else. Task 9's relocation check covers this; Task 20 builds the smoke program against
+   the platform unpacked at a different path.
+4. **A truncated archive on a full disk.** The runners have 14 GB of disk. Task 9's `packLayer`
+   re-reads what it wrote and compares entry counts and hashes with the prefix.
+5. **An upstream source that changed under the same URL, or a pin with no checksum.** Task 7
+   refuses both; Task 6's `pin-sums` never overwrites a value already set.
+
+---
+
+## Milestone 0: groundwork
+
+No pull request goes to `main` in this milestone. Its files reach `main` with Milestone 1's pull
+request.
+
+### Task 1: Scaffold the repository and its gate
+
+**Files:**
+- Create: `mise.toml`, `justfile`, `package.json`, `bun.lock`, `tsconfig.json`, `bunfig.toml`,
+  `.oxlintrc.json`, `.oxfmtrc.json`, `REUSE.toml`, `LICENSES/GPL-3.0-only.txt`,
+  `LICENSES/CC-BY-4.0.txt`, `.gitignore`, `CLAUDE.md` (with `AGENTS.md` as a
+  symlink to it), `README.md`
+- Create: `.github/workflows/checks.yml`
+- Create: `docs/superpowers/specs/2026-12-09-zganda-platform-design.md` and
+  `docs/superpowers/plans/2026-12-09-zganda-platform.md`, copied from zganda's `platform-design`
+  branch
+- Create: `src/lib.ts`, `test/lib.test.ts`
+
+**Interfaces:**
+- Produces:
+  - `class RefusalError extends Error` (`src/lib.ts`): a refusal the user can act on. Its message
+    names the fix.
+  - `run(cmd: string[], opts?: { cwd?: string; env?: Record<string, string> }): Promise<string>`:
+    runs a command, returns stdout, and throws a `RefusalError` naming the command and its exit
+    code.
+  - `sha256File(path: string): Promise<string>`: lowercase hex.
+  - `just ci` = `reuse workflows secrets scripts fmt-check test`. `workflows` is actionlint,
+    zizmor and `pinact run --check`. `scripts` is Oxlint, type-aware, and `tsc --noEmit`. `test` is
+    `bun test`.
+
+- [ ] **Step 1: Look up current practice.** Confirm the following and note each source in the
+  commit body:
+  - the GitHub-hosted runner labels: `macos-26`, `ubuntu-26.04`, `ubuntu-26.04-arm`,
+    `windows-2025`, `windows-11-arm`;
+  - that `container:` jobs run on both Linux labels;
+  - the current versions of the tools `mise.toml` will pin.
+- [ ] **Step 2: Write `mise.toml`.**
+  - Copy zganda's pins for `bun`, `just`, `uv`, `reuse`, `actionlint`, `zizmor`, `pinact`,
+    `betterleaks`, `jq`, `cmake` and `ninja`. Add no other tool: `oras` and the platform's `rust`
+    wait for Task 3's approval and are added by Tasks 14 and 20.
+  - Set `disable_tools = ["node"]`, as zganda does.
+- [ ] **Step 3: Write `CLAUDE.md`.** It holds zganda's rules that apply here:
+  - comments stand alone;
+  - commit format and trailers;
+  - no rule relaxed;
+  - adopt only with approval;
+  - subagent models;
+  - nothing private logged;
+  - questions one at a time;
+  - pushes to work branches only; the builder's changes reach `main` through approved pull
+    requests.
+  - It also says where the spec and plan are, and that `just ci` is the gate.
+- [ ] **Step 4: Write the failing test.** In `test/lib.test.ts`:
+  - `run(["false"])` rejects with a `RefusalError` whose message contains `false` and `exit 1`;
+  - `sha256File` of a temporary file containing `abc` equals
+    `ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad`.
+- [ ] **Step 5: Run `bun test` and confirm the failure.** Expected: FAIL, because
+  `src/lib.ts` does not exist yet.
+- [ ] **Step 6: Implement `src/lib.ts`.** Use `Bun.spawn` and `Bun.CryptoHasher`.
+- [ ] **Step 7: Write `checks.yml`.**
+  - It runs on `pull_request` and on pushes to any branch.
+  - One job on `ubuntu-26.04-arm` runs `mise install` and then `just ci`.
+  - Actions are pinned by commit, with `permissions: {}` at the top and `contents: read` on the
+    job.
+- [ ] **Step 8: Run `mise exec -- just ci`.** Expected: every recipe passes, and the worktree is
+  clean afterwards.
+- [ ] **Step 9: Commit.** Commit `scaffold: add the repository's tools, gate and rules`.
+- [ ] **Step 10: Push the work branch `work/scaffold`.** Confirm `checks` is green on GitHub.
+
+### Task 2: Spike the unknowns
+
+Throwaway builds on work branches. They answer spec §9 items 1, 2, 3, 4, 6 and 8 before any
+recipe is written. Item 7 is answered by Task 24's first cold run. Item 5 is checked live in
+zganda's adoption stage (spec §5.10); before that, Task 20's `plugins` check proves that `ibus` and
+`wayland` are linked.
+
+**Files:**
+- Create: `spikes/*.sh` and `.github/workflows/spike.yml`, both deleted at the end of the task.
+- Create: `docs/SPIKES.md`, which is kept.
+
+**Interfaces:**
+- Produces: `docs/SPIKES.md`, with one section per item. Each section gives:
+  - the question;
+  - the runner or runners it was tried on;
+  - the commands;
+  - the result;
+  - what the plan's later tasks must do because of it.
+
+- [ ] **Step 1: Write `spike.yml`.** A `workflow_dispatch` workflow with a `spike` input. Its
+  matrix covers the five runners; the Linux runners use `ubuntu:24.04`. It runs
+  `spikes/<spike>.sh` and uploads the logs. A job's `timeout-minutes` is 330.
+- [ ] **Step 2: Item 4, libc++.** Download LLVM 23.1.5's Linux X64 and ARM64 release archives.
+  Record:
+  - whether the archives contain `libc++.a`, `libc++abi.a` and `libunwind.a`, built with PIC;
+  - the clang resource directory's sanitizer runtimes;
+  - the archive's signature or attestation format;
+  - the unpacked size.
+- [ ] **Step 3: Item 1, static KDE plugins.**
+  - Build a minimal static Qt: qtbase, qtdeclarative, qtshadertools, qtsvg and qtwayland.
+  - Build Kirigami, Kirigami Addons, qqc2-desktop-style and Breeze as static QML plugins.
+  - On Linux, build plasma-integration as a static platform theme.
+  - Link them into a cxx-qt hello-world that opens a Kirigami window offscreen.
+  - Do this on `macos-26`, `ubuntu-26.04` and `windows-2025`.
+  - Record:
+    - every patch needed, and the vcpkg port patch it was taken from, if any;
+    - how `Q_IMPORT_QML_PLUGIN` and `Q_IMPORT_PLUGIN` are reached from cxx-qt's
+      `link_qt_object_files`.
+- [ ] **Step 4: Item 2, QtPdf.** Build QtPdf from the 6.12.1 `qtwebengine` tarball, statically,
+  with `QT_FEATURE_qtwebengine_build=OFF`, on all five runners. Record per runner:
+  - success or the first error;
+  - the time and the peak disk use;
+  - the Node.js and `html5lib` versions used.
+- [ ] **Step 5: Item 3, static FFmpeg.** Build FFmpeg statically, decode-only, and Qt Multimedia
+  with `-DQT_DEPLOY_FFMPEG=OFF` against it, on `ubuntu-26.04` and `windows-11-arm`. Record:
+  - what `libQt6FFmpegMediaPluginImpl.prl` and the CMake targets record about FFmpeg's paths;
+  - what rewrite makes them relocatable.
+- [ ] **Step 6: Item 6, time and disk.** From the runs above, record each heavy build's wall time
+  and peak disk use on `macos-26` and on each other runner. Then propose where the Qt layer must
+  be split to stay under 330 minutes on the slowest runner (for example, `qt-base` and
+  `qt-rest`). Record whether Linux x64 runners' `/mnt` gives extra disk.
+- [ ] **Step 7: Toolchain installation.** On each Windows runner, find:
+  - how to install one exact MSVC toolset and Windows SDK (`vs_installer.exe modify` with
+    component IDs);
+  - how to select them (`vcvarsall.bat -vcvars_ver=`).
+
+  On `macos-26`, list the installed Xcode versions and confirm that `xcode-select -s` selects one.
+  Record the commands.
+
+  Also, on `windows-11-arm`, link the spike's cxx-qt program against the static Qt built with
+  Qt 6.12's hybrid C runtime option. Record which `/M` flag the C and C++ code must use, and
+  whether Rust must build with `+crt-static`, so that Rust's C runtime and Qt's agree. Record the
+  answer as `WINDOWS_CRT`, the flag Tasks 5 and 10 use.
+- [ ] **Step 8: Item 8, the fuzz nightly's ASan runtime.** On `ubuntu-26.04`:
+  - build a small C++ static archive with LLVM 23.1.5's clang and `-fsanitize=address`;
+  - build a cargo-fuzz target with the nightly toolchain that zganda's fuzzers pin, linked against
+    that archive;
+  - run the target for a few seconds, with one input that makes the C++ code read out of bounds.
+
+  Record whether it links, whether it runs, and whether ASan reports the read in the C++ code.
+  If any of the three fails, the ASan variants must follow the nightly's LLVM (spec §9, item 8):
+  bring it to the developer under Step 10.
+- [ ] **Step 9: Write `docs/SPIKES.md` from the results.** Delete `spikes/` and `spike.yml`.
+  Commit `docs: record what the spikes found`.
+- [ ] **Step 10: Stop if a spike changes the design.** This applies to:
+  - a library that will not link statically (spec §5.3);
+  - the fuzz nightly's ASan runtime refusing the platform's instrumented C++ (Step 8);
+  - QtPdf failing on Windows arm64 (spec §5.6, the blocked-platform rule);
+  - a layer that cannot be cut under 330 minutes.
+
+  Bring each such finding to the developer as its own question before going on.
+
+### Task 3: The dependency register, for approval
+
+**Files:**
+- Create: `docs/DEPENDENCIES.md`
+
+**Interfaces:**
+- Produces: the approved list from which Tasks 6, 12–19 and 21 write pin entries. A component
+  that is not on it is not built.
+
+- [ ] **Step 1: Work out the full list.** Start from each Qt and KDE module's configure summary,
+  run in Task 2. Cover:
+  - every library underneath them, starting from spec §5.4's list;
+  - every build tool: Python, Node.js (for QtPdf only), Perl if needed, nasm, Meson, gperf, bison,
+    flex, gettext's `msgfmt` (on every platform, for KDE's translations), oras, and `gh` (for
+    `gh attestation verify`);
+  - every test tool: weston, sway, python-dbusmock;
+  - the SBOM schema validators;
+  - the Rust crates of the smoke program: `cxx`, `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build`;
+  - the candidates added by the desktop integration in spec §5.5: fcitx5-qt as a static input
+    context, and breeze-icons built as a resource library.
+- [ ] **Step 2: Write `docs/DEPENDENCIES.md`.** Follow the manner of zganda's
+  `docs/DEPENDENCIES.md`. Each entry gives:
+  - name and version;
+  - upstream URL;
+  - licence (SPDX);
+  - the layer it belongs to;
+  - why it is needed, naming the Qt or KDE feature that asks for it;
+  - platforms;
+  - the alternatives, where there is a choice.
+
+  Tools and test tools are listed apart from shipped components. Each tool names where it will be
+  pinned: in `mise.toml` when mise provides it on all five platforms (`oras`, `rust`, `gh`),
+  otherwise as a `[[tool]]` entry in `pins/environment.toml` (Task 6). Test packages installed
+  with apt become `[[apt]]` entries there, with exact versions.
+
+  A section "Shared, and why" records each library that will not link statically (spec §5.3),
+  with the evidence from Task 2. It is empty when nothing failed.
+- [ ] **Step 3: Commit.** Commit `docs: list every component and tool the platform needs`.
+- [ ] **Step 4: Ask for approval.** Ask the developer, with the question tool, to approve the
+  list. Present only the entries that involve a choice as questions, one at a time. Record the
+  answers in the file and commit them. **No layer is built before this approval.**
+
+---
+
+## Milestone 1: toolchain and base libraries on all five platforms (pull request 1)
+
+The tasks run in this order: 4 to 11, then 14, then 12, 13 and 15 onwards. Task 14 runs right
+after Task 11, because Tasks 12 and 13 build on the runners through its workflow. The numbers are
+kept so that references to them stay stable.
+
+### Task 4: Platforms and variants
+
+**Files:**
+- Create: `src/platform.ts`, `test/platform.test.ts`
+
+**Interfaces:**
+- Produces:
+
+```ts
+export type PlatformId = "macos-arm64" | "linux-x64" | "linux-arm64" | "windows-x64" | "windows-arm64";
+export type Os = "macos" | "linux" | "windows";
+export type Kind = "release" | "debug" | "asan";
+export type Level = "x86-64-v2" | "x86-64-v3" | "armv8-a" | "armv8.2-a" | "apple-m1";
+export interface Platform { id: PlatformId; os: Os; arch: "x64" | "arm64"; runner: string; baseline: Level }
+export interface Variant { id: string; platform: PlatformId; kind: Kind; level: Level }
+export const PLATFORMS: Readonly<Record<PlatformId, Platform>>;
+export const VARIANTS: readonly Variant[];
+export function variantById(id: string): Variant;          // RefusalError naming the valid ids
+export function variantsOf(platform: PlatformId): Variant[];
+```
+
+  Variant ids:
+  - `<platform>-release-<level>` for release variants, for example
+    `linux-x64-release-x86-64-v3`;
+  - `<platform>-debug` and `<platform>-asan` otherwise.
+
+- [ ] **Step 1: Write the failing test.**
+  - `VARIANTS.length === 15`.
+  - The sorted ids equal exactly:
+
+    ```text
+    linux-arm64-asan
+    linux-arm64-debug
+    linux-arm64-release-armv8-a
+    linux-arm64-release-armv8.2-a
+    linux-x64-asan
+    linux-x64-debug
+    linux-x64-release-x86-64-v2
+    linux-x64-release-x86-64-v3
+    macos-arm64-debug
+    macos-arm64-release-apple-m1
+    windows-arm64-debug
+    windows-arm64-release-armv8.2-a
+    windows-x64-debug
+    windows-x64-release-x86-64-v2
+    windows-x64-release-x86-64-v3
+    ```
+
+  - Debug and ASan variants have their platform's `baseline` level. The baselines are:
+    - `x86-64-v2` on both x64 platforms;
+    - `armv8-a` on `linux-arm64`;
+    - `armv8.2-a` on `windows-arm64`;
+    - `apple-m1` on macOS.
+  - `variantById("linux-x64-release-x86-64-v4")` throws a `RefusalError`.
+- [ ] **Step 2: Run `bun test test/platform.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement `src/platform.ts`.** Use the runner labels confirmed in Task 1.
+- [ ] **Step 4: Run the test again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `driver: name the platforms and the fifteen variants`.
+
+### Task 5: Compiler and linker flags
+
+**Files:**
+- Create: `src/flags.ts`, `test/flags.test.ts`
+
+**Interfaces:**
+- Consumes: `Variant`, `PLATFORMS` (Task 4).
+- Produces:
+
+```ts
+export interface Toolchain { root: string; cc: string; cxx: string; ar: string; ranlib: string; nm: string; readobj: string }
+export interface Flags {
+  env: Record<string, string>; cflags: string[]; cxxflags: string[]; ldflags: string[]; rustflags: string[];
+}
+export function flagsFor(v: Variant, tc: Toolchain, ctx: { buildRoot: string; epoch: number }): Flags;
+```
+
+- [ ] **Step 1: Write the failing tests.** One per row below. Each asserts that the flags
+  *contain* the values listed, and that they do *not* contain the ones marked "not".
+
+  | Variant | Must contain | Must not contain |
+  | --- | --- | --- |
+  | `linux-x64-release-x86-64-v3` | `-march=x86-64-v3`, `-O2`, `-flto=thin`, `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-fcf-protection=full`, `-fPIE` (cflags); `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST`, `-stdlib=libc++` (cxxflags); `-fuse-ld=lld`, `-pie`, `-Wl,-z,relro`, `-Wl,-z,now`, `-Wl,-z,noexecstack`, `-flto=thin`, `-stdlib=libc++`, `-static-libstdc++`, `-unwindlib=libunwind` (ldflags); `-Ctarget-cpu=x86-64-v3`, `-Clinker-plugin-lto` (rustflags); `-ffile-prefix-map=<buildRoot>=.` (cflags); env `SOURCE_DATE_EPOCH` = the epoch | `-O3`, `-g` |
+  | `linux-arm64-release-armv8-a` | `-march=armv8-a`, `-mbranch-protection=standard`; `-stdlib=libc++`, `-static-libstdc++`, `-unwindlib=libunwind` (ldflags) | `-fcf-protection=full` |
+  | `linux-arm64-debug` | `-Og`, `-g`, `-DQT_FORCE_ASSERTS`, `-march=armv8-a` | `-flto=thin`, `-Clinker-plugin-lto` |
+  | `linux-x64-asan` | `-fsanitize=address,undefined`, `-fno-omit-frame-pointer`, `-O1`, `-g` (cflags and ldflags) | `-D_FORTIFY_SOURCE=3` |
+  | `macos-arm64-release-apple-m1` | `-mcpu=apple-m1`, `-mmacosx-version-min=15.0`, `-flto=thin`, `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-mbranch-protection=standard` (cflags); `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST` (cxxflags); `-Wl,-lto_library,<root>/lib/libLTO.dylib` (ldflags); `-Ctarget-cpu=apple-m1`, `-Clinker-plugin-lto` (rustflags); env `MACOSX_DEPLOYMENT_TARGET=15.0`, `ZERO_AR_DATE=1` | `-fuse-ld=lld`, `-stdlib=libc++` |
+  | `windows-x64-release-x86-64-v3` | `/arch:AVX2`, `/O2`, `/GL`, `/GS`, `/guard:cf`, `/Brepro`, `/D_MSVC_STL_HARDENING=1`, `/pathmap:<buildRoot>=.` (cflags); `/LTCG`, `/DYNAMICBASE`, `/HIGHENTROPYVA`, `/CETCOMPAT`, `/guard:cf`, `/Brepro`, `/PDBALTPATH:%_PDB%` (ldflags); `-Ctarget-cpu=x86-64-v3` (rustflags) | `-O2`, `-Clinker-plugin-lto` |
+  | `windows-arm64-release-armv8.2-a` | `/arch:armv8.2`, `/guard:cf`, `/O2`, `/GL` | `/CETCOMPAT` |
+  | `windows-x64-debug` | `/O1`, `/Zi`, `/DQT_FORCE_ASSERTS`, the `WINDOWS_CRT` flag from `docs/SPIKES.md` | `/GL`, `/MDd`, `/MTd` |
+
+  Two rows need checking against current documentation before they are relied on (rule 8):
+  - `windows-x64-release-x86-64-v2`: what x86-64-v2 maps to in MSVC (no `/arch:AVX` and no
+    `/arch:AVX2`; MSVC's default SSE2 plus `/d2archSSE42` is not public). Record the decision in
+    the test's name.
+  - `/D_MSVC_STL_HARDENING=1`: confirm the switch name against Microsoft Learn.
+
+  Three flags need the same check:
+  - `-fstack-clash-protection` and `-mbranch-protection=standard` for Mach-O arm64 under LLVM 23:
+    if one is refused or has no effect there, drop it from the macOS row and say so in the test's
+    name;
+  - `-static-libstdc++` with `-stdlib=libc++`: confirm that clang then links `libc++.a` and
+    `libc++abi.a` statically; if not, use `-l:libc++.a -l:libc++abi.a` instead.
+
+  `<root>` is `Toolchain.root`, the toolchain layer's directory (Task 12).
+
+- [ ] **Step 2: Run `bun test test/flags.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement `flagsFor`.** One table per OS, then additions per kind, then per
+  level. Every Windows variant uses the release C runtime flag `WINDOWS_CRT`, as spec §3
+  requires. `rustflags` holds `-Ctarget-cpu=` for the level, plus `-Clinker-plugin-lto` in release
+  variants on macOS and Linux, so that the C inside Rust crates and the platform's C agree
+  (spec §5.4).
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `driver: derive each variant's compiler and linker flags`.
+
+### Task 6: The pin table, its loader and its checksums
+
+**Files:**
+- Create: `pins/environment.toml`, `pins/toolchain.toml`, `pins/base.toml`
+- Create: `src/pins.ts`, `src/pin-sums.ts`
+- Create: `test/pins.test.ts`, `test/pin-sums.test.ts`, `test/fixtures/pins/*.toml`
+- Create: `renovate.json`
+
+**Interfaces:**
+- Consumes: `Variant`, `PlatformId`, `Os`, `Kind` (Task 4); `LayerName` (declared here, and
+  used by Task 8).
+- Produces:
+
+```ts
+export type LayerName =
+  "toolchain" | "base" | "icu" | "media" | "qt-tools" | "qt" | "qtpdf" | "kde" | "fonts" | "dictionaries";
+export type BuildSystem = "llvm-release" | "msvc" | "cmake" | "meson" | "autotools" | "configure" | "qt" | "data";
+export interface Patch { file: string; sha256: string }
+export interface Asset { url: string; sha256: string }
+// Exactly one of `url` with `sha256`, or `assets`, is set.
+export interface Source { url?: string; sha256?: string; assets?: Partial<Record<PlatformId | "source", Asset>> }
+export interface Component extends Source {
+  name: string; layer: LayerName; version: string;
+  producer: string; license: string; purl: string; cpe?: string;
+  build: BuildSystem; options: string[];
+  optionsBy: Partial<Record<Os | Kind | PlatformId, string[]>>;
+  platforms?: PlatformId[]; patches: Patch[]; omitted?: string[];
+}
+export interface Tool extends Source { name: string; version: string; jobs: LayerName[] }
+export interface AptPackage { name: string; version: string }
+export interface Schema { name: string; url: string; sha256: string }
+export interface Environment {
+  linuxContainer: string; xcode: string; msvcToolset: string; windowsSdk: string;
+  sourceDateEpoch: number; tools: Tool[]; apt: AptPackage[]; schemas: Schema[];
+}
+export function readPins(dir: string, mode: { forBuild: boolean }): Promise<Component[]>;
+export function readEnvironment(dir?: string): Promise<Environment>;
+export function componentsOf(layer: LayerName, platform: PlatformId, all: Component[]): Component[];
+export function optionsFor(c: Component, v: Variant): string[];
+export function sourceOf(s: Source & { name: string; version: string }, key: PlatformId | "source"): Asset;
+  // `{version}` substituted; for a single `url`, the key is ignored; RefusalError when no asset has the key
+```
+
+  The `pin-sums` CLI is `bun src/pin-sums.ts [dir]`. It fills every empty `sha256 = ""` by
+  downloading the source: a component's, each of its `assets`, each `[[tool]]`'s and each
+  `[[schema]]`'s. It never changes a value already set.
+
+  In TOML, each `[[component]]` uses these keys:
+  - `name`, `layer`, `version` (under a `# renovate:` comment), `url` (with `{version}`),
+    `sha256`;
+  - `producer`, `license`, `purl`;
+  - optionally `cpe`;
+  - `build`, `options`;
+  - optionally: `options_<os|kind|platform>` (read into `optionsBy`), `platforms`,
+    `patches = [{ file, sha256 }]`, and `omitted` (the features left out, which become VEX
+    statements in Task 22).
+  - instead of `url` and `sha256`, `assets = { <platform or "source"> = { url, sha256 } }`, for a
+    component released as one file per platform. Its version is still written once.
+
+  `pins/environment.toml` also holds three tables, so that every version outside `mise.toml` has
+  one place:
+  - `[[tool]]`: a build tool that mise does not provide on every platform, with `name`, `version`
+    (under a `# renovate:` comment), `url` and `sha256` or `assets`, and `jobs`, the layers whose
+    jobs install it;
+  - `[[apt]]`: a test package installed with apt, with `name` and an exact `version`;
+  - `[[schema]]`: a document schema the tests validate against, with `name`, `url` and `sha256`.
+
+- [ ] **Step 1: Write the failing tests** in `test/pins.test.ts`, against fixtures:
+  - A valid fixture loads, in file order.
+  - Each of these is refused with a `RefusalError` naming the file and the component:
+    - an unknown key;
+    - a `sha256` that is not 64 lowercase hex characters;
+    - an empty `sha256`, with `{ forBuild: true }` only; `{ forBuild: false }` accepts it;
+    - a component with both `url` and `assets`, or with neither;
+    - a duplicate `name`;
+    - a `url` without `{version}`;
+    - an unknown `layer`, `build` or platform;
+    - a missing `license`, `producer` or `purl`.
+  - `optionsFor` returns the common options, then the OS's, then the kind's, then the
+    platform's, in that order.
+  - `componentsOf("base", "macos-arm64", …)` leaves out a component whose `platforms` is
+    `["linux-x64", "linux-arm64"]`.
+  - `sourceOf` of a component with `assets` for `linux-x64` and `macos-arm64` returns the
+    `linux-x64` asset with `{version}` substituted, and refuses `windows-x64`.
+  - `readEnvironment` of a fixture with one `[[tool]]`, one `[[apt]]` and one `[[schema]]` returns
+    them in `tools`, `apt` and `schemas`; an unknown key in any of the three is refused.
+- [ ] **Step 2: Write the failing tests** in `test/pin-sums.test.ts`. A `Bun.serve` on
+  localhost serves a tarball.
+  - An empty `sha256` is filled with the tarball's hash, for a component, for each of a
+    component's `assets`, for a `[[tool]]` and for a `[[schema]]`.
+  - A set `sha256` is left byte for byte.
+  - A 404 makes the CLI exit non-zero without changing the file.
+  - Comments and Renovate markers survive. The file is edited by line, not re-serialised.
+- [ ] **Step 3: Run `bun test test/pins.test.ts test/pin-sums.test.ts`.** Expected: FAIL.
+- [ ] **Step 4: Implement `src/pins.ts` and `src/pin-sums.ts`.** Parse with Bun's built-in TOML
+  import (`Bun.TOML.parse`).
+- [ ] **Step 5: Write the real pin files.**
+  - `pins/environment.toml`:
+    - the `ubuntu:24.04` digest;
+    - the Xcode version;
+    - the MSVC toolset and SDK versions found in Task 2;
+    - `source_date_epoch`;
+    - a `[[tool]]` entry for each build tool Task 3 placed here (for example nasm, gperf, bison,
+      flex and gettext's `msgfmt`), with the layers that use it in `jobs`;
+    - an `[[apt]]` entry for each test package Task 3 approved.
+  - `pins/toolchain.toml`: one LLVM component, version 23.1.5, with one entry in `assets` per
+    platform. On Windows, the LLVM release is used for `llvm-readobj` and `llvm-nm` only.
+  - `pins/base.toml`: the approved base libraries.
+  - Every entry carries a `# renovate:` marker. The Xcode, MSVC toolset, Windows SDK and LLVM
+    signature pins carry one too, with a datasource, wherever Renovate has a datasource for them;
+    the ones without are left to Task 25, which asks the developer. Then run
+    `bun src/pin-sums.ts pins`.
+- [ ] **Step 6: Write `renovate.json`.** Follow zganda's settings: `minimumReleaseAge` of
+  `"3 days"`, automerge, and the commit body with trailers. Add:
+  - a `customManagers` regex manager over `pins/*.toml`, reading the `# renovate:` markers;
+  - `postUpgradeTasks` running `bun src/pin-sums.ts pins`, with `fileFilters` `["pins/*.toml"]`;
+  - a package rule that groups LLVM with nothing else.
+- [ ] **Step 7: Run `bun test`, then `mise exec -- just ci`.** Expected: PASS.
+- [ ] **Step 8: Commit.** Commit `pins: add the pin table, its loader and the checksum filler`.
+
+### Task 7: Fetching, verifying, unpacking and patching
+
+**Files:**
+- Create: `src/fetch.ts`, `test/fetch.test.ts`
+
+**Interfaces:**
+- Consumes: `Component`, `Source`, `sourceOf` (Task 6); `PlatformId` (Task 4); `sha256File`,
+  `RefusalError` (Task 1).
+- Produces:
+
+```ts
+export function fetchSource(s: Source & { name: string; version: string }, key: PlatformId | "source",
+  cacheDir: string): Promise<string>;                                          // verified archive path
+export function unpackSource(archive: string, dest: string): Promise<string>;  // the single top directory
+export function applyPatches(c: Component, sourceRoot: string, repoRoot: string): Promise<void>;
+```
+
+- [ ] **Step 1: Write the failing tests.** They use a local `Bun.serve`.
+  - A matching tarball is returned from the cache on the second call without a request; the
+    server counts the requests.
+  - A tarball whose hash differs is refused. The message names the expected and the actual hash,
+    and the downloaded file is gone afterwards.
+  - An empty pinned `sha256` is refused before any download.
+  - A patch whose file hash differs from its pin is refused before it is applied.
+  - A patch that does not apply is refused, naming the patch.
+  - A patch applied to a source tree inside a directory nested in a git repository changes the
+    file's bytes. (`git apply` run inside another repository's worktree can skip a patch and
+    still exit 0.)
+  - `unpackSource` of an archive with one top directory returns that directory; an archive with
+    two top-level entries is refused.
+- [ ] **Step 2: Run `bun test test/fetch.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - Download to `<cache>/<name>-<version>.part`, verify, then rename.
+  - Unpack `.tar.xz`, `.tar.gz` and `.tar.bz2` with the build environment's `tar`. On Windows
+    that is bsdtar: unpacking need not be reproducible, only packing does.
+  - Apply patches with `git apply -p1`, run with the source root as its working directory and
+    `GIT_CEILING_DIRECTORIES` set to the source root's parent.
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `driver: fetch, verify and patch sources`.
+
+### Task 8: Layers and their identities
+
+**Files:**
+- Create: `src/layers.ts`, `src/identity.ts`, `test/identity.test.ts`
+
+**Interfaces:**
+- Consumes: `LayerName`, `Component`, `Environment`, `componentsOf` (Task 6); `Variant`,
+  `PLATFORMS` (Task 4).
+- Produces:
+
+```ts
+export interface LayerSpec { name: LayerName; scope: "platform" | "variant" | "all"; below: LayerName[] }
+export const LAYERS: readonly LayerSpec[];   // in build order; `below` holds the direct edges only
+export function layerKey(layer: LayerSpec, v?: Variant): string;
+  // RefusalError when `v` is absent and the scope is not "all"
+export function closureOf(layer: LayerName): LayerName[];
+  // every layer beneath, directly or not, in build order
+export function layersOfVariant(v: Variant): { layer: LayerName; key: string }[];
+  // "every layer of a variant": every layer with its key, in build order, `fonts@all` included,
+  // and `dictionaries@all` on Linux only
+export const BUILD_CODE: readonly string[];  // globs of files every layer's identity hashes
+export const BUILD_TOOLS: readonly string[]; // the mise.toml tools a build runs, by name
+export interface IdentityInputs {
+  layer: LayerName; key: string; pins: Component[]; files: Record<string, string>;
+  below: Record<string, string>; environment: Record<string, string>;
+}
+export function identityOf(i: IdentityInputs): string;  // sha256 hex of canonical JSON, keys sorted
+export function gatherInputs(layer: LayerSpec, v: Variant | undefined, pins: Component[],
+  env: Environment, below: Record<string, string>, repoRoot: string): Promise<IdentityInputs>;
+export function allIdentities(pins: Component[], env: Environment, repoRoot: string):
+  Promise<Map<string, string>>;  // "<layer>@<key>" → identity, for every layer and key
+```
+
+  The layers in build order, with their scope and the layers beneath each:
+
+  | Layer | Scope | Below |
+  | --- | --- | --- |
+  | `toolchain` | platform | (none) |
+  | `base` | variant | `toolchain` |
+  | `icu` | variant | `base` |
+  | `media` | variant | `base` |
+  | `qt-tools` | platform | `toolchain`, `base`, `icu` (built from the platform's release-at-baseline variant) |
+  | `qt` | variant | `icu`, `media`, `qt-tools` |
+  | `qtpdf` | variant | `qt` |
+  | `kde` | variant | `qt` |
+  | `fonts` | all | (none) |
+  | `dictionaries` | all | (none) |
+
+  Task 2 may split `qt`. If so, this table and its test change together.
+
+  `layerKey` returns the platform id for platform scope, the variant id for variant scope, and
+  `"all"` for `fonts` and `dictionaries`, which take no variant.
+
+  A layer is unpacked onto every layer of `closureOf`, each keyed for the same variant: `kde` for
+  `linux-x64-debug` needs `toolchain@linux-x64`, `base@linux-x64-debug`, `icu@linux-x64-debug`,
+  `media@linux-x64-debug`, `qt-tools@linux-x64` and `qt@linux-x64-debug`. The identities still
+  chain through the direct edges in `below`.
+
+  `BUILD_CODE` lists the files that affect the bytes a layer produces: every file under `src/`,
+  except these, which do not:
+  - `src/sbom/**`, `src/oci.ts`, `src/publish.ts`, `src/compare.ts`;
+  - `src/smoke.ts`, `src/desktop.ts`, `src/plan.ts`, `src/blocked.ts`, `src/pin-sums.ts`;
+  - the read-only checks `src/checks/hardening.ts`, `src/checks/needs.ts`, `src/checks/llvm.ts`
+    and `src/checks/ffmpeg.ts`.
+
+  The layer's patches are hashed with it. The workflows are not.
+
+  `environment` holds:
+  - on Linux, the container digest;
+  - on macOS, the Xcode version;
+  - on Windows, the MSVC toolset and SDK;
+  - `source_date_epoch`;
+  - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv` and
+    the rest a build runs), never the whole `[tools]` table;
+  - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `identityOf` is stable when the keys of `files`, `below` and `environment` are given in a
+    different order.
+  - **Review Focus 1.** Start from one base input. Changing each of the following alone gives a
+    new identity:
+    - a component's version;
+    - its sha256;
+    - one option;
+    - a patch's sha256;
+    - one byte of a `BUILD_CODE` file;
+    - an identity below;
+    - the key;
+    - each environment field;
+    - the version of a tool in `BUILD_TOOLS`;
+    - the version of a `[[tool]]` whose `jobs` include the layer.
+
+    There is one test case per field, generated from a list.
+  - Changing `src/sbom/model.ts` or `src/plan.ts` leaves every identity unchanged.
+  - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
+  - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input
+    is gathered with the baseline level.
+  - `layerKey(fonts)` with no variant is `"all"`, and `gatherInputs` for `fonts` accepts no
+    variant. `layerKey(kde)` with no variant throws a `RefusalError`.
+  - `closureOf("kde")` equals `["toolchain", "base", "icu", "media", "qt-tools", "qt"]`.
+  - `layersOfVariant(linux-x64-debug)` contains `fonts@all` and `dictionaries@all`;
+    `layersOfVariant(macos-arm64-debug)` contains `fonts@all` and not `dictionaries@all`.
+  - `allIdentities` returns 102 keys: 15 for each of the six variant-scope layers, 5 for each of
+    the two platform-scope layers, `fonts@all` and `dictionaries@all`.
+- [ ] **Step 2: Run `bun test test/identity.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement `src/layers.ts` and `src/identity.ts`.** For canonical JSON, sort keys
+  recursively and keep array order.
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `driver: give every layer a content-hash identity`.
+
+### Task 9: Deterministic archives, layer diffs and relocation
+
+**Files:**
+- Create: `src/archive.ts`, `src/checks/relocatable.ts`
+- Create: `test/archive.test.ts`, `test/relocatable.test.ts`
+- Modify: `.github/workflows/checks.yml`: a `windows-11-arm` job
+
+**Interfaces:**
+- Consumes: `sha256File` (Task 1); `LayerName` (Task 6).
+- Produces:
+
+```ts
+export function snapshot(prefix: string): Promise<Map<string, string>>;  // relative path → sha256
+export function addedFiles(before: Map<string, string>, prefix: string): Promise<string[]>;
+  // sorted; RefusalError if a file from `before` changed or vanished
+export function packLayer(layer: LayerName, prefix: string, files: string[], out: string, epoch: number,
+  deps?: { afterWrite?: (out: string) => Promise<void> }): Promise<{ sha256: string; entries: number }>;
+  // `afterWrite` runs between writing and re-reading; tests use it to damage the archive
+export function unpackLayer(archive: string, dest: string): Promise<number>;
+  // RefusalError when a path of the archive already exists in `dest`
+export function findBuildPaths(prefix: string, needles: string[]): Promise<{ file: string; needle: string }[]>;
+```
+
+  How packing works:
+  - Use `Bun.Archive` with `compress: "gzip", level: 12`.
+  - Entries go in sorted path order, with `mode` taken from disk masked to `0o755` or `0o644`.
+  - Every file's mtime is set to `epoch` first.
+  - Symbolic links are written to `.zganda/links/<layer>.tsv` as `path<TAB>target` and recreated
+    by `unpackLayer`, because `Bun.Archive` stores regular files only.
+
+- [ ] **Step 1: Write the failing tests** in `test/archive.test.ts`.
+  - The same tree packed twice, a second apart and with the files touched in between, gives
+    byte-identical archives.
+  - Packing then unpacking into a new directory reproduces every file's bytes, its executable
+    bit and every symbolic link.
+  - **Review Focus 4.** If the archive written has fewer entries than `files`, or an entry's hash
+    differs, `packLayer` rejects. Simulate this by truncating the output between writing and
+    re-reading, through `deps.afterWrite`.
+  - `addedFiles` returns only new files, and rejects when a file of `before` was modified.
+  - Unpacking two archives that hold the same path into one directory is refused, naming the
+    path.
+- [ ] **Step 2: Write the failing tests** in `test/relocatable.test.ts`.
+  - **Review Focus 3.** A `.pc`, a `.prl`, a `.cmake` and a `qt.conf` that contain
+    `/__w/build/prefix` are each reported.
+  - The same path inside a binary file (with a NUL in its first 8 KiB) is not reported.
+  - A `.la` file is reported whatever it contains, because `.la` files are deleted before packing.
+- [ ] **Step 3: Run the tests.** Expected: FAIL.
+- [ ] **Step 4: Implement.**
+- [ ] **Step 5: Run the tests again.** Expected: PASS. Then add a `windows-11-arm` job to
+  `checks.yml`. It runs `mise install`, then enters the MSVC environment (`vcvarsall.bat` with the
+  pinned toolset, as `docs/SPIKES.md` records), then runs `bun test`. Push the work branch and
+  confirm the job is green.
+- [ ] **Step 6: Commit.** Commit `driver: pack layers reproducibly and refuse build paths`.
+
+### Task 10: Recipes and the build command
+
+**Files:**
+- Create: `src/recipes/cmake.ts`, `src/recipes/meson.ts`, `src/recipes/autotools.ts`,
+  `src/recipes/configure.ts`, `src/recipes/index.ts`
+- Create: `src/build.ts`, `src/layers/index.ts`
+- Create: `test/recipes.test.ts`, `test/build.test.ts`, `test/fixtures/hello/` (one tiny CMake
+  project)
+
+**Interfaces:**
+- Consumes:
+  - `flagsFor`, `Flags`, `Toolchain` (Task 5);
+  - `Component`, `optionsFor`, `readPins`, `readEnvironment` (Task 6);
+  - `fetchSource`, `unpackSource`, `applyPatches` (Task 7);
+  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf` (Task 8);
+  - `snapshot`, `addedFiles`, `packLayer`, `findBuildPaths` (Task 9).
+- Produces:
+
+```ts
+export interface BuildContext {
+  // `variant`, `flags` and `toolchain` are absent exactly when the layer's scope is "all"
+  variant?: Variant; component: Component; source: string; build: string;
+  prefix: string; flags?: Flags; toolchain?: Toolchain; jobs: number;
+}
+export interface Step { cmd: string[]; cwd: string; env: Record<string, string> }
+export type Recipe = (ctx: BuildContext) => Step[];   // pure: the commands, not their running
+export const RECIPES: Partial<Record<BuildSystem, Recipe>>;
+  // "qt", "llvm-release", "msvc" and "data" added by later tasks; a missing one is a RefusalError
+export interface LayerHook {
+  afterComponent?(ctx: BuildContext): Promise<void>;  // the build tree still exists
+  beforePack?(ctx: { prefix: string; variant?: Variant; flags?: Flags }): Promise<void>;
+}
+export const HOOKS: Partial<Record<LayerName, LayerHook>>;  // src/layers/index.ts; empty here
+export interface LayerRecord {
+  layer: LayerName; key: string; identity: string; archiveSha256: string; epoch: number;
+  components: { name: string; version: string; sha256: string; options: string[]; patches: Patch[] }[];
+  flags: Flags; environment: Record<string, string>; tools: Record<string, string>;
+}
+```
+
+  The CLI has two commands:
+  The CLI is `bun src/build.ts layer <layer> [--variant <id>] --deps <dir> --out <dir>`.
+  `--variant` is given for every layer except `fonts` and `dictionaries`, and refused for those
+  two. The command:
+    1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
+       `--deps` is a prefix that already holds the layers below;
+    2. builds each component in file order into that prefix, running the layer's
+       `HOOKS[layer].afterComponent` after each;
+    3. deletes `.la` files;
+    4. runs `findBuildPaths`;
+    5. runs `HOOKS[layer].beforePack`;
+    6. packs the added files to `<out>/<layer>-<key>.tar.gz`;
+    7. writes `<out>/<layer>-<key>.record.json`.
+
+  The `plan` command lives in `src/plan.ts` (Task 14), so that changing it changes no layer's
+  identity.
+
+- [ ] **Step 1: Write the failing tests** in `test/recipes.test.ts`, on pure `Step[]` output.
+  - The `cmake` steps contain:
+    - `-G Ninja`;
+    - `-DCMAKE_BUILD_TYPE=Release` for release, `RelWithDebInfo` for ASan and `Debug` for debug,
+      for the packages that read it;
+    - each of `-DCMAKE_C_FLAGS_RELEASE=`, `-DCMAKE_CXX_FLAGS_RELEASE=`,
+      `-DCMAKE_C_FLAGS_RELWITHDEBINFO=`, `-DCMAKE_CXX_FLAGS_RELWITHDEBINFO=`,
+      `-DCMAKE_C_FLAGS_DEBUG=` and `-DCMAKE_CXX_FLAGS_DEBUG=`, set empty, so that `Flags` is the
+      only source of flags;
+    - `-DCMAKE_INSTALL_PREFIX=<prefix>`, `-DCMAKE_PREFIX_PATH=<prefix>`;
+    - `-DBUILD_SHARED_LIBS=OFF`, `-DCMAKE_POSITION_INDEPENDENT_CODE=ON`;
+    - `-DCMAKE_C_FLAGS=<joined cflags>`, `-DCMAKE_CXX_FLAGS=<joined cxxflags>`;
+    - `-DCMAKE_EXE_LINKER_FLAGS`, `-DCMAKE_SHARED_LINKER_FLAGS` and
+      `-DCMAKE_MODULE_LINKER_FLAGS`, each `=<joined ldflags>`; on Windows release,
+      `-DCMAKE_STATIC_LINKER_FLAGS=/LTCG`;
+    - `-DCMAKE_C_COMPILER`, `-DCMAKE_CXX_COMPILER`, `-DCMAKE_AR` and `-DCMAKE_RANLIB` from
+      `Toolchain` (`llvm-ar`, so that ThinLTO's bitcode archives get an index);
+    - on Windows, `-DCMAKE_MSVC_RUNTIME_LIBRARY` set to the value matching `WINDOWS_CRT`
+      (`MultiThreadedDLL` for `/MD`, `MultiThreaded` for `/MT`);
+    - then the component's `optionsFor`, last, so a component can override;
+    - then `cmake --build` and `cmake --install`.
+  - The `meson` steps contain `--default-library=static`, `--buildtype=plain`,
+    `-Db_pie=true`, `--prefix=<prefix>` and `--libdir=lib`.
+  - The `autotools` steps run `./configure --prefix=<prefix> --enable-static --disable-shared`,
+    then `make -j<jobs>` and `make install`.
+  - The `meson` and `autotools` steps have `CC`, `CXX`, `AR`, `RANLIB`, `CFLAGS`, `CXXFLAGS` and
+    `LDFLAGS` in their environment, from `Toolchain` and `Flags`.
+  - The `configure` steps, FFmpeg's style, contain `--prefix=<prefix>`, `--cc=<cc>`,
+    `--cxx=<cxx>`, `--ar=<ar>`, `--extra-cflags=<joined cflags>` and
+    `--extra-ldflags=<joined ldflags>`.
+  - No recipe's steps, for any variant, contain `-O3`; on Windows, none contains `/RTC`.
+  - Every step's environment has `SOURCE_DATE_EPOCH`.
+- [ ] **Step 2: Write the failing test** in `test/build.test.ts`. A fixture layer of one tiny
+  CMake project from `test/fixtures/hello/`, built with the host's compiler, produces:
+  - an archive;
+  - a record whose `identity` equals `identityOf(gatherInputs(...))`;
+  - a second build of the same inputs with the byte-identical archive.
+
+  A second case asserts that building a layer whose component's `build` has no entry in
+  `RECIPES` throws a `RefusalError` naming the build system.
+
+  This test runs on the hosts that have a compiler. In `checks.yml` that is every job: the Linux
+  runner image ships one, and the Windows job enters the MSVC environment first (Task 9).
+- [ ] **Step 3: Run the tests.** Expected: FAIL.
+- [ ] **Step 4: Implement the recipes and `src/build.ts`.**
+- [ ] **Step 5: Run the tests again.** Expected: PASS.
+- [ ] **Step 6: Commit.** Commit `driver: build a layer from its recipes into one archive`.
+
+### Task 11: Binary checks for hardening and needed libraries
+
+**Files:**
+- Create: `src/checks/hardening.ts`, `src/checks/needs.ts`
+- Create: `test/hardening.test.ts`, `test/needs.test.ts`
+- Create: `test/fixtures/bin/`: small executables built from `hello.c` by
+  `test/fixtures/bin/make.sh` (macOS and Linux) and `make.ps1` (Windows), once hardened and once
+  with each hardening flag removed, for ELF x64, ELF arm64, Mach-O arm64, PE x64 and PE arm64.
+  Each runner builds its own format in a one-off `workflow_dispatch` workflow,
+  `.github/workflows/fixtures.yml`, which is deleted once the binaries are committed. The scripts
+  record the compiler and flags used, and the binaries are committed, as divbast's `testdata` is.
+- Modify: `.github/workflows/checks.yml`: `llvm-readobj` for the tests
+- Modify: `src/build.ts`: check the binaries a layer adds
+
+**Interfaces:**
+- Consumes: `Toolchain.readobj` (Task 5), `Variant` (Task 4), `fetchSource` (Task 7).
+- Produces:
+
+```ts
+export interface Finding { file: string; missing: string }
+export function checkHardening(file: string, v: Variant, readobj: string): Promise<Finding[]>;
+export function neededLibraries(file: string, readobj: string): Promise<string[]>;  // sorted
+export function compareNeeds(found: string[], expected: string[]): { extra: string[]; missing: string[] };
+```
+
+  The `missing` values, by format:
+  - ELF:
+    - `pie`;
+    - `bind-now`;
+    - `relro`;
+    - `nx-stack`;
+    - `stack-protector` (an import of `__stack_chk_fail`);
+    - `fortify` (any `__*_chk` import when the binary imports a fortifiable function; skipped for
+      ASan variants);
+    - `cet` (the IBT and SHSTK properties, on x64);
+    - `bti-pac` (the BTI and PAC properties, on arm64).
+  - Mach-O: `pie` and `stack-protector`.
+  - PE:
+    - `dynamic-base`;
+    - `high-entropy-va`;
+    - `nx-compat`;
+    - `guard-cf`;
+    - `gs` (the security cookie: a load configuration with a `SecurityCookie`);
+    - `cet-compat` (x64 only).
+
+  All of them are read with `llvm-readobj` (`--file-headers --program-headers --dynamic-table
+  --notes --needed-libs --coff-imports --macho-dylib-id`).
+
+- [ ] **Step 1: Write the failing tests.**
+  - Each fully hardened fixture gives no findings.
+  - Each fixture built without one flag gives exactly the one matching finding.
+  - `neededLibraries` of the ELF fixture equals `["libc.so.6"]`.
+  - `compareNeeds(["a","b"], ["b","c"])` equals `{ extra: ["a"], missing: ["c"] }`.
+- [ ] **Step 2: Run `bun test test/hardening.test.ts test/needs.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+  - `src/build.ts layer` runs `checkHardening` on every executable and shared library the layer
+    adds, and fails on any finding (spec §5.2: every published binary is checked).
+  - In `checks.yml`, each job gets `llvm-readobj` by fetching the pinned LLVM asset of its
+    platform with `fetchSource`, cached by its `sha256` with `actions/cache`. LLVM's version stays
+    written once, in `pins/toolchain.toml`.
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `checks: verify hardening and needed libraries in binaries`.
+
+### Task 12: The toolchain layer
+
+**Files:**
+- Create: `src/recipes/llvm-release.ts`, `src/recipes/msvc.ts`, `src/layers/toolchain.ts`,
+  `src/checks/llvm.ts`
+- Create: `test/llvm.test.ts`
+- Modify: `pins/toolchain.toml`: if Task 2 found that libc++ must be built, the `llvm-project`
+  source tarball as the LLVM component's `assets.source`, not as a second version
+
+**Interfaces:**
+- Consumes: `RECIPES`, `BuildContext` (Task 10); `Environment`, `sourceOf` (Task 6);
+  `fetchSource` (Task 7); the `build.yml` workflow (Task 14).
+- Produces:
+
+```ts
+export function llvmOfRustc(rustcVerbose: string): string;  // "23.1.5" from `rustc -vV`'s "LLVM version:" line
+export function checkLlvm(rustcLlvm: string, platformLlvm: string): void;  // RefusalError when rustc's is newer
+export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
+```
+
+  The layer's contents on macOS and Linux:
+  - `toolchain/bin/`: `clang`, `clang++`, `lld` (`ld.lld` on Linux), `llvm-ar`, `llvm-ranlib`,
+    `llvm-nm`, `llvm-readobj`, `llvm-objcopy`, `llvm-strip`;
+  - clang's resource directory, with its sanitizer runtimes;
+  - on macOS, `toolchain/lib/libLTO.dylib`, which ld64 loads through `-lto_library` to read
+    LLVM 23's bitcode (Xcode's own is older);
+  - on Linux, static `libc++`, `libc++abi` and `libunwind`, and the libc++ headers:
+    `toolchain/include/c++/v1` and the per-target `toolchain/include/<triple>/c++/v1/__config_site`;
+  - `toolchain/toolchain.json`, which records the LLVM version, the container digest (Linux) or
+    the Xcode version (macOS), and the flags of the baseline variant.
+
+  On Windows the layer holds:
+  - `toolchain/toolchain.json`, with the MSVC toolset, the SDK, and the install and select
+    commands from `docs/SPIKES.md`;
+  - `llvm-readobj` and `llvm-nm`, for the checks.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `llvmOfRustc` of a captured `rustc 1.100.1 -vV` output returns `"23.1.5"`.
+  - `checkLlvm("23.1.5", "23.1.5")` passes, and so does `checkLlvm("23.1.4", "23.1.5")`.
+  - `checkLlvm("24.0.0", "23.1.5")` throws, naming both versions.
+- [ ] **Step 2: Run `bun test test/llvm.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement the checks and the recipes.**
+  - `llvm-release` verifies the archive against upstream's signature or attestation, in the form
+    Task 2 found. It then copies only the files listed above into the prefix.
+  - Where libc++ must be built (Task 2, item 4), it is built from the same LLVM release's
+    `llvm-project` source with `LLVM_ENABLE_RUNTIMES=libcxx;libcxxabi;libunwind`, statically,
+    with PIC and the hardening mode.
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Build the toolchain layer on each of the five runners.** Push the work branch, so
+  that Task 14's `build.yml` runs. Expected:
+  - an archive and a record per platform;
+  - `clang --version` from the unpacked layer prints 23.1.5.
+- [ ] **Step 6: Commit.** Commit `toolchain: publish LLVM, libc++ and the MSVC record as a layer`.
+
+### Task 13: The base libraries layer
+
+**Files:**
+- Modify: `pins/base.toml` (the options of each approved base library)
+- Create: `src/layers/base.ts`; Modify: `src/layers/index.ts`, to register its hook
+- Create: `test/base-pins.test.ts`
+- Create: `patches/<component>/*.patch`, as needed, each listed in `REUSE.toml`. A patch from
+  vcpkg keeps its MIT notice. With the first such patch, add `LICENSES/MIT.txt`, unless it
+  already exists.
+
+**Interfaces:**
+- Consumes: the `toolchain` layer (Task 12), the recipes and `HOOKS` (Task 10), `Flags` (Task 5),
+  the `build.yml` workflow (Task 14).
+- Produces:
+  - a `base` layer per variant. Each holds static libraries, headers, `.pc` files and CMake
+    configuration files under `lib/`, `include/` and `share/`. None of these name the build
+    path.
+  - `share/zganda-platform/flags.json` in each `base` layer: the variant's `Flags`, so that a
+    consumer compiles the C inside Rust crates with the same compiler, flags and CPU level
+    (spec §5.4). `src/layers/base.ts` writes it in its `beforePack` hook.
+  - `flagsJson(f: Flags): string` (`src/layers/base.ts`): canonical JSON, keys sorted.
+
+- [ ] **Step 1: Write the configuration test.** `test/base-pins.test.ts` asserts, for every
+  `base` component:
+  - its `options` turn off its tests, examples, documentation and command-line programs, where
+    the project has such options;
+  - `fontconfig` has `-Dsysconfdir=/etc`, `-Dlocalstatedir=/var` and `-Dcache-build=disabled`, so
+    it reads the system's and the user's configuration (spec §5.5).
+
+  It also asserts that `flagsJson` of a `Flags` value parses back to an equal value, with keys
+  in sorted order.
+- [ ] **Step 2: Run the test.** Expected: FAIL until the pins carry these options.
+- [ ] **Step 3: Write the options for each component, and `src/layers/base.ts`.**
+- [ ] **Step 4: Run the test again.** Expected: PASS.
+- [ ] **Step 5: Build the layer for all fifteen variants on the runners,** by pushing the work
+  branch so that `build.yml` runs. Expected: every job green, every relocation check clean, and
+  every archive under the job's disk.
+- [ ] **Step 6: Commit.** Commit `base: build the compression, image, text and font libraries`.
+- [ ] **Step 7: Open pull request 1 to `main`.** It holds Milestones 0 and 1. Confirm first that
+  one run of `build.yml` builds the toolchain and base layers on all five platforms. The body is
+  brief. Ask the developer to review it, and do not merge it.
+
+This task runs right after Task 11, before Tasks 12 and 13 (see the note at the top of this
+milestone).
+
+**Files:**
+- Create: `.github/workflows/layer.yml` (reusable: one layer, one key)
+- Create: `.github/workflows/build.yml` (the chain)
+- Create: `src/plan.ts` (the `plan` function and command), `src/blocked.ts`
+- Create: `blocked.toml` (empty: `blocked = []`)
+- Create: `test/plan.test.ts`, `test/blocked.test.ts`
+- Modify: `mise.toml`: add `oras`, in the `aqua:` style, as Task 3 approved it
+
+**Interfaces:**
+- Consumes: `allIdentities`, `LAYERS`, `layerKey`, `closureOf` (Task 8); `VARIANTS` and
+  `PLATFORMS` (Task 4); `readPins`, `readEnvironment` (Task 6); `unpackLayer` (Task 9).
+- Produces:
+
+```ts
+// src/blocked.ts
+export interface BlockedPlatform { platform: PlatformId; component: string; reason: string; since: string }
+export function readBlocked(path?: string): Promise<BlockedPlatform[]>;  // default "blocked.toml"
+// src/plan.ts
+export interface PlanEntry { layer: LayerName; key: string; runner: string; container?: string;
+  identity: string; below: { layer: LayerName; key: string; identity: string }[]; build: boolean }
+export function plan(identities: Map<string, string>, published: Set<string>, blocked: BlockedPlatform[]):
+  Record<LayerName, PlanEntry[]>;
+```
+
+  `published` holds `"<layer>@<key>#<identity>"` strings. It is empty until Task 23.
+
+  An entry's `below` is `closureOf(layer)`, each layer keyed for the entry's own variant, in
+  build order: every layer the build must unpack, not only the direct edges. `fonts` and
+  `dictionaries` run on `ubuntu-26.04-arm` with an empty `below`.
+
+  The CLI is `bun src/plan.ts`. The JSON it prints has one array per layer. These are the
+  `matrix.include` arrays of `build.yml`'s jobs.
+
+- [ ] **Step 1: Write the failing tests** in `test/plan.test.ts`.
+  - With nothing published, every entry has `build: true`.
+  - With `"toolchain@macos-arm64#<its identity>"` in `published`, that entry has `build: false`,
+    and its dependants still list it in `below`. The same layer with a different identity in
+    `published` keeps `build: true`.
+  - `kde@linux-x64-debug`'s `below` holds `toolchain@linux-x64`, `base@linux-x64-debug`,
+    `icu@linux-x64-debug`, `media@linux-x64-debug`, `qt-tools@linux-x64` and
+    `qt@linux-x64-debug`, in that order.
+  - Entries of a platform in `blocked` are absent.
+  - Every `container` on Linux equals the pinned digest, and the other platforms have none.
+- [ ] **Step 2: Write the failing tests** in `test/blocked.test.ts`. `readBlocked` of a fixture
+  with one entry returns it; an unknown key or an unknown platform is refused; the empty
+  `blocked.toml` gives `[]`.
+- [ ] **Step 3: Run `bun test test/plan.test.ts test/blocked.test.ts`.** Expected: FAIL.
+- [ ] **Step 4: Implement `src/plan.ts` and `src/blocked.ts`.** The `plan` command passes
+  `readBlocked()` as `blocked`.
+- [ ] **Step 5: Write `layer.yml`.**
+  - Inputs: `layer`, `key`, `runner`, `container`, `identity`, and `below` (JSON).
+  - Steps:
+    1. check out the repository;
+    2. install the Xcode, MSVC or container environment from `pins/environment.toml`;
+    3. `mise install`, and the `[[tool]]` entries whose `jobs` include the layer;
+    4. download the layers in `below` from this run's artifacts (named
+       `layer-<layer>-<key>-<identity>`) into one prefix with `unpackLayer`;
+    5. run `bun src/build.ts layer …`, without `--variant` for `fonts` and `dictionaries`;
+    6. upload the archive and the record as `layer-<layer>-<key>-<identity>`.
+  - `timeout-minutes: 330`.
+  - Build directories are deleted after each component.
+  - Sources are fetched in an earlier step than the build. On Linux the job runs in the pinned
+    container, which every step shares, so the build step alone runs through `unshare -rn` to have
+    no network. If the container refuses `unshare`, the Linux build keeps the network; record that
+    in `docs/SPIKES.md`, and Task 25's `docs/ARCHITECTURE.md` states it (spec §5.6 turns the
+    network off "wherever the platform allows it").
+- [ ] **Step 6: Write `build.yml`.** It runs on `workflow_dispatch` and on pushes to `work/**`.
+  It has:
+  - one `plan` job;
+  - one job per layer, each calling `layer.yml` with `strategy.matrix.include:
+    ${{ fromJSON(needs.plan.outputs.<layer>) }}`.
+
+  Each layer job:
+  - `needs` the jobs of its `below` layers;
+  - runs `if: ${{ !cancelled() && !failure() && needs.plan.outputs.<layer> != '[]' }}`, so an
+    empty matrix skips without failing.
+
+  Comments explain why each layer is its own job: no job may run more than six hours.
+- [ ] **Step 7: Run `mise exec -- just ci`.** actionlint, zizmor and pinact pass.
+- [ ] **Step 8: Push `work/build`.** Expected: the `plan` job is green, and the `toolchain` jobs
+  fail with the `RefusalError` that names `llvm-release` or `msvc`, which have no recipe until
+  Task 12; the
+  later layers are skipped. Tasks 12 and 13 then build their layers through this workflow.
+- [ ] **Step 9: Commit.** Commit `ci: chain the layer builds, one job per layer and variant`.
+
+  Pull request 1 is opened at the end of Task 13 (Step 7 there), once Tasks 12 and 13 have built
+  their layers through this workflow.
+
+---
+
+## Milestone 2: ICU, media and Qt (pull request 2)
+
+### Task 15: The ICU and media layers
+
+**Files:**
+- Create: `pins/icu.toml`, `pins/media.toml`
+- Modify: `src/recipes/configure.ts` (Task 10), with what FFmpeg needs beyond the generic recipe
+- Create: `src/checks/ffmpeg.ts`, `test/ffmpeg.test.ts`
+- Create: `test/fixtures/ffmpeg/config.h`, `test/fixtures/ffmpeg/config_components.h`, captured
+  from an FFmpeg build tree of the pinned version
+- Create: `src/layers/media.ts`; Modify: `src/layers/index.ts`, to register its hook
+
+**Interfaces:**
+- Produces:
+  - an `icu` layer per variant: static ICU, with its data in `libicudata.a`;
+  - a `media` layer per variant:
+    - dav1d, libavif, libheif and its decoders, libjxl with highway and lcms2;
+    - FFmpeg, static and decode-only.
+  - `checkFfmpegConfig(configH: string, configComponentsH: string): string[]`: the list of
+    violations. It reads `FFMPEG_CONFIGURATION` from `config.h`, and the `CONFIG_*_ENCODER`,
+    `CONFIG_*_MUXER` and `CONFIG_*_PROTOCOL` lines set to 1 from `config_components.h`. (With
+    `--disable-programs` there is no `ffmpeg` binary to print its configuration.)
+
+- [ ] **Step 1: Write the failing test.** `checkFfmpegConfig` on the captured fixture pair, each
+  file edited in turn to break one rule, reports each of the following:
+  - any enabled encoder or muxer;
+  - any network protocol (`http`, `tcp`, `tls` and the rest);
+  - `--enable-gpl`;
+  - `--enable-nonfree`;
+  - a missing `--disable-autodetect`.
+
+  It reports nothing for the approved configuration, which enables:
+  - the hardware decoders VideoToolbox (macOS), D3D11VA (Windows) and VAAPI (Linux, through the
+    system libva, loaded at run time);
+  - the decoders the approved list names.
+- [ ] **Step 2: Run `bun test test/ffmpeg.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement the check and write the pins.**
+  - FFmpeg's `options` begin with `--disable-everything --disable-autodetect --disable-network
+    --disable-programs --disable-doc --disable-encoders --disable-muxers`, then enable only what
+    is approved.
+  - FFmpeg's pin carries `omitted = ["encoders", "muxers", "network protocols", "GPL
+    components"]` for the SBOM's VEX statements.
+- [ ] **Step 4: Run the test again.** Expected: PASS. Then build both layers on all fifteen
+  variants. The `media` layer's `afterComponent` hook (`src/layers/media.ts`) runs
+  `checkFfmpegConfig` on FFmpeg's `config.h` and `config_components.h` in the build tree, and
+  fails on any violation.
+- [ ] **Step 5: Commit.** Commit `media: build ICU, the image codecs and a decode-only FFmpeg`.
+
+### Task 16: The Qt build-tools layer and the Qt layer
+
+**Files:**
+- Create: `pins/qt.toml`
+- Create: `src/recipes/qt.ts`, `src/layers/qt.ts`
+- Create: `test/qt-options.test.ts`
+
+**Interfaces:**
+- Consumes: the `icu`, `media` and `base` layers; `Component`, `optionsFor`, `readPins`
+  (Task 6).
+- Produces:
+  - a `qt-tools` layer per platform: host Qt (qtbase, qtdeclarative, qtshadertools, and
+    qttools' `lrelease`, `lupdate` and `lconvert`) built from the platform's baseline release
+    variant, holding `moc`, `rcc`, `uic`, `qmlcachegen`, `qmltyperegistrar`, `qsb`, `lrelease`,
+    `lconvert` and the rest. It installs under its own top directory, `host/`, so that its
+    qtbase never shares a path with the target Qt's in the one prefix.
+  - a `qt` layer per variant: the modules of spec §5.4, static, configured with
+    `-DQT_HOST_PATH=<prefix>/host`. If Task 2 split the layer, there are two layers here,
+    `qt-base` and `qt-rest`, and the identity table in Task 8 changes with them.
+  - Qt's configure options live in `pins/qt.toml`, in each module's `options` and
+    `options_<os|kind|platform>`, like every other component's (spec §5.6).
+  - `qtOptions(c: Component, v: Variant, hostPrefix: string): string[]` (`src/recipes/qt.ts`):
+    `optionsFor(c, v)` plus what is computed, `-DQT_HOST_PATH=<hostPrefix>`. `QT_MODULES`, the
+    module order below, is the recipe's other computed part.
+
+- [ ] **Step 1: Write the failing tests** in `test/qt-options.test.ts`. They read the real
+  `pins/qt.toml` with `readPins` and assert through `optionsFor(c, v)`, as Task 18's test does.
+  - Every variant's qtbase has:
+    - `-DBUILD_SHARED_LIBS=OFF`;
+    - `-DQT_FEATURE_xcb=OFF`, `-DQT_FEATURE_xlib=OFF`;
+    - `-DQT_FEATURE_openssl=OFF`;
+    - `-DQT_FEATURE_qml_network=OFF`;
+    - `-DQT_FEATURE_accessibility=ON`;
+    - `-DQT_BUILD_EXAMPLES=OFF`, `-DQT_BUILD_TESTS=OFF`.
+  - `qtOptions(qtbase, v, "/p/host")` ends with `-DQT_HOST_PATH=/p/host`.
+  - Linux variants have:
+    - `-DQT_FEATURE_wayland=ON`;
+    - `-DQT_FEATURE_xkbcommon=ON`;
+    - `-DQT_FEATURE_dbus=ON`;
+    - `-DQT_FEATURE_cups=ON`;
+    - the `xdgdesktopportal` and `gtk3` choice: `xdgdesktopportal` on, `gtk3` off;
+    - qtwayland's decoration plugins `adwaita` and `bradient` on.
+  - Windows variants have Qt 6.12's hybrid C runtime option, as Task 2 used it. Confirm its
+    exact name, `static_compiler_runtime`, against Qt 6.12's configure options (rule 8).
+  - No variant has a Qt option for forced assertions: debug variants get `QT_FORCE_ASSERTS` as a
+    define from `Flags` (Task 5), its one place.
+  - Release variants have `-DQT_FEATURE_ltcg=ON`.
+  - The `qt-tools` build includes `lconvert`, which ECM needs for KDE's Qt catalogues.
+  - `QT_MODULES` is exactly, in order:
+    1. qtbase
+    2. qtshadertools
+    3. qtdeclarative
+    4. qtsvg
+    5. qtimageformats
+    6. qtwayland (Linux only)
+    7. qtmultimedia
+    8. qtspeech
+    9. qttranslations
+- [ ] **Step 2: Run `bun test test/qt-options.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Write the Qt pins and implement the recipe.**
+  - Qt is built with its top-level CMake per module, in the order above, into the shared prefix;
+    `qt-tools` into `<prefix>/host`.
+  - Qt Multimedia uses `-DQT_FEATURE_ffmpeg=ON` against the `media` layer, with the relocation
+    rewrite Task 2 found.
+  - After the build, the files `findBuildPaths` reports are rewritten to relative paths, as the
+    spike recorded. Any path still found fails the build.
+- [ ] **Step 4: Run the tests again.** Expected: PASS. Then build `qt-tools` on all five
+  platforms and `qt` on all fifteen variants. Each job must finish within 330 minutes; record the
+  times in `docs/SPIKES.md`'s time table.
+- [ ] **Step 5: Commit.** Commit `qt: build Qt's tools once per platform and Qt per variant`.
+
+### Task 17: The QtPdf layer
+
+**Files:**
+- Modify: `pins/qt.toml`: add the `qtwebengine` tarball with `layer = "qtpdf"` and its options.
+- Modify: `pins/environment.toml`: Node.js and `html5lib` as `[[tool]]` entries with
+  `jobs = ["qtpdf"]`.
+- Modify: `src/recipes/qt.ts`
+- Modify: `test/qt-options.test.ts`
+- Modify: `.github/workflows/layer.yml`, if installing the `[[tool]]` entries (Task 14) needs a
+  step for Node.js or `html5lib`
+
+**Interfaces:**
+- Consumes: `qtOptions` (Task 16); `optionsFor`, `readEnvironment`, `Tool` (Task 6).
+- Produces: a `qtpdf` layer per variant, holding static `Qt6Pdf` and `Qt6PdfQuick`.
+
+- [ ] **Step 1: Write the failing test** in `test/qt-options.test.ts`. For every variant,
+  `optionsFor(qtwebengine, v)` contains `-DQT_FEATURE_qtwebengine_build=OFF`,
+  `-DQT_FEATURE_qtpdf_build=ON` and `-DQT_FEATURE_qtpdf_quick_build=ON`, and
+  `readEnvironment().tools` has Node.js and `html5lib` with `jobs` equal to `["qtpdf"]`.
+- [ ] **Step 2: Run the test.** Expected: FAIL.
+- [ ] **Step 3: Implement it, and install Node.js and `html5lib` in the QtPdf job only.**
+  - Node.js is a pinned `[[tool]]` and never in `mise.toml`, so `disable_tools = ["node"]`
+    holds everywhere else.
+  - Its version is recorded in the layer record's `tools`, and is part of the `qtpdf` identity
+    (Task 8).
+- [ ] **Step 4: Run the test again, then build all fifteen variants.** If Windows arm64 cannot
+  build QtPdf at all, stop. Bring it to the developer; `blocked.toml` (Task 14), which Task 24's
+  nightly honours, is the route if they confirm.
+- [ ] **Step 5: Commit.** Commit `qtpdf: build QtPdf without the rest of WebEngine`.
+- [ ] **Step 6: Open pull request 2.** Ask for review, and do not merge it.
+
+---
+
+## Milestone 3: KDE, data and the smoke test (pull request 3)
+
+### Task 18: The KDE layer
+
+**Files:**
+- Create: `pins/kde.toml`. Start from zganda's `kde/pins.toml` (the 31 libraries, versions and
+  checksums) and add:
+  - KImageFormats, built with AVIF, HEIF and JXL;
+  - KStatusNotifierItem;
+  - plasma-integration (Linux only);
+  - fcitx5-qt (Linux only), if it was approved in Task 3.
+
+  breeze-icons is already one of the 31: add `-DBUILD_LIBRARY=ON` to its options, which builds
+  the icons into a resource library.
+- Create: `patches/<name>/*.patch`, as Task 2 found them. With the first patch from vcpkg, add
+  `LICENSES/MIT.txt`, unless Task 13 already did.
+- Modify: `renovate.json`: the KDE group rules, taken from zganda's.
+- Create: `test/kde-pins.test.ts`
+
+**Interfaces:**
+- Produces: a `kde` layer per variant, holding static KF6 libraries and static QML plugins, with
+  their `qmldir` and plugin import metadata.
+
+- [ ] **Step 1: Write the failing test.**
+  - The common options contain `-DBUILD_SHARED_LIBS=OFF`, `-DBUILD_TESTING=OFF`,
+    `-DBUILD_QCH=OFF` and `-DBUILD_PYTHON_BINDINGS=OFF`.
+  - The common options do not contain `-DKF_SKIP_PO_PROCESSING=ON`: translations are built, as
+    spec §5.4 says.
+  - Sonnet has `-DSONNET_USE_QML=ON` everywhere, and `-DBUILD_HUNSPELL=ON` only in its Linux
+    options.
+  - KNotifications on Windows names SnoreToast only if Task 3 approved it.
+  - plasma-integration's `platforms` is `["linux-x64", "linux-arm64"]`.
+  - breeze-icons' options contain `-DBUILD_LIBRARY=ON`.
+- [ ] **Step 2: Run the test.** Expected: FAIL.
+- [ ] **Step 3: Write the pins.** Add the static-build patches found in Task 2 under
+  `patches/<name>/`.
+- [ ] **Step 4: Run the test again.** Expected: PASS. Then build all fifteen variants.
+- [ ] **Step 5: Commit.** Commit `kde: build the KDE libraries and desktop integration statically`.
+
+### Task 19: The fonts and dictionaries layers
+
+**Files:**
+- Create: `pins/data.toml`: the Noto families, including Noto CJK, with `layer = "fonts"`, and
+  LibreOffice's dictionaries, with `layer = "dictionaries"`. Each is a release file with its
+  sha256 and `build = "data"`.
+- Create: `src/recipes/data.ts`, `test/data.test.ts`
+
+**Interfaces:**
+- Consumes: `Recipe`, `BuildContext`, `RECIPES` (Task 10); `layersOfVariant` (Task 8).
+- Produces:
+  - one `fonts@all` layer, which every variant index lists:
+    - `share/fonts/noto/…`;
+    - `share/zganda-platform/fonts.json`, which lists every file with its component.
+  - one `dictionaries@all` layer, which only the Linux variant indexes list, because the
+    dictionaries are bundled on Linux only (spec §5.4):
+    - `share/hunspell/<lang>.{aff,dic}`;
+    - `share/zganda-platform/dictionaries.json`, likewise.
+  - `dataRecipe: Recipe`, registered as `RECIPES.data`, which copies the files of each data
+    component into the prefix. Its `BuildContext` has no `variant`, `flags` or `toolchain`.
+
+- [ ] **Step 1: Write the failing test.** For a fixture component of each layer with two files,
+  and a `BuildContext` without a variant, `dataRecipe`'s steps place them at the paths above, and
+  the layer's `.json` file names both files and the component.
+- [ ] **Step 2: Run the test.** Expected: FAIL.
+- [ ] **Step 3: Implement the recipe.** Build each layer once, on `ubuntu-26.04-arm`, with
+  `bun src/build.ts layer fonts` and `layer dictionaries`, without `--variant`.
+- [ ] **Step 4: Run the test again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `data: fetch the Noto fonts and Hunspell dictionaries`.
+
+### Task 20: The smoke program
+
+**Files:**
+- Create: `smoke/Cargo.toml`, `smoke/Cargo.lock`, `smoke/build.rs`, `smoke/src/main.rs`,
+  `smoke/src/checks.rs`, `smoke/qml/Main.qml`
+- Create: `smoke/fixtures/`: one small file per image format (PNG, JPEG, WebP, AVIF, HEIF, JXL,
+  SVG), a one-page PDF, a one-second video (AV1 in MP4, and H.264 in MP4), and an Opus file.
+  Each is listed in `REUSE.toml`.
+- Create: `smoke/expect/needs-<platform>.txt`, one per platform
+- Create: `src/smoke.ts`, `test/smoke.test.ts`
+- Create: `.github/workflows/smoke.yml` (reusable)
+- Modify: `mise.toml`: add a stable `rust`, with the minimal profile, as Task 3 approved it. It
+  is for the smoke program alone, a separate fact from zganda's Rust pin, and Renovate moves it
+  (spec §5.1).
+
+**Interfaces:**
+- Consumes: all layers; `layersOfVariant` (Task 8); `unpackLayer` (Task 9);
+  `neededLibraries`, `compareNeeds`, `checkHardening` (Task 11); `checkLlvm` (Task 12);
+  `Flags.rustflags`, from the variant's `share/zganda-platform/flags.json` (Tasks 5 and 13).
+- Produces:
+  - `smoke <check>…`: the binary prints `ok <check>` or `FAIL <check>: <reason>` per check and
+    exits non-zero on any failure. The checks:
+    - `window`: a Kirigami `ApplicationWindow` with an Addons `FormCard` maps under
+      `QT_QPA_PLATFORM=offscreen`, with the Breeze style and qqc2-desktop-style;
+    - `imports`: every QML module the platform ships imports;
+    - `images`: every fixture decodes to the expected size;
+    - `pdf`: page 1 renders to a non-blank image;
+    - `media`: one video frame and one audio buffer decode;
+    - `qml-network`: an `Image { source: "http://127.0.0.1:9/x.png" }` ends in
+      `Image.Error`, and the engine has no network access manager factory;
+    - `translations`: a KDE catalogue and Qt's own `qtbase` catalogue load for `de`;
+    - `plugins`: the statically linked plugin list contains every key spec §5.5 names. These
+      are:
+      - Linux: `wayland`, `offscreen`, `xdgdesktopportal`, `kde` (the plasma-integration theme),
+        `adwaita`, `bradient`, `xdg-shell` and `ibus`;
+      - macOS: `cocoa`;
+      - Windows: `windows`.
+  - `bun src/smoke.ts --variant <id> --platform-dir <dir>`:
+    1. unpacks every layer of `layersOfVariant(v)` into `<dir>`, which is not the path it was
+       built at;
+    2. builds `smoke/` with cargo against it;
+    3. runs the binary checks: `neededLibraries` against `smoke/expect/needs-<platform>.txt`,
+       `checkHardening`, and no symbol matching `/^(xcb_|X[A-Z][a-z]|Xkb[A-Z])/` in `llvm-nm`'s
+       output;
+    4. runs `checkLlvm` (Task 12) on the smoke program's rustc against the toolchain layer's
+       LLVM, on macOS and Linux;
+    5. runs `smoke all`, under the sanitizers for ASan variants.
+
+- [ ] **Step 1: Write the failing tests** in `test/smoke.test.ts`, for the pure parts of
+  `src/smoke.ts`:
+  - `parseSmokeOutput("ok window\nFAIL pdf: blank\n")` returns one pass and one failure, the
+    failure naming `pdf` and `blank`;
+  - `x11Symbols(["xcb_connect", "XOpenDisplay", "QXcbWindow", "xkb_keymap_new",
+    "XML_ParserCreate"])` returns `["xcb_connect", "XOpenDisplay"]`. expat's `XML_*` symbols,
+    which every Linux variant links, must not match.
+- [ ] **Step 2: Run `bun test test/smoke.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement `src/smoke.ts`.**
+- [ ] **Step 4: Implement the smoke program.**
+  - It uses cxx-qt's `link_qt_object_files` and the plugin import route found in Task 2.
+  - `build.rs` reads the platform's qmake (`QMAKE` set by `src/smoke.ts`).
+  - Linux links with the platform's clang and lld, and macOS with ld64 through the toolchain
+    layer's `libLTO.dylib`. On both, `RUSTFLAGS` come from `flags.json`'s `rustflags`, which give
+    cross-language ThinLTO in release variants (`-Clinker-plugin-lto`).
+- [ ] **Step 5: Write `smoke.yml`.** One job per variant, running on its platform's runner, in
+  the container on Linux.
+- [ ] **Step 6: Run the tests again.** Expected: PASS. Then run `smoke.yml` on all fifteen
+  variants: every check prints `ok`.
+- [ ] **Step 7: Commit.** Commit `smoke: prove every variant links and runs the way zganda will`.
+
+### Task 21: Headless checks of the Linux desktop integration
+
+**Files:**
+- Create: `smoke/src/desktop.rs`
+- Create: `smoke/desktop/mock_portal.py`: a python-dbusmock template for
+  `org.freedesktop.portal.Desktop`, with `Settings` (`ReadAll`, `Read`, `ReadOne`, and
+  `SettingChanged`) and `FileChooser` (`OpenFile`, which records the call and answers on its
+  `Request` object). It is run with `python3 -I`.
+- Create: `smoke/desktop/fonts.conf`
+- Create: `src/desktop.ts`, `test/desktop.test.ts`
+- Modify: `.github/workflows/smoke.yml`
+
+**Interfaces:**
+- Consumes: the smoke binary (Task 20).
+- Produces: `smoke desktop-<check>`, for these checks:
+  - `desktop-map`: the window maps under the compositor;
+  - `desktop-dark`: the mock portal's `color-scheme` set to 1 makes
+    `QGuiApplication::styleHints()->colorScheme()` `Dark`, and a later `SettingChanged` to 2
+    makes it `Light`;
+  - `desktop-file-dialog`: a QML `FileDialog` opened by the program reaches the mock portal's
+    `OpenFile`;
+  - `desktop-theme`: under `QT_LOGGING_RULES=qt.qpa.theme.debug=true`, prints the platform
+    theme name Qt created;
+  - `desktop-decoration`: prints the decoration plugin qtwayland loaded, or `none` when the
+    compositor draws server-side decorations;
+  - `desktop-fonts`: `QFontDatabase::families()` contains `DejaVu Sans` (installed in the
+    container from `fonts-dejavu-core`), and `QFontInfo` of the alias `zganda-test-alias` (from
+    `smoke/desktop/fonts.conf`, placed under a temporary `XDG_CONFIG_HOME`) is `DejaVu Sans`.
+
+  `expectedDesktop(desktop: string, compositor: "weston" | "sway"): { theme: string; decoration: string }`
+  in `src/desktop.ts` encodes spec §5.5's table:
+
+  | `XDG_CURRENT_DESKTOP` | Theme | Decoration under weston (no `xdg-decoration`) | Decoration under sway |
+  | --- | --- | --- | --- |
+  | `KDE` | `kde` | `bradient` | `none` |
+  | `GNOME` | `gnome` | `adwaita` | `none` |
+  | `COSMIC` | `xdgdesktopportal` | `bradient` | `none` |
+  | `sway` | `xdgdesktopportal` | `bradient` | `none` |
+
+  Before relying on the weston column, confirm in Task 2's notes or by a run that the pinned
+  weston offers no `xdg-decoration`. If it does, the column becomes `none`, and that is recorded.
+
+- [ ] **Step 1: Write the failing tests** for `expectedDesktop`. They cover all eight cells of the
+  table, and an unknown desktop name expects `xdgdesktopportal` and `bradient` under weston.
+- [ ] **Step 2: Run `bun test test/desktop.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement `src/desktop.ts`.** For each desktop name and each compositor, it:
+  1. starts `dbus-run-session`;
+  2. starts the mock portal;
+  3. starts the compositor headless:
+     - `weston --backend=headless --socket=zganda-0`, or
+     - `sway` with `WLR_BACKENDS=headless WLR_RENDERER=pixman`;
+  4. runs every `desktop-*` check with `WAYLAND_DISPLAY` set;
+  5. compares the theme and decoration with `expectedDesktop`.
+- [ ] **Step 4: Implement `smoke/src/desktop.rs`.**
+- [ ] **Step 5: Add a Linux-only step to `smoke.yml`.** It runs on every Linux variant: it
+  installs weston, sway, dbus, python3-dbusmock and fonts-dejavu-core in the container (the test
+  tools approved in Task 3, at the exact versions of their `[[apt]]` entries in
+  `pins/environment.toml`) and runs `bun src/desktop.ts`.
+- [ ] **Step 6: Run the tests again.** Expected: PASS. Then run the Linux smoke jobs: every
+  `desktop-*` check prints `ok` for every desktop and compositor.
+- [ ] **Step 7: Commit.** Commit `smoke: check the Linux desktop integration headless`.
+- [ ] **Step 8: Open pull request 3.** Ask for review, and do not merge it.
+
+---
+
+## Milestone 4: SBOMs, publishing and the nightly (pull request 4)
+
+### Task 22: The SBOM model and both formats
+
+**Files:**
+- Create: `src/sbom/model.ts`, `src/sbom/cyclonedx.ts`, `src/sbom/spdx.ts`, `src/sbom/cisa.ts`
+- Create: `test/sbom.test.ts`
+- Create: `docs/SBOM.md`, which holds the mapping table of CISA's 2026 elements to fields in
+  each format, read from CISA's published document (rule 8)
+- Modify: `pins/environment.toml`: `[[schema]]` entries for the CycloneDX 1.7 JSON schema and
+  the SPDX 3.0.1 JSON-LD context and schema, as approved in Task 3
+- Modify: `justfile`: a `schemas` recipe that fetches each `[[schema]]` into `schemas/` and
+  verifies its sha256; `test` depends on it
+- Modify: `.gitignore`: `schemas/`, which is fetched, never committed
+
+**Interfaces:**
+- Consumes: `LayerRecord` (Task 10); `Component`, `readEnvironment` (Task 6).
+- Produces:
+
+```ts
+export interface SbomComponent {
+  ref: string;  // "<layer>/<name>@<version>": qtbase is in both `qt-tools` and `qt`
+  name: string; version: string; producer: string; license: string; purl: string;
+  cpe?: string; sha256: string; kind: "library" | "data" | "tool"; layer: LayerName;
+  patches: Patch[]; options: string[]; omitted: string[];
+}
+export interface SbomModel {
+  subject: { name: "zganda-platform"; variant: string; version: string; digest?: string };
+  author: string; producer: string; timestamp: string; tool: { name: string; version: string };
+  generationContext: "build"; components: SbomComponent[]; relationships: [string, string][];
+}
+export function modelFrom(records: LayerRecord[], pins: Component[],
+  meta: { variant: string; version: string; timestamp: string }): SbomModel;
+export function toCycloneDx(m: SbomModel): object;   // specVersion "1.7"
+export function toSpdx(m: SbomModel): object;        // SPDX 3.0.1 JSON-LD
+export function cisaGaps(doc: object, format: "cyclonedx" | "spdx"): string[];
+export function disagreements(cdx: object, spdx: object): string[];
+```
+
+  The CLI is `bun src/sbom/model.ts --variant <id> --records <dir> --out <dir>`. It writes
+  `sbom.cdx.json` and `sbom.spdx.json`, and fails if `cisaGaps` or `disagreements` is non-empty,
+  or if either document fails its schema.
+
+- [ ] **Step 1: Write the failing tests.** Use a fixture of two layer records and their pins.
+  - `modelFrom` gives one component per pin used. Its `timestamp` is the one given, and the
+    toolchain and Qt tools appear as `kind: "tool"`. qtbase appears twice, as
+    `qt-tools/qtbase@6.12.1` and `qt/qtbase@6.12.1`, and every `ref` is unique.
+  - `toCycloneDx` has:
+    - `specVersion: "1.7"`;
+    - per component `pedigree.patches`, each with `diff.url` naming the patch file and a
+      `properties` entry holding its sha256 (a patch has no hash field in CycloneDX 1.7);
+    - the document's `formulation`, which holds each component's options and flags and refers
+      to the component by its `bom-ref`;
+    - for FFmpeg, `vulnerabilities` entries of VEX state `not_affected` with justification
+      `code_not_present`, one per `omitted` entry.
+  - `toSpdx` has the same component names, versions, hashes, licences and purls.
+    `disagreements(cdx, spdx)` is `[]`.
+  - `cisaGaps` is `[]` for both documents. Removing a component's hash from either makes it name
+    `component hash` and the component, and the same goes for each element in `docs/SBOM.md`'s
+    table, one generated case per element.
+  - Both documents validate against `schemas/`.
+- [ ] **Step 2: Run `bun test test/sbom.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement the model, both writers and the checks.** Confirm the places of
+  `formulation`, `pedigree.patches` and `properties` against the CycloneDX 1.7 schema before
+  relying on them (rule 8).
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `sbom: write CycloneDX 1.7 and SPDX 3.0 from one model`.
+
+### Task 23: Publishing to GHCR and verifying attestations
+
+**Files:**
+- Create: `src/oci.ts`, `test/oci.test.ts`, `docs/OCI.md` (the media types, tags and annotations)
+- Modify: `mise.toml`: add `gh`, as Task 3 approved it, for `gh attestation verify`
+
+**Interfaces:**
+- Consumes: the layer archives and records; the SBOM files (Task 22); `layersOfVariant`
+  (Task 8).
+- Produces:
+
+```ts
+export const REPO = "ghcr.io/jmap-world/zganda-platform";
+export const MEDIA = {
+  layerArtifact: "application/vnd.zganda.platform.layer.v1",
+  layerBlob: "application/vnd.zganda.platform.layer.v1.tar+gzip",
+  record: "application/vnd.zganda.platform.record.v1+json",
+  variantIndex: "application/vnd.zganda.platform.variant.v1",
+  cyclonedx: "application/vnd.cyclonedx+json",
+  spdx: "application/spdx+json",
+  reproStatus: "application/vnd.zganda.platform.repro-status.v1+json",
+  nightlyStatus: "application/vnd.zganda.platform.nightly-status.v1+json",
+} as const;
+export const IDENTITY_ANNOTATION = "dev.zganda.platform.identity";
+export function layerTag(layer: LayerName, key: string, identity: string): string;
+  // "layer-<layer>-<key>-<identity[0..32]>"; the full identity is in IDENTITY_ANNOTATION
+export function variantIndex(variant: string, layers: { digest: string; size: number; layer: LayerName }[],
+  annotations: Record<string, string>): object;  // OCI image index JSON
+export function pushLayer(archive: string, record: string, tag: string, identity: string): Promise<string>;
+  // digest, via oras; the artefact carries IDENTITY_ANNOTATION = identity
+export function publishedIdentities(deps?: { verify?: (ref: string) => Promise<void> }):
+  Promise<Set<string>>;  // "<layer>@<key>#<identity>" of verified layers, the identity read from IDENTITY_ANNOTATION
+export function verifyAttestation(ref: string): Promise<void>; // gh attestation verify --signer-workflow
+```
+
+  A variant index lists every layer of `layersOfVariant`: `toolchain`, `qt-tools`, `fonts`, and on
+  Linux `dictionaries`, included.
+
+  Each variant index carries these annotations:
+  - `org.opencontainers.image.created`;
+  - `org.opencontainers.image.revision`;
+  - `org.opencontainers.image.source`;
+  - `dev.zganda.platform.variant`.
+
+  The tags:
+  - `<variant>`, moved by the nightly;
+  - `<variant>-<YYYYMMDD>-<run id>`, which is never moved.
+
+  SBOMs and the record are attached as referrers with `oras attach`. Nothing is ever deleted.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `layerTag("qt", "linux-x64-release-x86-64-v3", "ab"*32)` equals
+    `layer-qt-linux-x64-release-x86-64-v3-abababab…` (32 hex characters).
+  - `variantIndex` gives `schemaVersion: 2` and `mediaType:
+    "application/vnd.oci.image.index.v1+json"`, with `artifactType` equal to
+    `MEDIA.variantIndex`, the manifests in layer build order, and the four annotations.
+  - `publishedIdentities` counts a tag only when verification passes. Inject through
+    `deps.verify` a stub that fails for one tag, and that tag is absent from the result: an
+    unverified layer is never reused (anti-goal 1).
+  - `publishedIdentities` returns the full 64-character identity from `IDENTITY_ANNOTATION`, not
+    the 32 characters of the tag.
+- [ ] **Step 2: Run `bun test test/oci.test.ts`.** Expected: FAIL.
+- [ ] **Step 3: Implement.** `verifyAttestation` runs `gh attestation verify oci://<ref>
+  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml`, the same command
+  zganda's `just platform` will run. The signer is `nightly.yml` because Task 24 pushes and
+  attests in a job that `nightly.yml` itself defines, not in a reusable workflow. `docs/OCI.md`
+  lists every media type, `repro-status` and `nightly-status` included.
+- [ ] **Step 4: Run the tests again.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `publish: push layers and variant indexes to GHCR as OCI artefacts`.
+
+### Task 24: The nightly, bump, weekly cold and stall workflows
+
+**Files:**
+- Create: `.github/workflows/nightly.yml`, `.github/workflows/cold.yml`,
+  `.github/workflows/stall.yml`
+- Modify: `.github/workflows/build.yml`: build on `pull_request`, push nothing
+- Modify: `.github/workflows/layer.yml` and `.github/workflows/smoke.yml`: pull the layers that
+  are not built in this run from GHCR
+- Create: `src/publish.ts`, `src/compare.ts`
+- Create: `test/publish.test.ts`, `test/compare.test.ts`
+
+**Interfaces:**
+- Consumes: `plan` (Task 14), `BlockedPlatform`, `readBlocked` (Task 14), `publishedIdentities`,
+  `pushLayer`, `variantIndex`, `verifyAttestation`, `MEDIA` (Task 23), the SBOM CLI (Task 22),
+  and the smoke workflow (Task 20).
+- Produces:
+
+```ts
+export interface VariantResult {
+  variant: string; built: boolean; smoke: boolean; sbom: boolean; attested: boolean;
+  layers: string[];  // the layer digests its index would list, in order
+}
+export function decidePublish(results: VariantResult[], blocked: BlockedPlatform[], reproHold: boolean,
+  current: Map<string, string[]>):  // variant → layer digests of its current index
+  { publish: string[]; hold: string[]; unchanged: string[]; reason: string };
+export function compareArchives(published: string, rebuilt: string): Promise<string[]>;  // differing paths
+```
+
+  A variant whose `layers` equal its current index's is `unchanged`: no index is pushed for it,
+  so an unchanged night publishes no new digest and zganda's Renovate opens no empty bump.
+
+  Two status records live in GHCR, each under its own tag and media type (`MEDIA.reproStatus`,
+  `MEDIA.nightlyStatus`):
+  - `repro-status`: `{ state: "clear" | "hold", run: string, differing: { layer, key, paths[] }[] }`,
+    which `cold.yml` pushes and `nightly.yml` reads;
+  - `nightly-status`: `{ state: "published" | "unchanged" | "held", run: string, at: string,
+    reason: string }`, which every nightly pushes and `stall.yml` reads.
+
+- [ ] **Step 1: Write the failing tests for `decidePublish`** (Review Focus 2).
+  - Every variant built, smoked, with its SBOM written and attested, and with `layers` that
+    differ from `current`: all fifteen are published and none held.
+  - One variant of `linux-arm64` fails its smoke test: nothing is published, all are held, and
+    the reason names the variant.
+  - `windows-arm64` is blocked and its variants are absent from `results`: the other thirteen
+    are published, and the reason names the blocked platform and its component.
+  - A blocked platform plus a failure elsewhere: nothing is published.
+  - `reproHold` is true: nothing is published, and the reason says so.
+  - One variant's `sbom` is false: nothing is published, and the reason names the variant.
+  - One variant's `attested` is false: nothing is published, and the reason names the variant.
+  - Every variant built and smoked, with `layers` equal to `current`: `publish` and `hold` are
+    empty, all fifteen are `unchanged`, and the reason says nothing changed; the nightly treats
+    this as success.
+- [ ] **Step 2: Write the failing tests for `compareArchives`.**
+  - Two identical archives give `[]`.
+  - Archives that differ in one file's bytes give that path.
+  - A file present in only one archive gives that path.
+- [ ] **Step 3: Run `bun test test/publish.test.ts test/compare.test.ts`.** Expected: FAIL.
+- [ ] **Step 4: Implement `src/publish.ts` and `src/compare.ts`.**
+- [ ] **Step 5: Write `nightly.yml`.**
+  - It runs on a schedule at 05:17 UTC, after Renovate's run, and on `workflow_dispatch`.
+  - The `plan` job uses `publishedIdentities()`.
+  - The `build.yml` chain is called as a reusable workflow.
+  - On `main`, a `push-layers` job defined in `nightly.yml` itself, not in a reusable workflow,
+    runs after the `build.yml` call, as a matrix over the entries with `build: true`. For each it:
+    - pushes the layer with `pushLayer`;
+    - attests it with `actions/attest-build-provenance` (`subject-digest`,
+      `push-to-registry: true`);
+    - verifies the attestation with `verifyAttestation`.
+
+    The job lives in `nightly.yml` because a Sigstore certificate names the workflow file that
+    defines the job, and consumers verify against `nightly.yml`.
+  - Layers are pushed before the smoke test. That is safe: only the `<variant>` tags make a set
+    current. Layers of a failed nightly stay in GHCR, as nothing is ever deleted (spec §5.7).
+  - Then `smoke.yml` runs for every variant, and the SBOM CLI for every variant, with
+    `actions/attest-sbom`.
+  - A `publish` job runs `decidePublish`. It pushes each changed variant index under its dated
+    tag, attests and verifies it, and only then moves the `<variant>` tags.
+  - Last, it pushes `nightly-status` with the outcome, also when nothing changed.
+  - Permissions are granted per job: `packages: write`, `id-token: write` and
+    `attestations: write` only where pushing and attesting happen.
+  - In `layer.yml` and `smoke.yml`, a layer in `below` (or in the variant) with `build: false` is
+    pulled from GHCR with oras, after `verifyAttestation` passes on it, instead of from this run's
+    artifacts.
+  - Check: after the first nightly, `verifyAttestation` passes on the first layer it published.
+- [ ] **Step 6: Change `build.yml` for pull requests.** On `pull_request`, it builds and
+  smoke-tests the changed layers on all five platforms. It reuses published layers and pushes
+  nothing. Builder's call: pushing from pull requests would save one rebuild per bump, but it
+  would attest layers from a workflow other than `nightly.yml`.
+- [ ] **Step 7: Write `cold.yml`.**
+  - It runs weekly on Sunday at 01:17 UTC, and on `workflow_dispatch`.
+  - It plans with `published = ∅` and builds every layer.
+  - It compares each archive with the published one of the same identity using
+    `compareArchives`.
+  - It pushes `repro-status` as `hold` (with the differing paths) or `clear`.
+  - The job summary lists the differences.
+  - A hold blocks the nightly until a later cold run is clear (spec §5.6). The first run answers
+    spec §9 item 7; record what broke in `docs/SPIKES.md`.
+- [ ] **Step 8: Write `stall.yml`.** In the manner of zganda's `stall.yml`, it fails and writes a
+  summary when:
+  - `nightly-status` is older than 36 hours, or is `held` (the `<variant>` tags do not move on a
+    night when nothing changed, so their age says nothing);
+  - `repro-status` is `hold`;
+  - `blocked.toml` lists a platform.
+- [ ] **Step 9: Run `mise exec -- just ci`.** Expected: PASS.
+- [ ] **Step 10: Commit.** Commit `ci: publish nightly, all or nothing, and rebuild cold every week`.
+
+### Task 25: Renovate, documentation and the hand-over to zganda
+
+**Files:**
+- Create: `.github/workflows/renovate.yml`, mirroring zganda's `.github/workflows/renovate.yml`:
+  - self-hosted Renovate, on a schedule at 04:17 UTC (before the nightly), after every push to
+    `main`, on edits of the dependency dashboard by a user, and on `workflow_dispatch`;
+  - the job runs in the environment `renovate` (`deployment: false`), which deploys from `main`
+    only, with `permissions: {}`;
+  - the app token comes from `actions/create-github-app-token` with
+    `client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}` and
+    `private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}`, narrowed to this repository and to the
+    permissions Renovate uses;
+  - `RENOVATE_PLATFORM_COMMIT: enabled`, so the app's commits are signed;
+  - the automerge kill switch: `RENOVATE_FORCE` is `''` while the repository variable
+    `PLATFORM_AUTOMERGE` is `enabled`, and `{"automerge":false}` otherwise, so it fails closed;
+  - `RENOVATE_ALLOWED_COMMANDS: '["^bun src/pin-sums\\.ts pins$"]'`, the one command
+    `postUpgradeTasks` may run. This is a self-hosted global option, so it is set here and never
+    in `renovate.json`.
+- Modify: `renovate.json`: the `ubuntu:24.04` digest moved through the `docker` datasource; Renovate
+  merges its own pull requests through the API with a squash, with GitHub's own auto-merge off,
+  as zganda's `renovate.json` does.
+- Modify: `pins/environment.toml`: markers for the pins Task 6 left without one, as the
+  developer answers.
+- Modify: `README.md`; create `docs/ARCHITECTURE.md` and `docs/CONSUMING.md`.
+
+**Interfaces:**
+- Produces: `docs/CONSUMING.md`, the contract zganda's adoption stage builds on. It covers:
+  - the variant ids;
+  - the tag and digest scheme;
+  - the `gh attestation verify` command;
+  - the prefix layout after unpacking;
+  - `toolchain/toolchain.json`'s fields, and `share/zganda-platform/flags.json`'s (Task 13);
+  - the environment variables a consumer sets: `QMAKE`, `CC`, `CXX`, `AR`, `CFLAGS`,
+    `CXXFLAGS`, `RUSTFLAGS` for cross-language LTO, `PKG_CONFIG_PATH` and
+    `MACOSX_DEPLOYMENT_TARGET`, each read from `flags.json` and `toolchain.json` rather than
+    written out;
+  - how a consumer runs `checkLlvm` against its own rustc.
+
+- [ ] **Step 1: Write `renovate.yml`.** It cannot run yet: the `renovate` environment deploys
+  from `main` only, so its first run waits for Step 6.
+- [ ] **Step 2: Ask about the pins with no Renovate marker.** For each pin in
+  `pins/environment.toml` that Task 6 left without one (for example the Xcode version, the MSVC
+  toolset or the Windows SDK, where Renovate has no datasource), ask the developer, one question
+  at a time, how it moves. Write the answer into the pin's comment or marker. No pin is left
+  silently manual.
+- [ ] **Step 3: Write the documentation.** It states the current design and cites `pins/` and
+  `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says whether the Linux build
+  step runs without network (`unshare -rn`, Task 14) or keeps it, because the container refused.
+- [ ] **Step 4: Run `mise exec -- just ci`.** Expected: PASS.
+- [ ] **Step 5: Commit.** Commit `docs: describe the platform and how zganda consumes it`.
+- [ ] **Step 6: Open pull request 4.** Ask for review, and do not merge it. Once the developer
+  merges it:
+  - dispatch `nightly.yml`;
+  - dispatch `renovate.yml` from `main`. Confirm that it opens a pull request for a pin that is
+    behind, with `pin-sums` having filled the checksum, and that the pull request builds through
+    `build.yml`;
+  - ask the developer to set the repository variable `PLATFORM_AUTOMERGE` to `enabled` when they
+    want Renovate to merge. Until then Renovate opens pull requests and merges none. If the
+    branch rules of `main` refuse the app's merge, ask the developer how they want them to admit
+    it.
+
+  When every variant is published, tell the developer that the adoption stage (spec §5.10) can be
+  specified. Its SPEC and PLAN are written in the zganda repository, when the stage in progress
+  there has closed.

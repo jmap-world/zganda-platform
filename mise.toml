@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+[settings]
+# Hide any Node that a global or parent mise configuration activates. Bun runs the scripts, and no
+# command in this repository may run Node by accident.
+disable_tools = ["node"]
+
+# Every tool version is written here once, exactly. Renovate moves them.
+[tools]
+# The scripts under src/, and the packages they need.
+bun = "1.4.5"
+# The generator and the build tool of the libraries this repository builds.
+"aqua:Kitware/CMake" = "4.5.1"
+"aqua:ninja-build/ninja" = "1.13.2"
+# The recipes.
+"aqua:casey/just" = "1.59.0"
+# mise's pipx backend shells out to this uv, so it is listed before the pipx tools.
+"aqua:astral-sh/uv" = "0.13.13"
+# REUSE compliance.
+"pipx:reuse" = "6.3.0"
+# Workflow lint.
+"aqua:rhysd/actionlint" = "1.7.12"
+# Workflow audit.
+"aqua:zizmorcore/zizmor" = "1.33.1"
+# Pins every action to a commit.
+"aqua:suzuki-shunsuke/pinact" = "5.0.2"
+# The secrets scan.
+"aqua:betterleaks/betterleaks" = "1.10.1"
+# Reads the pin files and the builds' JSON.
+"aqua:jqlang/jq" = "1.8.2"

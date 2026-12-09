@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# `just ci` on every pull request and on every push to any branch.
+name: checks
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+# A newer run on the same ref replaces an older one that has not finished.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  checks:
+    name: checks
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      # The full history, for the secrets scan of every commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Installs mise and every tool mise.toml pins.
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+
+      # reuse reads files' encodings through libmagic.
+      - name: Install libmagic
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libmagic1t64
+
+      - run: just setup
+
+      # The job's token, for zizmor's online audits and pinact's check of each tag's commit.
+      - run: just ci
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
