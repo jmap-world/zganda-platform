@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { CONTAINER_LAYERS, LAYER_NAMES, type LayerName } from "./layer-names";
+import { type Component, ENVIRONMENT_FILE, platformsOf, readPins } from "./components";
 import { type Source, address, checksum, readSource } from "./sources";
 import {
   type Table,
@@ -15,15 +16,19 @@ import {
   text,
   texts,
 } from "./toml-table";
+import type { PlatformId } from "./platform";
 import { join } from "node:path/posix";
 
-/** The file of a pins directory that holds the build environment. */
-export const ENVIRONMENT_FILE = "environment.toml";
-
-/** A build tool that mise does not provide on every platform. */
+/**
+ * A build tool that mise does not provide on every platform. One built from a component of the
+ * pin table names it in `component`, and takes its version and source from it.
+ */
 export interface Tool extends Source {
   readonly name: string;
   readonly version: string;
+  readonly component?: string;
+  /** The platforms whose jobs install it; every platform when not given. */
+  readonly platforms?: readonly PlatformId[];
   /** The layers whose jobs install it. */
   readonly jobs: readonly LayerName[];
 }
@@ -58,14 +63,60 @@ const layerOf = oneOf(LAYER_NAMES, "layer");
 const aptJobOf = oneOf([...CONTAINER_LAYERS, "smoke"], "apt job");
 const CONTAINER = /^[^\s@]+@sha256:[0-9a-f]{64}$/u;
 const NO_TIME = 0;
+const NONE = 0;
+const TOOL_KEYS = ["name", "component", "version", "url", "sha256", "assets", "platforms", "jobs"];
+const SOURCE_KEYS = ["version", "url", "sha256", "assets"];
 
-const toolOf = (table: Table, path: string): Tool => {
+const componentNamed = (
+  name: string,
+  where: string,
+  components: readonly Component[],
+): Component => {
+  const found = components.find((entry) => entry.name === name);
+  if (!found) {
+    return refuse(where, `component \`${name}\` is not in the pin table`);
+  }
+  return found;
+};
+
+/** The version and source of a tool built from a component: the component's. */
+const builtFrom = (
+  table: Table,
+  where: string,
+  components: readonly Component[],
+): Source & Pick<Tool, "component" | "version"> => {
+  const name = text(table, "component", where);
+  const given = SOURCE_KEYS.filter((key) => key in table);
+  if (given.length > NONE) {
+    refuse(
+      where,
+      `it takes its version and source from \`${name}\`; remove \`${given.join("`, `")}\``,
+    );
+  }
+  const { assets, sha256 = "", url = "", version } = componentNamed(name, where, components);
+  if (assets) {
+    return { assets, component: name, version };
+  }
+  return { component: name, sha256, url, version };
+};
+
+const toolSource = (
+  table: Table,
+  where: string,
+  components: readonly Component[],
+): Source & Pick<Tool, "component" | "version"> => {
+  if ("component" in table) {
+    return builtFrom(table, where, components);
+  }
+  return Object.assign(readSource(table, where, true), { version: text(table, "version", where) });
+};
+
+const toolOf = (table: Table, path: string, components: readonly Component[]): Tool => {
   const where = labelOf(table, "[[tool]]", path);
-  onlyKeys(table, ["name", "version", "url", "sha256", "assets", "jobs"], where);
-  return Object.assign(readSource(table, where, true), {
+  onlyKeys(table, TOOL_KEYS, where);
+  return Object.assign(toolSource(table, where, components), platformsOf(table, where), {
     jobs: texts(table, "jobs", where).map((name) => layerOf(name, where)),
     name: text(table, "name", where),
-    version: text(table, "version", where),
   });
 };
 
@@ -110,17 +161,23 @@ const epochOf = (table: Table, path: string): number => {
   return epoch;
 };
 
-/** The build environment of `environment.toml` in a directory. Every checksum must be set. */
+/**
+ * The build environment of `environment.toml` in a directory. Every checksum must be set, those of
+ * the directory's components included, since a tool may be built from one.
+ */
 export const readEnvironment = async (dir = "pins"): Promise<Environment> => {
   const path = join(dir, ENVIRONMENT_FILE);
-  const table = await readTable(path);
+  const [table, components] = await Promise.all([
+    readTable(path),
+    readPins(dir, { forBuild: true }),
+  ]);
   onlyKeys(table, ["linux_container", "xcode", "source_date_epoch", "tool", "apt", "schema"], path);
   const found: Environment = {
     apt: tablesAt(table, "apt", path).map((entry) => aptOf(entry, path)),
     linuxContainer: containerOf(table, path),
     schemas: tablesAt(table, "schema", path).map((entry) => schemaOf(entry, path)),
     sourceDateEpoch: epochOf(table, path),
-    tools: tablesAt(table, "tool", path).map((entry) => toolOf(entry, path)),
+    tools: tablesAt(table, "tool", path).map((entry) => toolOf(entry, path, components)),
     xcode: text(table, "xcode", path),
   };
   for (const [what, entries] of Object.entries({

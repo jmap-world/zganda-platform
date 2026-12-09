@@ -12,8 +12,8 @@ sha256 = "1111111111111111111111111111111111111111111111111111111111111111"
 url = "https://example.org/alpha-{version}.tar.xz"
 producer = "The Alpha Project"
 license = "MIT"
-purl = "pkg:generic/alpha@1.2.3"
-cpe = "cpe:2.3:a:example:alpha:1.2.3:*:*:*:*:*:*:*"
+purl = "pkg:generic/alpha@{version}"
+cpe = "cpe:2.3:a:example:alpha:{version}:*:*:*:*:*:*:*"
 build = "cmake"
 options = ["-DCOMMON=ON"]
 options_linux = ["-DOS=linux"]

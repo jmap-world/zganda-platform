@@ -17,8 +17,22 @@
   "commitBody": "Renovate moves every pin, so that an upgrade which breaks the build\nshows in CI at once.\n\nDeveloped-by: Aryan Ameri <github@aryan.ameri.coffee>\nAssisted-by: Renovate:renovate-{{{renovateVersion}}}",
   "customDatasources": {
     "html-index": {
-      "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version.",
+      "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version. A listing carries no release dates, so minimumReleaseAge does not hold these pins back.",
       "format": "html"
+    },
+    "github-release-numbers": {
+      "description": "The releases of a GitHub project whose tags separate the version's numbers with something other than dots, such as R_2_11_0: the numbers are joined with dots, and drafts, pre-releases and tags with letters after the first number are left out. The publication date is the release date.",
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/releases?per_page=100",
+      "transformTemplates": [
+        "{\"releases\": [$[$not(draft) and $not(prerelease) and $contains(tag_name, /^[A-Za-z_-]*\\d+(?:[._-]\\d+)+$/)].{\"version\": $join($match(tag_name, /\\d+/).match, \".\"), \"releaseTimestamp\": published_at}]}"
+      ]
+    },
+    "freedesktop-tags": {
+      "description": "The tags of a project on gitlab.freedesktop.org whose tags separate the version's numbers with something other than dots, such as VER-2-15-0: the numbers are joined with dots, and tags with letters after the first number are left out. The tagged commit's date is the release date.",
+      "defaultRegistryUrlTemplate": "https://gitlab.freedesktop.org/api/v4/projects/{{encodeURIComponent packageName}}/repository/tags?per_page=100",
+      "transformTemplates": [
+        "{\"releases\": [$[$contains(name, /^[A-Za-z_-]*\\d+(?:[._-]\\d+)+$/)].{\"version\": $join($match(name, /\\d+/).match, \".\"), \"releaseTimestamp\": commit.committed_date}]}"
+      ]
     }
   },
   "packageRules": [
@@ -52,7 +66,7 @@
     },
     {
       "description": "D-Bus releases its stable lines with an even minor version; an odd minor is a development release.",
-      "matchDepNames": ["dbus"],
+      "matchDepNames": ["dbus/dbus"],
       "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+$/"
     },
     {

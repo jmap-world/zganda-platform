@@ -30,6 +30,7 @@ const PLACEHOLDER = /\{[^}]*\}/gu;
 const PLACEHOLDERS: ReadonlySet<string> = new Set(["{version}", "{minor}"]);
 const MAJOR_AND_MINOR = 2;
 const START = 0;
+const NONE = 0;
 const assetKeyOf = oneOf<AssetKey>(
   [...Object.values(PLATFORMS).map((platform) => platform.id), "source"],
   "asset platform",
@@ -77,7 +78,11 @@ const assetOf = (value: unknown, where: string, forBuild: boolean): Asset => {
 
 const assetsOf = (table: Table, where: string, forBuild: boolean): Source => {
   const assets: Partial<Record<AssetKey, Asset>> = {};
-  for (const [key, value] of Object.entries(tableAt(table, "assets", where))) {
+  const given = Object.entries(tableAt(table, "assets", where));
+  if (given.length === NONE) {
+    return refuse(where, "`assets` is empty; give one asset for each platform built");
+  }
+  for (const [key, value] of given) {
     assets[assetKeyOf(key, where)] = assetOf(value, `${where}, asset \`${key}\``, forBuild);
   }
   return { assets };

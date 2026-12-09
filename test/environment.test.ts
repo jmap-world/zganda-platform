@@ -10,6 +10,7 @@ const ENVIRONMENT = await fixture("environment.toml");
 const REPOSITORY_PINS = join(import.meta.dir, "..", "pins");
 const DIGEST_LENGTH = 40;
 const EPOCH = 1_767_225_600;
+const LAST = -1;
 
 afterAll(removeDirs);
 
@@ -32,6 +33,7 @@ test("readEnvironment returns the environment, its tools, its apt packages and i
       {
         jobs: ["base", "kde"],
         name: "pkgconf",
+        platforms: ["macos-arm64", "windows-x64"],
         sha256: sumOf("6"),
         url: "https://example.org/pkgconf-{version}.tar.xz",
         version: "3.0.11",
@@ -85,6 +87,12 @@ const REFUSALS: readonly (readonly [string, string, string, readonly string[]])[
     ["`cyclonedx-1.7`", "sha256"],
   ],
   ["an empty [[tool]] sha256", sumOf("6"), "", ["`pkgconf`", "sha256"]],
+  [
+    "an unknown platform in a [[tool]]",
+    '"windows-x64"]',
+    '"windows-riscv64"]',
+    ["`pkgconf`", "windows-riscv64"],
+  ],
   ["an unknown top-level key", 'xcode = "26.6"', 'xcode = "26.6"\nmsvc = "14.50"', ["msvc"]],
   ["a container without a digest", "ubuntu:24.04@sha256:", "ubuntu:24.04@", ["linux_container"]],
 ];
@@ -93,6 +101,56 @@ for (const [what, from, to, fragments] of REFUSALS) {
   test(`readEnvironment refuses ${what}`, async () => {
     const text = changed(ENVIRONMENT, from, to);
     await expectRefusal(loadEnvironment(text), ["environment.toml", ...fragments]);
+  });
+}
+
+const VALID = await fixture("valid.toml");
+const BUILT_TOOL = '[[tool]]\nname = "alpha"\ncomponent = "alpha"\njobs = ["toolchain"]\n';
+
+/** Reads a directory holding the environment with one more tool, and the valid pin table. */
+const loadWithTool = async (tool: string): Promise<Environment> => {
+  const dir = await dirWith({
+    "case.toml": VALID,
+    "environment.toml": changed(ENVIRONMENT, "[[apt]]", `${tool}\n[[apt]]`),
+  });
+  return readEnvironment(dir);
+};
+
+test("readEnvironment gives a [[tool]] built from a component that component's version and source", async () => {
+  const { tools } = await loadWithTool(BUILT_TOOL);
+  expect(tools.at(LAST)).toEqual({
+    component: "alpha",
+    jobs: ["toolchain"],
+    name: "alpha",
+    sha256: sumOf("1"),
+    url: "https://example.org/alpha-{version}.tar.xz",
+    version: "1.2.3",
+  });
+});
+
+const BUILT_TOOL_REFUSALS: readonly (readonly [string, string, readonly string[]])[] = [
+  ["an unknown component", 'component = "omega"', ["`alpha`", "`omega`"]],
+  [
+    "a version beside a component",
+    'component = "alpha"\nversion = "1.2.3"',
+    ["`alpha`", "version"],
+  ],
+  [
+    "a url beside a component",
+    'component = "alpha"\nurl = "https://example.org/a-{version}.tar.xz"',
+    ["`alpha`", "url"],
+  ],
+  [
+    "a sha256 beside a component",
+    `component = "alpha"\nsha256 = "${sumOf("1")}"`,
+    ["`alpha`", "sha256"],
+  ],
+];
+
+for (const [what, to, fragments] of BUILT_TOOL_REFUSALS) {
+  test(`readEnvironment refuses a [[tool]] with ${what}`, async () => {
+    const tool = changed(BUILT_TOOL, 'component = "alpha"', to);
+    await expectRefusal(loadWithTool(tool), ["environment.toml", ...fragments]);
   });
 }
 
