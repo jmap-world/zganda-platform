@@ -155,12 +155,15 @@ platform build by digest and links it.
   LLVM's release archive carry no control-flow protection marks and no stack protector, and a
   binary that links them loses its IBT/SHSTK or BTI/PAC marking.
 - **On Windows, MSVC and the Windows SDK are the runner image's own, unpinned,** because the
-  newest toolset cannot be pinned (§3). Each Windows job records the toolset and SDK versions it
-  found. They are part of every Windows layer's identity, so an image update rebuilds those
-  layers, and they are written to the layer record and the SBOM. MSVC cannot be redistributed, so
-  zganda's Windows jobs check that their runner's toolset equals the one the platform recorded,
-  since `/GL` objects link only with it, and fail naming both versions when it does not; the next
-  nightly, built on the new image, brings them back in line.
+  newest toolset cannot be pinned (§3). Each Windows job records the toolset, the SDK and the
+  compiler's full version (`_MSC_FULL_VER`) it found. They are part of every Windows layer's
+  identity, so an image update rebuilds those layers at the next nightly, and they are written to
+  the layer record, the SBOM and the toolchain layer's `toolchain.json`.
+- **Windows release variants keep `/GL`.** `/GL` objects link only with the compiler that made
+  them, and MSVC cannot be redistributed, so zganda's Windows build compares its runner's
+  `_MSC_FULL_VER` with the one `toolchain.json` records, and stops with a message naming both
+  when they differ. The nightly after the image update rebuilds the Windows layers, and zganda's
+  next platform bump brings the two back in line.
 - **On macOS, QtPdf is built with the pinned Xcode's AppleClang** *(builder's call)*. QtPdf's
   build accepts no other compiler on macOS. Its archives hold ordinary objects, not LLVM 23
   bitcode, so QtPdf takes no part in cross-language LTO there.
@@ -235,13 +238,13 @@ Fifteen variants per build:
   found by run path. The failure is entered in zganda's `docs/REGISTER.md`, with what would let
   it go static, and that is retried each time its pin moves.
 - **Static KDE plugins.** Kirigami, Kirigami Addons, the desktop style, Breeze and
-  plasma-integration link statically into a CXX-Qt program on all three systems, with a patch
-  set the platform carries (17 patches when first built, 4 of them from vcpkg): upstream exports
-  neither the QML plugins nor the KDE Qt plugins of a static build. CXX-Qt's
-  `link_qt_object_files` reaches none of the plugins. A program links through a small CMake project that finds the packages and
+  plasma-integration link statically into a CXX-Qt program on all three systems, with a patch set
+  the platform carries (17 patches when first built, 4 of them from vcpkg): upstream exports neither
+  the QML plugins nor the KDE Qt plugins of a static build. CXX-Qt's `link_qt_object_files` reaches
+  none of the plugins. A program links through a small CMake project that finds the packages and
   imports the plugins as a C++ program would; the program's `build.rs` reads that project's link
-  line through CMake's file API. KDE's own Qt plugins (Breeze's style, the Kirigami platform
-  plugin, plasma-integration's theme) are named with `Q_IMPORT_PLUGIN` in C++.
+  line through CMake's file API. KDE's own Qt plugins (Breeze's style, the Kirigami platform plugin,
+  plasma-integration's theme) are named with `Q_IMPORT_PLUGIN` in C++.
 
 ### 5.4 What the platform contains
 
@@ -432,7 +435,7 @@ zganda's Renovate then opens the bump pull request.
   the nightly leaves a blocked platform out of the set and publishes the rest. The blocked
   platform keeps its last published build, and zganda's pin for it stays where it is until the
   gap is fixed. Ordinary failures (a flaky build, a failing test, a bad bump) still stop the whole
-  set. QtPdf under MSVC on Windows arm64, once the likeliest case, builds.
+  set.
 
 **Reproducibility measures** *(builder's call on the full list)*:
 
@@ -557,7 +560,7 @@ developer to check while reading:
 - building QtPdf on macOS with AppleClang, without LTO bitcode (§5.1);
 - porting KWindowSystem's Wayland back end and `KIconEnginePlugin` to static plugins (§5.4).
 
-Decided by the developer after the spikes: MSVC and the Windows SDK unpinned (§5.1), OpenSSL on
+Decided by the developer: MSVC and the Windows SDK unpinned (§5.1), OpenSSL on
 Linux only (§5.4), and the Kirigami patch that keeps QML's network access off (§5.4).
 
 ## 8. Left to the builder

@@ -60,8 +60,13 @@ carries those entries into `REGISTER.md`.
   - macOS, QtPdf only: the pinned Xcode's AppleClang, without LTO bitcode (Task 17).
   - Windows: the MSVC toolset and Windows SDK the runner image provides, unpinned. Each Windows
     job enters them with `vcvarsall.bat <x64|arm64>`, fails unless `VCToolsVersion` and
-    `WindowsSDKVersion` are set (vcvarsall reports success without them), and records both. They
-    are part of every Windows layer's identity (Tasks 8, 14) and of its record and SBOM.
+    `WindowsSDKVersion` are set (vcvarsall reports success without them), and records both with
+    the compiler's `_MSC_FULL_VER`. The three are part of every Windows layer's identity
+    (Tasks 8, 14) and of its record, its SBOM and `toolchain.json` (Task 12).
+  - Windows release variants keep `/GL`. zganda's Windows build compares its runner's
+    `_MSC_FULL_VER` with the one `toolchain.json` records and stops, naming both, when they differ
+    (`docs/CONSUMING.md`, Task 25); the nightly after an image update rebuilds the Windows
+    layers.
 - Build environments:
   - Linux builds run in `ubuntu:24.04` pinned by digest (glibc 2.39).
   - macOS builds set `MACOSX_DEPLOYMENT_TARGET=15.0`, and select the pinned Xcode with
@@ -88,7 +93,9 @@ carries those entries into `REGISTER.md`.
     needs Qt's TLS classes;
   - `qml-network`, with the Kirigami patch that makes Kirigami compile without it (Task 18);
   - Quick 3D, WebEngine (apart from QtPdf), Designer plugins, examples and tests.
-- Qt features are set as `-DFEATURE_<name>=ON|OFF`, as the spikes set them.
+- Qt features are set as `-DFEATURE_<name>=ON|OFF`, as the spikes set them: Qt reads
+  `FEATURE_<name>` where the feature is defined, and treats `QT_FEATURE_<name>` as its own
+  result. The one exception is `-DQT_FEATURE_static_runtime` for QtPdf (Task 17).
 - Pinning and Renovate:
   - Every version, checksum and digest is written once, in `pins/` (P6). The exceptions are:
     - tool versions, which live in `mise.toml`;
@@ -213,6 +220,10 @@ request.
 - [ ] **Step 10: Push the work branch `work/scaffold`.** Confirm `checks` is green on GitHub.
 
 ### Task 2: Spike the unknowns
+
+Done. `docs/SPIKES.md` records the answers, and supersedes the questions below about pinning
+the MSVC toolset and Windows SDK (they are not pinned) and about Node.js and `html5lib` for
+QtPdf (not needed).
 
 Throwaway builds on work branches. They answer spec §9 items 1, 2, 3, 4, 6 and 8 before any
 recipe is written. Item 7 is answered by Task 24's first cold run. Item 5 is checked live in
@@ -670,10 +681,14 @@ export interface IdentityInputs {
   layer: LayerName; key: string; pins: Component[]; files: Record<string, string>;
   below: Record<string, string>; environment: Record<string, string>;
 }
-export interface MsvcProbe { vcToolsVersion: string; windowsSdkVersion: string }
+export interface MsvcProbe { vcToolsVersion: string; windowsSdkVersion: string; msvcFullVersion: string }
 export type Probed = Partial<Record<PlatformId, MsvcProbe>>;  // the two Windows platforms
-export function readProbe(env: Record<string, string | undefined>): MsvcProbe;
-  // from `VCToolsVersion` and `WindowsSDKVersion` after vcvarsall; RefusalError when either is empty
+export function readProbe(env: Record<string, string | undefined>, clBanner: string): MsvcProbe;
+  // `VCToolsVersion` and `WindowsSDKVersion` after vcvarsall, and `_MSC_FULL_VER` from the banner
+  // `cl` prints with no arguments ("Version 19.52.37029" gives "195237029");
+  // RefusalError when any of the three is missing
+export const MSVC_KEYS = { toolset: "msvc_toolset", sdk: "windows_sdk", fullVersion: "msvc_full_version" } as const;
+  // the keys of the three in IdentityInputs.environment and LayerRecord.environment
 export function identityOf(i: IdentityInputs): string;  // sha256 hex of canonical JSON, keys sorted
 export function gatherInputs(layer: LayerSpec, v: Variant | undefined, pins: Component[],
   env: Environment, probed: Probed, below: Record<string, string>, repoRoot: string):
@@ -721,8 +736,8 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
   `environment` holds:
   - on Linux, the container digest;
   - on macOS, the Xcode version;
-  - on Windows, the MSVC toolset and Windows SDK versions from `probed` for the layer's
-    platform;
+  - on Windows, the MSVC toolset, Windows SDK and compiler full version from `probed` for the
+    layer's platform, under the keys of `MSVC_KEYS`;
   - `source_date_epoch`;
   - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv` and
     the rest a build runs), never the whole `[tools]` table;
@@ -744,13 +759,16 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
     - each environment field;
     - the version of a tool in `BUILD_TOOLS`;
     - the version of a `[[tool]]` whose `jobs` include the layer;
-    - for a Windows layer, `vcToolsVersion` or `windowsSdkVersion` in `probed`.
+    - for a Windows layer, `vcToolsVersion`, `windowsSdkVersion` or `msvcFullVersion` in
+      `probed`.
 
     There is one test case per field, generated from a list.
   - Changing `probed["windows-x64"]` changes no `macos-arm64`, `linux-*` or `windows-arm64`
     identity.
-  - `readProbe({ VCToolsVersion: "", WindowsSDKVersion: "10.0.26100.0\\" })` throws a
-    `RefusalError`; with both set it returns them, the SDK without its trailing backslash.
+  - `readProbe({ VCToolsVersion: "", WindowsSDKVersion: "10.0.26100.0\\" }, banner)` throws a
+    `RefusalError`, and so does a banner with no version; with both variables set and a captured
+    `cl` banner of 19.52.37029 it returns them, the SDK without its trailing backslash, and
+    `msvcFullVersion` `"195237029"`.
   - Changing `src/sbom/model.ts` or `src/plan.ts` leaves every identity unchanged.
   - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
   - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input
@@ -818,7 +836,8 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
 - [ ] **Step 4: Implement.**
 - [ ] **Step 5: Run the tests again.** Expected: PASS. Then add a `windows-11-arm` job to
   `checks.yml`. It runs `mise install`, then enters the runner's MSVC environment
-  (`vcvarsall.bat arm64`, failing unless `VCToolsVersion` is set, as `docs/SPIKES.md` records),
+  (`vcvarsall.bat arm64`, failing unless `VCToolsVersion` and `WindowsSDKVersion` are both set,
+  as `docs/SPIKES.md` records),
   then runs `bun test`. Push the work branch and
   confirm the job is green.
 - [ ] **Step 6: Commit.** Commit `driver: pack layers reproducibly and refuse build paths`.
@@ -847,6 +866,8 @@ export interface BuildContext {
   variant?: Variant; component: Component; source: string; build: string;
   prefix: string; flags?: Flags; toolchain?: Toolchain; jobs: number;
 }
+// `toolchain.cc` and `toolchain.cxx` are absolute paths into the toolchain layer in `prefix`
+// (`toolchainOf`, Task 12); hooks find the compilers there.
 export interface Step { cmd: string[]; cwd: string; env: Record<string, string> }
 export type Recipe = (ctx: BuildContext) => Step[];   // pure: the commands, not their running
 export const RECIPES: Partial<Record<BuildSystem, Recipe>>;
@@ -854,7 +875,7 @@ export const RECIPES: Partial<Record<BuildSystem, Recipe>>;
 export interface LayerHook {
   beforeComponent?(ctx: BuildContext): Promise<void>; // the source is unpacked, nothing configured
   afterComponent?(ctx: BuildContext): Promise<void>;  // the build tree still exists
-  beforePack?(ctx: { prefix: string; variant?: Variant; flags?: Flags }): Promise<void>;
+  beforePack?(ctx: { prefix: string; variant?: Variant; flags?: Flags; toolchain?: Toolchain }): Promise<void>;
 }
 export const HOOKS: Partial<Record<LayerName, LayerHook>>;  // src/layers/index.ts; empty here
 export interface LayerRecord {
@@ -869,9 +890,9 @@ export interface LayerRecord {
   refused for those two. The command:
     1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
        `--deps` is a prefix that already holds the layers below. On Windows it reads its own
-       toolset with `readProbe(process.env)`, and when `--identity` is given and differs from the
-       identity it computes, it refuses, naming both: the runner's toolset is not the one the
-       plan saw;
+       toolset with `readProbe(process.env, <banner of cl>)`, and when `--identity` is given and
+       differs from the identity it computes, it refuses, naming both: the runner's toolset is
+       not the one the plan saw;
     2. builds each component in file order into that prefix, running the layer's
        `HOOKS[layer].beforeComponent` before each and `HOOKS[layer].afterComponent` after each;
     3. deletes `.la` files;
@@ -1034,9 +1055,11 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
     the Xcode version (macOS), and the flags of the baseline variant.
 
   On Windows the layer holds:
-  - `toolchain/toolchain.json`, with the MSVC toolset (`VCToolsVersion`), the Windows SDK
-    (`WindowsSDKVersion`) and `_MSC_FULL_VER` the job found, and the command that enters them:
-    `vcvarsall.bat <x64|arm64>`, then the check that both variables are set;
+  - `toolchain/toolchain.json`, with `msvc_toolset` (`VCToolsVersion`), `windows_sdk`
+    (`WindowsSDKVersion`) and `msvc_full_version` (`_MSC_FULL_VER`) as the job found them
+    (`MSVC_KEYS`, Task 8), and the command that enters them: `vcvarsall.bat <x64|arm64>`, then
+    the check that both variables are set. zganda compares its own `_MSC_FULL_VER` with
+    `msvc_full_version` (Task 25);
   - `llvm-readobj` and `llvm-nm`, for the checks.
 
 - [ ] **Step 1: Write the failing tests.**
@@ -1059,8 +1082,7 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
     (`-fcf-protection=full` on x64 or `-mbranch-protection=standard` on arm64,
     `-fstack-protector-strong`, `-fstack-clash-protection`, `-D_FORTIFY_SOURCE=3`). Whether the
     ASan variants also get a libc++ built with `-fsanitize=address` is the builder's call.
-  - `msvc` reads the toolset with `readProbe(process.env)` and writes `toolchain.json`; it
-    installs nothing.
+  - `msvc` reads the toolset with `readProbe` and writes `toolchain.json`; it installs nothing.
 - [ ] **Step 4: Run the tests again.** Expected: PASS.
 - [ ] **Step 5: Build the toolchain layer on each of the five runners.** Push the work branch, so
   that Task 14's `build.yml` runs. Expected:
@@ -1196,7 +1218,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
 - [ ] **Step 6: Write `build.yml`.** It runs on `workflow_dispatch` and on pushes to `work/**`.
   It has:
   - one `probe` job on each Windows runner, which runs `vcvarsall.bat <x64|arm64>` and passes
-    `readProbe`'s result out as a job output (Windows layer identities depend on the image's
+    `readProbe`'s result (from its environment and `cl`'s banner) out as a job output (Windows
+    layer identities depend on the image's
     toolset, which only a Windows runner can read);
   - one `plan` job, which `needs` both probes and passes their outputs as `--probed`;
   - one job per layer, each calling `layer.yml` with `strategy.matrix.include:
@@ -1414,8 +1437,8 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
   - In `test/qt-options.test.ts`, for every variant, `optionsFor(qtwebengine, v)` contains
     `-DFEATURE_qtwebengine_build=OFF`, `-DFEATURE_qtpdf_build=ON`,
     `-DFEATURE_qtpdf_quick_build=ON` and `-DFEATURE_qtpdf_widgets_build=OFF`, and on Windows
-    `-DQT_FEATURE_static_runtime=OFF`. `readEnvironment().tools` has no Node.js and no
-    `html5lib`: QtPdf needs neither.
+    exactly one `-DQT_FEATURE_static_runtime=` option. `readEnvironment().tools` has no Node.js
+    and no `html5lib`: QtPdf needs neither.
   - In `test/qtpdf.test.ts`:
     - `qtPdfBuild` for `macos-arm64-release-apple-m1` gives flags with no `-flto=thin` and no
       `-lto_library`, keeps `-mcpu=apple-m1` and the hardening flags, and names Xcode's
@@ -1432,24 +1455,29 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
     flex is installed for it; it needs Python 3.8 or later, Ninja and, on Linux, pkg-config.
   - macOS: the recipe builds with `qtPdfBuild`'s compilers and flags. LLVM's `include/c++` is
     never on the include path. The layer record names the AppleClang version.
-  - Linux: in `beforeComponent`, the hook writes `clangConfig(flags)` as `clang++.cfg` and
-    `clang.cfg` beside the toolchain's `clang++` and `clang`, because gn, which Qt builds as an
-    ExternalProject, ignores `CXXFLAGS` and `LDFLAGS`; `beforePack` deletes both files, so they
-    are not packed. gn asks pkg-config for `dbus-1`; `PKG_CONFIG_PATH` points at the prefix, so
-    the base layer's `dbus-1.pc` answers. (The spike, which had no base layer, installed
-    `libdbus-1-dev`; if gn cannot use the prefix's, that package becomes an `[[apt]]` entry with
-    `jobs = ["qtpdf"]`, approved under Task 3.) Task 20's hardening check of the smoke binary
-    shows whether the variant's control-flow protection reached pdfium's objects; if it did not,
-    the variant's cflags go into the same `.cfg` files.
+  - Linux: in `beforeComponent`, the hook writes `clangConfig(ctx.flags)` as `clang++.cfg` and
+    `clang.cfg` in the directory of `ctx.toolchain.cxx` and `ctx.toolchain.cc` (the toolchain
+    layer's `clang++` and `clang`, Task 10), because gn, which Qt builds as an ExternalProject,
+    ignores `CXXFLAGS` and `LDFLAGS`; `beforePack` deletes both files from the same directory, found
+    through its own `toolchain`, so they are not packed. gn asks pkg-config for `dbus-1`;
+    `PKG_CONFIG_PATH` points at the prefix, so the base layer's `dbus-1.pc` answers. (The spike,
+    which had no base layer, installed `libdbus-1-dev`; if gn cannot use the prefix's, that package
+    becomes an `[[apt]]` entry with `jobs = ["qtpdf"]`, approved under Task 3.) Task 20's hardening
+    check of the smoke binary shows whether the variant's control-flow protection reached pdfium's
+    objects; if it did not, the variant's cflags go into the same `.cfg` files.
   - Linux, after install: the hook copies `QtPdf_ldir.rsp` and `QtPdf_libs.rsp` from the build
     tree to `lib/cmake/Qt6Pdf/rsp/`, and rewrites `Qt6PdfTargets.cmake` and `libQt6Pdf.prl` with
     `rewriteRsp`, before `findBuildPaths` runs. Without it, every program linking QtPdf fails
     once the build directory is gone.
-  - Windows: an installed qtbase does not export the `static_runtime` feature that QtPdf's
-    configure reads, so the option is passed. After the build, `dumpbin /directives` on
-    `Qt6Pdf.lib` must show `RuntimeLibrary=MT_StaticRelease`, matching `WINDOWS_CRT`: the spike
-    built QtPdf only against a `/MD` qtbase. If it shows `MD_DynamicRelease`, stop and bring it
-    to the developer.
+  - Windows: QtPdf's configure evaluates qtbase's `static_runtime` feature, which an installed
+    qtbase does not export, so `-DQT_FEATURE_static_runtime` is passed explicitly. It is spelled
+    `QT_FEATURE_`, the exception to the `-DFEATURE_<name>` rule: Qt reads `FEATURE_<name>` only
+    where a feature is defined, and qtwebengine does not define this one, while
+    `qt_evaluate_feature` (qtbase's `QtFeature.cmake`) accepts an already set
+    `QT_FEATURE_<name>` as the value. The spike passed `OFF`, against a `/MD` qtbase. Pass `OFF`
+    first; after the build, `dumpbin /directives` on `Qt6Pdf.lib` must show
+    `RuntimeLibrary=MT_StaticRelease`, matching `WINDOWS_CRT`. If it shows `MD_DynamicRelease`,
+    pass `ON` and check again. Stop and ask the developer only if neither gives `/MT` objects.
 - [ ] **Step 4: Run the tests again, then build all fifteen variants.** If a platform cannot
   build QtPdf at all, stop. Bring it to the developer; `blocked.toml` (Task 14), which Task 24's
   nightly honours, is the route if they confirm.
@@ -1509,9 +1537,16 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     `qmldir` and plugin import metadata, and KDE's Qt plugins built as static plugins and
     exported: `Breeze::breeze6` (`StylePlugin`), `KF6::org.kde.desktop`
     (`KirigamiPlasmaFactory`), `KIconEnginePlugin`, and on Linux `KDE::KDEPlasmaPlatformTheme6`
-    (`KdePlatformThemePlugin`) and KWindowSystem's Wayland plugin. The two ported plugins'
-    exported targets and class names are recorded in `docs/CONSUMING.md` (Task 25), because
-    consumers name them with `Q_IMPORT_PLUGIN`;
+    (`KdePlatformThemePlugin`) and KWindowSystem's Wayland plugin. The two ported plugins keep
+    their upstream class names and are exported under these targets:
+    - `KIconEnginePlugin` (upstream target `KIconEnginePlugin`), exported as
+      `KF6::KIconEnginePlugin` from `KF6IconThemesTargets`;
+    - `KWaylandPlugin` (upstream target `KF6WindowSystemKWaylandPlugin`, in
+      `src/platforms/wayland/`), exported as `KF6::WindowSystemKWaylandPlugin` from
+      `KF6WindowSystemTargets`, Linux only.
+
+    `docs/CONSUMING.md` (Task 25) lists every exported plugin target and class, because consumers
+    link the targets and name the classes with `Q_IMPORT_PLUGIN`;
   - `cmake/find-installed.cmake`.
 
 - [ ] **Step 1: Write the failing test.**
@@ -1622,7 +1657,7 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
       `QPluginLoader::staticInstances()` holds KDE's Qt plugins. These are:
       - Linux: `wayland`, `offscreen`, `xdgdesktopportal`, `kde` (the plasma-integration theme),
         `adwaita`, `bradient`, `xdg-shell` and `ibus`; `KdePlatformThemePlugin` and
-        KWindowSystem's Wayland plugin;
+        `KWaylandPlugin` (KWindowSystem's Wayland back end);
       - macOS: `cocoa`;
       - Windows: `windows`;
       - every platform: `StylePlugin` (Breeze), `KirigamiPlasmaFactory` and `KIconEnginePlugin`.
@@ -1661,8 +1696,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     definitions and interface C++ sources (KConfigGui's `kconfigguistaticinitializer.cpp`) to the
     `cc` build. Its file-API reader has a unit test against `smoke/fixtures/fileapi/`.
   - `smoke/cpp/app.cpp` names KDE's Qt plugins with `Q_IMPORT_PLUGIN`: `StylePlugin`,
-    `KirigamiPlasmaFactory`, `KIconEnginePlugin`'s class, and on Linux `KdePlatformThemePlugin`
-    and KWindowSystem's Wayland plugin class (Task 18). It calls `KIconTheme::initTheme()` before
+    `KirigamiPlasmaFactory`, `KIconEnginePlugin`, and on Linux `KdePlatformThemePlugin` and
+    `KWaylandPlugin` (Task 18); the probe links `KF6::KIconEnginePlugin` and, on Linux,
+    `KF6::WindowSystemKWaylandPlugin`. It calls `KIconTheme::initTheme()` before
     creating the application, links `KF6::IconThemes` itself, and flushes `stdout` before control
     returns to Rust (on Windows, Rust's `exit` does not flush the C runtime's buffer).
   - Linux links with the platform's clang and lld, and macOS with ld64 through the toolchain
@@ -1799,8 +1835,9 @@ export function disagreements(cdx: object, spdx: object): string[];
     - per component `pedigree.patches`, each with `diff.url` naming the patch file and a
       `properties` entry holding its sha256 (a patch has no hash field in CycloneDX 1.7);
     - the document's `formulation`, which holds each component's options and flags and refers
-      to the component by its `bom-ref`, and for a Windows record the MSVC toolset and Windows
-      SDK from the record's `environment`;
+      to the component by its `bom-ref`, and for a Windows record the MSVC toolset, Windows SDK
+      and compiler full version from the record's `environment` (`msvc_toolset`, `windows_sdk`,
+      `msvc_full_version`, the keys of `MSVC_KEYS`, Task 8);
     - for FFmpeg, `vulnerabilities` entries of VEX state `not_affected` with justification
       `code_not_present`, one per `omitted` entry.
   - `toSpdx` has the same component names, versions, hashes, licences and purls.
@@ -2028,9 +2065,11 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
     file API, the `Q_IMPORT_PLUGIN` list with the exported targets and class names of KDE's Qt
     plugins, `KIconTheme::initTheme()`, libc++ on the Rust link line on Linux, and on Windows
     `WINDOWS_CRT` and MSVC's `link.exe` by full path;
-  - that on Windows the consumer checks its runner's `VCToolsVersion` against the one
-    `toolchain.json` records, and fails naming both when they differ, since `/GL` objects link
-    only with the toolset that compiled them;
+  - the check zganda's Windows build performs: release variants carry `/GL` objects, which link
+    only with the compiler that made them, so before building it compares its runner's
+    `_MSC_FULL_VER` with `toolchain.json`'s `msvc_full_version` and stops, naming both, when they
+    differ; the nightly after a runner image update rebuilds the Windows layers, and the next
+    platform bump makes the two equal again;
   - that `QMediaFormat` lists nothing with the decode-only FFmpeg, and that the decoders are the
     ones FFmpeg's options in the `media` layer record enable;
   - the environment variables a consumer sets: `QMAKE`, `CC`, `CXX`, `AR`, `CFLAGS`,
