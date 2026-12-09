@@ -705,12 +705,11 @@ export function layersOfVariant(v: Variant): { layer: LayerName; key: string }[]
 export const BUILD_CODE: readonly string[];  // globs of tracked files every identity hashes; "!" excludes
 export const BUILD_TOOLS: readonly string[]; // the mise.toml tools a build runs, by name
 export const IDENTITY_SCHEME: number;        // hashed into every identity; raise it to rebuild all
-export interface BuildPin {                  // the fields of a Component that shape its build
-  name: string; version: string; sha256?: string; assets?: Partial<Record<AssetKey, { sha256: string }>>;
-  build: BuildSystem; options: string[]; optionsBy: Component["optionsBy"];
-  platforms?: PlatformId[]; patches: Patch[]; omitted?: string[];
-}
+export type BuildPin = Readonly<Record<string, unknown>>;  // a Component without its describing fields
 export function buildPinOf(c: Component): BuildPin;
+  // driven by a table typed `Record<keyof Component, "build" | "describes">` in src/build-pin.ts,
+  // so a field added to Component does not compile until it is placed; "describes" are
+  // producer, license, purl, cpe and url, and each asset keeps only its sha256
 export interface IdentityInputs {
   scheme: number; layer: LayerName; key: string; pins: BuildPin[]; files: Record<string, string>;
   below: Record<string, string>; environment: Record<string, string>;
@@ -819,9 +818,10 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
   - on Linux, under `APT_KEY_PREFIX`, the installed version of every package in the dependency
     closure of the `[[apt]]` packages whose `jobs` include the layer, from `probed.apt` for the
     layer's platform (`aptVersionsOf`). The closure follows Pre-Depends and Depends,
-    recursively, over installed packages: of alternatives (`a | b`), the first installed by its
-    own name, or else the installed providers of a virtual package; version constraints are
-    ignored, since dpkg checked them. `[[apt]]` entries carry no version (Task 6): the probe job
+    recursively, over installed packages: of alternatives (`a | b`), the first in order that is
+    installed under its own name or provided by installed packages, as dpkg resolves it, and for
+    a provided one every installed provider; version constraints are ignored, since dpkg
+    checked them. `[[apt]]` entries carry no version (Task 6): the probe job
     reads what the pinned image's archive installs today, so a package that changed, the ones
     apt pulled in included, rebuilds the layers that use it instead of reusing a stale one.
 
@@ -861,9 +861,11 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
     `RefusalError`, and so does a banner with no version; with both variables set and a captured
     `cl` banner of 19.52.37029 it returns them, the SDK without its trailing backslash, and
     `msvcFullVersion` `"195237029"`.
-  - Changing `src/sbom/model.ts`, `src/plan.ts` or `src/identity.ts`, or adding a file under
-    `src/` that git does not track, leaves every identity unchanged.
-  - Changing a component's licence, purl, CPE, producer or url leaves every identity unchanged.
+  - Changing `src/sbom/model.ts`, `src/plan.ts` or any of the six identity modules, or adding
+    a file under `src/` that git does not track, leaves every identity unchanged.
+  - Changing a component's licence, purl, CPE, producer, url or an asset's url leaves every
+    identity unchanged; changing its name, build, an asset's sha256, `omitted` or `platforms`
+    gives a new identity (Review Focus 1 list).
   - `package.json` has no runtime `dependencies`.
   - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
   - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input

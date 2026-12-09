@@ -113,16 +113,16 @@ interface Database {
 }
 
 /**
- * The installed packages that satisfy one dependency: the first alternative installed under its
- * own name, or else every installed provider of the first alternative that has one. Version
- * constraints are not checked: dpkg checked them when it installed the packages.
+ * The installed packages that satisfy one dependency, as dpkg resolves it: the first alternative,
+ * in order, that is installed under its own name or that installed packages provide; for a
+ * provided one, every installed provider. Version constraints are not checked: dpkg checked them
+ * when it installed the packages.
  */
 const satisfying = (group: readonly string[], database: Database, of: string): string[] => {
-  const named = group.find((name) => name in database.installed);
-  if (typeof named === "string") {
-    return [named];
-  }
   for (const name of group) {
+    if (name in database.installed) {
+      return [name];
+    }
     const { [name]: providers = [] } = database.providers;
     if (providers.length > NONE) {
       return [...providers];

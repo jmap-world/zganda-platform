@@ -8,14 +8,16 @@ import {
   identitiesOf,
   merged,
   removeRepos,
+  withComponent,
   withDpkg,
   withFile,
   withMsvc,
   withTool,
 } from "./identity-support";
 import { afterAll, expect, test } from "bun:test";
+import { changed, sumOf } from "./pins-support";
 import type { Component } from "../src/pins";
-import { changed } from "./pins-support";
+import { EXCLUDED_MODULES } from "./component-fixture";
 import { file } from "bun";
 import { join } from "node:path/posix";
 
@@ -91,7 +93,7 @@ test("the MSVC probe of windows-x64 changes no other platform's identity", async
 test.each([
   ["src/sbom/model.ts", "export const model = 2;\n"],
   ["src/plan.ts", "export const plan = 2;\n"],
-  ["src/identity.ts", "export const scheme = 2;\n"],
+  ...EXCLUDED_MODULES.map((path) => [path, "export const changed = true;\n"] as const),
   [
     "mise.toml",
     changed(MISE, '"aqua:rhysd/actionlint" = "1.7.12"', '"aqua:rhysd/actionlint" = "1.7.13"'),
@@ -129,4 +131,14 @@ test("package.json has no runtime dependencies, which the build code would load"
   expect(manifest).not.toHaveProperty("dependencies");
   expect(manifest).not.toHaveProperty("optionalDependencies");
   expect(manifest).not.toHaveProperty("peerDependencies");
+});
+
+test("changing a component asset's download address leaves every identity unchanged", async () => {
+  const world = withComponent(BASE_WORLD, "delta", {
+    assets: {
+      "linux-arm64": { sha256: sumOf("d"), url: "https://mirror.example.org/delta-a.tar.xz" },
+      "linux-x64": { sha256: sumOf("e"), url: "https://mirror.example.org/delta-x.tar.xz" },
+    },
+  });
+  expect(await differing(BASE_WORLD, world)).toHaveLength(NONE);
 });

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { ALPHA, DELTA, EXCLUDED_MODULES, QT } from "./component-fixture";
 import type { Component, Environment, LayerName, Tool } from "../src/pins";
 import { DPKG, withVersion } from "./apt-fixture";
 import {
@@ -43,36 +44,6 @@ bun = "1.4.5"
 "pipx:reuse" = "6.3.0"
 `;
 
-const ALPHA: Component = {
-  build: "cmake",
-  layer: "base",
-  license: "MIT",
-  name: "alpha",
-  options: ["-DCOMMON=ON"],
-  optionsBy: { linux: ["-DOS=linux"] },
-  patches: [{ file: "patches/alpha/fix.patch", sha256: sumOf("2") }],
-  producer: "The Alpha Project",
-  purl: "pkg:generic/alpha@1.2.3",
-  sha256: sumOf("1"),
-  url: "https://example.org/alpha-{version}.tar.xz",
-  version: "1.2.3",
-};
-
-const QT: Component = {
-  build: "qt",
-  layer: "qt",
-  license: "LGPL-3.0-only",
-  name: "qtbase",
-  options: ["-DFEATURE_xcb=OFF"],
-  optionsBy: {},
-  patches: [],
-  producer: "The Qt Company",
-  purl: "pkg:generic/qtbase@6.11.1",
-  sha256: sumOf("3"),
-  url: "https://example.org/qtbase-{version}.tar.xz",
-  version: "6.11.1",
-};
-
 const BASE_ENV: Environment = {
   apt: [
     { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
@@ -109,15 +80,18 @@ const BASE_APT = readAptProbe(DPKG, BASE_ENV.apt);
 export const BASE_WORLD: World = {
   belowSeed: "first",
   env: BASE_ENV,
-  files: {
-    "mise.toml": MISE,
-    "patches/alpha/fix.patch": "--- a/x\n+++ b/x\n",
-    "src/flags.ts": "export const level = 1;\n",
-    "src/identity.ts": "export const scheme = 1;\n",
-    "src/plan.ts": "export const plan = 1;\n",
-    "src/sbom/model.ts": "export const model = 1;\n",
-  },
-  pins: [ALPHA, QT],
+  files: Object.assign(
+    Object.fromEntries(EXCLUDED_MODULES.map((path) => [path, "export const machinery = 1;\n"])),
+    {
+      "mise.toml": MISE,
+      "patches/alpha/fix.patch": "--- a/x\n+++ b/x\n",
+      "src/flags.ts": "export const level = 1;\n",
+      "src/plan.ts": "export const plan = 1;\n",
+      "src/sbom/model.ts": "export const model = 1;\n",
+    },
+  ),
+
+  pins: [ALPHA, DELTA, QT],
   probed: {
     apt: { "linux-arm64": BASE_APT, "linux-x64": BASE_APT },
     msvc: {
@@ -217,16 +191,24 @@ export const identitiesOf = async (world: World): Promise<Map<string, string>> =
   return allIdentities(sources);
 };
 
-/** The world with the component `alpha` changed. */
-export const withAlpha = (world: World, change: Readonly<Partial<Component>>): World =>
+/** The world with one component changed. */
+export const withComponent = (
+  world: World,
+  name: string,
+  change: Readonly<Partial<Component>>,
+): World =>
   merged(world, {
     pins: world.pins.map((entry) => {
-      if (entry.name !== "alpha") {
+      if (entry.name !== name) {
         return entry;
       }
       return merged(entry, change);
     }),
   });
+
+/** The world with the component `alpha` changed. */
+export const withAlpha = (world: World, change: Readonly<Partial<Component>>): World =>
+  withComponent(world, "alpha", change);
 
 /** The world with one `[[tool]]` changed. */
 export const withTool = (world: World, name: string, change: Readonly<Partial<Tool>>): World =>
