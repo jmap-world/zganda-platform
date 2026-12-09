@@ -254,34 +254,32 @@ Renovate has nothing to move for these entries.
 
 | Package | Jobs | Why |
 | --- | --- | --- |
-| `ca-certificates` | all | HTTPS downloads |
-| `curl` | all | Downloads |
-| `xz-utils` | all | `.tar.xz` sources |
-| `zstd` | toolchain | LLVM's archives |
-| `tar` | all | Sources and packing |
-| `patch` | kde, qt, qtpdf | The patch set |
-| `make` | base, media | Autotools and FFmpeg builds |
-| `pkg-config` | base, media, qt, qtpdf, kde | Package lookups |
-| `libc6-dev` | all builds | glibc's headers and start files |
-| `libgcc-13-dev` | all builds | The start files clang finds through the GCC installation |
-| `linux-libc-dev` | base, media, qt | Kernel headers: V4L2 for the camera, DRM formats |
-| `nasm` | base, media (x64) | x86 assembly |
-| `gperf` | base, kde | fontconfig, KCodecs |
-| `bison` | base, kde | libxkbcommon, Solid |
-| `flex` | kde | Solid |
-| `gettext` | kde, qt | `msgfmt`, `msgmerge` |
-| `gpgv` | toolchain | LLVM's signatures |
-| `libegl-dev`, `libgl-dev`, `libgles-dev` | qt, qtpdf, kde | Shared graphics libraries |
-| `libwayland-dev`, `libwayland-bin` | qt, kde | Shared Wayland libraries and `wayland-scanner` |
-| `libssl-dev` | qt | Headers for OpenSSL loaded at run time |
-| `libglib2.0-dev` | base, qt, qtpdf | The shared GLib: the speech-dispatcher client, qtbase, QtPdf |
-| `libmount-dev` | kde | The shared libmount and libblkid: KCoreAddons, KIO |
-| `libdrm-dev` | media, qt | The shared libdrm, for VAAPI and DRM formats |
-| `libva-dev` | media, qt | The shared libva and libva-drm, for VAAPI |
-| `libpulse-dev` | base | The shared libpulse, for libcanberra's PulseAudio driver |
-| `libpipewire-0.3-dev` | qt | Headers only; Qt loads the library at run time |
+| `ca-certificates`, `curl`, `xz-utils`, `tar` | `toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | Downloads, `.tar.xz` sources, packing and unpacking |
+| `zstd` | `toolchain` | LLVM's archives |
+| `gpgv` | `toolchain` | LLVM's signatures |
+| `libc6-dev`, `libgcc-13-dev`, `linux-libc-dev` | `toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | glibc's headers and start files, the start files clang finds through the GCC installation, and the kernel headers (V4L2 for the camera, DRM formats): every job compiles or links |
+| `patch` | `base`, `qt-tools`, `qt`, `qtpdf`, `kde` | The patch sets |
+| `make` | `base`, `icu`, `media` | Autotools, ICU and FFmpeg builds |
+| `pkg-config` | `base`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | Package lookups, in builds and in the smoke program's CMake probe |
+| `nasm` | `base`, `media` (x64) | x86 assembly |
+| `gperf` | `base`, `kde` | fontconfig, KCodecs |
+| `bison` | `base`, `kde` | libxkbcommon, Solid |
+| `flex` | `kde` | Solid |
+| `gettext` | `qt`, `kde` | `msgfmt`, `msgmerge` |
+| `libssl-dev` | `qt-tools`, `qt` | Headers for OpenSSL loaded at run time; qtbase is built in both layers |
+| `libglib2.0-dev` | `base`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | The shared GLib: the speech-dispatcher client and qtbase link it, and every later CMake project that finds the static Qt6Core runs its `find_dependency(GLIB2)` |
+| `libegl-dev`, `libgl-dev`, `libgles-dev` | `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | The shared graphics libraries, which the static Qt6Gui names in its link interface |
+| `libwayland-dev`, `libwayland-bin` | `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | The shared Wayland libraries and `wayland-scanner`, for qtbase, qtwayland, KGuiAddons and KWindowSystem and for the programs that link them |
+| `libdrm-dev`, `libva-dev` | `media`, `qt`, `smoke` | The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI and which every program linking Qt Multimedia links in turn |
+| `libpipewire-0.3-dev` | `qt` | Headers only; Qt loads the library at run time |
+| `libpulse-dev` | `base`, `kde`, `smoke` | The shared libpulse: libcanberra's PulseAudio driver links it, and `libcanberra.pc` names it for KNotifications and the programs that link it |
+| `libmount-dev` | `kde`, `smoke` | The shared libmount and libblkid, which KCoreAddons and KIO link |
 
-Test packages, installed by the `smoke` job only:
+`qt-tools` builds the host qtbase from the same Linux qtbase options as the `qt` layer, glib on
+included, so it takes the same development packages as qtbase does in `qt`. `fonts` and
+`dictionaries` run outside the container: they install nothing with apt and have no apt probe.
+
+Further packages installed by the `smoke` job only, to run the program and its tests:
 
 | Package | Why |
 | --- | --- |

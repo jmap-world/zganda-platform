@@ -559,7 +559,10 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     (under a `# renovate:` comment), `url` and `sha256` or `assets`, and `jobs`, the layers whose
     jobs install it;
   - `[[apt]]`: a package installed with apt in the Linux container, for building or for tests,
-    with `name` and `jobs`, the layers (or `"smoke"`) whose jobs install it. It has no version,
+    with `name` and `jobs`, the layers (or `"smoke"`) whose jobs install it, each named: only
+    the layers built in the container (`toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`,
+    `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
+    have no apt probe, and never a word such as `all`. It has no version,
     by the developer's decision: apt installs what the pinned image's archive offers. The
     versions actually installed are read on the runner instead, enter the identity of the Linux
     layers that use the package (Task 8) and are recorded in each layer record and SBOM
@@ -586,7 +589,8 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     `{minor}` for version `6.140.0` gets `6.140`.
   - `readEnvironment` of a fixture with one `[[tool]]`, one `[[apt]]` and one `[[schema]]` returns
     them in `tools`, `apt` and `schemas`; an unknown key in any of the three is refused, and so
-    is a `version` key in an `[[apt]]` entry.
+    is a `version` key in an `[[apt]]` entry, and so is an `[[apt]]` `jobs` value of `fonts`,
+    `dictionaries` or `all`.
 - [ ] **Step 2: Write the failing tests** in `test/pin-sums.test.ts`. A `Bun.serve` on
   localhost serves a tarball.
   - An empty `sha256` is filled with the tarball's hash, for a component, for each of a
@@ -765,8 +769,8 @@ export function allIdentities(pins: Component[], env: Environment, probed: Probe
   - on Windows, the MSVC toolset, Windows SDK and compiler full version from `probed` for the
     layer's platform, under the keys of `MSVC_KEYS`;
   - `source_date_epoch`;
-  - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv` and
-    the rest a build runs), never the whole `[tools]` table;
+  - the versions in `mise.toml` of the tools in `BUILD_TOOLS` (`bun`, `cmake`, `ninja`, `uv`,
+    and from Task 10 `python` and `pipx:meson`), never the whole `[tools]` table;
   - the version and `sha256` of each `[[tool]]` whose `jobs` include the layer;
   - on Linux, under `APT_KEY_PREFIX`, the installed version of each `[[apt]]` package whose
     `jobs` include the layer, from `probed.apt` for the layer's platform. `[[apt]]` entries carry
@@ -886,13 +890,21 @@ export function findBuildPaths(prefix: string, needles: string[]): Promise<{ fil
 - Create: `src/build.ts`, `src/layers/index.ts`
 - Create: `test/recipes.test.ts`, `test/build.test.ts`, `test/fixtures/hello/` (one tiny CMake
   project)
+- Modify: `mise.toml`: add `python` (python-build-standalone, which has a Windows arm64 build)
+  and `pipx:meson`, as Task 3 approved them. The Meson recipe is the first user of both, and
+  every later layer that runs Meson or Python (fontconfig's and ICU's generators, QtPdf's build)
+  takes them from here.
+- Modify: `src/identity.ts`: add `python` and `pipx:meson` to `BUILD_TOOLS`, so that their
+  versions enter every layer's identity. `test/identity.test.ts`'s case for a `BUILD_TOOLS`
+  version covers them.
 
 **Interfaces:**
 - Consumes:
   - `flagsFor`, `Flags`, `Toolchain` (Task 5);
   - `Component`, `optionsFor`, `readPins`, `readEnvironment` (Task 6);
   - `fetchSource`, `unpackSource`, `applyPatches` (Task 7);
-  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf`, `readProbe`, `readAptProbe` (Task 8);
+  - `LAYERS`, `layerKey`, `gatherInputs`, `identityOf`, `readProbe`, `readAptProbe`,
+    `APT_KEY_PREFIX`, `MSVC_KEYS` (Task 8);
   - `snapshot`, `addedFiles`, `packLayer`, `findBuildPaths` (Task 9).
 - Produces:
 
@@ -927,7 +939,9 @@ export interface LayerRecord {
     1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
        `--deps` is a prefix that already holds the layers below. On Windows it reads its own
        toolset with `readProbe(process.env, <banner of cl>)`; on Linux it reads the installed
-       versions of the `[[apt]]` packages with `readAptProbe(<dpkg-query output>, env.apt)`.
+       versions of the `[[apt]]` packages whose `jobs` include the layer, with
+       `readAptProbe(<dpkg-query output>, env.apt.filter((a) => a.jobs.includes(layer)))`, the
+       same set the identity hashes (Task 8): a layer job installs only its own packages.
        When `--identity` is given and differs from the identity it computes, it refuses, naming
        both: the runner's toolset or packages are not the ones the plan saw. The record's
        `environment` holds the same values as the identity's, so the installed apt versions are
@@ -1265,7 +1279,11 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
        in the pinned container;
     3. `mise install`, the `[[tool]]` entries whose `jobs` include the layer, and on Linux the
        `[[apt]]` entries whose `jobs` include it, by name (they carry no version; `build.ts`
-       refuses if what apt installs differs from what the probe saw);
+       refuses if what apt installs differs from what the probe saw). When an Ubuntu update
+       lands between the probe and a later layer job, that job refuses with a message naming
+       the package and both versions, and the run (the nightly included) fails rather than
+       build on packages its identity does not describe; the next run probes again and builds
+       against the new versions;
     4. download the layers in `below` from this run's artifacts (named
        `layer-<layer>-<key>-<identity>`) into one prefix with `unpackLayer`;
     5. run `bun src/build.ts layer … --identity <identity>`, without `--variant` for `fonts` and
@@ -1461,7 +1479,9 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
 - [ ] **Step 2: Run `bun test test/qt-options.test.ts`.** Expected: FAIL.
 - [ ] **Step 3: Write the Qt pins and implement the recipe.**
   - Qt is built with its top-level CMake per module, in the order above, into the shared prefix;
-    `qt-tools` into `<prefix>/host`.
+    `qt-tools` into `<prefix>/host`. On Linux the host qtbase takes the same qtbase options as
+    the `qt` layer, glib on included, so the `qt-tools` job installs the same development
+    packages: the `[[apt]]` entries whose `jobs` hold `qt-tools`.
   - Qt Multimedia is built against the `media` layer's FFmpeg in the same prefix. On Linux it
     needs PipeWire's headers (`libpipewire-0.3-dev`, an `[[apt]]` entry with `jobs = ["qt"]`)
     before it accepts FFmpeg; Qt loads libpipewire at run time, so it is no needed library of
@@ -1548,9 +1568,9 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
     layer's `clang++` and `clang`, Task 10), because gn, which Qt builds as an ExternalProject,
     ignores `CXXFLAGS` and `LDFLAGS`; `beforePack` deletes both files from the same directory, found
     through its own `toolchain`, so they are not packed. gn asks pkg-config for `dbus-1`;
-    `PKG_CONFIG_PATH` points at the prefix, so the base layer's `dbus-1.pc` answers. (The spike,
-    which had no base layer, installed `libdbus-1-dev`; if gn cannot use the prefix's, that package
-    becomes an `[[apt]]` entry with `jobs = ["qtpdf"]`, approved under Task 3.) Task 20's hardening
+    `PKG_CONFIG_PATH` points at the prefix, so the base layer's static `dbus-1.pc` answers, as
+    the developer decided libdbus is static (`docs/DEPENDENCIES.md`). If gn cannot link the
+    prefix's static libdbus, stop and ask the developer; do not install the system's. Task 20's hardening
     check of the smoke binary shows whether the variant's control-flow protection reached pdfium's
     objects; if it did not, the variant's cflags go into the same `.cfg` files.
   - Linux, after install: the hook copies `QtPdf_ldir.rsp` and `QtPdf_libs.rsp` from the build
@@ -1824,7 +1844,11 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     (`CARGO_TARGET_<TRIPLE>_LINKER`), since Git's bash puts its own `link.exe` first on `PATH`;
     offscreen runs set `QT_QPA_FONTDIR=C:/Windows/Fonts`, or text renders as boxes.
 - [ ] **Step 5: Write `smoke.yml`.** One job per variant, running on its platform's runner, in
-  the container on Linux.
+  the container on Linux. On Linux the job installs, by name, every `[[apt]]` entry whose `jobs`
+  hold `"smoke"`: the development files the link needs (`libc6-dev`, `libgcc-13-dev`,
+  `pkg-config`, and the `-dev` packages of every library in `needs-linux-*.txt`: GLib,
+  libmount, libva, libdrm, libpulse, EGL and GL, libwayland), and the run-time packages and test
+  tools. It records the versions installed with `dpkg-query` in its log and result.
 - [ ] **Step 6: Run the tests again.** Expected: PASS. Then run `smoke.yml` on all fifteen
   variants: every check prints `ok`.
 - [ ] **Step 7: Commit.** Commit `smoke: prove every variant links and runs the way zganda will`.
@@ -1917,7 +1941,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   and spdx3-validate (`pipx:spdx3-validate`, 0.0.7, which also runs SPDX's SHACL shapes)
 
 **Interfaces:**
-- Consumes: `LayerRecord` (Task 10); `Component`, `readEnvironment` (Task 6).
+- Consumes: `LayerRecord` (Task 10); `Component`, `readEnvironment` (Task 6); `APT_KEY_PREFIX`,
+  `MSVC_KEYS` (Task 8).
 - Produces:
 
 ```ts

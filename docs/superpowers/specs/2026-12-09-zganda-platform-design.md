@@ -229,23 +229,23 @@ Fifteen variants per build:
 - Everything is static unless shown not to work. Shared regardless:
   - **Linux:** glibc; the graphics driver's EGL and GL; libwayland-client, with
     libwayland-cursor and libwayland-egl from the same package (Mesa's EGL loads its own copy,
-    and two copies break). Also libva, libpulse and similar libraries that load system plugins
-    or drivers:
-    - FFmpeg has VAAPI, linked directly: with a static FFmpeg, Qt makes no stubs for libva, so
-      libva, libva-drm and libdrm are direct dependencies of the binary.
-    - libpulse is a direct dependency through libcanberra's PulseAudio driver, which
-      KNotifications uses for notification sounds. Qt Multimedia itself uses PipeWire, which Qt
-      loads at run time when present.
-    - The system's GLib (libglib, libgobject, libgio, libgthread), used by qtbase, QtPdf and the
-      speech-dispatcher client. One copy serves all three: two copies of GLib in one process
-      break GObject's type registry.
-    - The system's libmount, with libblkid, which KCoreAddons and KIO link.
-    - OpenSSL's libssl is not linked: Qt loads the system's at run time, for KIO. The static
-      OpenSSL inside libcups (§5.4) is kept apart from it.
-
-    The register (`docs/DEPENDENCIES.md`, "Shared, and why") gives the reason for each.
+    and two copies break).
   - **macOS:** Apple's frameworks.
   - **Windows:** system DLLs.
+- **Shared on Linux by the developer's decision.** These could be static; each is linked shared
+  for the reason the register (`docs/DEPENDENCIES.md`, "Shared, and why") gives:
+  - libva, libva-drm and libdrm: FFmpeg has VAAPI, linked directly. With a static FFmpeg, Qt
+    makes no stubs for libva, so the three are direct dependencies of the binary; libva loads
+    the system's driver, which must match it.
+  - libpulse: a direct dependency through libcanberra's PulseAudio driver, which KNotifications
+    uses for notification sounds.
+  - The system's GLib (libglib, libgobject, libgio, libgthread), used by qtbase, QtPdf and the
+    speech-dispatcher client. One copy serves all three: two copies of GLib in one process
+    break GObject's type registry.
+  - The system's libmount, with libblkid, which KCoreAddons and KIO link.
+- **Loaded at run time, never linked, on Linux:** OpenSSL's libssl, which Qt loads for KIO (the
+  static OpenSSL inside libcups, §5.4, is kept apart from it), and libpipewire, which Qt
+  Multimedia loads for sound when present.
 - **When a library will not link statically,** it ships as a shared library inside the platform,
   found by run path. The failure is entered in zganda's `docs/REGISTER.md`, with what would let
   it go static, and that is retried each time its pin moves.
@@ -318,7 +318,8 @@ developer:
 
 The complete register, with versions, licences, alternatives and the developer's decisions, is
 `docs/DEPENDENCIES.md`. QtPdf uses Chromium's bundled third-party libraries on every platform,
-not the platform's.
+not the platform's, with one exception: on Linux it uses the system's shared GLib (§5.3), which
+Chromium does not bundle.
 
 **Data** (fetched, not built: upstream release files at pinned versions, checked against sha256
 values written in the pin table, and recorded in the SBOM as data):
