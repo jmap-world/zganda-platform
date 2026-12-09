@@ -1,0 +1,13 @@
+diff -ruN a/kwindowsystem-6.32.0/src/platforms/CMakeLists.txt b/kwindowsystem-6.32.0/src/platforms/CMakeLists.txt
+--- a/src/platforms/CMakeLists.txt	2026-11-08 02:28:20.000000000 +1100
++++ b/src/platforms/CMakeLists.txt	2026-12-09 15:50:04.975481315 +1100
+@@ -1,6 +1,8 @@
+ if(KWINDOWSYSTEM_X11)
+     add_subdirectory(xcb)
+ endif()
+-if(KWINDOWSYSTEM_WAYLAND)
++# The Wayland backend is a loadable module, which cannot be built from static libraries. Made a
++# static plugin it would still carry its own copies of the protocol wrappers Qt generates.
++if(KWINDOWSYSTEM_WAYLAND AND BUILD_SHARED_LIBS)
+     add_subdirectory(wayland)
+ endif()

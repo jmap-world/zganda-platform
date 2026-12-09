@@ -1,0 +1,95 @@
+diff -ruN a/breeze-6.8.4/BreezeConfig.cmake.in b/breeze-6.8.4/BreezeConfig.cmake.in
+--- a/BreezeConfig.cmake.in	2026-12-01 18:41:14.000000000 +1100
++++ b/BreezeConfig.cmake.in	2026-12-09 14:55:46.620337055 +1100
+@@ -9,3 +9,22 @@
+ 
+ set(BREEZE_STYLE_NAME "breeze")
+ set(BREEZE_COLOR_INSTALL_ROOT "@PACKAGE_KDE_INSTALL_FULL_DATADIR@/color-schemes/")
++
++set(BREEZE_STATIC_STYLE @BREEZE_STATIC_STYLE@)
++if(BREEZE_STATIC_STYLE)
++    include(CMakeFindDependencyMacro)
++    find_dependency(Qt6 COMPONENTS Core Gui Widgets Svg)
++    if("@BREEZE_HAVE_QTQUICK@")
++        find_dependency(Qt6Quick)
++    endif()
++    if("@HAVE_QTDBUS@")
++        find_dependency(Qt6DBus)
++    endif()
++    find_dependency(KF6CoreAddons)
++    find_dependency(KF6Config)
++    find_dependency(KF6GuiAddons)
++    find_dependency(KF6IconThemes)
++    find_dependency(KF6WindowSystem)
++    find_dependency(KF6ColorScheme)
++    include("${CMAKE_CURRENT_LIST_DIR}/BreezeStyleTargets.cmake")
++endif()
+diff -ruN a/breeze-6.8.4/CMakeLists.txt b/breeze-6.8.4/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-01 18:41:14.000000000 +1100
++++ b/CMakeLists.txt	2026-12-09 14:55:46.620669807 +1100
+@@ -124,7 +124,7 @@
+ 
+         find_package(KF6KCMUtils ${KF6_MIN_VERSION})
+         set_package_properties(KF6KCMUtils PROPERTIES
+-            TYPE REQUIRED
++            TYPE OPTIONAL
+             DESCRIPTION "Helps create configuration modules"
+             PURPOSE "KCMUtils used for the configuration modules or the decoration and Qt Style"
+         )
+@@ -171,6 +171,11 @@
+         PACKAGE_VERSION_FILE "${CMAKE_CURRENT_BINARY_DIR}/BreezeConfigVersion.cmake"
+     )
+     set(CMAKECONFIG_INSTALL_DIR "${KDE_INSTALL_CMAKEPACKAGEDIR}/Breeze")
++    if(BUILD_SHARED_LIBS)
++        set(BREEZE_STATIC_STYLE OFF)
++    else()
++        set(BREEZE_STATIC_STYLE ON)
++    endif()
+ 
+     configure_package_config_file("${CMAKE_CURRENT_SOURCE_DIR}/BreezeConfig.cmake.in"
+                                   "${CMAKE_CURRENT_BINARY_DIR}/BreezeConfig.cmake"
+diff -ruN a/breeze-6.8.4/kstyle/CMakeLists.txt b/breeze-6.8.4/kstyle/CMakeLists.txt
+--- a/kstyle/CMakeLists.txt	2026-12-01 18:41:14.000000000 +1100
++++ b/kstyle/CMakeLists.txt	2026-12-09 14:55:46.670808276 +1100
+@@ -58,7 +58,12 @@
+ kconfig_add_kcfg_files(breeze_PART_SRCS breezestyleconfigdata.kcfgc)
+ 
+ 
+-add_library(breeze${QT_MAJOR_VERSION} MODULE ${breeze_PART_SRCS})
++if(BUILD_SHARED_LIBS)
++    add_library(breeze${QT_MAJOR_VERSION} MODULE ${breeze_PART_SRCS})
++else()
++    add_library(breeze${QT_MAJOR_VERSION} STATIC ${breeze_PART_SRCS})
++    target_compile_definitions(breeze${QT_MAJOR_VERSION} PRIVATE QT_STATICPLUGIN)
++endif()
+ 
+ ecm_qt_declare_logging_category(breeze${QT_MAJOR_VERSION}
+     HEADER
+@@ -120,7 +125,13 @@
+ 
+ 
+ ########### install files ###############
+-install(TARGETS breeze${QT_MAJOR_VERSION}  DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/styles/)
++if(BUILD_SHARED_LIBS)
++    install(TARGETS breeze${QT_MAJOR_VERSION}  DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/styles/)
++else()
++    install(TARGETS breeze${QT_MAJOR_VERSION} EXPORT BreezeStyleTargets
++        ARCHIVE DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/styles/)
++    install(EXPORT BreezeStyleTargets NAMESPACE Breeze:: DESTINATION ${KDE_INSTALL_CMAKEPACKAGEDIR}/Breeze)
++endif()
+ install(FILES breeze.themerc  DESTINATION  ${KDE_INSTALL_DATADIR}/kstyle/themes)
+ install(FILES breeze.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR})
+ 
+diff -ruN a/breeze-6.8.4/libbreezecommon/CMakeLists.txt b/breeze-6.8.4/libbreezecommon/CMakeLists.txt
+--- a/libbreezecommon/CMakeLists.txt	2026-12-01 18:41:14.000000000 +1100
++++ b/libbreezecommon/CMakeLists.txt	2026-12-09 14:55:46.670955318 +1100
+@@ -6,3 +6,9 @@
+     PUBLIC
+         Qt${QT_MAJOR_VERSION}::Core
+         Qt${QT_MAJOR_VERSION}::Gui)
++
++if(NOT BUILD_SHARED_LIBS)
++    # The static style links this object library, so it is part of the style's export set.
++    install(TARGETS breezecommon${QT_MAJOR_VERSION} EXPORT BreezeStyleTargets
++        OBJECTS DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/styles/objects)
++endif()

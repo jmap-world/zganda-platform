@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# An empty crate: cargo-fuzz looks for fuzz/ beside a Cargo.toml.
+[package]
+name = "spike-fuzz-asan"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "lib.rs"
+
+[workspace]

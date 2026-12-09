@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Throwaway experiments: LLVM's Linux release archives, the fuzz nightly's AddressSanitizer
+# runtime against C++ instrumented by that LLVM, and each runner's disks and toolchains.
+name: spike-llvm
+
+on:
+  push:
+    branches: [spike/llvm]
+
+permissions: {}
+
+jobs:
+  llvm-archive:
+    name: llvm-archive (${{ matrix.asset }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            asset: Linux-X64
+            sha: c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065
+          - runner: ubuntu-26.04-arm
+            asset: Linux-ARM64
+            sha: 830ceb70edf63849ce66e97bf85310a3bf2bdd04c860a9f2fa4ef1560e290cef
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+      volumes:
+        - /mnt:/mnt
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The job's token, for `gh attestation verify`.
+      - run: bash spikes/llvm-archive.sh "$ASSET" "$SHA"
+        env:
+          ASSET: ${{ matrix.asset }}
+          SHA: ${{ matrix.sha }}
+          GH_TOKEN: ${{ github.token }}
+
+  fuzz-asan:
+    name: fuzz-asan
+    if: ${{ vars.SPIKE_FUZZ == 'on' }}
+    runs-on: ubuntu-26.04
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash spikes/fuzz-asan.sh spikes/fuzz-asan c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065
+
+  probe-unix:
+    name: probe (${{ matrix.runner }})
+    if: ${{ vars.SPIKE_PROBES == 'on' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash spikes/probe-unix.sh
+
+  probe-windows:
+    name: probe (${{ matrix.runner }})
+    if: ${{ vars.SPIKE_WINDOWS == 'on' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ./spikes/probe-windows.ps1
+        shell: pwsh

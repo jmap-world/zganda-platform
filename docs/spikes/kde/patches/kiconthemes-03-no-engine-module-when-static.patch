@@ -1,0 +1,22 @@
+diff -ruN a/kiconthemes-6.32.0/src/CMakeLists.txt b/kiconthemes-6.32.0/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-11-08 02:25:35.000000000 +1100
++++ b/src/CMakeLists.txt	2026-12-09 15:49:51.119414255 +1100
+@@ -102,7 +102,8 @@
+   DESTINATION ${KDE_INSTALL_INCLUDEDIR_KF}/KIconThemes COMPONENT Devel
+ )
+ 
+-if(NOT IOS)
++# A loadable module cannot be built from static libraries; a static build leaves it out.
++if(NOT IOS AND BUILD_SHARED_LIBS)
+     add_library(KIconEnginePlugin MODULE kiconengineplugin.cpp)
+     target_link_libraries(KIconEnginePlugin
+         PRIVATE
+@@ -113,7 +114,7 @@
+ 
+ # install in an extra directory we will add to the plugin path later just for this one engine
+ # we can overwrite the system one with that trick
+-if(NOT IOS)
++if(NOT IOS AND BUILD_SHARED_LIBS)
+     install(TARGETS KIconEnginePlugin DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/kiconthemes6/iconengines)
+ endif()
+ 

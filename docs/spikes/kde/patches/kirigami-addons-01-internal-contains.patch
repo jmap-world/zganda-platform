@@ -1,0 +1,14 @@
+diff -ruN a/kirigami-addons-1.16.2/src/components/nameutils.cpp b/kirigami-addons-1.16.2/src/components/nameutils.cpp
+--- a/src/components/nameutils.cpp	2026-12-04 02:33:27.000000000 +1100
++++ b/src/components/nameutils.cpp	2026-12-09 22:04:45.320123947 +1100
+@@ -13,7 +13,9 @@
+ 
+ #include <array>
+ 
+-bool contains(const QString &str, QChar::Script s)
++// Internal linkage: Kirigami defines a function with the same signature, and a static program
++// links both.
++static bool contains(const QString &str, QChar::Script s)
+ {
+     for (auto rune : str) {
+         if (rune.script() == s) {

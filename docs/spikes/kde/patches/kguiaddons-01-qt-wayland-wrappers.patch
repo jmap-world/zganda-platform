@@ -1,0 +1,73 @@
+diff -ruN a/kguiaddons-6.32.0/CMakeLists.txt b/kguiaddons-6.32.0/CMakeLists.txt
+--- a/CMakeLists.txt	2026-11-08 02:25:20.000000000 +1100
++++ b/CMakeLists.txt	2026-12-09 15:55:36.247311573 +1100
+@@ -64,6 +64,7 @@
+     find_package(WaylandProtocols 1.39 REQUIRED)
+     find_package(PlasmaWaylandProtocols 1.15.0 REQUIRED)
+     find_package(Qt6WaylandClient ${REQUIRED_QT_VERSION} REQUIRED CONFIG)
++    find_package(Qt6WaylandClientPrivate ${REQUIRED_QT_VERSION} REQUIRED CONFIG)
+     find_package(Wayland 1.9 REQUIRED Client)
+ endif()
+ 
+diff -ruN a/kguiaddons-6.32.0/KF6GuiAddonsConfig.cmake.in b/kguiaddons-6.32.0/KF6GuiAddonsConfig.cmake.in
+--- a/KF6GuiAddonsConfig.cmake.in	2026-11-08 02:25:20.000000000 +1100
++++ b/KF6GuiAddonsConfig.cmake.in	2026-12-09 15:55:36.247425698 +1100
+@@ -12,6 +12,7 @@
+     endif()
+     if (@WITH_WAYLAND@)
+         find_dependency(Qt6WaylandClient @REQUIRED_QT_VERSION@)
++        find_dependency(Qt6WaylandClientPrivate @REQUIRED_QT_VERSION@)
+         find_dependency(Wayland 1.9 COMPONENTS Client)
+     endif()
+ 
+diff -ruN a/kguiaddons-6.32.0/src/CMakeLists.txt b/kguiaddons-6.32.0/src/CMakeLists.txt
+--- a/src/CMakeLists.txt	2026-11-08 02:25:20.000000000 +1100
++++ b/src/CMakeLists.txt	2026-12-09 15:55:36.247614864 +1100
+@@ -91,10 +91,8 @@
+         PRIVATE_CODE
+         FILES
+             "${CMAKE_CURRENT_SOURCE_DIR}/recorder/keyboard-shortcuts-inhibit-unstable-v1.xml"
+-            "${CMAKE_CURRENT_SOURCE_DIR}/systemclipboard/wlr-data-control-unstable-v1.xml"
+             "${PLASMA_WAYLAND_PROTOCOLS_DIR}/keystate.xml"
+             "${WaylandProtocols_DATADIR}/staging/ext-data-control/ext-data-control-v1.xml"
+-            "${Wayland_DATADIR}/wayland.xml"
+     )
+     target_sources(KF6GuiAddons PRIVATE
+         recorder/waylandinhibition.cpp
+@@ -108,7 +106,9 @@
+         util/kmodifierkeyinfoprovider_wayland.h
+     )
+     target_compile_definitions(KF6GuiAddons PRIVATE WITH_WAYLAND)
+-    target_link_libraries(KF6GuiAddons PRIVATE Qt6::GuiPrivate Qt6::WaylandClient Wayland::Client)
++    # The wrappers for the core protocol and wlr-data-control come from Qt, which generates them
++    # too: a second copy collides with Qt's when both are linked into one static program.
++    target_link_libraries(KF6GuiAddons PRIVATE Qt6::GuiPrivate Qt6::WaylandClient Qt6::WaylandClientPrivate Wayland::Client)
+ endif()
+ 
+ if(WITH_X11)
+diff -ruN a/kguiaddons-6.32.0/src/systemclipboard/waylandclipboard.cpp b/kguiaddons-6.32.0/src/systemclipboard/waylandclipboard.cpp
+--- a/src/systemclipboard/waylandclipboard.cpp	2026-11-08 02:25:20.000000000 +1100
++++ b/src/systemclipboard/waylandclipboard.cpp	2026-12-09 15:55:36.247713989 +1100
+@@ -30,7 +30,7 @@
+ 
+ #include "waylandpipewriterhelper_p.h"
+ 
+-#include "qwayland-wayland.h"
++#include <QtWaylandClient/private/qwayland-wayland.h>
+ #include "qwayland-ext-data-control-v1.h"
+ 
+ using namespace std::chrono;
+diff -ruN a/kguiaddons-6.32.0/src/systemclipboard/wlrwaylandclipboard.cpp b/kguiaddons-6.32.0/src/systemclipboard/wlrwaylandclipboard.cpp
+--- a/src/systemclipboard/wlrwaylandclipboard.cpp	2026-11-08 02:25:20.000000000 +1100
++++ b/src/systemclipboard/wlrwaylandclipboard.cpp	2026-12-09 15:55:36.247817030 +1100
+@@ -25,8 +25,8 @@
+ #include <string.h>
+ #include <unistd.h>
+ 
+-#include "qwayland-wayland.h"
+-#include "qwayland-wlr-data-control-unstable-v1.h"
++#include <QtWaylandClient/private/qwayland-wayland.h>
++#include <QtWaylandClient/private/qwayland-wlr-data-control-unstable-v1.h>
+ 
+ static inline QString applicationQtXImageLiteral()
+ {

@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+[package]
+name = "crt-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+cxx = "=1.0.205"
+cxx-qt = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839" }
+cxx-qt-lib = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839", default-features = false, features = [
+  "link_qt_object_files",
+] }
+
+[build-dependencies]
+cxx-qt-build = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839", features = [
+  "link_qt_object_files",
+] }

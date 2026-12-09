@@ -15,14 +15,17 @@ state what follows from it.
 
 ## Where the evidence is
 
-The spike branches stay on `jmap-world/zganda-platform` as the evidence; they are never merged.
+The spike branches were deleted after their final trees were archived in
+[`spikes/`](spikes/README.md), one folder each, beside this record. Their workflows sit in each
+folder's `workflows/`, where GitHub does not run them. Commit names below are those of the deleted
+branches; the archive holds each branch's final state.
 The repository uses SHA-256 object names; short names below are their first seven characters.
 
 | Branch | Last commit | Workflow | Scripts | Answers |
 | --- | --- | --- | --- | --- |
-| `spike/llvm` | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | `.github/workflows/spike-llvm.yml` | `spikes/llvm-archive.sh`, `spikes/fuzz-asan.sh`, `spikes/fuzz-asan/`, `spikes/probe-unix.sh`, `spikes/probe-windows.ps1` | items 4 and 8, toolchain selection, runner disks |
-| `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `.github/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
-| `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `.github/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
+| `spike/llvm` | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | `spikes/llvm/workflows/spike-llvm.yml` | `spikes/llvm/llvm-archive.sh`, `spikes/llvm/fuzz-asan.sh`, `spikes/llvm/fuzz-asan/`, `spikes/llvm/probe-unix.sh`, `spikes/llvm/probe-windows.ps1` | items 4 and 8, toolchain selection, runner disks |
+| `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
+| `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 
@@ -63,8 +66,8 @@ Taken on these findings, all on 2026-12-09:
   patches in the KDE layer, and checked by the smoke test, because the design relies on Wayland
   window activation and on KDE's icon theming. If a port proves impossible, the developer is
   asked then. The controller's decision.
-- **The spikes ran in parallel on three branches**, and their branches stay on the remote as the
-  evidence this file cites. The controller's decision.
+- **The spikes ran in parallel on three branches**, and their final trees are archived in
+  `spikes/` as the evidence this file cites. The controller's decision.
 
 None of the findings is of the kind that stops the plan: every library linked statically, the
 fuzz nightly's ASan runtime accepts the platform's instrumented C++, QtPdf builds on Windows arm64,
@@ -457,7 +460,7 @@ archives signed? How big are they unpacked?
 **Runners.** `ubuntu-26.04` and `ubuntu-26.04-arm` in the pinned container; the macOS-ARM64
 archive on `macos-26`.
 
-**Commands.** `spike/llvm`, `spikes/llvm-archive.sh`; runs 48221777097 (`c681091`), 48222558370
+**Commands.** `spike/llvm`, `spikes/llvm/llvm-archive.sh`; runs 48221777097 (`c681091`), 48222558370
 (`9403243`) and 48223405174 (`8c645cd`).
 
 ```sh
@@ -681,7 +684,7 @@ accept a C++ static archive instrumented by LLVM 23.1.5's clang?
 61893d563 2026-12-04, LLVM 23.1.7), cargo-fuzz 0.13.2, libfuzzer-sys 0.4.13. The runtime rustc
 links is `librustc-nightly_rt.asan.a`.
 
-**Commands.** `spike/llvm`, `spikes/fuzz-asan.sh` and `spikes/fuzz-asan/`; passing in run
+**Commands.** `spike/llvm`, `spikes/llvm/fuzz-asan.sh` and `spikes/llvm/fuzz-asan/`; passing in run
 48222558370 (`9403243`). `cxx/oob.cpp` reads one element past a `std::vector<int>` of four when
 the input starts with `OOB!`; the fuzz target calls it through `extern "C"`; `fuzz/build.rs` links
 `liboob.a`, `libc++.a` and `libc++abi.a`.
@@ -722,7 +725,7 @@ one?
 
 **Runners.** `windows-2025`, `windows-11-arm`, `macos-26`.
 
-**Commands.** `spike/llvm`, `spikes/probe-windows.ps1` and `spikes/probe-unix.sh`; runs
+**Commands.** `spike/llvm`, `spikes/llvm/probe-windows.ps1` and `spikes/llvm/probe-unix.sh`; runs
 48221342046 (`ad138ca`) and 48221777097 (`c681091`).
 
 ```powershell
