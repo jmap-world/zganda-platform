@@ -9,11 +9,15 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
-import { devNull } from "node:os";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tar.bz2", ".tar.zst"] as const;
 const ONE = 1;
 const NO_SUM = "";
+/**
+ * Git reads "/dev/null" as the empty file on every platform: Git for Windows maps the name to its
+ * null device itself, and fails on Windows' own name for it, `\\.\nul`.
+ */
+const GIT_NULL_DEVICE = "/dev/null";
 
 // LLVM's `.tar.zst` archives use a window of 2^30 bytes, which a plain `zstd -d` refuses.
 const ZSTD_DECOMPRESS = "zstd -d --long=31";
@@ -162,7 +166,7 @@ const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): 
     cwd: sourceRoot,
     env: {
       GIT_CEILING_DIRECTORIES: dirname(sourceRoot),
-      GIT_CONFIG_GLOBAL: devNull,
+      GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
       GIT_CONFIG_NOSYSTEM: "1",
     },
   }).catch((error: unknown) => {
