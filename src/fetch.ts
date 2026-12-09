@@ -157,7 +157,7 @@ const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): 
       `patch ${patch.file} of \`${name}\` has sha256 ${actual}, but the pin is ${patch.sha256}; re-pin it`,
     );
   }
-  await run(["git", "apply", "-p1", path], {
+  await run(["git", "-c", "core.autocrlf=false", "apply", "-p1", path], {
     cwd: sourceRoot,
     env: { GIT_CEILING_DIRECTORIES: dirname(sourceRoot) },
   }).catch((error: unknown) => {
@@ -181,7 +181,9 @@ const applyInOrder = async (
  * Applies a component's patches to its source tree, in order. Each patch file is checked against
  * its pin first. `git apply` runs in the tree with discovery of a repository stopped at the
  * tree's parent: inside another repository's worktree it would otherwise treat the tree as a
- * subdirectory, skip the paths it does not track, and still exit with success.
+ * subdirectory, skip the paths it does not track, and still exit with success. It runs with
+ * `core.autocrlf` off, which Git for Windows turns on system-wide: on, it writes every line it
+ * patches with CRLF.
  */
 export const applyPatches = async (
   component: Readonly<Component>,

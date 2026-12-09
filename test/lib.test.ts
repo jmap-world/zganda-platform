@@ -6,6 +6,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { CryptoHasher } from "bun";
 import { join } from "node:path/posix";
+import nativePath from "node:path";
+import process from "node:process";
 import { tmpdir } from "node:os";
 
 /** What a promise rejects with; fails the test when it resolves. */
@@ -53,11 +55,12 @@ test("run refuses a command that does not exist", async () => {
 
 test("run passes the working directory and the extra environment on", async () => {
   const dir = await tempDir();
-  const out = await run(["sh", "-c", 'echo "$ZGANDA_TEST_VALUE"; pwd -P'], {
+  const script = "console.log(process.env.ZGANDA_TEST_VALUE); console.log(process.cwd());";
+  const out = await run([process.execPath, "-e", script], {
     cwd: dir,
     env: { ZGANDA_TEST_VALUE: "set" },
   });
-  expect(out).toBe(`set\n${dir}\n`);
+  expect(out).toBe(`set\n${nativePath.resolve(dir)}\n`);
 });
 
 test("sha256File returns the lowercase hex digest of a file", async () => {
