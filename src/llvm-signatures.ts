@@ -6,22 +6,20 @@ import { PLATFORMS, type PlatformId } from "./platform";
 import { RefusalError, eachInOrder, run } from "./lib";
 import { download, fetchSource } from "./fetch";
 import { file, write } from "bun";
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { Buffer } from "node:buffer";
+import { isTable } from "./toml-table";
 import { join } from "node:path/posix";
 
 /**
  * The two signatures of every LLVM release file: a detached OpenPGP signature, `<url>.sig`, made
  * with a key of the release managers, and a Sigstore bundle, `<url>.jsonl`, made by the release
  * workflow on GitHub. The sha256 pins already fix each file; the signatures show that the pinned
- * files are the ones the LLVM project released. Each platform checks the bundles of the files it
- * unpacks with `gh attestation verify`. The OpenPGP signatures are checked with `gpgv`, which is
- * installed only in the Linux container, so one Linux job checks the signature of every file of
- * the release, those of the other platforms included.
+ * files are the ones the LLVM project released. One job checks both signatures of every file
+ * the run's toolchain builds unpack, before any of them starts: `gpgv` is installed only in the
+ * Linux container. Each toolchain build then checks the sha256 and the Sigstore bundle of its own
+ * files again, before anything reads them.
  */
-
-/** The platform whose toolchain job checks the OpenPGP signature of every file of the release. */
-export const SIGNATURE_CHECKER: PlatformId = "linux-x64";
 
 /** The release keys, which Renovate does not move: a new key is added by hand. */
 export const KEYS_FILE = "pins/keys/llvm-release-keys.asc";
@@ -37,10 +35,6 @@ const SIGNER: Readonly<Record<"binaries" | "source", string>> = {
 
 const SIGNATURE_SUFFIX = ".sig";
 const BUNDLE_SUFFIX = ".jsonl";
-const ALL_KEYS: readonly AssetKey[] = [
-  "source",
-  ...Object.values(PLATFORMS).map((platform) => platform.id),
-];
 
 const ARMOR_BEGIN = "-----BEGIN PGP PUBLIC KEY BLOCK-----";
 const ARMOR_END = "-----END PGP PUBLIC KEY BLOCK-----";
@@ -61,27 +55,61 @@ export const releaseAssets = (platform: PlatformId): AssetKey[] => {
   return [platform];
 };
 
-/** The files whose OpenPGP signature a platform's toolchain build checks. */
-export const signedAssets = (platform: PlatformId): readonly AssetKey[] => {
-  if (platform === SIGNATURE_CHECKER) {
-    return ALL_KEYS;
+/** The files the toolchain builds of some platforms unpack, each once, in a fixed order. */
+export const assetsOfPlatforms = (platforms: readonly PlatformId[]): AssetKey[] =>
+  [...new Set(platforms.flatMap((platform) => releaseAssets(platform)))].toSorted();
+
+/**
+ * The platforms whose toolchain is built in this run, from the plan's toolchain entries: those
+ * with `build` true. An entry that is not one of the plan's is refused.
+ */
+export const platformsToVerify = (entries: unknown, where: string): PlatformId[] => {
+  if (!Array.isArray(entries)) {
+    throw new RefusalError(`${where} must hold the plan's toolchain entries: a list`);
   }
-  return [];
+  return entries.flatMap((entry: unknown) => {
+    const platform = Object.values(PLATFORMS).find(
+      (candidate) => isTable(entry) && candidate.id === entry["key"],
+    );
+    if (!platform || !isTable(entry) || typeof entry["build"] !== "boolean") {
+      throw new RefusalError(
+        `${where}: each toolchain entry needs a platform \`key\` and \`build\``,
+      );
+    }
+    if (!entry["build"]) {
+      return [];
+    }
+    return [platform.id];
+  });
 };
 
-/** Downloads `<url><suffix>` beside the cached file, once. */
-const fetchBeside = async (url: string, archive: string, suffix: string): Promise<string> => {
+/**
+ * Downloads `<url><suffix>` beside the cached file, once. The download goes to a `.part` file,
+ * removed if the download fails, so that a later run never takes half a file for a signature.
+ */
+export const fetchBeside = async (
+  url: string,
+  archive: string,
+  suffix: string,
+): Promise<string> => {
   const path = `${archive}${suffix}`;
-  if (!(await file(path).exists())) {
-    await download(`${url}${suffix}`, `${path}.part`);
-    await rename(`${path}.part`, path);
+  if (await file(path).exists()) {
+    return path;
   }
+  const part = `${path}.part`;
+  try {
+    await download(`${url}${suffix}`, part);
+  } catch (error) {
+    await rm(part, { force: true });
+    throw error;
+  }
+  await rename(part, path);
   return path;
 };
 
 /**
- * Downloads into the cache every file of the release a platform's toolchain build needs, each
- * checked against its pin, with the bundles and signatures it checks, and returns their paths.
+ * Downloads into the cache every file of the release a platform's toolchain build unpacks, each
+ * checked against its pin, with its Sigstore bundle, and returns their paths.
  */
 export const fetchRelease = async (
   llvm: Component,
@@ -89,20 +117,11 @@ export const fetchRelease = async (
   cache: string,
 ): Promise<string[]> => {
   const fetched: string[] = [];
-  const bundled = releaseAssets(platform);
-  const keys = [...new Set([...bundled, ...signedAssets(platform)])];
   await eachInOrder(
-    keys.map((key) => ({ key })),
+    releaseAssets(platform).map((key) => ({ key })),
     async ({ key }: Readonly<{ key: AssetKey }>) => {
       const archive = await fetchSource(llvm, key, cache);
-      const { url } = sourceOf(llvm, key);
-      fetched.push(archive);
-      if (bundled.includes(key)) {
-        fetched.push(await fetchBeside(url, archive, BUNDLE_SUFFIX));
-      }
-      if (signedAssets(platform).includes(key)) {
-        fetched.push(await fetchBeside(url, archive, SIGNATURE_SUFFIX));
-      }
+      fetched.push(archive, await fetchBeside(sourceOf(llvm, key).url, archive, BUNDLE_SUFFIX));
     },
   );
   return fetched;
@@ -153,7 +172,7 @@ export const dearmor = (armored: string): Uint8Array => {
   return Buffer.concat(blocks.map((block) => Buffer.from(block, "base64")));
 };
 
-/** Where `verifyRelease` reads the files and keys, and writes the binary keyring. */
+/** Where the release's files are cached, and where the keys are read and the keyring written. */
 export interface VerifyPaths {
   readonly cache: string;
   readonly repoRoot: string;
@@ -203,32 +222,65 @@ const verifySignature = async (archive: string, keyring: string): Promise<void> 
 };
 
 /**
- * Refuses the release unless the Sigstore bundle of every file the platform unpacks, and the
- * OpenPGP signature of every file the platform checks, are good. The files must be in the cache.
+ * Refuses the files a platform's toolchain build unpacks unless each matches its pin and its
+ * Sigstore bundle. A file or bundle not yet in the cache is downloaded first. This runs before
+ * anything reads the files.
  */
-export const verifyRelease = async (
+export const verifyBundles = async (
   llvm: Component,
   platform: PlatformId,
-  paths: VerifyPaths,
+  cache: string,
 ): Promise<void> => {
   await eachInOrder(
     releaseAssets(platform).map((key) => ({ key })),
     async ({ key }: Readonly<{ key: AssetKey }>) => {
-      await verifyBundle(await fetchSource(llvm, key, paths.cache), key);
+      const archive = await fetchSource(llvm, key, cache);
+      await fetchBeside(sourceOf(llvm, key).url, archive, BUNDLE_SUFFIX);
+      await verifyBundle(archive, key);
     },
   );
-  const signed = signedAssets(platform);
-  if (signed.length === NONE) {
-    return;
-  }
+};
+
+/** Writes the binary keyring `gpgv` reads, from the armoured keys file, and returns its path. */
+const writeKeyring = async (paths: VerifyPaths): Promise<string> => {
   await mkdir(paths.scratch, { recursive: true });
   const keyring = join(paths.scratch, "llvm-release-keys.gpg");
   const armored = await file(join(paths.repoRoot, KEYS_FILE)).text();
   await write(keyring, dearmor(armored));
+  return keyring;
+};
+
+/**
+ * Refuses the release unless every file the toolchain builds of `platforms` unpack matches its
+ * pin, its Sigstore bundle and its OpenPGP signature. Each file is downloaded, checked and
+ * deleted in turn, with its signatures, so that the cache never holds more than one: together
+ * they are several gigabytes. Returns one line per file checked.
+ */
+export const verifyReleases = async (
+  llvm: Component,
+  platforms: readonly PlatformId[],
+  paths: VerifyPaths,
+): Promise<string[]> => {
+  const keyring = await writeKeyring(paths);
+  const checked: string[] = [];
   await eachInOrder(
-    signed.map((key) => ({ key })),
+    assetsOfPlatforms(platforms).map((key) => ({ key })),
     async ({ key }: Readonly<{ key: AssetKey }>) => {
-      await verifySignature(await fetchSource(llvm, key, paths.cache), keyring);
+      const archive = await fetchSource(llvm, key, paths.cache);
+      const { url } = sourceOf(llvm, key);
+      const signatures = [
+        await fetchBeside(url, archive, BUNDLE_SUFFIX),
+        await fetchBeside(url, archive, SIGNATURE_SUFFIX),
+      ];
+      await verifyBundle(archive, key);
+      await verifySignature(archive, keyring);
+      await Promise.all(
+        [archive, ...signatures].map(async (path) => {
+          await rm(path, { force: true });
+        }),
+      );
+      checked.push(`${key}: ${url}`);
     },
   );
+  return checked;
 };

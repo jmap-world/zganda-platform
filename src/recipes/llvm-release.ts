@@ -4,8 +4,8 @@
 import { type BuildContext, type Step, baseEnv, compiledOf } from "./common";
 import { type Os, PLATFORMS, type PlatformId } from "../platform";
 import { RefusalError, run } from "../lib";
+import { basename, dirname, join } from "node:path/posix";
 import { cp, lstat, mkdir, readlink, rm, symlink } from "node:fs/promises";
-import { dirname, join } from "node:path/posix";
 import { TOOLCHAIN_DIR } from "../toolchain";
 import { isUniversalFile } from "../checks/binary-format";
 import { sourceTopOf } from "../crt";
@@ -21,7 +21,7 @@ import { walkTree } from "../tree";
  */
 
 /** The programs the builds and the checks run, out of the release's `bin/`, by system. */
-const TOOLS: Readonly<Record<Os, readonly string[]>> = {
+export const TOOLS: Readonly<Record<Os, readonly string[]>> = {
   linux: [
     "clang",
     "clang++",
@@ -57,6 +57,12 @@ export const LINUX_TRIPLES: Readonly<Partial<Record<PlatformId, string>>> = {
 
 /** The archives of the C++ runtime that the Linux build installs, in `lib/<triple>/`. */
 export const RUNTIME_ARCHIVES = ["libc++.a", "libc++abi.a", "libunwind.a"] as const;
+
+/**
+ * Files of clang's resource directory the layer leaves out, by name. Scudo's shared allocator is
+ * not built with the platform's hardening, and nothing here builds with `-fsanitize=scudo`.
+ */
+const LEFT_OUT = new Set(["libclang_rt.scudo_standalone.so"]);
 
 const MAX_LINKS = 8;
 const LAST = -1;
@@ -155,9 +161,22 @@ const thinUniversal = async (lipo: string, dir: string): Promise<void> => {
   );
 };
 
+/** Deletes every file under `dir` whose name `LEFT_OUT` lists. */
+const removeLeftOut = async (dir: string): Promise<void> => {
+  const entries = await walkTree(dir);
+  await Promise.all(
+    entries
+      .filter(({ path }) => LEFT_OUT.has(basename(path)))
+      .map(async ({ path }) => {
+        await rm(join(dir, path));
+      }),
+  );
+};
+
 /**
  * Copies the release's files the layer holds from the unpacked archive `release` into `root`: the
- * system's programs, and off Windows clang's resource directory, with its sanitizer runtimes,
+ * system's programs, and off Windows clang's resource directory, with its sanitizer runtimes
+ * but those `LEFT_OUT` names,
  * and on macOS `lib/libLTO.dylib`, which ld64 loads to read the bitcode of this LLVM.
  */
 export const installRelease = async (
@@ -174,6 +193,7 @@ export const installRelease = async (
     recursive: true,
     verbatimSymlinks: true,
   });
+  await removeLeftOut(join(root, "lib", "clang"));
   if (os === "macos") {
     await cp(join(release, "lib", "libLTO.dylib"), join(root, "lib", "libLTO.dylib"), {
       dereference: true,
@@ -215,11 +235,18 @@ const RUNTIME_OPTIONS = [
 ];
 
 /**
+ * The archive libc++ always builds and installs beside its own, which only
+ * `-fexperimental-library` links, and no build here passes it: the layer leaves it out.
+ */
+const EXPERIMENTAL_ARCHIVE = "libc++experimental.a";
+
+/**
  * Builds and installs the C++ runtime on Linux, from the llvm-project source the hooks unpacked,
  * with the toolchain's clang, into the toolchain's directory. CMake's per-configuration flags,
  * such as `-O3` for Release, are set empty. The compilers are taken as working without CMake's
  * test link, as LLVM's own build of its runtimes does: before libc++ exists, a C++ program
- * cannot link. On macOS and Windows the layer holds the release's files alone.
+ * cannot link. libc++'s experimental archive is deleted once installed. On macOS and Windows
+ * the layer holds the release's files alone.
  */
 export const llvmRelease = (ctx: BuildContext): Step[] => {
   const compiled = compiledOf(ctx, "llvm-release");
@@ -258,5 +285,15 @@ export const llvmRelease = (ctx: BuildContext): Step[] => {
     { cmd: configure, cwd: build, env },
     { cmd: ["cmake", "--build", build, "--parallel", String(ctx.jobs)], cwd: build, env },
     { cmd: ["cmake", "--install", build], cwd: build, env },
+    {
+      cmd: [
+        "cmake",
+        "-E",
+        "rm",
+        join(ctx.prefix, TOOLCHAIN_DIR, "lib", tripleOf(variant.platform), EXPERIMENTAL_ARCHIVE),
+      ],
+      cwd: build,
+      env,
+    },
   ];
 };

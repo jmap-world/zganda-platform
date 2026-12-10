@@ -1171,8 +1171,9 @@ export function compareNeeds(found: string[], expected: string[]): { extra: stri
 - [ ] **Step 3: Implement.**
   - `src/build.ts layer` runs `checkHardening` on every executable and shared library the layer
     adds, and fails on any finding (spec §5.2: every published binary is checked). It passes over
-  only the files that `BUILD_TIME_ONLY` (`src/checks/build-time.ts`) names for the layer: the
-  toolchain layer's prebuilt LLVM tools and shared sanitizer runtimes. A binary a later task
+  only the files that `buildTimeOnly` (`src/checks/build-time.ts`) names for the layer and
+  platform, each by its exact path: the toolchain layer's prebuilt LLVM tools and shared
+  sanitizer runtimes. A binary a later task
   compiles into any layer must not match that list.
   - In `checks.yml`, each job gets `llvm-readobj` by fetching the pinned LLVM asset of its
     platform with `fetchSource`, cached by its `sha256` with `actions/cache`. LLVM's version stays
@@ -1241,8 +1242,11 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
     detached OpenPGP signature (`<asset url>.sig`) against `pins/keys/llvm-release-keys.asc`,
     and its Sigstore bundle (`<asset url>.jsonl`) with `gh attestation verify <archive> --repo
     llvm/llvm-project --bundle <bundle> --signer-workflow
-    llvm/llvm-project/.github/workflows/release-binaries.yml`. Either failing is a
-    `RefusalError`. It unpacks the archive (`zstd -d --long=31`, Task 7) and copies only the
+    llvm/llvm-project/.github/workflows/release-binaries.yml` (the source tarball's signer is
+    `release-sources.yml`). Either failing is a `RefusalError`. The `verify-llvm` job of
+    `build.yml` checks both for every file the run's toolchain jobs unpack, and every toolchain
+    job needs it. Each toolchain job checks its own files' sha256 and Sigstore bundle again,
+    in the `beforePrepare` hook, before anything reads them. It unpacks the archive (`zstd -d --long=31`, Task 7) and copies only the
     files listed above into the prefix.
   - On Linux it then builds libc++, libc++abi and libunwind from the verified `llvm-project`
     source with the release's own clang: `cmake -S runtimes

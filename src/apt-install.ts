@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { Environment, LayerName } from "./pins";
+import type { AptJob, Environment } from "./pins";
 import { RefusalError, eachInOrder, run } from "./lib";
 
 /**
@@ -13,10 +13,10 @@ import { RefusalError, eachInOrder, run } from "./lib";
 
 const NONE = 0;
 
-/** The `[[apt]]` packages a job installs: those whose `jobs` include the layer, or all of them. */
-export const aptPackagesOf = (env: Readonly<Environment>, layer?: LayerName): string[] =>
+/** The `[[apt]]` packages a job installs: those whose `jobs` include it, or all of them. */
+export const aptPackagesOf = (env: Readonly<Environment>, job?: AptJob): string[] =>
   env.apt
-    .filter((entry) => typeof layer !== "string" || entry.jobs.includes(layer))
+    .filter((entry) => typeof job !== "string" || entry.jobs.includes(job))
     .map((entry) => entry.name);
 
 /** The commands that install the packages, in order; an empty list is refused. */

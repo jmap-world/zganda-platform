@@ -136,10 +136,10 @@ jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "
 name = "zstd"
 jobs = ["toolchain"]
 
-# LLVM's signatures.
+# LLVM's OpenPGP signatures, checked once for every toolchain job.
 [[apt]]
 name = "gpgv"
-jobs = ["toolchain"]
+jobs = ["verify-llvm"]
 
 # glibc's headers and start files, the start files clang finds through the GCC installation,
 # and the kernel headers: every job compiles or links.

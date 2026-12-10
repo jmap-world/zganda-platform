@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { BuildContext, FlagsView } from "../recipes";
-import type { LayerName } from "../pins";
+import type { Component, LayerName } from "../pins";
 import { TOOLCHAIN_HOOK } from "./toolchain";
 import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
@@ -15,8 +15,20 @@ export interface PackContext {
   readonly toolchain?: Toolchain;
 }
 
+/** Where a component is about to be fetched from and built for, before anything reads it. */
+export interface PrepareContext {
+  /** The variant the layer is built as; undefined for a layer of every platform. */
+  readonly variant: Variant | undefined;
+  readonly cache: string;
+}
+
 /** The work a layer does around its recipes, which no build system does for it. */
 export interface LayerHook {
+  /**
+   * Runs before a component's source is fetched from the cache and unpacked: a check that must
+   * pass before anything reads the archive.
+   */
+  readonly beforePrepare?: (component: Component, ctx: PrepareContext) => Promise<void>;
   /** Runs once a component's source is unpacked and patched, before anything is configured. */
   readonly beforeComponent?: (ctx: BuildContext) => Promise<void>;
   /** Runs once a component is installed, while its build tree still exists. */

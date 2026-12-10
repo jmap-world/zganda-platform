@@ -11,12 +11,17 @@ import { RefusalError } from "../src/lib";
 import { file } from "bun";
 import { finish } from "../src/build-finish";
 import { hostToolchain } from "./host-toolchain";
+import { readPins } from "../src/pins";
 import { tmpdir } from "node:os";
 
 const made = await mkdtemp(join(tmpdir(), "build-finish-test-"));
 const root = await realpath(made);
 const set = hostFixtureSet();
 const toolchain = await hostToolchain();
+const PINS = await readPins("pins", { forBuild: true });
+/** The toolchain layer's components: LLVM's release, which its build-time-only files come from. */
+const LLVM = PINS.filter((component) => component.build === "llvm-release");
+const TOOLCHAIN_LAYER = { components: LLVM, name: "toolchain" } as const;
 const EPOCH = 0;
 const JOBS = 1;
 
@@ -64,32 +69,32 @@ const buildInstalling = async (fixture: string, path = `bin/${fixture}`): Promis
 test("a binary the last hook adds is checked like any other", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`);
-  const error = await rejection(finish(build, "toolchain", new Map()));
+  const error = await rejection(finish(build, TOOLCHAIN_LAYER, new Map()));
   expect(error).toBeInstanceOf(RefusalError);
   expect(String(error)).toContain(`bin/no-${check}${set.suffix} (${check})`);
 });
 
 test("a hardened binary the last hook adds is accepted", async () => {
   const build = await buildInstalling("hardened");
-  await finish(build, "toolchain", new Map());
+  await finish(build, TOOLCHAIN_LAYER, new Map());
   const installed = file(join(build.prefix, "bin", `hardened${set.suffix}`));
   expect(await installed.exists()).toBe(true);
 });
 
-/** A tool of the toolchain layer that `BUILD_TIME_ONLY` names on every platform, with `.exe`. */
+/** A tool of the toolchain layer that the build-time-only list names on every platform. */
 const LISTED_TOOL = "toolchain/bin/llvm-readobj";
 
 test("a build-time-only file of the toolchain layer is not checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
-  await finish(build, "toolchain", new Map());
+  await finish(build, TOOLCHAIN_LAYER, new Map());
   expect(await file(join(build.prefix, `${LISTED_TOOL}${set.suffix}`)).exists()).toBe(true);
 });
 
 test("the same path in another layer is checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
-  const error = await rejection(finish(build, "base", new Map()));
+  const error = await rejection(finish(build, { components: LLVM, name: "base" }, new Map()));
   expect(error).toBeInstanceOf(RefusalError);
   expect(String(error)).toContain(`${LISTED_TOOL}${set.suffix} (${check})`);
 });
@@ -97,7 +102,7 @@ test("the same path in another layer is checked", async () => {
 test("a binary of the toolchain layer that the list does not name is checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, "toolchain/bin/unlisted");
-  const error = await rejection(finish(build, "toolchain", new Map()));
+  const error = await rejection(finish(build, TOOLCHAIN_LAYER, new Map()));
   expect(error).toBeInstanceOf(RefusalError);
   expect(String(error)).toContain(`toolchain/bin/unlisted${set.suffix} (${check})`);
 });

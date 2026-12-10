@@ -2,15 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Component, readPins } from "../src/pins";
-import { CryptoHasher, file, write } from "bun";
-import {
-  KEYS_FILE,
-  SIGNATURE_CHECKER,
-  dearmor,
-  releaseAssets,
-  signedAssets,
-} from "../src/llvm-signatures";
 import { afterAll, describe, expect, test } from "bun:test";
+import { file, write } from "bun";
 import { installRelease, llvmRelease, runtimeFlags } from "../src/recipes/llvm-release";
 import { lstat, mkdir, mkdtemp, readlink, rm, symlink } from "node:fs/promises";
 import { contextOf } from "./recipe-support";
@@ -37,38 +30,6 @@ if (!found) {
 }
 const LLVM: Component = found;
 
-/** The sha256 of `gpg --dearmor < pins/keys/llvm-release-keys.asc`. */
-const DEARMORED_SHA256 = "8c00e9c6d0f747736e83b5ee4b86349c7167d3d6cba88d41a6560c93d7b0dd1b";
-
-test("dearmor gives the binary keyring gpg gives", async () => {
-  const keyring = dearmor(await file(KEYS_FILE).text());
-  expect(new CryptoHasher("sha256").update(keyring).digest("hex")).toBe(DEARMORED_SHA256);
-});
-
-test("dearmor refuses text without a key block", () => {
-  expect(() => dearmor("no keys here\n")).toThrow("no armoured public key block");
-});
-
-test("Linux unpacks its archive and the source, the others their archive", () => {
-  expect(releaseAssets("linux-arm64")).toEqual(["linux-arm64", "source"]);
-  expect(releaseAssets("macos-arm64")).toEqual(["macos-arm64"]);
-  expect(releaseAssets("windows-x64")).toEqual(["windows-x64"]);
-});
-
-test("one Linux platform checks the OpenPGP signature of every file", () => {
-  expect(SIGNATURE_CHECKER).toBe("linux-x64");
-  expect(signedAssets("linux-x64")).toEqual([
-    "source",
-    "linux-arm64",
-    "linux-x64",
-    "macos-arm64",
-    "windows-arm64",
-    "windows-x64",
-  ]);
-  expect(signedAssets("linux-arm64")).toEqual([]);
-  expect(signedAssets("windows-arm64")).toEqual([]);
-});
-
 test("the runtime is compiled without ThinLTO, and with -fPIC from CMake", () => {
   expect(runtimeFlags(["-O2", "-flto=thin", "-fPIE", "-fcf-protection=full"])).toEqual([
     "-O2",
@@ -78,6 +39,7 @@ test("the runtime is compiled without ThinLTO, and with -fPIC from CMake", () =>
 
 const START = 0;
 const BUILD_WORDS = 3;
+const LAST = -1;
 
 /** The command of each step of a recipe, in order. */
 const commandsOf = (steps: readonly Readonly<{ cmd: readonly string[] }>[]): string[][] =>
@@ -113,6 +75,16 @@ describe("the llvm-release recipe", () => {
     expect(asm).not.toContain("-flto");
     expect(build.slice(START, BUILD_WORDS)).toEqual(["cmake", "--build", ctx.build]);
     expect(install).toEqual(["cmake", "--install", ctx.build]);
+  });
+
+  test("deletes libc++'s experimental archive once installed", () => {
+    const steps = llvmRelease(contextOf(LINUX, LLVM));
+    expect(commandsOf(steps).at(LAST)).toEqual([
+      "cmake",
+      "-E",
+      "rm",
+      "/deps/toolchain/lib/x86_64-unknown-linux-gnu/libc++experimental.a",
+    ]);
   });
 
   test("builds nothing on macOS, which uses the system's libc++", () => {
@@ -152,7 +124,12 @@ const LINKS: Readonly<Record<string, string>> = {
 };
 const FILES = ["clang-23", "lld", "llvm-ar", "llvm-nm", "llvm-readobj", "llvm-objcopy"];
 
-/** A release's `bin/` with the files and links of `FILES` and `LINKS`, and a resource header. */
+const RUNTIME_DIR = "lib/clang/23/lib/x86_64-unknown-linux-gnu";
+
+/**
+ * A release's `bin/` with the files and links of `FILES` and `LINKS`, a resource header, and two
+ * shared sanitizer runtimes.
+ */
 const fakeRelease = async (release: string): Promise<void> => {
   await mkdir(join(release, "bin"), { recursive: true });
   await Promise.all([
@@ -164,6 +141,9 @@ const fakeRelease = async (release: string): Promise<void> => {
       await symlink(target, join(release, "bin", name));
     }),
     write(join(release, "lib", "clang", "23", "include", "stddef.h"), "header"),
+    ...["libclang_rt.asan.so", "libclang_rt.scudo_standalone.so"].map(async (name) => {
+      await write(join(release, RUNTIME_DIR, name), name);
+    }),
   ]);
 };
 
@@ -197,5 +177,11 @@ describe.skipIf(process.platform === "win32")("installRelease", () => {
     expect(await file(join(layer, "bin", "clang-cpp")).exists()).toBe(false);
     const header = join(layer, "lib", "clang", "23", "include", "stddef.h");
     expect(await file(header).text()).toBe("header");
+  });
+
+  test("leaves out Scudo's shared allocator, and keeps the other runtimes", async () => {
+    const runtimes = join(await installed(), RUNTIME_DIR);
+    expect(await file(join(runtimes, "libclang_rt.asan.so")).exists()).toBe(true);
+    expect(await file(join(runtimes, "libclang_rt.scudo_standalone.so")).exists()).toBe(false);
   });
 });

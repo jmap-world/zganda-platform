@@ -8,11 +8,13 @@ import { RefusalError, eachInOrder, messageOf, run } from "./lib";
 import { type Variant, hostPlatform, variantById } from "./platform";
 import { aptInstall, aptPackagesOf } from "./apt-install";
 import { assetKeyOf, layerComponents } from "./build-steps";
+import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
 import { patternOf, readBelow, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { buildPathsOf } from "./build-paths";
-import { fetchRelease } from "./llvm-signatures";
 import { fetchSource } from "./fetch";
+import { file } from "bun";
+import { join } from "node:path/posix";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
@@ -30,6 +32,7 @@ const USAGE = [
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts pattern <below.json>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
+  "       bun src/job.ts verify-llvm <toolchain entries.json> [--cache <dir>]",
 ].join("\n");
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
@@ -37,12 +40,15 @@ const NONE = 0;
 const ONE = 1;
 const TWO = 2;
 
-/** The `[[apt]]` packages of the layer named, or every one of them. */
-const packagesOf = (env: Readonly<Environment>, layer?: string): string[] => {
-  if (typeof layer !== "string") {
+/** The `[[apt]]` packages of the job named, a layer or another, or every one of them. */
+const packagesOf = (env: Readonly<Environment>, job?: string): string[] => {
+  if (typeof job !== "string") {
     return aptPackagesOf(env);
   }
-  return aptPackagesOf(env, layerNameOf(layer));
+  if (job === "smoke" || job === "verify-llvm") {
+    return aptPackagesOf(env, job);
+  }
+  return aptPackagesOf(env, layerNameOf(job));
 };
 
 /**
@@ -99,8 +105,7 @@ const fetchRequestOf = (args: readonly string[]): FetchRequest => {
 
 /**
  * Downloads one component's files into the cache: its source, or the platform's asset. LLVM's
- * release also brings the files the toolchain build checks its signatures with, and on Linux its
- * source.
+ * release also brings the Sigstore bundles the toolchain build checks, and on Linux its source.
  */
 const fetchComponent = async (
   component: Readonly<Component>,
@@ -130,6 +135,41 @@ const fetchLayer = async (args: readonly string[]): Promise<string> => {
     fetched.push(...(await fetchComponent(component, cache, built)));
   });
   return fetched.join("\n");
+};
+
+/** The component built as LLVM's release: the toolchain. */
+const llvmComponent = async (): Promise<Component> => {
+  const pins = await readPins("pins", { forBuild: true });
+  const llvm = pins.find((component) => component.build === "llvm-release");
+  if (!llvm) {
+    throw new RefusalError("no component of pins/ is built as `llvm-release`");
+  }
+  return llvm;
+};
+
+/**
+ * Checks the OpenPGP signature and the Sigstore bundle of every LLVM release file that the
+ * toolchain entries built in this run unpack, before any of them starts.
+ */
+const verifyLlvm = async (args: readonly string[]): Promise<string> => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args: [...args],
+    options: { cache: { type: "string" } },
+  });
+  const [entriesFile = "", ...rest] = positionals;
+  if (entriesFile === "" || rest.length > NONE) {
+    throw new RefusalError(USAGE);
+  }
+  const platforms = platformsToVerify(JSON.parse(await file(entriesFile).text()), entriesFile);
+  const llvm = await llvmComponent();
+  const cache = values.cache ?? "build/sources";
+  const checked = await verifyReleases(llvm, platforms, {
+    cache,
+    repoRoot: ".",
+    scratch: join(cache, "keys"),
+  });
+  return checked.join("\n");
 };
 
 /** Refuses arguments that do not fit a command, with the usage of every command. */
@@ -170,6 +210,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     const [below = "", artifacts = ""] = args;
     const unpacked = await unpackBelow(below, artifacts, buildPathsOf(hostPlatform()).prefix);
     return unpacked;
+  },
+  "verify-llvm": async (args) => {
+    const checked = await verifyLlvm(args);
+    return checked;
   },
 };
 

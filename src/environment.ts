@@ -37,9 +37,15 @@ export interface Tool extends Source {
  * A package installed with apt in the Linux container. It has no version: apt installs what the
  * pinned image's archive offers, and each job reads and records what it installed.
  */
+/**
+ * A job of the Linux container that installs apt packages: a layer's build, the smoke test, or
+ * the check of LLVM's release signatures that runs before every toolchain build.
+ */
+export type AptJob = LayerName | "smoke" | "verify-llvm";
+
 export interface AptPackage {
   readonly name: string;
-  readonly jobs: readonly (LayerName | "smoke")[];
+  readonly jobs: readonly AptJob[];
 }
 
 /** A document schema the tests validate against. */
@@ -60,7 +66,7 @@ export interface Environment {
 }
 
 const layerOf = oneOf(LAYER_NAMES, "layer");
-const aptJobOf = oneOf([...CONTAINER_LAYERS, "smoke"], "apt job");
+const aptJobOf = oneOf([...CONTAINER_LAYERS, "smoke", "verify-llvm"], "apt job");
 const CONTAINER = /^[^\s@]+@sha256:[0-9a-f]{64}$/u;
 const NO_TIME = 0;
 const NONE = 0;

@@ -40,21 +40,32 @@ A grant lives in a tool's configuration with its reason, and here.
   equals `linux_container`, and Renovate moves all copies in one group ("Linux container").
   Granted by the developer on 2026-12-10.
 - The layer binary hardening check (`src/checks/layer-binaries.ts`) skips the files that
-  `BUILD_TIME_ONLY` in `src/checks/build-time.ts` names. Each entry names one layer and one
-  exact path or one narrow pattern, and gives its reason. Today every entry is for the
-  `toolchain` layer:
-  - the programs it copies from LLVM's release `bin/`;
-  - the shared `libclang_rt.*.so` sanitizer runtimes on Linux;
-  - the `libclang_rt.*_osx_dynamic.dylib` runtimes on macOS.
+  `buildTimeOnly` in `src/checks/build-time.ts` names. Each entry names one layer and one exact
+  path, for one platform, and gives its reason. Today every entry is for the `toolchain` layer:
+  - the programs it copies from LLVM's release `bin/`, taken from the recipe's per-system
+    `TOOLS` list, so that the list names only what the platform ships;
+  - the shared sanitizer runtimes of the Linux release: `libclang_rt.{asan,dyndd,hwasan,
+    hwasan_aliases,memprof,nsan,tsan,ubsan_minimal,ubsan_standalone}.so` on x64, and
+    `libclang_rt.{asan,hwasan,tsan,ubsan_minimal,ubsan_standalone}.so` on arm64;
+  - the eight `libclang_rt.{asan,lsan,rtsan,stats,tsan,tysan,ubsan_minimal,ubsan}_osx_dynamic.dylib`
+    of the macOS release.
 
   These are LLVM's prebuilt release files, unchanged. They run only while code is built or
   tested, never ship in an application, and do not meet the platform's flags (no CET, fortify,
-  stack protector, BIND_NOW or Control Flow Guard, depending on platform). They are guaranteed
-  instead by the release's OpenPGP signature (gpgv) and Sigstore bundle (`gh attestation
-  verify`), which the toolchain build checks before it copies them. Everything else is checked
-  in every layer, including the same paths in other layers and every toolchain file the list
-  does not name. That covers the libc++, libc++abi and libunwind archives and the C start objects
-  the toolchain layer compiles itself; their marks and stack protector are also checked member
-  by member by `checkMarks` in `src/checks/llvm.ts`. The developer decided on 2026-12-10 that
-  the check covers binaries that can ship in an application. Revisit if the toolchain is ever
-  built from source with the platform's flags.
+  stack protector, BIND_NOW or Control Flow Guard, depending on platform). Their guarantee is
+  the release's OpenPGP signature (gpgv) and Sigstore bundle (`gh attestation verify`). The
+  `verify-llvm` job checks both, for every file the run's toolchain jobs unpack, before any of
+  them starts. Each toolchain job then checks its own files' sha256 and Sigstore bundle again
+  before anything reads them.
+
+  `libclang_rt.scudo_standalone.so` is not on the list: the layer leaves it out, since nothing
+  builds with `-fsanitize=scudo`. libc++'s `libc++experimental.a`, which libc++ 23 always builds
+  and only `-fexperimental-library` links, is deleted after the runtime is installed.
+
+  Everything else is checked in every layer, including the same paths in other layers and every
+  toolchain file the list does not name. That covers the libc++, libc++abi and libunwind
+  archives, the C start objects the toolchain layer compiles itself, and libLTO. The marks and
+  the stack protector of the archives and start objects are also checked member by member by
+  `checkMarks` in `src/checks/llvm.ts`. The developer decided on 2026-12-10 that the check
+  covers binaries that can ship in an application, and that the list names exact files.
+  Revisit if the toolchain is ever built from source with the platform's flags.
