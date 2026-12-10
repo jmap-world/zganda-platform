@@ -138,6 +138,20 @@ export const unpackSource = async (archive: string, dest: string): Promise<strin
   return top;
 };
 
+/**
+ * Unpacks one file of an archive into `dest` and returns its path. `member` is the file's path
+ * inside the archive, top-level directory included.
+ */
+export const unpackMember = async (
+  archive: string,
+  member: string,
+  dest: string,
+): Promise<string> => {
+  await mkdir(dest, { recursive: true });
+  await run(["tar", "-C", dest, ...compressionOf(archive), "-xf", archive, member]);
+  return join(dest, member);
+};
+
 interface PatchTarget {
   readonly name: string;
   readonly sourceRoot: string;

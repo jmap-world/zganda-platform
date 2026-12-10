@@ -64,6 +64,7 @@ record="$out/build.txt"
   echo "compiler: $CC"
   [[ -z "${SDKROOT:-}" ]] || echo "SDKROOT: $SDKROOT"
   "$CC" --version | head -n 1
+  [[ ! -s "$flags_dir/crt.txt" ]] || cat "$flags_dir/crt.txt"
   echo
 } >"$record"
 
@@ -99,6 +100,12 @@ for removal in "${removals[@]}"; do
   build "no-$check" ${kept_c[@]+"${kept_c[@]}"} ${extra[@]+"${extra[@]}"} hello.c \
     ${kept_ld[@]+"${kept_ld[@]}"}
 done
+
+# A program of this file alone, with branch protection, on which the reading of the BTI and PAC
+# property is tested: glibc's start files carry no such property, so no other fixture has it.
+if [[ "$(uname -s)-$(uname -m)" == Linux-aarch64 ]]; then
+  build bti-start -O2 -mbranch-protection=standard -nostdlib -static -fuse-ld=lld bti-start.c
+fi
 
 # MH_PIE is bit 0x200000 of the little-endian flags word at offset 24 of a 64-bit Mach-O header,
 # so it is bit 0x20 of the byte at offset 26. Clearing it breaks the code signature, which the

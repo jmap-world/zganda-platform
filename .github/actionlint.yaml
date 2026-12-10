@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# GitHub's Ubuntu 26.04 arm64 runner, which actionlint 1.7.12 does not yet know (macos-26 it
-# does), so actionlint would report the label as unknown. Remove this once actionlint knows it.
+# GitHub's Ubuntu 26.04 runners, x64 and arm64, which actionlint 1.7.12 does not yet know
+# (macos-26 it does), so actionlint would report the labels as unknown. Remove each once
+# actionlint knows it.
 self-hosted-runner:
   labels:
+    - ubuntu-26.04
     - ubuntu-26.04-arm
