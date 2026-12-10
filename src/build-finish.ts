@@ -124,13 +124,13 @@ const refuseCompiledPaths = (scope: ExceptionScope, found: readonly BuildPath[])
   for (const { file, needle } of tolerated) {
     process.stdout.write(`tolerated: ${file} holds ${needle}, which it relocates at run time\n`);
   }
+  refuseBuildPaths(layer, refused);
   if (unused.length > NONE) {
-    const named = unused.map((entry) => `${entry.text} in ${entry.files.join(", ")}`).join("; ");
+    const named = unused.map((entry) => `${entry.text} in ${entry.file}`).join("; ");
     throw new RefusalError(
-      `layer \`${layer}\` built for ${scope.os} holds no binary that matches these compiled-path exceptions: ${named}; remove them from COMPILED_PATH_EXCEPTIONS`,
+      `layer \`${layer}\` built for ${scope.os} holds no match for these compiled-path exceptions: ${named}; remove them from COMPILED_PATH_EXCEPTIONS`,
     );
   }
-  refuseBuildPaths(layer, refused);
 };
 
 /** What the checks of a layer's binaries are given. */

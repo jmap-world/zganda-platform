@@ -122,11 +122,17 @@ const covers = (
   exception.files.includes(found.file) &&
   exception.text.replace(PREFIX, where.prefix) === found.needle;
 
+/** A listed string in a listed file that the build did not find there. */
+export interface UnusedException {
+  readonly file: string;
+  readonly text: string;
+}
+
 /**
- * The strings found, split into those an exception covers and those it does not, and the
- * exceptions of the build's layer, operating system and components that covered nothing: a
- * program that no longer holds the string, or was renamed, leaves its entry behind, and the list
- * would go stale.
+ * The strings found, split into those an exception covers and those it does not, and each file
+ * of an exception of the build's layer, operating system and components in which its string was
+ * not found: a program that no longer holds the string, or was renamed, leaves its entry behind,
+ * and the list would go stale.
  */
 export const splitByExceptions = (
   found: readonly BuildPath[],
@@ -135,21 +141,26 @@ export const splitByExceptions = (
 ): Readonly<{
   refused: BuildPath[];
   tolerated: BuildPath[];
-  unused: CompiledPathException[];
+  unused: UnusedException[];
 }> => {
   const isCovered = (entry: BuildPath): boolean =>
     exceptions.some((exception) => covers(exception, where, entry));
-  const isUsed = (exception: CompiledPathException): boolean =>
-    found.some((entry) => covers(exception, where, entry));
+  const isInScope = (exception: CompiledPathException): boolean =>
+    exception.layer === where.layer &&
+    exception.os === where.os &&
+    where.components.includes(exception.component);
+  const unused = exceptions
+    .filter((exception) => isInScope(exception))
+    .flatMap((exception) =>
+      exception.files
+        .filter(
+          (file) => !found.some((entry) => entry.file === file && covers(exception, where, entry)),
+        )
+        .map((file) => ({ file, text: exception.text })),
+    );
   return {
     refused: found.filter((entry) => !isCovered(entry)),
     tolerated: found.filter((entry) => isCovered(entry)),
-    unused: exceptions.filter(
-      (exception) =>
-        exception.layer === where.layer &&
-        exception.os === where.os &&
-        where.components.includes(exception.component) &&
-        !isUsed(exception),
-    ),
+    unused,
   };
 };

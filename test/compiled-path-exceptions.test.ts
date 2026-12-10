@@ -9,6 +9,7 @@ import {
 import { expect, test } from "bun:test";
 import type { LayerName } from "../src/layer-names";
 import type { Os } from "../src/platform";
+import { readPins } from "../src/pins";
 
 const PREFIX = "/opt/zp/prefix";
 const BASE = { components: ["gettext"], layer: "base", os: "macos", prefix: PREFIX } as const;
@@ -53,13 +54,26 @@ test("another string that holds the prefix is refused, even in a listed file", (
   expect(splitByExceptions(found, BASE).tolerated).toEqual([]);
 });
 
-test("an exception that covers no string of its layer and system is reported as unused", () => {
+test("a listed file that lacks the string is reported, though another listed file holds it", () => {
   const found = [{ file: "bin/msgfmt", needle: LOCALE }];
   const { unused } = splitByExceptions(found, BASE);
-  expect(unused).not.toEqual([]);
-  expect(unused.map((exception) => exception.text)).not.toContain("{prefix}/share/locale");
-  const all = splitByExceptions([], BASE).unused;
-  expect(all).toEqual(COMPILED_PATH_EXCEPTIONS.filter((exception) => exception.os === "macos"));
+  expect(unused).toContainEqual({ file: "bin/msgmerge", text: "{prefix}/share/locale" });
+  expect(unused).not.toContainEqual({ file: "bin/msgfmt", text: "{prefix}/share/locale" });
+});
+
+test("a build that finds nothing reports every listed file of every entry", () => {
+  const listed = COMPILED_PATH_EXCEPTIONS.flatMap((exception) =>
+    exception.files.map((file) => ({ file, text: exception.text })),
+  );
+  expect(splitByExceptions([], BASE).unused).toEqual(listed);
+});
+
+test("every exception names a component of the pins", async () => {
+  const pins = await readPins("pins", { forBuild: true });
+  const names = pins.map((component) => component.name);
+  for (const exception of COMPILED_PATH_EXCEPTIONS) {
+    expect(names).toContain(exception.component);
+  }
 });
 
 test("a build for another layer or operating system reports no unused exception", () => {
