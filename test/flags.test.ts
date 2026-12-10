@@ -156,6 +156,17 @@ test(
   },
 );
 
+test("a macOS variant compiles and links against the SDK it is given, and refuses to go without", () => {
+  const flags = flagsOf("macos-arm64-release-apple-m1");
+  expect(flags.cflags.join(" ")).toContain(`-isysroot ${SDK}`);
+  expect(flags.ldflags.join(" ")).toContain(`-isysroot ${SDK}`);
+  expect(flags.env["SDKROOT"]).toBe(SDK);
+  expect(flagsOf("linux-arm64-debug").env["SDKROOT"]).toBeUndefined();
+  expect(() =>
+    flagsFor(variantById("macos-arm64-debug"), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH }),
+  ).toThrow("macOS SDK");
+});
+
 test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime", () => {
   const flags = flagsOf("windows-x64-release-x86-64-v3");
   expectAll(flags.cflags, [
