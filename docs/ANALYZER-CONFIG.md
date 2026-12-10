@@ -69,3 +69,16 @@ A grant lives in a tool's configuration with its reason, and here.
   `checkMarks` in `src/checks/llvm.ts`. The developer decided on 2026-12-10 that the check
   covers binaries that can ship in an application, and that the list names exact files.
   Revisit if the toolchain is ever built from source with the platform's flags.
+- The relocation check (`src/checks/compiled-paths.ts`) refuses every string of an executable or
+  shared library that names a path of the build machine, except the exact strings that
+  `COMPILED_PATH_EXCEPTIONS` in `src/checks/compiled-path-exceptions.ts` lists. Each entry names
+  the whole string, with `{prefix}` for the build's prefix, one layer, the exact files that may
+  hold it, and its reason; the build log names every string it lets through. Today every entry
+  is for gettext's `bin/msgfmt` and `bin/msgmerge` in the macOS base layer: the install prefix,
+  the program directory, the locale directory, `lib`, `lib/gettext`, `share/gettext` and
+  `share/gettext/styles` under the prefix. gettext is built with `--enable-relocatable`, so each
+  is a key that the program replaces at run time with the directory it is installed in; gnulib's
+  `relocatable.c` keeps the original string for that. The same string in another file, and any
+  other string, is refused. libintl's locale directory reaches every program that links
+  libintl: a later layer that ships one adds its exact files to the entry. Granted by the
+  developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix.
