@@ -8,15 +8,28 @@ import { Buffer } from "node:buffer";
 import { RefusalError } from "../src/lib";
 import { fetchBeside } from "../src/llvm-signatures";
 import { join } from "node:path/posix";
+import { setTimeout as sleep } from "node:timers/promises";
+
+/**
+ * `fetchBeside` must leave nothing beside the archive when a download fails. The failing server
+ * streams many chunks with short pauses, so that the client has written part of the file, and
+ * then closes its connections, as a dropped connection does.
+ */
 
 const dirs: string[] = [];
 afterAll(async () => {
   await removeAll(dirs);
 });
 
-const NOT_FOUND = 404;
 const ANY_PORT = 0;
-const HALF = "half of a signature";
+const KIB = 1024;
+const CHUNK_KIB = 64;
+const CHUNK = Buffer.alloc(CHUNK_KIB * KIB, "s");
+/** Fifty chunks, about 3.2 MB, sent before the connections are closed. */
+const CHUNKS = 50;
+const PAUSE_MS = 2;
+const NEXT = 1;
+const NOT_FOUND = 404;
 
 /** What a promise rejects with; fails the test when it resolves. */
 const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
@@ -28,33 +41,7 @@ const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> 
   throw new Error("the promise resolved");
 };
 
-/** A refusal, as a server answers a file it does not have. */
-const refuse = (): Response => new globalThis.Response("", { status: NOT_FOUND });
-
-/** An answer whose body breaks off after its first part, as a lost connection does. */
-const breakOff = (): Response =>
-  new globalThis.Response(
-    new globalThis.ReadableStream({
-      pull: (controller: Readonly<ReadableStreamDefaultController>): void => {
-        controller.enqueue(Buffer.from(HALF));
-        controller.error(new Error("the connection broke off"));
-      },
-    }),
-  );
-
-/** Runs `body` against a local server that answers every request with `answer`, then stops it. */
-const withServer = async (
-  answer: () => Response,
-  body: (url: string) => Promise<void>,
-): Promise<void> => {
-  const server = serve({ fetch: answer, port: ANY_PORT });
-  try {
-    await body(server.url.href);
-  } finally {
-    await server.stop(true);
-  }
-};
-
+/** Where a fresh test downloads the file beside. */
 /** Where a fresh test downloads the file beside. */
 const archiveIn = async (): Promise<string> => {
   const root = await freshDir("fetch-beside-");
@@ -75,16 +62,52 @@ const leftBeside = async (archive: string): Promise<boolean[]> => {
 
 test("leaves no file when the server refuses", async () => {
   const archive = await archiveIn();
-  await withServer(refuse, async (url) => {
-    expect(await rejection(fetchBeside(url, archive, ".sig"))).toBeInstanceOf(RefusalError);
+  const server = serve({
+    fetch: () => new globalThis.Response("", { status: NOT_FOUND }),
+    port: ANY_PORT,
   });
+  const error = await rejection(fetchBeside(server.url.href, archive, ".sig"));
+  await server.stop(true);
+  expect(error).toBeInstanceOf(RefusalError);
   expect(await leftBeside(archive)).toEqual([false, false]);
 });
 
-test("leaves no part file when the download breaks off", async () => {
-  const archive = await archiveIn();
-  await withServer(breakOff, async (url) => {
-    await rejection(fetchBeside(url, archive, ".sig"));
+/**
+ * A server whose answer streams `CHUNKS` chunks with a pause before each and then waits; and
+ * what breaks the answer off: once every chunk is sent, the server closes its connections.
+ */
+const breakingServer = (): { url: string; breakOff: () => Promise<void> } => {
+  const sent = Promise.withResolvers<boolean>();
+  const stopped = Promise.withResolvers<boolean>();
+  const count = { chunks: 0 };
+  const body = new globalThis.ReadableStream({
+    pull: async (controller: Readonly<ReadableStreamDefaultController>): Promise<void> => {
+      if (count.chunks === CHUNKS) {
+        sent.resolve(true);
+        await stopped.promise;
+        return;
+      }
+      await sleep(PAUSE_MS);
+      controller.enqueue(CHUNK);
+      count.chunks += NEXT;
+    },
   });
+  const server = serve({ fetch: () => new globalThis.Response(body), port: ANY_PORT });
+  return {
+    breakOff: async (): Promise<void> => {
+      await sent.promise;
+      await server.stop(true);
+      stopped.resolve(true);
+    },
+    url: server.url.href,
+  };
+};
+
+test("leaves no part file when the download breaks off after megabytes", async () => {
+  const archive = await archiveIn();
+  const { breakOff, url } = breakingServer();
+  const download = rejection(fetchBeside(url, archive, ".sig"));
+  await breakOff();
+  await download;
   expect(await leftBeside(archive)).toEqual([false, false]);
 });

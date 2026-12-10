@@ -3,11 +3,11 @@
 
 import { type AssetKey, type Component, componentsOf } from "./pins";
 import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
+import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
 import { eachInOrder, run } from "./lib";
 import { mkdir, rm } from "node:fs/promises";
-import type { LayerHook } from "./layers/index";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
@@ -109,6 +109,14 @@ const runSteps = async (steps: readonly Step[]): Promise<void> => {
   });
 };
 
+/** What the layer's check of a source sees: the cache, and the variant if the layer has one. */
+const prepareContextOf = (cache: string, built?: Variant): PrepareContext => {
+  if (built) {
+    return { cache, variant: built };
+  }
+  return { cache };
+};
+
 /**
  * Runs the layer's check of a component's source, then unpacks and patches the source, and makes
  * its empty build tree.
@@ -116,7 +124,7 @@ const runSteps = async (steps: readonly Step[]): Promise<void> => {
 const prepare = async (build: LayerBuild, component: Component): Promise<BuildContext> => {
   const { built, cache, hook, repoRoot, work } = build;
   if (hook.beforePrepare) {
-    await hook.beforePrepare(component, { cache, variant: built });
+    await hook.beforePrepare(component, prepareContextOf(cache, built));
   }
   const archive = await fetchSource(component, assetKeyOf(built), cache);
   const source = await unpackSource(archive, join(work, component.name, "source"));

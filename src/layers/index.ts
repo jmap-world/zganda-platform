@@ -17,8 +17,8 @@ export interface PackContext {
 
 /** Where a component is about to be fetched from and built for, before anything reads it. */
 export interface PrepareContext {
-  /** The variant the layer is built as; undefined for a layer of every platform. */
-  readonly variant: Variant | undefined;
+  /** The variant the layer is built as; absent for a layer of every platform. */
+  readonly variant?: Variant;
   readonly cache: string;
 }
 

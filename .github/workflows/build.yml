@@ -260,7 +260,11 @@ jobs:
   toolchain:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, verify-llvm]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.toolchain != '[]' }}
+    # When any toolchain entry builds, the signature check must have passed, not been skipped.
+    if: >-
+      ${{ !cancelled() && !failure() && needs.plan.outputs.toolchain != '[]' &&
+      (needs.verify-llvm.result == 'success' ||
+      !contains(fromJSON(needs.plan.outputs.toolchain).*.build, true)) }}
     strategy:
       fail-fast: false
       matrix:

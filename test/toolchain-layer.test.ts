@@ -71,6 +71,15 @@ describe.skipIf(process.platform === "win32")("the toolchain layer's check of th
   });
 });
 
+test("the check of the release refuses a build without a variant", async () => {
+  const { beforePrepare } = TOOLCHAIN_HOOK;
+  if (!beforePrepare) {
+    throw new Error("the toolchain hook checks nothing before prepare");
+  }
+  const error = await rejection(beforePrepare(LLVM, { cache: "unused" }));
+  expect(error).toBeInstanceOf(RefusalError);
+});
+
 describe("toolchain.json", () => {
   const LINUX = variantById("linux-x64-release-x86-64-v2");
 
