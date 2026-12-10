@@ -9,6 +9,7 @@ import { cmake } from "./cmake";
 import { configure } from "./configure";
 import { llvmRelease } from "./llvm-release";
 import { meson } from "./meson";
+import { openssl } from "./openssl";
 
 export type { BuildContext, FlagsView, Recipe, Step } from "./common";
 
@@ -19,6 +20,7 @@ export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
   configure,
   "llvm-release": llvmRelease,
   meson,
+  openssl,
 };
 
 /** The recipe a component is built with, or a refusal naming its build system. */

@@ -50,7 +50,7 @@ const START_MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
 };
 
 /** Placeholders in the recorded flags, for the paths each consumer chooses. */
-const PLACEHOLDERS = {
+export const PLACEHOLDERS = {
   build: "{build}",
   prefix: "{prefix}",
 } as const;

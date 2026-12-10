@@ -22,8 +22,13 @@ export const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
  */
 export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
 
+/**
+ * Debug information goes into each object (`/Z7`), so that a static library carries it. With
+ * `/Zi` an object names a PDB that the prefix does not ship, and objects built in different
+ * directories name the same relative `vc140.pdb`, which link.exe then reads as corrupt.
+ */
 export const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
-  debug: ["/O1", "/Zi", "/DQT_FORCE_ASSERTS"],
+  debug: ["/O1", "/Z7", "/DQT_FORCE_ASSERTS"],
   release: ["/O2", "/GL"],
 };
 

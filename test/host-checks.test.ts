@@ -61,7 +61,22 @@ const WINDOWS_PATH = [
   `${WINDOWS_ROOT}/nasm`,
   "C:/Strawberry/perl/bin",
 ];
-const WINDOWS_ENV = { MSYS2_ROOT: String.raw`D:\zp\tools\msys2\msys64` };
+const WINDOWS_ENV = {
+  MSGFMT: String.raw`D:\zp\tools\msys2\msys64\usr\bin\msgfmt.exe`,
+  MSGMERGE: String.raw`D:\zp\tools\msys2\msys64\usr\bin\msgmerge.exe`,
+  MSYS2_ROOT: String.raw`D:\zp\tools\msys2\msys64`,
+};
+
+const OTHER_MSGFMT = {
+  MSGFMT: "C:/gettext/bin/msgfmt.exe",
+  MSGMERGE: WINDOWS_ENV.MSGMERGE,
+  MSYS2_ROOT: WINDOWS_ENV.MSYS2_ROOT,
+};
+const OTHER_MSYS2 = {
+  MSGFMT: WINDOWS_ENV.MSGFMT,
+  MSGMERGE: WINDOWS_ENV.MSGMERGE,
+  MSYS2_ROOT: "C:/msys64",
+};
 
 test("tools installed under the root and first on PATH pass", async () => {
   const files = installedFiles(MAC_TOOLCHAIN, MAC_ROOT, "macos-arm64");
@@ -107,13 +122,31 @@ test("a tool that another copy hides on PATH is refused, naming both places", as
   );
 });
 
+test("a MSGFMT other than the pinned MSYS2's msgfmt is refused", async () => {
+  const files = installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64");
+  await expectRefusal(
+    checkTools(
+      WINDOWS_BASE,
+      { platform: "windows-x64", root: WINDOWS_ROOT },
+      hostWith(files, {
+        env: OTHER_MSGFMT,
+        path: WINDOWS_PATH,
+      }),
+    ),
+    ["MSGFMT", "C:/gettext/bin/msgfmt.exe"],
+  );
+});
+
 test("an MSYS2_ROOT other than the tools root's MSYS2 is refused", async () => {
   const files = installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64");
   await expectRefusal(
     checkTools(
       WINDOWS_BASE,
       { platform: "windows-x64", root: WINDOWS_ROOT },
-      hostWith(files, { env: { MSYS2_ROOT: "C:/msys64" }, path: WINDOWS_PATH }),
+      hostWith(files, {
+        env: OTHER_MSYS2,
+        path: WINDOWS_PATH,
+      }),
     ),
     ["MSYS2_ROOT", "C:/msys64"],
   );

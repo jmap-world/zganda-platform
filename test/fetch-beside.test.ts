@@ -42,7 +42,6 @@ const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> 
 };
 
 /** Where a fresh test downloads the file beside. */
-/** Where a fresh test downloads the file beside. */
 const archiveIn = async (): Promise<string> => {
   const root = await freshDir("fetch-beside-");
   dirs.push(root);

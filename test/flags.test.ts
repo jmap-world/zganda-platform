@@ -211,7 +211,7 @@ test("windows-arm64-release-armv8.2-a has control-flow guard but no CET", () => 
 
 test("windows-x64-debug keeps the release C runtime and has no /GL", () => {
   const flags = flagsOf("windows-x64-debug");
-  expectAll(flags.cflags, ["/O1", "/Zi", "/DQT_FORCE_ASSERTS", "/MT"]);
+  expectAll(flags.cflags, ["/O1", "/Z7", "/DQT_FORCE_ASSERTS", "/MT"]);
   expectNone(everyList(flags), ["/GL", "/MD", "/MDd", "/MTd", "/LTCG", "-Clink-arg=/LTCG"]);
   expectAll(flags.rustflags, ["-Clink-arg=/Brepro", "-Clink-arg=/PDBALTPATH:%_PDB%"]);
 });

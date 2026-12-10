@@ -9,6 +9,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
+import nodePath from "node:path";
 import process from "node:process";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tar.bz2", ".tar.zst"] as const;
@@ -171,10 +172,13 @@ interface PatchTarget {
   readonly repoRoot: string;
 }
 
-/** Checks one patch file against its pin, then applies it to the tree. */
+/**
+ * Checks one patch file against its pin, then applies it to the tree. `git apply` runs in the
+ * tree, so the patch is named by its absolute path: the repository's root may be relative.
+ */
 const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): Promise<void> => {
   const { name, repoRoot, sourceRoot } = target;
-  const path = join(repoRoot, patch.file);
+  const path = nodePath.resolve(repoRoot, patch.file).replaceAll("\\", "/");
   if (patch.sha256 === NO_SUM) {
     throw new RefusalError(
       `patch ${patch.file} of \`${name}\` has no pinned sha256; run \`bun src/pin-sums.ts pins\``,

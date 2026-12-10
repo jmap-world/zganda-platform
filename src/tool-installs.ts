@@ -195,12 +195,28 @@ const prebuilt =
 export const msys2Root = (root: string): string => join(root, MSYS2, "msys64");
 
 /**
+ * The variables that name MSYS2's place and the gettext programs its base holds, a dependency of
+ * its pacman. `msgfmt` and `msgmerge` run only at build time, to compile and merge message
+ * catalogues; a build finds them by these variables, and they are never packed into a layer.
+ */
+export const msys2Env = (
+  root: string,
+): { readonly MSGFMT: string; readonly MSGMERGE: string; readonly MSYS2_ROOT: string } => {
+  const dir = msys2Root(root);
+  return {
+    MSGFMT: join(dir, "usr", "bin", "msgfmt.exe"),
+    MSGMERGE: join(dir, "usr", "bin", "msgmerge.exe"),
+    MSYS2_ROOT: dir,
+  };
+};
+
+/**
  * MSYS2's base archive, whose one directory is `msys64`. It is not put on PATH: its shell and
  * tools would replace Git's and Windows' own for every later step. Recipes run its programs from
  * `MSYS2_ROOT`.
  */
 const msys2 = (context: ToolContext): ToolInstall => ({
-  env: { MSYS2_ROOT: msys2Root(context.root) },
+  env: msys2Env(context.root),
   path: [],
   steps: [
     ...fresh(join(context.root, MSYS2)),

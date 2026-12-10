@@ -1,0 +1,10 @@
+diff --git a/cups.pc.in b/cups.pc.in
+index 9781b8b..b3a484a 100644
+--- a/cups.pc.in
++++ b/cups.pc.in
+@@ -26,4 +26,4 @@ Cflags: @PKGCONFIG_CFLAGS@
+ Libs: @PKGCONFIG_LIBS@
+ 
+ Requires.private: @PKGCONFIG_REQUIRES@
+-Libs.private: @PKGCONFIG_LIBS_STATIC@
++Libs.private: @PKGCONFIG_LIBS_STATIC@ @LIBS@

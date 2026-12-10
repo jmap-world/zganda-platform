@@ -95,6 +95,9 @@ jobs:
         if: ${{ inputs.container != '' }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # The toolchain's clang is LLVM's, which does not ask xcrun for the SDK as Xcode's clang does.
+      # CMake passes the SDK itself, but a build that runs the compiler on its own (libpng's
+      # generated headers, every configure script) relies on SDKROOT, which clang reads.
       - name: Select the pinned Xcode
         if: ${{ runner.os == 'macOS' }}
         run: |
@@ -103,6 +106,7 @@ jobs:
           version=$(xcodebuild -version)
           echo "$version"
           grep -qx "Xcode ${xcode}" <<< "$version"
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
       # everything on D:, the fixed build directories included.
@@ -154,8 +158,8 @@ jobs:
 
       # The [[tool]] entries of pins/environment.toml whose jobs include the layer, on this
       # platform: built or unpacked into the fixed tools directory, outside the prefix, and put on
-      # PATH (MSYS2 through MSYS2_ROOT) for the later steps. A planned build refuses unless it
-      # finds each of them there.
+      # PATH (MSYS2 and its gettext through MSYS2_ROOT, MSGFMT and MSGMERGE) for the later steps.
+      # A planned build refuses unless it finds each of them there.
       - name: Install the build tools
         run: |
           args=(install --layer "$LAYER")

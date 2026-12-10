@@ -196,7 +196,7 @@ Fifteen variants per build:
   - On Windows, `/O2 /GL` with `/LTCG` at zganda's link.
   - No `-O3`. Profile-guided optimisation comes later (§10).
 - **Debug:**
-  - "Checked, lightly optimised": `-Og` (on Windows, light optimisation with `/Zi`) and full debug
+  - "Checked, lightly optimised": `-Og` (on Windows, light optimisation with `/Z7`) and full debug
     information.
   - Qt's and KDE's internal assertions are on (`QT_FORCE_ASSERTS`), so misuse of Qt from the shim
     or a bridge stops at the faulty call.
@@ -313,8 +313,9 @@ developer:
 - for KImageFormats' further formats: OpenJPEG (JPEG 2000), OpenEXR with Imath, libdeflate and
   OpenJPH, and LibRaw
 - HarfBuzz, FreeType, ICU, PCRE2, Hunspell
-- gettext's libintl and tools (macOS and Windows, built from source; on Windows with GNU
-  libiconv)
+- gettext's libintl (macOS and Windows, built from source; on Windows with GNU libiconv) and its
+  tools `msgfmt` and `msgmerge` (built with libintl on macOS; on Windows MSYS2's own, at build
+  time only and never packed)
 - **Linux only:** fontconfig and expat, libxkbcommon, libdbus (linked by Qt), libcups with a
   static OpenSSL, libcanberra with libvorbis, libogg and libltdl, the speech-dispatcher client,
   the Wayland protocols

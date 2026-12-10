@@ -65,7 +65,9 @@ const windowsDefinitions = ({ variant }: Compiled): string[] => {
 
 /**
  * The archiver is the toolchain's `llvm-ar`, so that the archives of ThinLTO bitcode get a symbol
- * index. Libraries go to `lib` on every system, as Meson's do.
+ * index. Libraries go to `lib` on every system, as Meson's do. CMake's FindZLIB is told that zlib
+ * is static: only then does it look for the names zlib gives a static library with MSVC
+ * (`libzs.lib`, and `libzsd.lib` in a debug build).
  */
 const definitions = (ctx: BuildContext, compiled: Compiled): string[] => {
   const { flags, toolchain, variant } = compiled;
@@ -78,6 +80,7 @@ const definitions = (ctx: BuildContext, compiled: Compiled): string[] => {
     "-DCMAKE_INSTALL_LIBDIR=lib",
     "-DBUILD_SHARED_LIBS=OFF",
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+    "-DZLIB_USE_STATIC_LIBS=ON",
     `-DCMAKE_C_FLAGS=${flags.cflags.join(" ")}`,
     `-DCMAKE_CXX_FLAGS=${flags.cxxflags.join(" ")}`,
     ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=${ldflags}`),

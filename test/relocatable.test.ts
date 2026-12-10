@@ -74,3 +74,14 @@ test("a .la file is reported whatever it contains", async () => {
     { file: "lib/libdemo.la", needle: LIBTOOL_ARCHIVE },
   ]);
 });
+
+test("a file of a layer below is not searched: each layer answers for its own files", async () => {
+  const prefix = await prefixWith({
+    "lib/pkgconfig/own.pc": `prefix=${BUILD_PREFIX}\n`,
+    "toolchain-demo.record.json": `{ "cc": "${BUILD_PREFIX}/bin/clang" }\n`,
+  });
+  const below = new Map([["toolchain-demo.record.json", "sum"]]);
+  expect(await findBuildPaths(prefix, [BUILD_PREFIX], below)).toEqual([
+    { file: "lib/pkgconfig/own.pc", needle: BUILD_PREFIX },
+  ]);
+});

@@ -1,0 +1,26 @@
+diff --git a/Makefile.in b/Makefile.in
+index 4561b01..7c2e15b 100644
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -481,7 +481,7 @@ top_srcdir = @top_srcdir@
+ pkgconfigdir = $(libdir)/pkgconfig
+ pkgconfig_DATA = speech-dispatcher.pc
+ BUILT_SOURCES = $(top_srcdir)/.version
+-SUBDIRS = include locale src config po $(am__append_1)
++SUBDIRS = include src
+ EXTRA_DIST = config.rpath COPYING.LGPL COPYING.GPL-2 COPYING.GPL-3 ANNOUNCE BUGS FAQ README.md README.packagers README.translators README.overview.md README.style.md build.sh speech-dispatcherd.service.in speech-dispatcher.socket speech-dispatcher.service.in po/Makevars.in po/README
+ CLEANFILES = speech-dispatcherd.service speech-dispatcher.service
+ DISTCLEANFILES = po/Makevars
+diff --git a/src/Makefile.in b/src/Makefile.in
+index e50b054..3c9515e 100644
+--- a/src/Makefile.in
++++ b/src/Makefile.in
+@@ -418,7 +418,7 @@ target_alias = @target_alias@
+ top_build_prefix = @top_build_prefix@
+ top_builddir = @top_builddir@
+ top_srcdir = @top_srcdir@
+-SUBDIRS = common server audio modules api clients tests
++SUBDIRS = api
+ all: all-recursive
+ 
+ .SUFFIXES:

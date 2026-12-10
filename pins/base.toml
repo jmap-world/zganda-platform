@@ -9,6 +9,9 @@
 # `sha256` on the next line; `bun src/pin-sums.ts pins` then fills it from the new tarball. So the
 # comment, `version` and `sha256` stay together, in that order. `{version}` in `url` and `purl` is
 # the version; a component without `platforms` is built on every platform.
+#
+# Components are built in the order of this file, each against those above it, so a library comes
+# after every library it uses.
 
 [[component]]
 name = "zlib"
@@ -21,7 +24,7 @@ producer = "Jean-loup Gailly and Mark Adler"
 license = "Zlib"
 purl = "pkg:github/madler/zlib@v{version}"
 build = "cmake"
-options = []
+options = ["-DZLIB_BUILD_TESTING=OFF", "-DZLIB_BUILD_SHARED=OFF", "-DZLIB_BUILD_STATIC=ON"]
 
 [[component]]
 name = "zstd"
@@ -34,7 +37,13 @@ producer = "Meta Platforms"
 license = "BSD-3-Clause OR GPL-2.0-only"
 purl = "pkg:github/facebook/zstd@v{version}"
 build = "cmake"
-options = []
+options = [
+  "-DZSTD_BUILD_PROGRAMS=OFF",
+  "-DZSTD_BUILD_TESTS=OFF",
+  "-DZSTD_BUILD_CONTRIB=OFF",
+  "-DZSTD_BUILD_SHARED=OFF",
+  "-DZSTD_BUILD_STATIC=ON",
+]
 
 [[component]]
 name = "xz"
@@ -47,7 +56,17 @@ producer = "The Tukaani Project"
 license = "0BSD"
 purl = "pkg:github/tukaani-project/xz@v{version}"
 build = "cmake"
-options = []
+options = [
+  "-DXZ_TOOL_XZ=OFF",
+  "-DXZ_TOOL_XZDEC=OFF",
+  "-DXZ_TOOL_LZMADEC=OFF",
+  "-DXZ_TOOL_LZMAINFO=OFF",
+  "-DXZ_TOOL_SCRIPTS=OFF",
+  "-DXZ_DOC=OFF",
+  "-DXZ_NLS=OFF",
+  "-DBUILD_TESTING=OFF",
+]
+options_asan = ["-DXZ_SANDBOX=no"]
 
 [[component]]
 name = "bzip2"
@@ -59,8 +78,11 @@ url = "https://sourceware.org/pub/bzip2/bzip2-{version}.tar.gz"
 producer = "Julian Seward"
 license = "bzip2-1.0.6"
 purl = "pkg:generic/bzip2@{version}"
-build = "configure"
-options = []
+build = "cmake"
+options = ["-DBZIP2_SKIP_TOOLS=ON"]
+patches = [
+  { file = "patches/bzip2/0001-build-with-cmake.patch", sha256 = "495f50e5e6c839b8ef325ffe6929d32d145c24c81b52392c495a8808a3a09eeb" },
+]
 
 [[component]]
 name = "brotli"
@@ -73,7 +95,7 @@ producer = "Google"
 license = "MIT"
 purl = "pkg:github/google/brotli@v{version}"
 build = "cmake"
-options = []
+options = ["-DBROTLI_BUILD_TOOLS=OFF", "-DBROTLI_DISABLE_TESTS=ON"]
 
 [[component]]
 name = "libpng"
@@ -86,7 +108,16 @@ producer = "The PNG Reference Library authors"
 license = "libpng-2.0"
 purl = "pkg:github/pnggroup/libpng@v{version}"
 build = "cmake"
-options = []
+options = [
+  "-DPNG_SHARED=OFF",
+  "-DPNG_STATIC=ON",
+  "-DPNG_TESTS=OFF",
+  "-DPNG_TOOLS=OFF",
+  "-DPNG_FRAMEWORK=OFF",
+]
+patches = [
+  { file = "patches/libpng/0001-write-pkg-config-files-with-msvc.patch", sha256 = "683ffaa76b1c85660e651b3d8bc655043ed88cda6d4563e447d1472da754699a" },
+]
 
 [[component]]
 name = "libjpeg-turbo"
@@ -99,7 +130,17 @@ producer = "The libjpeg-turbo Project"
 license = "IJG AND BSD-3-Clause AND Zlib"
 purl = "pkg:github/libjpeg-turbo/libjpeg-turbo@{version}"
 build = "cmake"
-options = []
+options = [
+  "-DENABLE_SHARED=OFF",
+  "-DENABLE_STATIC=ON",
+  "-DWITH_TURBOJPEG=OFF",
+  "-DWITH_TOOLS=OFF",
+  "-DWITH_TESTS=OFF",
+]
+# Without it, the project replaces the runtime library the recipe chooses with its own, the debug
+# /MTd in a debug build, and the objects then disagree with the variant's /MT flag. The option's
+# name says DLL, but turned on it only leaves the choice to the recipe.
+options_windows = ["-DWITH_CRT_DLL=ON"]
 
 [[component]]
 name = "freetype"
@@ -112,7 +153,16 @@ producer = "The FreeType Project"
 license = "FTL OR GPL-2.0-or-later"
 purl = "pkg:generic/freetype@{version}"
 build = "cmake"
-options = []
+options = [
+  "-DFT_REQUIRE_ZLIB=ON",
+  "-DFT_REQUIRE_BZIP2=ON",
+  "-DFT_REQUIRE_PNG=ON",
+  "-DFT_REQUIRE_BROTLI=ON",
+  "-DFT_DISABLE_HARFBUZZ=ON",
+  # The debug library keeps the name `freetype2.pc` gives it, so that a debug build that links
+  # through pkg-config finds it.
+  "-DDISABLE_FORCE_DEBUG_POSTFIX=ON",
+]
 
 [[component]]
 name = "harfbuzz"
@@ -125,20 +175,59 @@ producer = "The HarfBuzz authors"
 license = "MIT-Modern-Variant"
 purl = "pkg:github/harfbuzz/harfbuzz@{version}"
 build = "meson"
-options = []
+options = [
+  "-Dfreetype=enabled",
+  "-Dglib=disabled",
+  "-Dgobject=disabled",
+  "-Dcairo=disabled",
+  "-Dchafa=disabled",
+  "-Dpng=disabled",
+  "-Dzlib=disabled",
+  "-Dicu=disabled",
+  "-Dgraphite=disabled",
+  "-Dgraphite2=disabled",
+  "-Dfontations=disabled",
+  "-Dgdi=disabled",
+  "-Ddirectwrite=disabled",
+  "-Dcoretext=disabled",
+  "-Dharfrust=disabled",
+  "-Dkbts=disabled",
+  "-Dwasm=disabled",
+  "-Draster=disabled",
+  "-Dvector=disabled",
+  "-Dgpu=disabled",
+  "-Dgpu_demo=disabled",
+  "-Dsubset=disabled",
+  "-Dtests=disabled",
+  "-Dintrospection=disabled",
+  "-Ddocs=disabled",
+  "-Ddoc_tests=false",
+  "-Dutilities=disabled",
+  "-Dbenchmark=disabled",
+]
 
 [[component]]
 name = "pcre2"
 layer = "base"
 # renovate: datasource=github-releases depName=PCRE2Project/pcre2 extractVersion=^pcre2-(?<version>.+)$
 version = "10.49"
-sha256 = "53c156e1ba416a20da8e65395daa132da0d80e76910424caca3fcdae7831d384"
-url = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-{version}/pcre2-{version}.tar.bz2"
+sha256 = "929f0b20e62879252a15886b06c89f1edef61a363cbd5826fb041080a5e557ae"
+url = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-{version}/pcre2-{version}.tar.gz"
 producer = "The PCRE2 Project"
 license = "BSD-3-Clause WITH PCRE2-exception"
 purl = "pkg:github/pcre2project/pcre2@pcre2-{version}"
 build = "cmake"
-options = []
+options = [
+  "-DBUILD_STATIC_LIBS=ON",
+  "-DPCRE2_BUILD_PCRE2_8=ON",
+  "-DPCRE2_BUILD_PCRE2_16=ON",
+  "-DPCRE2_BUILD_PCRE2GREP=OFF",
+  "-DPCRE2_BUILD_TESTS=OFF",
+  "-DPCRE2_SUPPORT_LIBBZ2=OFF",
+  "-DPCRE2_SUPPORT_LIBZ=OFF",
+  "-DPCRE2_SUPPORT_LIBREADLINE=OFF",
+  "-DPCRE2_SUPPORT_LIBEDIT=OFF",
+]
 
 [[component]]
 name = "expat"
@@ -151,7 +240,14 @@ producer = "The Expat developers"
 license = "MIT"
 purl = "pkg:generic/expat@{version}"
 build = "cmake"
-options = []
+options = [
+  "-DEXPAT_BUILD_TOOLS=OFF",
+  "-DEXPAT_BUILD_EXAMPLES=OFF",
+  "-DEXPAT_BUILD_TESTS=OFF",
+  "-DEXPAT_BUILD_DOCS=OFF",
+  "-DEXPAT_BUILD_FUZZERS=OFF",
+  "-DEXPAT_SHARED_LIBS=OFF",
+]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -165,7 +261,21 @@ producer = "The fontconfig authors"
 license = "HPND-sell-variant"
 purl = "pkg:generic/fontconfig@{version}"
 build = "meson"
-options = []
+options = [
+  "-Ddoc=disabled",
+  "-Dnls=disabled",
+  "-Dtests=disabled",
+  "-Dtools=disabled",
+  "-Dcache-build=disabled",
+  "-Dsysconfdir=/etc",
+  "-Dlocalstatedir=/var",
+  "-Dxml-backend=expat",
+  "-Dfontations=disabled",
+  "-Diconv=disabled",
+  "-Dadditional-fonts-dirs=no",
+  "-Dtemplate-dir=/usr/share/fontconfig/conf.avail",
+  "-Dxml-dir=/usr/share/xml/fontconfig",
+]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -179,7 +289,31 @@ producer = "The xkbcommon authors"
 license = "MIT AND X11"
 purl = "pkg:github/xkbcommon/libxkbcommon@xkbcommon-{version}"
 build = "meson"
-options = []
+options = [
+  "-Denable-x11=false",
+  "-Denable-wayland=false",
+  "-Denable-xkbregistry=false",
+  "-Denable-tools=false",
+  "-Denable-docs=false",
+  "-Denable-bash-completion=false",
+  "-Dxkb-config-root=/usr/share/X11/xkb",
+  "-Dxkb-config-extra-path=/etc/xkb",
+  "-Dx-locale-root=/usr/share/X11/locale",
+]
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "wayland-protocols"
+layer = "base"
+# renovate: datasource=gitlab-tags depName=wayland/wayland-protocols registryUrl=https://gitlab.freedesktop.org
+version = "1.50"
+sha256 = "4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5"
+url = "https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/{version}/downloads/wayland-protocols-{version}.tar.xz"
+producer = "The Wayland project"
+license = "MIT"
+purl = "pkg:generic/wayland-protocols@{version}"
+build = "meson"
+options = ["-Dtests=false"]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -193,7 +327,41 @@ producer = "The D-Bus authors"
 license = "AFL-2.1 OR GPL-2.0-or-later"
 purl = "pkg:generic/dbus@{version}"
 build = "meson"
-options = []
+options = [
+  "-Dmessage_bus=false",
+  "-Dtools=false",
+  "-Dmodular_tests=disabled",
+  "-Dinstalled_tests=false",
+  "-Ddoxygen_docs=disabled",
+  "-Dducktype_docs=disabled",
+  "-Dxml_docs=disabled",
+  "-Dqt_help=disabled",
+  "-Dsystemd=disabled",
+  "-Dselinux=disabled",
+  "-Dapparmor=disabled",
+  "-Dlibaudit=disabled",
+  "-Dx11_autolaunch=disabled",
+  "-Dasserts=false",
+  "-Drelocation=enabled",
+  "-Dsysconfdir=/etc",
+  "-Dlocalstatedir=/var",
+  "-Druntime_dir=/run",
+  "-Dsystem_socket=/run/dbus/system_bus_socket",
+]
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "openssl"
+layer = "base"
+# renovate: datasource=github-releases depName=openssl/openssl extractVersion=^openssl-(?<version>.+)$
+version = "4.1.1"
+sha256 = "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
+url = "https://github.com/openssl/openssl/releases/download/openssl-{version}/openssl-{version}.tar.gz"
+producer = "The OpenSSL Project"
+license = "Apache-2.0"
+purl = "pkg:github/openssl/openssl@openssl-{version}"
+build = "openssl"
+options = ["no-shared", "no-module", "no-apps", "no-tests", "no-docs", "--openssldir=/etc/ssl"]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -207,21 +375,75 @@ producer = "OpenPrinting"
 license = "Apache-2.0 WITH LLVM-exception"
 purl = "pkg:github/openprinting/cups@v{version}"
 build = "autotools"
-options = []
+options = [
+  "--with-components=libcups",
+  "--with-tls=openssl",
+  "--with-dnssd=no",
+  "--disable-gssapi",
+  "--disable-dbus",
+  "--disable-libusb",
+  "--disable-pam",
+  "--disable-acl",
+  "--disable-tcp-wrappers",
+  "--with-ondemand=no",
+  "--without-systemd",
+  "--with-optim=-fPIC",
+  "--exec-prefix=/usr",
+  "--libdir=${prefix}/lib",
+  "--sysconfdir=/etc",
+  "--localstatedir=/var",
+  "--with-rundir=/run/cups",
+  "--datarootdir=/usr/share",
+  "--datadir=/usr/share",
+  "--bindir=${prefix}/bin",
+  "--with-pkgconfpath=${prefix}/lib/pkgconfig",
+]
 platforms = ["linux-x64", "linux-arm64"]
+patches = [
+  { file = "patches/libcups/0001-fix-destination-enumeration-without-dns-sd.patch", sha256 = "77d6a3f954abf3ec1777537ad22306d0c78844836fa648b0599bdbb962fcddb1" },
+  { file = "patches/libcups/0002-install-no-message-catalogues-with-the-library.patch", sha256 = "253125654ff8943046c32feb071328ce5f1f68deeb8ddcddb9d75b1ad6b18904" },
+  { file = "patches/libcups/0003-name-the-system-libraries-for-static-linking.patch", sha256 = "74897d38c78a46db6b54c40941b3d6018037f6b0ccde614494968f77b0bfc917" },
+]
 
 [[component]]
-name = "openssl"
+name = "dotconf"
 layer = "base"
-# renovate: datasource=github-releases depName=openssl/openssl extractVersion=^openssl-(?<version>.+)$
-version = "4.1.1"
-sha256 = "cb6a1080edd2f71fd0cf785d57df479fe67998aa166151f407cb50e50db8fc62"
-url = "https://github.com/openssl/openssl/releases/download/openssl-{version}/openssl-{version}.tar.gz"
-producer = "The OpenSSL Project"
-license = "Apache-2.0"
-purl = "pkg:github/openssl/openssl@openssl-{version}"
-build = "configure"
+# renovate: datasource=github-tags depName=williamh/dotconf extractVersion=^v(?<version>.+)$
+version = "1.4.1"
+sha256 = "5922c46cacf99b2ecc4853d28a2bda4a489292e73276e604bd9cba29dfca892d"
+url = "https://github.com/williamh/dotconf/archive/refs/tags/v{version}.tar.gz"
+producer = "The dotconf authors"
+license = "LGPL-2.1-or-later"
+purl = "pkg:github/williamh/dotconf@v{version}"
+build = "cmake"
 options = []
+platforms = ["linux-x64", "linux-arm64"]
+patches = [
+  { file = "patches/dotconf/0001-build-with-cmake.patch", sha256 = "356bc1d44d7f38d251a7eaf87bd5d77e65cdc2529c9d960c4f857d48af10855e" },
+]
+
+[[component]]
+name = "libsndfile"
+layer = "base"
+# renovate: datasource=github-releases depName=libsndfile/libsndfile
+version = "1.2.2"
+sha256 = "3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e"
+url = "https://github.com/libsndfile/libsndfile/releases/download/{version}/libsndfile-{version}.tar.xz"
+producer = "The libsndfile authors"
+license = "LGPL-2.1-or-later"
+purl = "pkg:github/libsndfile/libsndfile@{version}"
+build = "cmake"
+options = [
+  "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
+  "-DBUILD_PROGRAMS=OFF",
+  "-DBUILD_EXAMPLES=OFF",
+  "-DBUILD_TESTING=OFF",
+  "-DBUILD_REGTEST=OFF",
+  "-DENABLE_EXTERNAL_LIBS=OFF",
+  "-DENABLE_MPEG=OFF",
+  "-DENABLE_CPACK=OFF",
+  "-DINSTALL_MANPAGES=OFF",
+]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -235,36 +457,33 @@ producer = "Brailcom"
 license = "LGPL-2.1-or-later"
 purl = "pkg:github/brailcom/speechd@{version}"
 build = "autotools"
-options = []
+options = [
+  "--disable-python",
+  "--disable-doc",
+  "--disable-nls",
+  "--without-espeak",
+  "--without-espeak-ng",
+  "--without-flite",
+  "--without-ibmtts",
+  "--without-voxin",
+  "--without-ivona",
+  "--without-pico",
+  "--without-baratinoo",
+  "--without-kali",
+  "--without-pulse",
+  "--without-libao",
+  "--without-pipewire",
+  "--without-alsa",
+  "--without-oss",
+  "--without-nas",
+  "--with-systemdsystemunitdir=no",
+  "--with-systemduserunitdir=no",
+]
 platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "dotconf"
-layer = "base"
-# renovate: datasource=github-tags depName=williamh/dotconf extractVersion=^v(?<version>.+)$
-version = "1.4.1"
-sha256 = "5922c46cacf99b2ecc4853d28a2bda4a489292e73276e604bd9cba29dfca892d"
-url = "https://github.com/williamh/dotconf/archive/refs/tags/v{version}.tar.gz"
-producer = "The dotconf authors"
-license = "LGPL-2.1-or-later"
-purl = "pkg:github/williamh/dotconf@v{version}"
-build = "autotools"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "libsndfile"
-layer = "base"
-# renovate: datasource=github-releases depName=libsndfile/libsndfile
-version = "1.2.2"
-sha256 = "3799ca9924d3125038880367bf1468e53a1b7e3686a934f098b7e1d286cdb80e"
-url = "https://github.com/libsndfile/libsndfile/releases/download/{version}/libsndfile-{version}.tar.xz"
-producer = "The libsndfile authors"
-license = "LGPL-2.1-or-later"
-purl = "pkg:github/libsndfile/libsndfile@{version}"
-build = "cmake"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
+patches = [
+  { file = "patches/speech-dispatcher/0001-spawn-the-server-from-path.patch", sha256 = "7238022a559cb510f48081a5fd7b5ff1795c130347053327738e3257ca3de6de" },
+  { file = "patches/speech-dispatcher/0002-build-only-the-client-library.patch", sha256 = "2f1b47598770aac98524193669349a3a834dfc40edd21ed41b2d89937447e749" },
+]
 
 [[component]]
 name = "hunspell"
@@ -276,34 +495,6 @@ url = "https://github.com/hunspell/hunspell/releases/download/v{version}/hunspel
 producer = "The Hunspell authors"
 license = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
 purl = "pkg:github/hunspell/hunspell@v{version}"
-build = "autotools"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "libcanberra"
-layer = "base"
-# renovate: datasource=custom.html-index depName=libcanberra registryUrl=https://0pointer.de/lennart/projects/libcanberra/ extractVersion=/libcanberra-(?<version>[\d.]+)\.tar\.xz$
-version = "0.30"
-sha256 = "c2b671e67e0c288a69fc33dc1b6f1b534d07882c2aceed37004bf48c601afa72"
-url = "https://0pointer.de/lennart/projects/libcanberra/libcanberra-{version}.tar.xz"
-producer = "Lennart Poettering"
-license = "LGPL-2.1-or-later"
-purl = "pkg:generic/libcanberra@{version}"
-build = "autotools"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "libvorbis"
-layer = "base"
-# renovate: datasource=github-releases depName=xiph/vorbis extractVersion=^v(?<version>.+)$
-version = "1.3.7"
-sha256 = "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
-url = "https://downloads.xiph.org/releases/vorbis/libvorbis-{version}.tar.xz"
-producer = "Xiph.Org Foundation"
-license = "BSD-3-Clause"
-purl = "pkg:github/xiph/vorbis@v{version}"
 build = "cmake"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
@@ -319,7 +510,21 @@ producer = "Xiph.Org Foundation"
 license = "BSD-3-Clause"
 purl = "pkg:github/xiph/ogg@v{version}"
 build = "cmake"
-options = []
+options = ["-DINSTALL_DOCS=OFF", "-DBUILD_TESTING=OFF"]
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "libvorbis"
+layer = "base"
+# renovate: datasource=github-releases depName=xiph/vorbis extractVersion=^v(?<version>.+)$
+version = "1.3.7"
+sha256 = "b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b"
+url = "https://downloads.xiph.org/releases/vorbis/libvorbis-{version}.tar.xz"
+producer = "Xiph.Org Foundation"
+license = "BSD-3-Clause"
+purl = "pkg:github/xiph/vorbis@v{version}"
+build = "cmake"
+options = ["-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
@@ -333,36 +538,36 @@ producer = "The GNU Project"
 license = "LGPL-2.1-or-later"
 purl = "pkg:generic/libtool@{version}"
 build = "autotools"
-options = []
+options = ["--enable-ltdl-install"]
 platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
-name = "wayland-protocols"
+name = "libcanberra"
 layer = "base"
-# renovate: datasource=gitlab-tags depName=wayland/wayland-protocols registryUrl=https://gitlab.freedesktop.org
-version = "1.50"
-sha256 = "4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5"
-url = "https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/{version}/downloads/wayland-protocols-{version}.tar.xz"
-producer = "The Wayland project"
-license = "MIT"
-purl = "pkg:generic/wayland-protocols@{version}"
-build = "meson"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "gettext"
-layer = "base"
-# renovate: datasource=custom.html-index depName=gettext registryUrl=https://ftp.gnu.org/gnu/gettext/ extractVersion=^gettext-(?<version>[\d.]+)\.tar\.xz$
-version = "1.0"
-sha256 = "71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7"
-url = "https://ftp.gnu.org/gnu/gettext/gettext-{version}.tar.xz"
-producer = "The GNU Project"
-license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
-purl = "pkg:generic/gettext@{version}"
+# renovate: datasource=custom.html-index depName=libcanberra registryUrl=https://0pointer.de/lennart/projects/libcanberra/ extractVersion=/libcanberra-(?<version>[\d.]+)\.tar\.xz$
+version = "0.30"
+sha256 = "c2b671e67e0c288a69fc33dc1b6f1b534d07882c2aceed37004bf48c601afa72"
+url = "https://0pointer.de/lennart/projects/libcanberra/libcanberra-{version}.tar.xz"
+producer = "Lennart Poettering"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/libcanberra@{version}"
 build = "autotools"
-options = []
-platforms = ["macos-arm64", "windows-x64", "windows-arm64"]
+options = [
+  "--enable-pulse",
+  "--with-builtin=pulse",
+  "--disable-alsa",
+  "--disable-oss",
+  "--disable-udev",
+  "--disable-gstreamer",
+  "--disable-null",
+  "--disable-gtk",
+  "--disable-gtk3",
+  "--disable-tdb",
+  "--disable-lynx",
+  "--disable-gtk-doc",
+  "--with-systemdsystemunitdir=no",
+]
+platforms = ["linux-x64", "linux-arm64"]
 
 [[component]]
 name = "libiconv"
@@ -375,5 +580,84 @@ producer = "The GNU Project"
 license = "LGPL-2.1-or-later"
 purl = "pkg:generic/libiconv@{version}"
 build = "autotools"
-options = []
+options = ["--disable-nls"]
 platforms = ["windows-x64", "windows-arm64"]
+
+[[component]]
+name = "gettext"
+layer = "base"
+# renovate: datasource=custom.html-index depName=gettext registryUrl=https://ftp.gnu.org/gnu/gettext/ extractVersion=^gettext-(?<version>[\d.]+)\.tar\.xz$
+version = "1.0"
+sha256 = "71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7"
+url = "https://ftp.gnu.org/gnu/gettext/gettext-{version}.tar.xz"
+producer = "The GNU Project"
+license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
+purl = "pkg:generic/gettext@{version}"
+build = "autotools"
+# libintl is built from gettext's own sources, which NLS turned off would leave out.
+options = [
+  "--with-included-libintl",
+  "--disable-java",
+  "--disable-csharp",
+  "--disable-d",
+  "--disable-go",
+  "--disable-modula2",
+  "--disable-c++",
+  "--disable-libasprintf",
+  "--disable-curses",
+  "--disable-openmp",
+  "--disable-acl",
+  "--disable-xattr",
+  "--disable-rpath",
+  "--with-included-libunistring",
+  "--with-included-libxml",
+  "--without-emacs",
+  "--without-git",
+  "--without-cvs",
+  "--without-bzip2",
+  "--without-xz",
+  "--without-selinux",
+  "--without-libsmack",
+]
+# The included libxml converts text with iconv. On macOS iconv is in libiconv, which configure
+# does not add once its test finds the system's iconv not working, so the link names it.
+options_macos = ["LIBS=-liconv"]
+platforms = ["macos-arm64"]
+
+# On Windows only libintl is built, from the gettext-runtime directory of the same release:
+# msgfmt and msgmerge come from MSYS2 (pins/environment.toml), as build tools.
+[[component]]
+name = "gettext-runtime"
+layer = "base"
+# renovate: datasource=custom.html-index depName=gettext registryUrl=https://ftp.gnu.org/gnu/gettext/ extractVersion=^gettext-(?<version>[\d.]+)\.tar\.xz$
+version = "1.0"
+sha256 = "71132a3fb71e68245b8f2ac4e9e97137d3e5c02f415636eb508ae607bc01add7"
+url = "https://ftp.gnu.org/gnu/gettext/gettext-{version}.tar.xz"
+producer = "The GNU Project"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/gettext@{version}"
+build = "autotools"
+directory = "gettext-runtime"
+options = [
+  "--with-included-libintl",
+  "--disable-java",
+  "--disable-csharp",
+  "--disable-d",
+  "--disable-modula2",
+  "--disable-c++",
+  "--disable-libasprintf",
+  "--disable-rpath",
+]
+# Autoconf 2.72, which made gettext's configure scripts, declares each function it tests for as
+# `char f (void)`. With `/O2` MSVC treats memmove and wcslen as intrinsics, so that test fails to
+# compile and gnulib then builds a replacement, which MSVC refuses to compile. Autoconf 2.73 links
+# the function without declaring it under MSVC; until gettext's scripts are made by it, the
+# result of the two tests is given.
+options_windows = ["ac_cv_func_memmove=yes", "ac_cv_func_wcslen=yes"]
+platforms = ["windows-x64", "windows-arm64"]
+# automake's ar-lib wrapper, which the release lacks; and no version resource for intl.dll in the
+# static library, where it would be a second one in every program that links it.
+patches = [
+  { file = "patches/gettext-runtime/0001-add-automake-ar-lib-wrapper.patch", sha256 = "d3eca6c0a21be323de098a30fff9934e1684e002ab9b0b61f1370cfc53c53e33" },
+  { file = "patches/gettext-runtime/0002-link-no-version-resource-into-the-static-library.patch", sha256 = "fc9ca63402af331ac31a9b5590e879c0122159cfea0e989c5062080fab770bdd" },
+]

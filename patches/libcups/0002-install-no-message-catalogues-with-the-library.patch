@@ -1,0 +1,26 @@
+diff --git a/config-scripts/cups-common.m4 b/config-scripts/cups-common.m4
+index 48602a8..17513fe 100644
+--- a/config-scripts/cups-common.m4
++++ b/config-scripts/cups-common.m4
+@@ -478,7 +478,7 @@ AS_CASE(["$COMPONENTS"], [all], [
+     LIBHEADERS="\$(COREHEADERS)"
+     LIBHEADERSPRIV="\$(COREHEADERSPRIV)"
+ ], [libcups], [
+-    BUILDDIRS="locale"
++    BUILDDIRS=""
+     cupsimagebase=""
+ ], [libcupslite], [
+     AC_DEFINE([CUPS_LITE], [1], [Building CUPS without driver support?])
+diff --git a/configure b/configure
+index 6d9065a..34eeba2 100755
+--- a/configure
++++ b/configure
+@@ -7123,7 +7123,7 @@ printf "%s\n" "#define CUPS_LITE 1" >>confdefs.h
+  ;; #(
+   libcups) :
+ 
+-    BUILDDIRS="locale"
++    BUILDDIRS=""
+     cupsimagebase=""
+  ;; #(
+   libcupslite) :

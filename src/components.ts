@@ -28,6 +28,7 @@ const BUILD_SYSTEMS = [
   "meson",
   "autotools",
   "configure",
+  "openssl",
   "qt",
   "data",
 ] as const;
@@ -58,6 +59,8 @@ export interface Component extends Source {
   readonly optionsBy: Readonly<Partial<Record<OptionScope, readonly string[]>>>;
   readonly platforms?: readonly PlatformId[];
   readonly patches: readonly Patch[];
+  /** The directory of the source that is built, when it is not the top. */
+  readonly directory?: string;
   /** The features left out of the build. */
   readonly omitted?: readonly string[];
 }
@@ -92,6 +95,7 @@ const COMPONENT_KEYS = [
   "platforms",
   "patches",
   "omitted",
+  "directory",
 ];
 
 const patchesOf = (table: Table, where: string, forBuild: boolean): Patch[] =>
@@ -128,8 +132,11 @@ const identifier = (table: Table, key: string, where: string): string =>
 const optionalOf = (
   table: Table,
   where: string,
-): Pick<Component, "cpe" | "omitted" | "platforms"> => {
-  const found: { cpe?: string; omitted?: readonly string[] } = {};
+): Pick<Component, "cpe" | "directory" | "omitted" | "platforms"> => {
+  const found: { cpe?: string; directory?: string; omitted?: readonly string[] } = {};
+  if ("directory" in table) {
+    found.directory = text(table, "directory", where);
+  }
   if ("cpe" in table) {
     found.cpe = identifier(table, "cpe", where);
   }
