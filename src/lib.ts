@@ -98,6 +98,36 @@ export const inOrder = async function* inOrder<Item, Result>(
   }
 };
 
+const FIRST = 0;
+
+/**
+ * The results of `step` on each item, in the order of the items, with at most `size` steps
+ * running at once: a step that reads a file or starts a process holds a descriptor or a process
+ * while it runs, and a layer can add thousands of files.
+ */
+export const mapInBatches = async <Item, Result>(
+  items: readonly Item[],
+  size: number,
+  step: (item: Item) => Promise<Result>,
+): Promise<Result[]> => {
+  const starts = [...items.keys()].filter((index) => index % size === FIRST);
+  const results: Result[] = [];
+  const batches = inOrder(starts, async (start) => {
+    const batch = items.slice(start, start + size);
+    const done = await Promise.all(
+      batch.map(async (item) => {
+        const result = await step(item);
+        return result;
+      }),
+    );
+    return done;
+  });
+  for await (const done of batches) {
+    results.push(...done);
+  }
+  return results;
+};
+
 /** The message of an error, for a refusal that wraps it. */
 export const messageOf = (error: unknown): string => {
   if (error instanceof Error) {

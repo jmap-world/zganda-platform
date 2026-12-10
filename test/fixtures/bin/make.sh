@@ -78,6 +78,11 @@ record="$out/build.txt"
   [[ -z "${SDKROOT:-}" ]] || echo "SDKROOT: $SDKROOT"
   "$CC" --version | head -n 1
   [[ ! -s "$flags_dir/crt.txt" ]] || cat "$flags_dir/crt.txt"
+  # The C library and the start files a Linux fixture links come from these packages.
+  if [[ "$(uname -s)" == Linux ]]; then
+    echo "packages:"
+    dpkg-query -W -f '  ${Package} ${Version}\n' libc6-dev libgcc-13-dev linux-libc-dev
+  fi
   echo
 } >"$record"
 

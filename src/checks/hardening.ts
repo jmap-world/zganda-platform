@@ -217,8 +217,8 @@ const checksFor = (format: BinaryFormat, variant: Variant): Readonly<Record<stri
 };
 
 /**
- * The hardening properties that an executable or shared library built for `variant` lacks, one finding
- * each, sorted by property, read with `llvm-readobj`:
+ * The hardening properties that an executable or shared library built for `variant` lacks, one
+ * finding each, sorted by property, read with `llvm-readobj`:
  * - ELF: `pie`, `bind-now`, `relro`, `nx-stack`, `stack-protector` (an import of
  *   `__stack_chk_fail`), `fortify`, and on x64 `cet` (IBT and SHSTK, from the GNU property
  *   note).

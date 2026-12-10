@@ -3,8 +3,10 @@
 
 import { type Finding, checkHardening } from "./hardening";
 import type { Variant } from "../platform";
+import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { linkedFormatOf } from "./binary-format";
+import { mapInBatches } from "../lib";
 import { walkTree } from "../tree";
 
 /**
@@ -18,15 +20,13 @@ export const addedBinaries = async (
 ): Promise<string[]> => {
   const entries = await walkTree(prefix);
   const added = entries.filter(({ kind, path }) => kind === "file" && !before.has(path));
-  const binaries = await Promise.all(
-    added.map(async ({ path }): Promise<string[]> => {
-      const format = await linkedFormatOf(join(prefix, path));
-      if (format === "none") {
-        return [];
-      }
-      return [path];
-    }),
-  );
+  const binaries = await mapInBatches(added, availableParallelism(), async ({ path }) => {
+    const format = await linkedFormatOf(join(prefix, path));
+    if (format === "none") {
+      return [];
+    }
+    return [path];
+  });
   return binaries.flat();
 };
 
@@ -40,11 +40,9 @@ export const checkLayerBinaries = async (
   built: Readonly<{ variant: Variant; readobj: string }>,
 ): Promise<Finding[]> => {
   const binaries = await addedBinaries(prefix, before);
-  const found = await Promise.all(
-    binaries.map(async (path) => {
-      const findings = await checkHardening(join(prefix, path), built.variant, built.readobj);
-      return findings.map((finding) => ({ file: path, missing: finding.missing }));
-    }),
-  );
+  const found = await mapInBatches(binaries, availableParallelism(), async (path) => {
+    const findings = await checkHardening(join(prefix, path), built.variant, built.readobj);
+    return findings.map((finding) => ({ file: path, missing: finding.missing }));
+  });
   return found.flat();
 };

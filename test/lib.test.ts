@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { RefusalError, run, sha256File } from "../src/lib";
+import { CryptoHasher, sleep } from "bun";
+import { RefusalError, mapInBatches, run, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { CryptoHasher } from "bun";
 import { join } from "node:path/posix";
 import nativePath from "node:path";
 import process from "node:process";
@@ -76,4 +76,23 @@ test("sha256File hashes a file larger than one stream chunk", async () => {
   const bytes = new Uint8Array(LARGE_FILE_BYTES).fill(LARGE_FILE_FILL);
   await writeFile(path, bytes);
   expect(await sha256File(path)).toBe(new CryptoHasher("sha256").update(bytes).digest("hex"));
+});
+
+const ITEMS = 7;
+const BATCH = 3;
+const STEP = 1;
+
+test("mapInBatches keeps the items' order and runs at most the batch size at once", async () => {
+  const items = [...Array.from({ length: ITEMS }).keys()];
+  let running = 0;
+  let most = 0;
+  const results = await mapInBatches(items, BATCH, async (item) => {
+    running += STEP;
+    most = Math.max(most, running);
+    await sleep(ITEMS - item);
+    running -= STEP;
+    return item * item;
+  });
+  expect(results).toEqual(items.map((item) => item * item));
+  expect(most).toBe(BATCH);
 });
