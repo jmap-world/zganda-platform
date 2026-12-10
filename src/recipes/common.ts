@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { Flags, Toolchain } from "../flags";
-import { type Os, PLATFORMS, type Variant } from "../platform";
+import { type Kind, type Os, PLATFORMS, type Variant } from "../platform";
 import type { Component } from "../pins";
 import { RefusalError } from "../lib";
 
@@ -60,6 +60,13 @@ export const compiledOf = (ctx: BuildContext, recipe: string): Compiled => {
     );
   }
   return { flags, toolchain, variant };
+};
+
+/** `lib.exe` writes no time stamps with `/Brepro`, and archives `/GL` objects only with `/LTCG`. */
+export const LIBRARIAN: Readonly<Record<Kind, string>> = {
+  asan: "/Brepro",
+  debug: "/Brepro",
+  release: "/LTCG /Brepro",
 };
 
 export const isWindows = (variant: Variant): boolean =>
