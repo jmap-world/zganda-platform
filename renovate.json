@@ -59,10 +59,11 @@
       "groupName": "LLVM"
     },
     {
-      "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves.",
+      "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves. Its digest is written in pins/environment.toml and in the workflows' container lines (a test checks they are equal), so every copy moves in one pull request.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["ubuntu"],
-      "allowedVersions": "/^24\\.04$/"
+      "allowedVersions": "/^24\\.04$/",
+      "groupName": "Linux container"
     },
     {
       "description": "D-Bus releases its stable lines with an even minor version; an odd minor is a development release.",

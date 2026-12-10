@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds one layer for one key, on the layers below it, which earlier jobs of the same run
+# uploaded, and uploads its archive and record. build.yml calls it once for each entry of the
+# plan.
+name: layer
+
+on:
+  workflow_call:
+    inputs:
+      layer:
+        description: The layer to build.
+        type: string
+        required: true
+      key:
+        description: The key the layer is stored under, a platform, a variant or `all`.
+        type: string
+        required: true
+      variant:
+        description: The variant `build.ts` builds the layer as; empty for a layer of every platform.
+        type: string
+        required: false
+        default: ""
+      runner:
+        description: The runner label of the layer's platform.
+        type: string
+        required: true
+      container:
+        description: The image a Linux job runs in, by digest; empty elsewhere. Only whether it is empty counts.
+        type: string
+        required: false
+        default: ""
+      identity:
+        description: The identity the plan computed for the layer, which the build must match.
+        type: string
+        required: true
+      below:
+        description: JSON list of every layer below, each with its layer, key and identity.
+        type: string
+        required: true
+      build:
+        description: False when a layer of this identity is published already.
+        type: boolean
+        required: true
+      probed:
+        description: JSON of the probes the plan computed the identities from.
+        type: string
+        required: true
+
+permissions: {}
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+  LAYER: ${{ inputs.layer }}
+  KEY: ${{ inputs.key }}
+  VARIANT: ${{ inputs.variant }}
+  IDENTITY: ${{ inputs.identity }}
+
+# Two jobs, of which one runs: a job's image cannot be chosen by an expression and still be seen
+# to be pinned, so the Linux image is written here with its digest, equal to `linux_container` in
+# pins/environment.toml (a test checks it), and the other systems run on the runner itself. Both
+# run the same steps.
+jobs:
+  container:
+    name: build
+    if: ${{ inputs.build && inputs.container != '' }}
+    runs-on: ${{ inputs.runner }}
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    # A job may run for six hours at most; the margin leaves time to upload what was built.
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps: &steps
+      # The image has neither git, which the checkout and the build need, nor curl, which installs
+      # mise, nor the certificates every download needs. Every installed package is first brought
+      # to the version the archive offers today, as the probe did: a package the image holds would
+      # otherwise keep its older version in a job that does not install what depends on its newer
+      # one, and differ from the version the probe saw.
+      - name: Install git, curl and the certificates
+        if: ${{ inputs.container != '' }}
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get upgrade -y --no-install-recommends
+          apt-get install -y --no-install-recommends ca-certificates curl git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the pinned Xcode
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          xcode=$(sed -n 's/^xcode = "\(.*\)"$/\1/p' pins/environment.toml)
+          sudo xcode-select -s "/Applications/Xcode_${xcode}.app"
+          version=$(xcodebuild -version)
+          echo "$version"
+          grep -qx "Xcode ${xcode}" <<< "$version"
+
+      # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
+      # everything on D:, the fixed build directories included.
+      - name: Put the temporary directory on drive D
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          if (-not $env:RUNNER_TEMP.StartsWith('D:', 'OrdinalIgnoreCase')) { throw "RUNNER_TEMP is $env:RUNNER_TEMP, not on drive D" }
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
+      - name: Enter the MSVC environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ./.github/actions/msvc
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+
+      - run: mise exec -- bun install --frozen-lockfile
+
+      # The [[tool]] entries of pins/environment.toml whose jobs include the layer, on this
+      # platform: built or unpacked under build/tools, outside the prefix, and put on PATH (MSYS2
+      # through MSYS2_ROOT) for the later steps.
+      - name: Install the build tools
+        run: |
+          args=(install --layer "$LAYER")
+          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
+          mise exec -- bun src/tools.ts "${args[@]}"
+
+      # The layer's own packages, by name. build.ts compares the dependency closure of what they
+      # installed with the closure the probe saw, and refuses to build on packages the identity
+      # does not describe.
+      - name: Install the layer's apt packages
+        if: ${{ inputs.container != '' }}
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages "$LAYER")"
+          apt-get install -y --no-install-recommends "${packages[@]}"
+
+      # build.ts builds at fixed paths on each system: /zp in the container, /opt/zp on macOS
+      # and D:/zp on Windows. Outside the container the job's user is given the directory.
+      - name: Create the build directories
+        run: |
+          case "$RUNNER_OS" in
+            Linux) root=/zp ;;
+            macOS) root=/opt/zp ;;
+            Windows) root=D:/zp ;;
+          esac
+          if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$root/prefix" "$root/work"
+          else
+            sudo mkdir -p "$root/prefix" "$root/work"
+            sudo chown -R "$(id -u):$(id -g)" "$root"
+          fi
+
+      - name: Write the plan's probes and the layers below
+        env:
+          PROBED: ${{ inputs.probed }}
+          BELOW: ${{ inputs.below }}
+        run: |
+          printf '%s' "$PROBED" > "$RUNNER_TEMP/probed.json"
+          printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
+
+      - name: Name the artifacts of the layers below
+        id: below
+        if: ${{ inputs.below != '[]' }}
+        run: echo "pattern=$(mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/below.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Download the layers below
+        if: ${{ inputs.below != '[]' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ steps.below.outputs.pattern }}
+          path: ${{ runner.temp }}/below
+
+      - name: Unpack the layers below into the prefix
+        if: ${{ inputs.below != '[]' }}
+        run: mise exec -- bun src/job.ts unpack "$RUNNER_TEMP/below.json" "$RUNNER_TEMP/below"
+
+      # Every download happens here, before the build, so that the build reads its sources from
+      # the cache alone.
+      - name: Fetch the sources
+        run: |
+          args=(fetch "$LAYER")
+          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
+          mise exec -- bun src/job.ts "${args[@]}"
+
+      # Each component's build directory is deleted once it is installed. The build keeps the
+      # network: the container refuses `unshare`, whose network namespace would take it away.
+      - name: Build the layer
+        run: |
+          args=(layer "$LAYER" --out "$RUNNER_TEMP/out" --identity "$IDENTITY" --probed "$RUNNER_TEMP/probed.json")
+          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
+          mise exec -- bun src/build.ts "${args[@]}"
+
+      # The archive is gzip already, so the upload does not compress it again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: layer-${{ inputs.layer }}-${{ inputs.key }}-${{ inputs.identity }}
+          path: ${{ runner.temp }}/out
+          if-no-files-found: error
+          compression-level: 0
+
+  runner:
+    name: build
+    if: ${{ inputs.build && inputs.container == '' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 330
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps: *steps

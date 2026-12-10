@@ -125,6 +125,12 @@ jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "
 name = "tar"
 jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
 
+# The checkout, the list of files the identities hash (`git ls-files`) and the patches
+# (`git apply`).
+[[apt]]
+name = "git"
+jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+
 # LLVM's archives.
 [[apt]]
 name = "zstd"

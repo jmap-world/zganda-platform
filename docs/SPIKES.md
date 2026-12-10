@@ -26,6 +26,7 @@ The repository uses SHA-256 object names; short names below are their first seve
 | `spike/llvm` | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | `spikes/llvm/workflows/spike-llvm.yml` | `spikes/llvm/llvm-archive.sh`, `spikes/llvm/fuzz-asan.sh`, `spikes/llvm/fuzz-asan/`, `spikes/llvm/probe-unix.sh`, `spikes/llvm/probe-windows.ps1` | items 4 and 8, toolchain selection, runner disks |
 | `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
 | `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
+| `spike/build-probe` | `17c3080f08ded2477ca8325b7d292d547d2fe0eef77177199ec5df31439a7885` | `spikes/build-probe/workflows/spike-build-probe.yml` | `spikes/build-probe/` (`closures.sh`, `lists.ts`, `cmp.ts`) | the build workflow's container |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 
@@ -846,3 +847,41 @@ C++ called `fflush(stdout)`.
 - Rust targets `*-pc-windows-msvc` build with `+crt-static`, set so that build scripts and the
   `cc` crate see it too, and the program's link adds the two `ucrt` arguments.
 - C and C++ output is flushed before Rust exits the process.
+
+## The build workflow's container
+
+Two questions about the Linux jobs of `build.yml`, which run in the pinned `ubuntu:24.04` image,
+answered on both Linux runners by run 48454016497 of `spike/build-probe`.
+
+**Does a layer job's own apt install give the closure the probe saw?** The probe installs every
+`[[apt]]` package; a layer job installs only its own. `closures.sh` installs each set in a fresh
+container and compares, with `aptVersionsOf`, the closure of each layer's packages in the two.
+
+| Before installing | linux-x64 | linux-arm64 |
+| --- | --- | --- |
+| nothing | toolchain the same; the seven other layers differ in `libzstd1` | the same |
+| `apt-get upgrade` | all eight layers the same | the same |
+
+The image ships `libzstd1` 1.5.5+dfsg2-2build1.1. The `zstd` package, which only `toolchain`
+installs, depends on the archive's newer 1.5.5+dfsg2-2ubuntu0.1, so the full install upgrades it
+and a narrow install without `zstd` keeps the image's. No alternative (`a | b`) or virtual
+package resolved differently in any layer. Every Linux job therefore runs `apt-get upgrade`
+before it installs anything: each package the image holds is then at the archive's version
+whichever packages follow, and the closures agree. The probe's JSON is 34.5 KB on arm64 and
+34.8 KB on x64 (415 packages), far under GitHub's 1 MB limit on a job output.
+
+**Does the container allow `unshare -rn`?** No. Both `unshare -rn` and `unshare -n` fail with
+"Operation not permitted": the job's container runs under Docker's seccomp filter, without
+`CAP_SYS_ADMIN`, and the runner sets `kernel.apparmor_restrict_unprivileged_userns` to 1. The
+Linux layer builds keep the network. Every source is still fetched in a step before the build,
+which reads them from the cache.
+
+**Do the `[[tool]]` entries install on the Windows runners?** Yes, in run 48457614193 of a
+one-off workflow on a deleted branch, `bun src/tools.ts install` for `base` on `windows-2025`
+and for `media` on `windows-11-arm`, after the `msvc` action. pkgconf 3.0.11 builds with Meson
+and `cl` once Meson is given MSVC's `link.exe` by full path (`CC_LD`): without it Meson finds
+Git's `/usr/bin/link.exe` first and stops. nasm 3.02, gas-preprocessor and MSYS2 20261120 with
+make 4.4.1, diffutils 3.12 and perl 5.44.0 unpack with Windows' own `tar.exe`, and each runs
+from the next step. The runner image's Strawberry Perl puts a broken `pkg-config.bat` on PATH;
+the tools' directories go before it through `$GITHUB_PATH`. On the Mac host, pkgconf and zstd
+1.6.0 build the same way into `build/tools`.

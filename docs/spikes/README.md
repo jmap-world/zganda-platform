@@ -11,3 +11,4 @@ archive was made.
 | `llvm/` | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | The LLVM archive, toolchain probes and ASan fuzz spike. Frozen record. |
 | `kde/` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | The static Qt and KDE build, Kirigami hello program and C runtime probe, with its patches. Frozen record. |
 | `media/` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | The qtbase, QtPdf and Qt Multimedia builds with their check programs. Frozen record. |
+| `build-probe/` | `17c3080f08ded2477ca8325b7d292d547d2fe0eef77177199ec5df31439a7885` | The apt closures of a narrow and a full install in the pinned container, and `unshare` in it. Frozen record. |

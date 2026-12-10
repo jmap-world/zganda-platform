@@ -9,8 +9,8 @@ import { runtimePackages } from "./runtime-packages";
 
 /**
  * The files whose content decides the bytes a layer's build produces: every file git tracks under
- * `src/` but those that publish, describe, plan or check the builds without changing them, and
- * those that compute the identities. An entry that starts with `!` takes files out. A change to
+ * `src/` but those that publish, describe, plan, prepare or check the builds without changing
+ * them, and those that compute the identities. An entry that starts with `!` takes files out. A change to
  * how identities are computed changes them by itself where it changes their inputs; where it must
  * rebuild without that, it raises `IDENTITY_SCHEME`.
  */
@@ -24,6 +24,7 @@ export const BUILD_CODE: readonly string[] = [
   "!src/desktop.ts",
   "!src/plan.ts",
   "!src/blocked.ts",
+  "!src/job.ts",
   "!src/pin-sums.ts",
   "!src/checks/hardening.ts",
   "!src/checks/needs.ts",

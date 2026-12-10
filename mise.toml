@@ -34,3 +34,5 @@ python = "3.15.2"
 "aqua:betterleaks/betterleaks" = "1.10.1"
 # Reads the pin files and the builds' JSON.
 "aqua:jqlang/jq" = "1.8.2"
+# Pushes and pulls the layers as OCI artefacts in GHCR.
+"aqua:oras-project/oras" = "1.4.0"

@@ -1,0 +1,426 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds every layer for every key. The probe jobs read what the runners provide that the
+# identities depend on and is not pinned; the plan computes every identity from it and lists the
+# jobs; then each layer is built, after the layers below it, by layer.yml.
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["work/**"]
+
+permissions: {}
+
+# A newer run on the same ref replaces an older one that has not finished.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  # The MSVC toolset, Windows SDK and compiler of each Windows runner. They are the image's, not
+  # pinned, and only a Windows runner can read them, so each Windows runner has its own probe.
+  probe-windows-x64:
+    name: probe (windows-x64)
+    runs-on: windows-2025
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      probe: ${{ steps.probe.outputs.probe }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/msvc
+        with:
+          arch: x64
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - id: probe
+        shell: bash
+        run: echo "probe=$(mise exec -- bun src/job.ts probe-msvc)" >> "$GITHUB_OUTPUT"
+
+  probe-windows-arm64:
+    name: probe (windows-arm64)
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      probe: ${{ steps.probe.outputs.probe }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/msvc
+        with:
+          arch: arm64
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - id: probe
+        shell: bash
+        run: echo "probe=$(mise exec -- bun src/job.ts probe-msvc)" >> "$GITHUB_OUTPUT"
+
+  # The packages apt installs in the pinned image, with the packages they pull in. The packages
+  # carry no version, so each Linux layer's identity holds what the archive gives today. Every
+  # package is first upgraded, as each layer job does, so that a package the image holds has the
+  # archive's version whichever packages a job installs. The image is `linux_container` of
+  # pins/environment.toml, written here with its digest; a test checks that the two are equal.
+  probe-linux-x64:
+    name: probe (linux-x64)
+    runs-on: ubuntu-26.04
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      probe: ${{ steps.probe.outputs.probe }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: |
+          apt-get update
+          apt-get upgrade -y --no-install-recommends
+          apt-get install -y --no-install-recommends ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - name: Install every apt package
+        run: |
+          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages)"
+          apt-get install -y --no-install-recommends "${packages[@]}"
+      - id: probe
+        run: echo "probe=$(mise exec -- bun src/job.ts probe-apt)" >> "$GITHUB_OUTPUT"
+
+  probe-linux-arm64:
+    name: probe (linux-arm64)
+    runs-on: ubuntu-26.04-arm
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      probe: ${{ steps.probe.outputs.probe }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - run: |
+          apt-get update
+          apt-get upgrade -y --no-install-recommends
+          apt-get install -y --no-install-recommends ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - name: Install every apt package
+        run: |
+          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages)"
+          apt-get install -y --no-install-recommends "${packages[@]}"
+      - id: probe
+        run: echo "probe=$(mise exec -- bun src/job.ts probe-apt)" >> "$GITHUB_OUTPUT"
+
+  # Every identity, from the four probes, and the jobs of each layer, as the matrices below. The
+  # probes are passed on to every layer job, whose build checks that it computes the same identity.
+  plan:
+    name: plan
+    needs: [probe-windows-x64, probe-windows-arm64, probe-linux-x64, probe-linux-arm64]
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      probed: ${{ steps.plan.outputs.probed }}
+      toolchain: ${{ steps.plan.outputs.toolchain }}
+      base: ${{ steps.plan.outputs.base }}
+      icu: ${{ steps.plan.outputs.icu }}
+      media: ${{ steps.plan.outputs.media }}
+      qt-tools: ${{ steps.plan.outputs.qt-tools }}
+      qt: ${{ steps.plan.outputs.qt }}
+      qtpdf: ${{ steps.plan.outputs.qtpdf }}
+      kde: ${{ steps.plan.outputs.kde }}
+      fonts: ${{ steps.plan.outputs.fonts }}
+      dictionaries: ${{ steps.plan.outputs.dictionaries }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+      - run: mise exec -- bun install --frozen-lockfile
+      - id: plan
+        env:
+          WINDOWS_X64: ${{ needs.probe-windows-x64.outputs.probe }}
+          WINDOWS_ARM64: ${{ needs.probe-windows-arm64.outputs.probe }}
+          LINUX_X64: ${{ needs.probe-linux-x64.outputs.probe }}
+          LINUX_ARM64: ${{ needs.probe-linux-arm64.outputs.probe }}
+        run: |
+          jq -cn \
+            --argjson wx "$WINDOWS_X64" --argjson wa "$WINDOWS_ARM64" \
+            --argjson lx "$LINUX_X64" --argjson la "$LINUX_ARM64" \
+            '{msvc: {"windows-x64": $wx, "windows-arm64": $wa}, apt: {"linux-x64": $lx, "linux-arm64": $la}}' \
+            > "$RUNNER_TEMP/probed.json"
+          bun src/plan.ts --probed "$RUNNER_TEMP/probed.json" > "$RUNNER_TEMP/plan.json"
+          echo "probed=$(cat "$RUNNER_TEMP/probed.json")" >> "$GITHUB_OUTPUT"
+          for layer in $(jq -r 'keys_unsorted[]' "$RUNNER_TEMP/plan.json"); do
+            echo "$layer=$(jq -c --arg layer "$layer" '.[$layer]' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          done
+          wc -c "$RUNNER_TEMP/probed.json" "$RUNNER_TEMP/plan.json"
+
+  # Each layer is a job of its own, with one matrix entry per key, rather than one job building
+  # a whole variant: no job may run for more than six hours, and Qt alone takes up to two. A
+  # layer's jobs start once every job of the layers directly below has finished; an empty
+  # matrix, where every key is blocked, skips the job without failing the run.
+  toolchain:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.toolchain != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.toolchain) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  base:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, toolchain]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.base != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.base) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  icu:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, base]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.icu != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.icu) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  media:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, base]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.media != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.media) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  qt-tools:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, toolchain, base, icu]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qt-tools) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  qt:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, icu, media, qt-tools]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qt) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  qtpdf:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, qt]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qtpdf != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qtpdf) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  kde:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, qt]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.kde != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.kde) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  fonts:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.fonts != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.fonts) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}
+
+  dictionaries:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.dictionaries != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.dictionaries) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ needs.plan.outputs.probed }}

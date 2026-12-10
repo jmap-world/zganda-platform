@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { CryptoHasher, spawn } from "bun";
+import { LAYERS, baselineOf, layerKey } from "../src/layers";
+import { PLATFORMS, VARIANTS } from "../src/platform";
+import { type PlanEntry, plan } from "../src/plan";
+import { afterAll, expect, test } from "bun:test";
+import { dirWith, removeDirs } from "./pins-support";
+import type { BlockedPlatform } from "../src/blocked";
+import { join } from "node:path/posix";
+
+afterAll(removeDirs);
+
+const CONTAINER =
+  "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
+const NONE = 0;
+const ONE = 1;
+const FAILURE = 1;
+const ROOT = join(import.meta.dir, "..");
+
+/** A made-up identity of one `<layer>@<key>`, distinct for each. */
+const fakeIdentity = (key: string): string => new CryptoHasher("sha256").update(key).digest("hex");
+
+/** An identity for every layer and key, as `allIdentities` returns them. */
+const IDENTITIES = new Map(
+  LAYERS.flatMap((layer) => {
+    if (layer.scope === "all") {
+      return [`${layer.name}@all`];
+    }
+    if (layer.scope === "platform") {
+      return Object.values(PLATFORMS).map(
+        (platform) => `${layer.name}@${layerKey(layer, baselineOf(platform.id))}`,
+      );
+    }
+    return VARIANTS.map((variant) => `${layer.name}@${variant.id}`);
+  }).map((key) => [key, fakeIdentity(key)]),
+);
+
+const entryOf = (entries: readonly Readonly<PlanEntry>[], key: string): PlanEntry => {
+  const found = entries.find((entry) => entry.key === key);
+  if (!found) {
+    throw new Error(`no entry of key ${key}`);
+  }
+  return found;
+};
+
+const NOTHING = new Set<string>();
+const PLACEMENT = { blocked: [], container: CONTAINER };
+
+test("with nothing published, every entry is built", () => {
+  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
+  const entries = Object.values(planned).flat();
+  expect(entries).toHaveLength(IDENTITIES.size);
+  expect(entries.every((entry) => entry.build)).toBe(true);
+  for (const entry of entries) {
+    expect(entry.identity).toBe(IDENTITIES.get(`${entry.layer}@${entry.key}`) ?? "");
+  }
+});
+
+test("a published layer is not built again, and its dependants still unpack it", () => {
+  const toolchain = fakeIdentity("toolchain@macos-arm64");
+  const planned = plan(IDENTITIES, new Set([`toolchain@macos-arm64#${toolchain}`]), PLACEMENT);
+  expect(entryOf(planned.toolchain, "macos-arm64").build).toBe(false);
+  expect(entryOf(planned.toolchain, "linux-x64").build).toBe(true);
+  expect(entryOf(planned.base, "macos-arm64-debug").below).toContainEqual({
+    identity: toolchain,
+    key: "macos-arm64",
+    layer: "toolchain",
+  });
+});
+
+test("a layer published with another identity is built", () => {
+  const other = fakeIdentity("an older toolchain");
+  const planned = plan(IDENTITIES, new Set([`toolchain@macos-arm64#${other}`]), PLACEMENT);
+  expect(entryOf(planned.toolchain, "macos-arm64").build).toBe(true);
+});
+
+test("below holds every layer the build unpacks, keyed for the entry's variant, in build order", () => {
+  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
+  const kde = entryOf(planned.kde, "linux-x64-debug");
+  expect(kde.below.map((below) => `${below.layer}@${below.key}`)).toEqual([
+    "toolchain@linux-x64",
+    "base@linux-x64-debug",
+    "icu@linux-x64-debug",
+    "media@linux-x64-debug",
+    "qt-tools@linux-x64",
+    "qt@linux-x64-debug",
+  ]);
+  for (const below of kde.below) {
+    expect(below.identity).toBe(fakeIdentity(`${below.layer}@${below.key}`));
+  }
+  const tools = entryOf(planned["qt-tools"], "linux-x64");
+  expect(tools.variant).toBe("linux-x64-release-x86-64-v2");
+  expect(tools.below.map((below) => below.key)).toEqual([
+    "linux-x64",
+    "linux-x64-release-x86-64-v2",
+    "linux-x64-release-x86-64-v2",
+  ]);
+});
+
+test("fonts and dictionaries run once, on Linux arm64, with nothing below and no variant", () => {
+  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
+  for (const entries of [planned.fonts, planned.dictionaries]) {
+    expect(entries).toHaveLength(ONE);
+    expect(entries[NONE]).toMatchObject({ below: [], key: "all", runner: "ubuntu-26.04-arm" });
+    expect(entries[NONE]).not.toHaveProperty("variant");
+    expect(entries[NONE]).not.toHaveProperty("container");
+  }
+});
+
+test("the entries of a blocked platform are absent", () => {
+  const blocked: BlockedPlatform[] = [
+    {
+      component: "qtpdf",
+      platform: "windows-arm64",
+      reason: "does not build",
+      since: "2026-12-10",
+    },
+  ];
+  const planned = plan(IDENTITIES, NOTHING, { blocked, container: CONTAINER });
+  const entries = Object.values(planned).flat();
+  expect(entries.filter((entry) => entry.key.startsWith("windows-arm64"))).toEqual([]);
+  expect(entries.filter((entry) => entry.key.startsWith("windows-x64")).length).toBeGreaterThan(
+    NONE,
+  );
+  expect(planned.fonts).toHaveLength(ONE);
+});
+
+test("Linux entries run in the pinned container, and the others on the runner itself", () => {
+  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
+  const entries = Object.values(planned).flat();
+  const linux = entries.filter((entry) => entry.key.startsWith("linux-"));
+  expect(linux.length).toBeGreaterThan(NONE);
+  for (const entry of linux) {
+    expect(entry.container).toBe(CONTAINER);
+  }
+  for (const entry of entries.filter((other) => !linux.includes(other))) {
+    expect(entry).not.toHaveProperty("container");
+  }
+});
+
+const MSVC = {
+  msvcFullVersion: "195237029",
+  vcToolsVersion: "14.52.37029",
+  windowsSdkVersion: "10.0.26100.0",
+};
+const APT = {
+  closures: { "libc6-dev": ["libc6", "libc6-dev"] },
+  packages: { libc6: "2.39", "libc6-dev": "2.39" },
+};
+
+/** Runs the plan command on a probe and returns its exit code and error stream. */
+const planCommand = async (probed: unknown): Promise<{ code: number; stderr: string }> => {
+  const dir = await dirWith({ "probed.json": JSON.stringify(probed) });
+  const child = spawn({
+    cmd: ["bun", "src/plan.ts", "--probed", join(dir, "probed.json")],
+    cwd: ROOT,
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const [stderr, code] = await Promise.all([child.stderr.text(), child.exited]);
+  return { code, stderr };
+};
+
+test.each([
+  [
+    "windows-arm64",
+    { apt: { "linux-arm64": APT, "linux-x64": APT }, msvc: { "windows-x64": MSVC } },
+  ],
+  [
+    "windows-x64",
+    { apt: { "linux-arm64": APT, "linux-x64": APT }, msvc: { "windows-arm64": MSVC } },
+  ],
+  [
+    "linux-x64",
+    { apt: { "linux-arm64": APT }, msvc: { "windows-arm64": MSVC, "windows-x64": MSVC } },
+  ],
+  [
+    "linux-arm64",
+    { apt: { "linux-x64": APT }, msvc: { "windows-arm64": MSVC, "windows-x64": MSVC } },
+  ],
+])("the plan command refuses a probe without %s", async (missing: string, probed: unknown) => {
+  const { code, stderr } = await planCommand(probed);
+  expect(code).toBe(FAILURE);
+  expect(stderr).toContain(missing);
+  expect(stderr).toContain("probe");
+});

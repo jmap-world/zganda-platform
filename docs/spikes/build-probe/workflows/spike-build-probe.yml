@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# One-off measurements for the build workflow: whether a layer job's narrower apt install gives
+# the closures the probe saw, and whether the pinned container allows `unshare -rn`.
+name: spike
+
+on:
+  push:
+    branches: ["spike/**"]
+
+permissions: {}
+
+jobs:
+  closures:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+        upgrade: ["0", "1"]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - run: mise exec -- bash spike/closures.sh
+        env:
+          UPGRADE: ${{ matrix.upgrade }}
+
+  unshare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-26.04, ubuntu-26.04-arm]
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - run: |
+          id
+          cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || true
+          cat /proc/self/status | grep -E 'Cap|Seccomp'
+          echo "unshare -rn:"; unshare -rn sh -c 'id; cat /proc/net/dev' && echo OK || echo "refused: $?"
+          echo "unshare -n:"; unshare -n sh -c 'cat /proc/net/dev' && echo OK || echo "refused: $?"

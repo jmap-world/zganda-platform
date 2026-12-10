@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# zizmor's configuration; `just workflows` passes it with `--config`, so no other file is read.
+# Every audit is on but one.
+rules:
+  # `self-repository` asks for GitHub's `uses: $/...` form in place of `uses: ./...` for the
+  # repository's own actions and reusable workflows. actionlint 1.7.12 rejects `$/` as an action
+  # without a ref (rhysd/actionlint#711 and #780), and both tools must pass. Turn the audit on
+  # again, and move to `$/`, once actionlint accepts it.
+  self-repository:
+    disable: true
