@@ -21,23 +21,23 @@ folder's `workflows/`, where GitHub does not run them. Commit names below are th
 branches; the archive holds each branch's final state.
 The repository uses SHA-256 object names; short names below are their first seven characters.
 
-| Branch        | Last commit                                                        | Workflow                                 | Scripts                                                                                                                                                                    | Answers                                          |
-| ------------- | ------------------------------------------------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `spike/llvm`  | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | `spikes/llvm/workflows/spike-llvm.yml`   | `spikes/llvm/llvm-archive.sh`, `spikes/llvm/fuzz-asan.sh`, `spikes/llvm/fuzz-asan/`, `spikes/llvm/probe-unix.sh`, `spikes/llvm/probe-windows.ps1`                          | items 4 and 8, toolchain selection, runner disks |
-| `spike/kde`   | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml`     | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT`                            |
-| `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`)                                                                               | items 2 and 3                                    |
+| Branch | Last commit | Workflow | Scripts | Answers |
+| --- | --- | --- | --- | --- |
+| `spike/llvm` | `8c645cd656bfb99a5e617459169babfcb2a3a030ef9fea5b8002899b6e71e21a` | `spikes/llvm/workflows/spike-llvm.yml` | `spikes/llvm/llvm-archive.sh`, `spikes/llvm/fuzz-asan.sh`, `spikes/llvm/fuzz-asan/`, `spikes/llvm/probe-unix.sh`, `spikes/llvm/probe-windows.ps1` | items 4 and 8, toolchain selection, runner disks |
+| `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
+| `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 
 The runners, as they reported themselves:
 
-| Label              | Image                                                                                                | CPU, memory                                           | Free disk at start                         |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------ |
-| `macos-26`         | macOS 26.7.2 (25G332)                                                                                | 3 cores Apple M1 (virtual), 7 GiB                     | 95–96 GiB on the data volume               |
-| `ubuntu-26.04`     | Linux jobs in `ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391` | 4 cores (AWS Xeon 6975P-C or Azure EPYC 9V74), 15 GiB | 86–91 GB on `/`                            |
-| `ubuntu-26.04-arm` | same container                                                                                       | 4 cores Neoverse-V3, 15 GiB                           | 104–106 GB on `/`                          |
-| `windows-2025`     | `win25-vs2026` 20261129.326.1 (Windows Server 2025, build 26100)                                     | 4 cores                                               | `C:` 27–30 GB of 150, `D:` 147 GB of 150   |
-| `windows-11-arm`   | `win11-vs2026-arm64` 20261127.230.1 (Windows 11, build 26200)                                        | 4 cores                                               | `C:` 124–125 GB of 256, `D:` 220 GB of 220 |
+| Label | Image | CPU, memory | Free disk at start |
+| --- | --- | --- | --- |
+| `macos-26` | macOS 26.7.2 (25G332) | 3 cores Apple M1 (virtual), 7 GiB | 95–96 GiB on the data volume |
+| `ubuntu-26.04` | Linux jobs in `ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391` | 4 cores (AWS Xeon 6975P-C or Azure EPYC 9V74), 15 GiB | 86–91 GB on `/` |
+| `ubuntu-26.04-arm` | same container | 4 cores Neoverse-V3, 15 GiB | 104–106 GB on `/` |
+| `windows-2025` | `win25-vs2026` 20261129.326.1 (Windows Server 2025, build 26100) | 4 cores | `C:` 27–30 GB of 150, `D:` 147 GB of 150 |
+| `windows-11-arm` | `win11-vs2026-arm64` 20261127.230.1 (Windows 11, build 26200) | 4 cores | `C:` 124–125 GB of 256, `D:` 220 GB of 220 |
 
 Versions used: Qt 6.12.1; KDE Frameworks 6.32.0, Kirigami Addons 1.16.2, Breeze 6.8.4,
 plasma-integration 6.8.4 (zganda's `kde/pins.toml`); LLVM 23.1.5; CMake 4.5.1; Ninja 1.13.2;
@@ -119,11 +119,11 @@ runner), then `kde.sh` (cached), then `hello.sh`.
 **Result.** Everything links and runs on all three runners: run 48287720958 (`826e631`, KDE
 built afresh) and run 48293465803 (`caaee80`, every job passing).
 
-| Runner       | C++ control | Rust program | Rust with `link_qt_object_files` | Platform theme                          | Link line (lines / `_init` objects / object sources) | Binary |
-| ------------ | ----------- | ------------ | -------------------------------- | --------------------------------------- | ---------------------------------------------------- | ------ |
-| macos-26     | runs        | runs         | runs                             | Qt's offscreen theme                    | 486 / 298 / 10                                       | 76 MB  |
-| ubuntu-26.04 | runs        | runs         | runs                             | `KdePlatformTheme` (plasma-integration) | 511 / 290 / 19                                       | 101 MB |
-| windows-2025 | runs        | runs         | runs                             | Qt's offscreen theme                    | 523 / 292 / 10                                       | 69 MB  |
+| Runner | C++ control | Rust program | Rust with `link_qt_object_files` | Platform theme | Link line (lines / `_init` objects / object sources) | Binary |
+| --- | --- | --- | --- | --- | --- | --- |
+| macos-26 | runs | runs | runs | Qt's offscreen theme | 486 / 298 / 10 | 76 MB |
+| ubuntu-26.04 | runs | runs | runs | `KdePlatformTheme` (plasma-integration) | 511 / 290 / 19 | 101 MB |
+| windows-2025 | runs | runs | runs | Qt's offscreen theme | 523 / 292 / 10 | 69 MB |
 
 Each program reports `qstyle=breeze`, `quick-style=org.kde.desktop`,
 `kirigami-theme=PlasmaDesktopTheme` and `document-open=found`, and links 75 to 80 static plugins.
@@ -153,7 +153,7 @@ plugins arrive by four routes:
    `<plugin>_init` object, whose initialiser runs `Q_IMPORT_QML_PLUGIN`. These are link
    fragments.
 2. **Qt's own non-QML plugins** (platform, image formats, icon engines, styles). Their
-   `<Plugin>_init` objects are _sources_ of the target, not link fragments. Reading only the
+   `<Plugin>_init` objects are *sources* of the target, not link fragments. Reading only the
    link fragments links the archive but never runs its initialiser: "Could not find the Qt
    platform plugin offscreen".
 3. **KDE's non-QML plugins**: Breeze's QStyle (`StylePlugin`), the Kirigami platform plugin
@@ -180,23 +180,23 @@ no `-lstdc++`.
 vcpkg are from microsoft/vcpkg at `c0706c6ec04ffaa774f72da8d661935ae65848b3`; the rest were
 written for the spike.
 
-| Patch                                                                                                                         | Source                                                               | Why                                                                                                                                                                                                                                                                                                                                                  |
-| ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kirigami-01-vcpkg-fix-static-dependencies.patch`                                                                             | vcpkg `ports/kirigami/fix-static-dependencies.patch`                 | KF6KirigamiPlatformConfig finds QuickControls2 (and DBus) for its static library                                                                                                                                                                                                                                                                     |
-| `ki18n-01-vcpkg-fix-qml-dependencies.patch`                                                                                   | vcpkg `ports/ki18n/fix-qml-dependencies.patch` (applies with fuzz 2) | KF6I18nConfig finds Qt Qml for the static QML module                                                                                                                                                                                                                                                                                                 |
-| `kiconthemes-01-vcpkg-export-qml-modules.patch`                                                                               | vcpkg `ports/kiconthemes/export-qml-modules.patch`                   | exports the static QML module and finds its dependencies                                                                                                                                                                                                                                                                                             |
-| `kcolorscheme-01-vcpkg-fix-static-dependencies.patch`                                                                         | vcpkg `ports/kcolorscheme/fix-static-dependencies.patch`             | KF6ColorSchemeConfig finds its static dependencies                                                                                                                                                                                                                                                                                                   |
-| `kirigami-02-no-qml-network.patch`                                                                                            | own                                                                  | Kirigami 6.32's `Icon` calls `QQmlEngine::networkAccessManager()` and includes `QNetworkReply` unconditionally, so it does not compile against a Qt built with `-DFEATURE_qml_network=OFF`; the patch guards remote icon loading with `QT_CONFIG(qml_network)`                                                                                       |
-| `ki18n-02-static-linktarget.patch`, `kiconthemes-02-static-linktarget.patch`, `qqc2-desktop-style-02-static-linktarget.patch` | own                                                                  | these `ecm_add_qml_module` calls give no `INSTALLED_PLUGIN_TARGET`, so the installed `qmldir` names the plugin target without its `KF6::` namespace and qmlimportscanner cannot link it ("module org.kde.desktop plugin org_kde_desktop not found"); each adds `INSTALLED_PLUGIN_TARGET KF6::<target>`                                               |
-| `sonnet-01-static-qml-module.patch`                                                                                           | own                                                                  | Sonnet's QML module (imported by the desktop style's text fields) is not exported at all; adds `EXPORT KF6SonnetTargets`, the link target, and finds Qt Quick                                                                                                                                                                                        |
-| `qqc2-desktop-style-01-static.patch`                                                                                          | own                                                                  | exports the three static QML modules, builds the Kirigami platform plugin `org.kde.desktop` as a static Qt plugin and exports it, finds the dependencies in the package configuration                                                                                                                                                                |
-| `breeze-01-static-style.patch`                                                                                                | own                                                                  | builds the `breeze6` QStyle as a static Qt plugin, exports it (with the `breezecommon6` object library) as `Breeze::breeze6`, makes KCMUtils optional                                                                                                                                                                                                |
-| `plasma-integration-01-static-theme.patch`                                                                                    | own                                                                  | builds `KDEPlasmaPlatformTheme6` as a static Qt plugin, exports it as `KDE::KDEPlasmaPlatformTheme6` with a new `PlasmaIntegrationConfig.cmake`                                                                                                                                                                                                      |
-| `kguiaddons-01-qt-wayland-wrappers.patch`                                                                                     | own (Linux)                                                          | KGuiAddons generates its own wrappers for the core Wayland protocol and wlr-data-control, which Qt's WaylandClient also generates; in one static program lld reports duplicate `QtWayland::wl_registry::…` symbols. The patch uses Qt's private headers (`QtWaylandClient/private/qwayland-wayland.h`) and links `Qt6::WaylandClientPrivate` instead |
-| `kiconthemes-03-no-engine-module-when-static.patch`                                                                           | own                                                                  | `KIconEnginePlugin` is a loadable `MODULE`, which cannot be linked from static libraries; a static build leaves it out                                                                                                                                                                                                                               |
-| `kwindowsystem-01-no-wayland-module-when-static.patch`                                                                        | own (Linux)                                                          | KWindowSystem's Wayland back end is a loadable `MODULE` as well; a static build leaves it out                                                                                                                                                                                                                                                        |
-| `kirigami-addons-01-internal-contains.patch`                                                                                  | own (found on Windows)                                               | Kirigami and Kirigami Addons each define a global `contains(const QString &, QChar::Script)` in `nameutils.cpp`; MSVC's linker loads both and stops on LNK2005 (Apple's linker and lld did not load both). Makes Kirigami Addons' copy `static`                                                                                                      |
-| `breeze-icons-01-no-dark-check-on-windows.patch`                                                                              | own (Windows)                                                        | `generate-symbolic-dark` keeps each symbolic link with `QFile::link`, which on Windows writes a shell shortcut under the icon's `.svg` name; the step that reads the dark icons back stops on an XML error. The dark icons are not in the resource, so the check is left out on Windows                                                              |
+| Patch | Source | Why |
+| --- | --- | --- |
+| `kirigami-01-vcpkg-fix-static-dependencies.patch` | vcpkg `ports/kirigami/fix-static-dependencies.patch` | KF6KirigamiPlatformConfig finds QuickControls2 (and DBus) for its static library |
+| `ki18n-01-vcpkg-fix-qml-dependencies.patch` | vcpkg `ports/ki18n/fix-qml-dependencies.patch` (applies with fuzz 2) | KF6I18nConfig finds Qt Qml for the static QML module |
+| `kiconthemes-01-vcpkg-export-qml-modules.patch` | vcpkg `ports/kiconthemes/export-qml-modules.patch` | exports the static QML module and finds its dependencies |
+| `kcolorscheme-01-vcpkg-fix-static-dependencies.patch` | vcpkg `ports/kcolorscheme/fix-static-dependencies.patch` | KF6ColorSchemeConfig finds its static dependencies |
+| `kirigami-02-no-qml-network.patch` | own | Kirigami 6.32's `Icon` calls `QQmlEngine::networkAccessManager()` and includes `QNetworkReply` unconditionally, so it does not compile against a Qt built with `-DFEATURE_qml_network=OFF`; the patch guards remote icon loading with `QT_CONFIG(qml_network)` |
+| `ki18n-02-static-linktarget.patch`, `kiconthemes-02-static-linktarget.patch`, `qqc2-desktop-style-02-static-linktarget.patch` | own | these `ecm_add_qml_module` calls give no `INSTALLED_PLUGIN_TARGET`, so the installed `qmldir` names the plugin target without its `KF6::` namespace and qmlimportscanner cannot link it ("module org.kde.desktop plugin org_kde_desktop not found"); each adds `INSTALLED_PLUGIN_TARGET KF6::<target>` |
+| `sonnet-01-static-qml-module.patch` | own | Sonnet's QML module (imported by the desktop style's text fields) is not exported at all; adds `EXPORT KF6SonnetTargets`, the link target, and finds Qt Quick |
+| `qqc2-desktop-style-01-static.patch` | own | exports the three static QML modules, builds the Kirigami platform plugin `org.kde.desktop` as a static Qt plugin and exports it, finds the dependencies in the package configuration |
+| `breeze-01-static-style.patch` | own | builds the `breeze6` QStyle as a static Qt plugin, exports it (with the `breezecommon6` object library) as `Breeze::breeze6`, makes KCMUtils optional |
+| `plasma-integration-01-static-theme.patch` | own | builds `KDEPlasmaPlatformTheme6` as a static Qt plugin, exports it as `KDE::KDEPlasmaPlatformTheme6` with a new `PlasmaIntegrationConfig.cmake` |
+| `kguiaddons-01-qt-wayland-wrappers.patch` | own (Linux) | KGuiAddons generates its own wrappers for the core Wayland protocol and wlr-data-control, which Qt's WaylandClient also generates; in one static program lld reports duplicate `QtWayland::wl_registry::…` symbols. The patch uses Qt's private headers (`QtWaylandClient/private/qwayland-wayland.h`) and links `Qt6::WaylandClientPrivate` instead |
+| `kiconthemes-03-no-engine-module-when-static.patch` | own | `KIconEnginePlugin` is a loadable `MODULE`, which cannot be linked from static libraries; a static build leaves it out |
+| `kwindowsystem-01-no-wayland-module-when-static.patch` | own (Linux) | KWindowSystem's Wayland back end is a loadable `MODULE` as well; a static build leaves it out |
+| `kirigami-addons-01-internal-contains.patch` | own (found on Windows) | Kirigami and Kirigami Addons each define a global `contains(const QString &, QChar::Script)` in `nameutils.cpp`; MSVC's linker loads both and stops on LNK2005 (Apple's linker and lld did not load both). Makes Kirigami Addons' copy `static` |
+| `breeze-icons-01-no-dark-check-on-windows.patch` | own (Windows) | `generate-symbolic-dark` keeps each symbolic link with `QFile::link`, which on Windows writes a shell shortcut under the icon's `.svg` name; the step that reads the dark icons back stops on an XML error. The dark icons are not in the resource, so the check is left out on Windows |
 
 vcpkg's ki18n `use-cmake-intl.patch` was not needed: libintl was passed as `LibIntl_LIBRARIES`
 and `LibIntl_INCLUDE_DIRS` (Homebrew's gettext on macOS, vcpkg's `gettext[tools]` on Windows,
@@ -317,7 +317,6 @@ and windows-11-arm; run 48235326082 for windows-2025; all five again in run 4824
   ```
 
   Chromium's own build then follows Qt's `FEATURE_stdlib_libcpp`.
-
 - **Linux: Chromium's base asks pkg-config for `dbus-1`** even for QtPdf; gn fails without it
   (the spike installed `libdbus-1-dev`).
 - **Linux: the installed QtPdf points into its build directory.** `Qt6PdfTargets.cmake`
@@ -409,12 +408,12 @@ What the installed files record (FFmpeg in Qt's prefix):
 - `lib/cmake/Qt6BuildInternals/QtBuildInternalsExtra.cmake` holds `qtbi_orig_prefix`, Qt's own
   record of its build prefix, used only when building more Qt modules against the prefix.
 
-| Case                                               | FFmpeg linked                                | Decodes |
-| -------------------------------------------------- | -------------------------------------------- | ------- |
-| 1. moved, nothing at the old path                  | the moved copy (search fallback)             | yes     |
-| 2. moved, empty directory at the old path          | the moved copy                               | yes     |
-| 3. moved, a copy of FFmpeg at the old path         | **the stale copy at the old path, silently** | yes     |
-| 4. moved and rewritten, copy still at the old path | the moved copy                               | yes     |
+| Case | FFmpeg linked | Decodes |
+| --- | --- | --- |
+| 1. moved, nothing at the old path | the moved copy (search fallback) | yes |
+| 2. moved, empty directory at the old path | the moved copy | yes |
+| 3. moved, a copy of FFmpeg at the old path | **the stale copy at the old path, silently** | yes |
+| 4. moved and rewritten, copy still at the old path | the moved copy | yes |
 
 The three rewrites, run after install (`rewrite()` in `media.sh`):
 
@@ -541,17 +540,17 @@ ran on different hosts behind the same label and with slightly different Qt feat
 
 3 cores, 7 GiB, 95–96 GiB free.
 
-| Step                                  |                                                       Wall time |             Peak disk |
-| ------------------------------------- | --------------------------------------------------------------: | --------------------: |
-| LLVM macOS archive: download / unpack |                                                   8–12 s / 25 s |      7.6 GiB unpacked |
-| qtbase                                |                                                   447 s / 712 s |  2,281 MB / 2,293 MiB |
-| qtshadertools                         |                                                     45 s / 69 s |        99 MB / 71 MiB |
-| qtsvg                                 |                                                            19 s |                 83 MB |
-| qtdeclarative                         |                                                 831 s / 1,421 s |  8,143 MB / 9,302 MiB |
-| QtPdf unpack                          |                                                           106 s |             4,882 MiB |
-| QtPdf build (AppleClang)              |                                                       580–675 s |             1,531 MiB |
-| KDE libraries, 17 packages            | 1,143 s (19 min); largest kirigami-addons 234 s, kirigami 216 s | 134 MB (breeze-icons) |
-| The cxx-qt program                    |                                                       155–167 s |                284 MB |
+| Step | Wall time | Peak disk |
+| --- | ---: | ---: |
+| LLVM macOS archive: download / unpack | 8–12 s / 25 s | 7.6 GiB unpacked |
+| qtbase | 447 s / 712 s | 2,281 MB / 2,293 MiB |
+| qtshadertools | 45 s / 69 s | 99 MB / 71 MiB |
+| qtsvg | 19 s | 83 MB |
+| qtdeclarative | 831 s / 1,421 s | 8,143 MB / 9,302 MiB |
+| QtPdf unpack | 106 s | 4,882 MiB |
+| QtPdf build (AppleClang) | 580–675 s | 1,531 MiB |
+| KDE libraries, 17 packages | 1,143 s (19 min); largest kirigami-addons 234 s, kirigami 216 s | 134 MB (breeze-icons) |
+| The cxx-qt program | 155–167 s | 284 MB |
 
 Prefix after Qt and KDE: 730 MB. Installed Qt base: 578 MB, 595 MB with QtPdf.
 
@@ -559,20 +558,20 @@ Prefix after Qt and KDE: 730 MB. Installed Qt base: 578 MB, 595 MB with QtPdf.
 
 4 cores, 15 GiB, 86–91 GB free.
 
-| Step                                      |                                        Wall time |            Peak disk |
-| ----------------------------------------- | -----------------------------------------------: | -------------------: |
-| LLVM Linux-X64 archive: download / unpack |                                 5–13 s / 57–59 s |     12.4 GB unpacked |
-| qtbase                                    |                                    439 s / 538 s | 3,372 MB / 2,779 MiB |
-| qtshadertools                             |                                      42 s / 53 s |     103 MB / 102 MiB |
-| qtsvg                                     |                                             15 s |                75 MB |
-| qtdeclarative                             |                                    725 s / 999 s | 7,054 MB / 8,508 MiB |
-| qtwayland                                 |                                             62 s |             1,359 MB |
-| QtPdf unpack                              |                                             48 s |            4,216 MiB |
-| QtPdf build                               |                                        237–298 s |            1,270 MiB |
-| FFmpeg                                    |                                        104–143 s |              186 MiB |
-| Qt Multimedia                             |                                          53–74 s |          465–533 MiB |
-| KDE libraries, 33 packages                | 20 min; largest kio 197 s, kirigami-addons 167 s |         168 MB (kio) |
-| The cxx-qt program                        |                                            127 s |               325 MB |
+| Step | Wall time | Peak disk |
+| --- | ---: | ---: |
+| LLVM Linux-X64 archive: download / unpack | 5–13 s / 57–59 s | 12.4 GB unpacked |
+| qtbase | 439 s / 538 s | 3,372 MB / 2,779 MiB |
+| qtshadertools | 42 s / 53 s | 103 MB / 102 MiB |
+| qtsvg | 15 s | 75 MB |
+| qtdeclarative | 725 s / 999 s | 7,054 MB / 8,508 MiB |
+| qtwayland | 62 s | 1,359 MB |
+| QtPdf unpack | 48 s | 4,216 MiB |
+| QtPdf build | 237–298 s | 1,270 MiB |
+| FFmpeg | 104–143 s | 186 MiB |
+| Qt Multimedia | 53–74 s | 465–533 MiB |
+| KDE libraries, 33 packages | 20 min; largest kio 197 s, kirigami-addons 167 s | 168 MB (kio) |
+| The cxx-qt program | 127 s | 325 MB |
 
 Prefix after Qt and KDE: 1,390 MB (the KIO chain doubles the KDE part against macOS).
 
@@ -580,32 +579,32 @@ Prefix after Qt and KDE: 1,390 MB (the KIO chain doubles the KDE part against ma
 
 4 cores, 15 GiB, 104–106 GB free. Only the media spike built here.
 
-| Step                                        |      Wall time |        Peak disk |
-| ------------------------------------------- | -------------: | ---------------: |
+| Step | Wall time | Peak disk |
+| --- | ---: | ---: |
 | LLVM Linux-ARM64 archive: download / unpack | 15–18 s / 42 s | 12.0 GB unpacked |
-| qtbase                                      |          359 s |        2,739 MiB |
-| qtshadertools                               |           43 s |           99 MiB |
-| qtdeclarative                               |          693 s |        8,479 MiB |
-| QtPdf unpack                                |           37 s |        4,216 MiB |
-| QtPdf build                                 |      258–259 s |        1,253 MiB |
+| qtbase | 359 s | 2,739 MiB |
+| qtshadertools | 43 s | 99 MiB |
+| qtdeclarative | 693 s | 8,479 MiB |
+| QtPdf unpack | 37 s | 4,216 MiB |
+| QtPdf build | 258–259 s | 1,253 MiB |
 
 ### windows-2025
 
 4 cores; `C:` 27–30 GB free, `D:` 147 GB free.
 
-| Step                              |                                             Wall time |              Peak disk |
-| --------------------------------- | ----------------------------------------------------: | ---------------------: |
-| qtbase                            |                   1,905 s / 1,924 s (1,763 s on `C:`) |   7,423 MB / 7,820 MiB |
-| qtshadertools                     |                                         173 s / 174 s |       375 MB / 374 MiB |
-| qtsvg                             |                                                  41 s |                 878 MB |
-| qtdeclarative                     |                                     3,058 s / 3,307 s | 33,988 MB / 40,317 MiB |
-| qtdeclarative on `C:`             |    **failed at 2,809 s: disk full** (run 48222532557) |             29,889 MiB |
-| QtPdf unpack                      |                                                 222 s |              4,803 MiB |
-| QtPdf build                       |                                             833–901 s |              2,261 MiB |
-| vcpkg zlib and `gettext[tools]`   |                                               1,217 s |                      — |
-| KDE libraries, 17 packages        | 22 min; largest kirigami-addons 338 s, kirigami 273 s |                 225 MB |
-| The cxx-qt program                |                                             213–221 s |                 460 MB |
-| C runtime experiment, per variant |                                             225–240 s |             292–387 MB |
+| Step | Wall time | Peak disk |
+| --- | ---: | ---: |
+| qtbase | 1,905 s / 1,924 s (1,763 s on `C:`) | 7,423 MB / 7,820 MiB |
+| qtshadertools | 173 s / 174 s | 375 MB / 374 MiB |
+| qtsvg | 41 s | 878 MB |
+| qtdeclarative | 3,058 s / 3,307 s | 33,988 MB / 40,317 MiB |
+| qtdeclarative on `C:` | **failed at 2,809 s: disk full** (run 48222532557) | 29,889 MiB |
+| QtPdf unpack | 222 s | 4,803 MiB |
+| QtPdf build | 833–901 s | 2,261 MiB |
+| vcpkg zlib and `gettext[tools]` | 1,217 s | — |
+| KDE libraries, 17 packages | 22 min; largest kirigami-addons 338 s, kirigami 273 s | 225 MB |
+| The cxx-qt program | 213–221 s | 460 MB |
+| C runtime experiment, per variant | 225–240 s | 292–387 MB |
 
 Prefix after Qt and KDE: 1,513 MB. A fully cold job (Qt, vcpkg, KDE and the program in one job)
 took about two and a half hours.
@@ -614,17 +613,17 @@ took about two and a half hours.
 
 4 cores; `C:` 124–125 GB free, `D:` 220 GB free.
 
-| Step                              |                                Wall time |              Peak disk |
-| --------------------------------- | ---------------------------------------: | ---------------------: |
-| qtbase                            | 1,448 s (hybrid runtime) / 914 s (`/MD`) |   7,757 MB / 7,924 MiB |
-| qtshadertools                     |                             138 s / 84 s |       390 MB / 385 MiB |
-| qtsvg                             |                                     43 s |               1,173 MB |
-| qtdeclarative                     |                        2,431 s / 1,741 s | 33,769 MB / 39,915 MiB |
-| QtPdf unpack                      |                                    470 s |              5,246 MiB |
-| QtPdf build                       |                            1,066–1,312 s |              2,685 MiB |
-| FFmpeg                            |                                432–647 s |            631–660 MiB |
-| Qt Multimedia                     |                                114–186 s |              3,143 MiB |
-| C runtime experiment, per variant |                                194–204 s |             289–408 MB |
+| Step | Wall time | Peak disk |
+| --- | ---: | ---: |
+| qtbase | 1,448 s (hybrid runtime) / 914 s (`/MD`) | 7,757 MB / 7,924 MiB |
+| qtshadertools | 138 s / 84 s | 390 MB / 385 MiB |
+| qtsvg | 43 s | 1,173 MB |
+| qtdeclarative | 2,431 s / 1,741 s | 33,769 MB / 39,915 MiB |
+| QtPdf unpack | 470 s | 5,246 MiB |
+| QtPdf build | 1,066–1,312 s | 2,685 MiB |
+| FFmpeg | 432–647 s | 631–660 MiB |
+| Qt Multimedia | 114–186 s | 3,143 MiB |
+| C runtime experiment, per variant | 194–204 s | 289–408 MB |
 
 ### Free disk and `/mnt`
 
@@ -645,13 +644,13 @@ took about two and a half hours.
 times slower than the clang runners on every Qt module. Its cold Qt layer, estimated from the
 measured modules:
 
-| Runner           | qtbase + qtshadertools + qtsvg + qtdeclarative (measured, slower figure) | + qtwayland, Qt Multimedia (measured or taken from the nearest runner) | + qtimageformats, qtspeech, qttranslations (not measured; allowance) | Estimated `qt` layer |
-| ---------------- | -----------------------------------------------------------------------: | ---------------------------------------------------------------------: | -------------------------------------------------------------------: | -------------------: |
-| windows-2025     |                                                         5,446 s (91 min) |                                                                  186 s |                                                               15 min |        about 110 min |
-| windows-11-arm   |                                                         4,060 s (68 min) |                                                                  186 s |                                                               15 min |         about 86 min |
-| macos-26         |                                                         2,221 s (37 min) |                                                                   74 s |                                                               10 min |         about 49 min |
-| ubuntu-26.04     |                                                         1,605 s (27 min) |                                                                  136 s |                                                               10 min |         about 39 min |
-| ubuntu-26.04-arm |                                                         1,110 s (19 min) |                                                                  136 s |                                                               10 min |         about 31 min |
+| Runner | qtbase + qtshadertools + qtsvg + qtdeclarative (measured, slower figure) | + qtwayland, Qt Multimedia (measured or taken from the nearest runner) | + qtimageformats, qtspeech, qttranslations (not measured; allowance) | Estimated `qt` layer |
+| --- | ---: | ---: | ---: | ---: |
+| windows-2025 | 5,446 s (91 min) | 186 s | 15 min | about 110 min |
+| windows-11-arm | 4,060 s (68 min) | 186 s | 15 min | about 86 min |
+| macos-26 | 2,221 s (37 min) | 74 s | 10 min | about 49 min |
+| ubuntu-26.04 | 1,605 s (27 min) | 136 s | 10 min | about 39 min |
+| ubuntu-26.04-arm | 1,110 s (19 min) | 136 s | 10 min | about 31 min |
 
 These are Release builds without LTO, debug information or sanitizers. A Debug build (`/Zi`, full
 debug information), a Windows `/GL` build and an ASan build are slower and larger; even at twice
@@ -700,12 +699,12 @@ cargo fuzz run oob crash
 
 **Result.** Yes, in all four variants.
 
-| Variant | C++ archive                                      | Linker                  | Links | Runs                                           | ASan reports the read in C++ |
-| ------- | ------------------------------------------------ | ----------------------- | ----- | ---------------------------------------------- | ---------------------------- |
-| A       | ELF objects, `-fsanitize=address`                | system `cc` (GCC 13)    | yes   | yes, 2.8 M runs in 5 s                         | yes                          |
-| B       | same                                             | LLVM 23.1.5 clang + lld | yes   | yes                                            | yes                          |
-| C       | ThinLTO bitcode, ASan                            | LLVM 23.1.5 clang + lld | yes   | yes                                            | yes                          |
-| D       | ELF objects, `-fsanitize=address,fuzzer-no-link` | LLVM 23.1.5 clang + lld | yes   | yes; libFuzzer found `OOB!` itself within 20 s | yes                          |
+| Variant | C++ archive | Linker | Links | Runs | ASan reports the read in C++ |
+| --- | --- | --- | --- | --- | --- |
+| A | ELF objects, `-fsanitize=address` | system `cc` (GCC 13) | yes | yes, 2.8 M runs in 5 s | yes |
+| B | same | LLVM 23.1.5 clang + lld | yes | yes | yes |
+| C | ThinLTO bitcode, ASan | LLVM 23.1.5 clang + lld | yes | yes | yes |
+| D | ELF objects, `-fsanitize=address,fuzzer-no-link` | LLVM 23.1.5 clang + lld | yes | yes; libFuzzer found `OOB!` itself within 20 s | yes |
 
 Each reports `heap-buffer-overflow` with frame #0 in `oob.cpp:20:10` and the allocation at
 `oob.cpp:15`; no version mismatch, duplicate symbol or ODR report. The fuzz binary also needs
@@ -777,15 +776,15 @@ to each, and `xcodebuild -version`, `xcrun --sdk macosx --show-sdk-version` and 
 --version` then reported that Xcode's values. 26.5 and 26.6 both carry macOS SDK 26.5, so the
 identity is Xcode's version, not the SDK's.
 
-| Xcode  | Build  | macOS SDK | Apple clang                   |
-| ------ | ------ | --------- | ----------------------------- |
-| 26.0.1 | 17A400 | 26.0      | 17.0.0 (clang-1700.3.19.1)    |
-| 26.1.1 | 17B100 | 26.1      | 17.0.0 (clang-1700.4.4.1)     |
-| 26.2   | 17C52  | 26.2      | 17.0.0 (clang-1700.6.3.2)     |
-| 26.3   | 17C529 | 26.2      | 17.0.0 (clang-1700.6.4.2)     |
-| 26.4.1 | 17E202 | 26.4      | 21.0.0 (clang-2100.0.123.102) |
-| 26.5   | 17F42  | 26.5      | 21.0.0 (clang-2100.1.1.101)   |
-| 26.6   | 17F113 | 26.5      | 21.0.0 (clang-2100.1.1.101)   |
+| Xcode | Build | macOS SDK | Apple clang |
+| --- | --- | --- | --- |
+| 26.0.1 | 17A400 | 26.0 | 17.0.0 (clang-1700.3.19.1) |
+| 26.1.1 | 17B100 | 26.1 | 17.0.0 (clang-1700.4.4.1) |
+| 26.2 | 17C52 | 26.2 | 17.0.0 (clang-1700.6.3.2) |
+| 26.3 | 17C529 | 26.2 | 17.0.0 (clang-1700.6.4.2) |
+| 26.4.1 | 17E202 | 26.4 | 21.0.0 (clang-2100.0.123.102) |
+| 26.5 | 17F42 | 26.5 | 21.0.0 (clang-2100.1.1.101) |
+| 26.6 | 17F113 | 26.5 | 21.0.0 (clang-2100.1.1.101) |
 
 **What later tasks must do.**
 
@@ -818,11 +817,11 @@ version, built three ways:
 
 **Result.**
 
-| Variant  | Links                                                                                                                     | Runs | C runtime DLLs imported                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------ |
-| `md`     | no: 215 × LNK2038 `RuntimeLibrary` `MT_StaticRelease` (Qt) against `MD_DynamicRelease`, and LNK2005 against `msvcprt.lib` |      |                                                                                                  |
-| `mt`     | yes                                                                                                                       | yes  | none (7.6 MB)                                                                                    |
-| `hybrid` | yes                                                                                                                       | yes  | only the Universal CRT (`api-ms-win-crt-*-l1-1-0.dll`); no `vcruntime140` or `msvcp140` (7.4 MB) |
+| Variant | Links | Runs | C runtime DLLs imported |
+| --- | --- | --- | --- |
+| `md` | no: 215 × LNK2038 `RuntimeLibrary` `MT_StaticRelease` (Qt) against `MD_DynamicRelease`, and LNK2005 against `msvcprt.lib` | | |
+| `mt` | yes | yes | none (7.6 MB) |
+| `hybrid` | yes | yes | only the Universal CRT (`api-ms-win-crt-*-l1-1-0.dll`); no `vcruntime140` or `msvcp140` (7.4 MB) |
 
 `dumpbin -directives Qt6Core.lib` shows on all 256 objects
 `/FAILIFMISMATCH:RuntimeLibrary=MT_StaticRelease`, `/DEFAULTLIB:LIBCMT` and `/DEFAULTLIB:libcpmt`,
