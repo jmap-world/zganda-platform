@@ -107,8 +107,8 @@ export const isNotFound = (error: unknown): boolean =>
 
 /**
  * The results of `step` on each item, in the order of the items, with at most `size` steps
- * running at once, which must be at least 1: a step that reads a file or starts a process holds a descriptor or a process
- * while it runs, and a layer can add thousands of files.
+ * running at once, which must be at least 1: a step that reads a file or starts a process holds
+ * a descriptor or a process while it runs, and a layer can add thousands of files.
  */
 export const mapInBatches = async <Item, Result>(
   items: readonly Item[],
