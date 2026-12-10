@@ -37,6 +37,7 @@ export interface CrtRequest {
 export const CRT_SOURCE_DIR = "compiler-rt/lib/builtins";
 const NAMES = ["crtbegin", "crtend"] as const;
 const SOURCE_SUFFIX = ".src.tar.xz";
+const ARCHIVE_SUFFIX = ".tar.xz";
 const START = 0;
 
 /**
@@ -104,7 +105,7 @@ export const unpackCrtSources = async (
   if (!name.endsWith(SOURCE_SUFFIX)) {
     throw new RefusalError(`the LLVM source archive is not a \`${SOURCE_SUFFIX}\`: ${name}`);
   }
-  const top = name.slice(START, -SOURCE_SUFFIX.length);
+  const top = name.slice(START, -ARCHIVE_SUFFIX.length);
   await Promise.all(
     NAMES.map(async (base) => {
       await unpackMember(archive, `${top}/${CRT_SOURCE_DIR}/${base}.c`, dest);
