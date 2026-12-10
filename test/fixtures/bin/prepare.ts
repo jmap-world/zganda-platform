@@ -14,10 +14,10 @@ import { readEnvironment, readPins } from "../../../src/pins";
 import { RefusalError } from "../../../src/lib";
 import { flagsFor } from "../../../src/flags";
 import { join } from "node:path/posix";
-import { layerToolchain } from "../../../src/build-steps";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { toolchainIn } from "../../../src/toolchain";
 import { write } from "bun";
 
 /**
@@ -62,7 +62,7 @@ const toolchainRoot = async (): Promise<string> => {
   return root;
 };
 
-const toolchain = layerToolchain(await toolchainRoot(), platform);
+const toolchain = toolchainIn(await toolchainRoot(), platform);
 const flags = flagsFor(variant, toolchain, { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch });
 const out = join(work, "flags");
 await mkdir(out, { recursive: true });

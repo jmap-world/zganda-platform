@@ -11,6 +11,7 @@ import { assetKeyOf, layerComponents } from "./build-steps";
 import { patternOf, readBelow, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { buildPathsOf } from "./build-paths";
+import { fetchRelease } from "./llvm-signatures";
 import { fetchSource } from "./fetch";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
@@ -97,6 +98,23 @@ const fetchRequestOf = (args: readonly string[]): FetchRequest => {
 };
 
 /**
+ * Downloads one component's files into the cache: its source, or the platform's asset. LLVM's
+ * release also brings the files the toolchain build checks its signatures with, and on Linux its
+ * source.
+ */
+const fetchComponent = async (
+  component: Readonly<Component>,
+  cache: string,
+  built?: Variant,
+): Promise<string[]> => {
+  if (component.build === "llvm-release" && built) {
+    const fetched = await fetchRelease(component, built.platform, cache);
+    return fetched;
+  }
+  return [await fetchSource(component, assetKeyOf(built), cache)];
+};
+
+/**
  * Downloads the sources of a layer's components into the cache, after checking that every
  * component has a recipe, so that the build that follows reads them from the cache alone.
  */
@@ -109,7 +127,7 @@ const fetchLayer = async (args: readonly string[]): Promise<string> => {
   }
   const fetched: string[] = [];
   await eachInOrder(components, async (component) => {
-    fetched.push(await fetchSource(component, assetKeyOf(built), cache));
+    fetched.push(...(await fetchComponent(component, cache, built)));
   });
   return fetched.join("\n");
 };

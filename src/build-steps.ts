@@ -3,16 +3,15 @@
 
 import { type AssetKey, type Component, componentsOf } from "./pins";
 import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
-import { PLATFORMS, type PlatformId, type Variant } from "./platform";
-import { RefusalError, eachInOrder, run } from "./lib";
+import { PLATFORMS, type Variant } from "./platform";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
-import { dirname, join } from "node:path/posix";
+import { eachInOrder, run } from "./lib";
 import { mkdir, rm } from "node:fs/promises";
 import type { LayerHook } from "./layers/index";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
-import { which } from "bun";
+import { join } from "node:path/posix";
 
 /** What every component of one layer's build shares. */
 export interface LayerBuild {
@@ -32,15 +31,6 @@ export interface LayerBuild {
 const LINE_BREAK = /\r?\n/u;
 const VERSION_LINE = /[Vv]ersion/u;
 
-/** The absolute path of a program on PATH, with forward slashes, or a refusal naming it. */
-const onPath = (name: string): string => {
-  const found = which(name);
-  if (typeof found !== "string") {
-    throw new RefusalError(`\`${name}\` is not on PATH: run vcvarsall.bat <x64|arm64> first`);
-  }
-  return found.replaceAll("\\", "/");
-};
-
 /** Whether a layer is built for a Windows variant. */
 export const isWindowsBuild = (built?: Variant): boolean => {
   if (!built) {
@@ -55,38 +45,6 @@ export const assetKeyOf = (built?: Variant): AssetKey => {
     return "source";
   }
   return built.platform;
-};
-
-/**
- * The programs of the toolchain layer in a prefix, by absolute path. On Windows the layer holds no
- * compiler: MSVC is the runner's, and vcvarsall put it on PATH. It holds `llvm-readobj`, which
- * reads every format, for the checks of the binaries a layer adds.
- */
-export const layerToolchain = (prefix: string, platform: PlatformId): Toolchain => {
-  if (PLATFORMS[platform].os === "windows") {
-    const cl = onPath("cl");
-    const lib = onPath("lib");
-    const dumpbin = onPath("dumpbin");
-    return {
-      ar: lib,
-      cc: cl,
-      cxx: cl,
-      nm: dumpbin,
-      ranlib: lib,
-      readobj: join(prefix, "bin", "llvm-readobj.exe"),
-      root: dirname(cl),
-    };
-  }
-  const bin = join(prefix, "bin");
-  return {
-    ar: join(bin, "llvm-ar"),
-    cc: join(bin, "clang"),
-    cxx: join(bin, "clang++"),
-    nm: join(bin, "llvm-nm"),
-    ranlib: join(bin, "llvm-ranlib"),
-    readobj: join(bin, "llvm-readobj"),
-    root: prefix,
-  };
 };
 
 /** What a compiler prints about itself: `--version` for clang, the banner for MSVC's `cl`. */
@@ -129,10 +87,12 @@ const contextOf = (
 ): BuildContext => {
   const shared = {
     build: dirs.build,
+    cache: build.cache,
     component,
     epoch: build.epoch,
     jobs: build.jobs,
     prefix: build.prefix,
+    repoRoot: build.repoRoot,
     source: dirs.source,
   };
   const { built: variant, flags, toolchain } = build;

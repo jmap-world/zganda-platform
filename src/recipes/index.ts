@@ -7,6 +7,7 @@ import { RefusalError } from "../lib";
 import { autotools } from "./autotools";
 import { cmake } from "./cmake";
 import { configure } from "./configure";
+import { llvmRelease } from "./llvm-release";
 import { meson } from "./meson";
 
 export type { BuildContext, FlagsView, Recipe, Step } from "./common";
@@ -16,6 +17,7 @@ export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
   autotools,
   cmake,
   configure,
+  "llvm-release": llvmRelease,
   meson,
 };
 
