@@ -187,6 +187,9 @@ jobs:
         with:
           pattern: ${{ steps.below.outputs.pattern }}
           path: ${{ runner.temp }}/below
+          # One flat directory however many artifacts match: a pattern matching one artifact is
+          # extracted straight into the path, several into one directory each.
+          merge-multiple: true
 
       - name: Unpack the layers below into the prefix
         if: ${{ inputs.below != '[]' }}
