@@ -89,12 +89,14 @@ test("only the dumped strings are read, not the header that names the file", () 
 });
 
 test("a program that holds the prefix in its strings is reported", async () => {
-  const prefix = await programIn(`  puts("${root}/share/locale");`);
+  // Forward slashes, so that a Windows path is no C escape sequence.
+  const planted = root.replaceAll("\\", "/");
+  const prefix = await programIn(`  puts("${planted}/share/locale");`);
   const found = await findCompiledPaths(prefix, [PROGRAM], {
-    needles: [root],
+    needles: [planted],
     readobj: READOBJ,
   });
-  expect(found).toEqual([{ file: PROGRAM, needle: root }]);
+  expect(found).toEqual([{ file: PROGRAM, needle: planted }]);
 });
 
 // A PE program keeps its debug information in a separate PDB file.
