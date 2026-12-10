@@ -9,7 +9,7 @@ import {
   eachEntry,
   permissionsOf,
 } from "./tar-entries";
-import { RefusalError, inOrder } from "./lib";
+import { RefusalError, inOrder, isNotFound } from "./lib";
 import { chmod, lstat, mkdir, open, stat, symlink, utimes } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 
@@ -20,9 +20,6 @@ const NEXT = 1;
 /** The links followed in one path before it is taken as a cycle, the limit Linux uses. */
 const MAX_HOPS = 40;
 
-const isMissing = (error: unknown): boolean =>
-  error instanceof Error && "code" in error && error.code === "ENOENT";
-
 /** Whether something is at a path, and whether it is a directory, without following a link. */
 const presence = async (path: string): Promise<"none" | "directory" | "other"> => {
   try {
@@ -32,7 +29,7 @@ const presence = async (path: string): Promise<"none" | "directory" | "other"> =
     }
     return "other";
   } catch (error) {
-    if (isMissing(error)) {
+    if (isNotFound(error)) {
       return "none";
     }
     throw error;
@@ -89,7 +86,7 @@ const conflictOf = async (dest: string, path: string): Promise<string[]> => {
 };
 
 /** What the check of an archive learnt: its directories and its links. */
-interface ArchiveIndex {
+export interface ArchiveIndex {
   /** Every directory above an entry. */
   readonly directories: Readonly<Set<string>>;
   /** Link path → target, as stored. */
@@ -203,7 +200,7 @@ const stepOf = (index: Readonly<ArchiveIndex>, walk: Readonly<Walk>): Walk => {
  * The path, inside the archive's tree, that `path` leads to through the archive's own links.
  * The number of links followed is bounded, as the kernel bounds it, so a cycle ends.
  */
-const resolveInArchive = (index: Readonly<ArchiveIndex>, path: string): string => {
+export const resolveInArchive = (index: Readonly<ArchiveIndex>, path: string): string => {
   let walk: Walk = { hops: NONE, reached: [], rest: namesOf(path) };
   while (walk.rest.length > NONE) {
     walk = stepOf(index, walk);
@@ -216,7 +213,7 @@ const resolveInArchive = (index: Readonly<ArchiveIndex>, path: string): string =
  * archive decides for a target inside it, following links of the archive, so that the order in
  * which links are made does not matter; a target outside it is looked up in `dest`.
  */
-const linkType = async (
+export const linkType = async (
   dest: string,
   index: Readonly<ArchiveIndex>,
   path: string,

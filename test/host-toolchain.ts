@@ -5,8 +5,10 @@ import { dirname, join } from "node:path/posix";
 import { realpath, stat } from "node:fs/promises";
 import { READOBJ } from "./readobj-support";
 import type { Toolchain } from "../src/flags";
+import { hostPlatform } from "../src/platform";
 import process from "node:process";
 import { run } from "../src/lib";
+import { sdkOf } from "../src/host-checks";
 import { which } from "bun";
 
 /** The absolute path of a program on PATH, or a refusal that names it. */
@@ -105,4 +107,16 @@ export const hostToolchain = async (): Promise<Toolchain> => {
   }
   const found = await linuxToolchain();
   return found;
+};
+
+/**
+ * The options that let the host's clang find the SDK: on macOS, Xcode's clang finds it without
+ * help only when run through `xcrun`. None elsewhere.
+ */
+export const sysroot = async (): Promise<string[]> => {
+  const { sdk } = await sdkOf(hostPlatform());
+  if (typeof sdk === "string") {
+    return ["-isysroot", sdk];
+  }
+  return [];
 };
