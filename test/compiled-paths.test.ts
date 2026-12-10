@@ -96,7 +96,7 @@ test("a program that holds the prefix in its strings is reported", async () => {
     needles: [planted],
     readobj: READOBJ,
   });
-  expect(found).toEqual([{ file: PROGRAM, needle: planted }]);
+  expect(found).toEqual([{ file: PROGRAM, needle: `${planted}/share/locale` }]);
 });
 
 // A PE program keeps its debug information in a separate PDB file.

@@ -50,8 +50,8 @@ export const stringsOf = (printed: string): string[] =>
     return [text];
   });
 
-/** The needles the strings of a binary's sections hold, debug information left out. */
-const needlesIn = async (
+/** The strings of a binary's sections that hold a needle, debug information left out. */
+const heldIn = async (
   readobj: string,
   path: string,
   needles: readonly string[],
@@ -61,13 +61,14 @@ const needlesIn = async (
     return [];
   }
   const printed = await run([readobj, ...sections.map((name) => `--string-dump=${name}`), path]);
-  const strings = stringsOf(printed);
-  return needles.filter((needle) => strings.some((text) => text.includes(needle)));
+  const held = stringsOf(printed).filter((text) => needles.some((needle) => text.includes(needle)));
+  return [...new Set(held)].toSorted();
 };
 
 /**
  * The executables and shared libraries among `binaries`, by path relative to `prefix`, that hold
- * a needle outside their debug information, one entry for each needle a file holds.
+ * a needle outside their debug information: one entry for each string that holds one, with the
+ * whole string as the needle, so that a refusal names what the program would open.
  */
 export const findCompiledPaths = async (
   prefix: string,
@@ -75,8 +76,8 @@ export const findCompiledPaths = async (
   checking: Readonly<{ needles: readonly string[]; readobj: string }>,
 ): Promise<BuildPath[]> => {
   const found = await mapInBatches(binaries, availableParallelism(), async (path) => {
-    const held = await needlesIn(checking.readobj, join(prefix, path), checking.needles);
-    return held.map((needle): BuildPath => ({ file: path, needle }));
+    const held = await heldIn(checking.readobj, join(prefix, path), checking.needles);
+    return held.map((text): BuildPath => ({ file: path, needle: text }));
   });
   return found.flat();
 };

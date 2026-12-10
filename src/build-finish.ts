@@ -12,6 +12,8 @@ import type { Finding } from "./checks/hardening";
 import type { PackContext } from "./layers/index";
 import { findCompiledPaths } from "./checks/compiled-paths";
 import { join } from "node:path/posix";
+import process from "node:process";
+import { splitByExceptions } from "./checks/compiled-path-exceptions";
 import { uncheckedPaths } from "./checks/build-time";
 import { walkTree } from "./tree";
 
@@ -108,6 +110,22 @@ export interface FinishedLayer {
   readonly components: readonly Component[];
 }
 
+/**
+ * Refuses the strings of binaries that name a path of this machine, but for those the exceptions
+ * list, which it names so that the log shows them.
+ */
+const refuseCompiledPaths = (
+  layer: LayerName,
+  prefix: string,
+  found: readonly BuildPath[],
+): void => {
+  const { refused, tolerated } = splitByExceptions(found, { layer, prefix });
+  for (const { file, needle } of tolerated) {
+    process.stdout.write(`tolerated: ${file} holds ${needle}, which it relocates at run time\n`);
+  }
+  refuseBuildPaths(layer, refused);
+};
+
 /** What the checks of a layer's binaries are given. */
 interface Scan {
   readonly before: Readonly<Map<string, string>>;
@@ -144,7 +162,11 @@ const checkBinaries = async (
     const { readobj } = toolchain;
     const ours = await oursOf(build, layer, scan);
     const { needles } = scan;
-    refuseBuildPaths(layer.name, await findCompiledPaths(prefix, ours, { needles, readobj }));
+    refuseCompiledPaths(
+      layer.name,
+      prefix,
+      await findCompiledPaths(prefix, ours, { needles, readobj }),
+    );
     refuseFindings(layer.name, await checkLayerBinaries(prefix, ours, { readobj, variant }));
     if (variant.kind === "asan") {
       refuseFortified(layer.name, await findFortified(prefix, scan.before, toolchain.nm));
