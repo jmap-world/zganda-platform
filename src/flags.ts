@@ -2,6 +2,15 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Kind, type Level, PLATFORMS, type Platform, type Variant } from "./platform";
+import {
+  MSVC_ARCH_LINK,
+  MSVC_KIND,
+  MSVC_LEVEL,
+  MSVC_LINK_KIND,
+  MSVC_PROJECT_DEFINES,
+  MSVC_RUST_LINK_KIND,
+  UCRT_FROM_SYSTEM,
+} from "./msvc-flags";
 import { RefusalError } from "./lib";
 
 /** The programs of the toolchain layer that builds use, and the layer's own directory. */
@@ -50,16 +59,6 @@ const C_LEVEL: Readonly<Record<Level, string>> = {
   "armv8.2-a": "-march=armv8.2-a",
   "x86-64-v2": "-march=x86-64-v2",
   "x86-64-v3": "-march=x86-64-v3",
-};
-
-/**
- * MSVC names x64 levels by their instruction set extension; `/arch:SSE4.2` enables SSE4.2, the
- * extension that x86-64-v2 adds to the SSE2 default.
- */
-const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
-  "armv8.2-a": "/arch:armv8.2",
-  "x86-64-v2": "/arch:SSE4.2",
-  "x86-64-v3": "/arch:AVX2",
 };
 
 /**
@@ -176,38 +175,6 @@ const UNIX: Readonly<Record<Exclude<Platform["os"], "windows">, UnixSystem>> = {
   macos: MACOS,
 };
 
-const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
-  debug: ["/O1", "/Zi", "/DQT_FORCE_ASSERTS"],
-  release: ["/O2", "/GL"],
-};
-
-const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
-  debug: ["/DEBUG"],
-  release: ["/LTCG"],
-};
-
-/**
- * The libraries hold `/GL` objects, which link.exe links only with `/LTCG`. A debug link adds
- * nothing here: rustc passes `/DEBUG` itself when it emits debug information.
- */
-const MSVC_RUST_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
-  debug: [],
-  release: ["/LTCG"],
-};
-
-/** CET shadow stacks exist on x64 only. */
-const MSVC_ARCH_LINK: Readonly<Record<Platform["arch"], readonly string[]>> = {
-  arm64: [],
-  x64: ["/CETCOMPAT"],
-};
-
-/**
- * Every Windows program links the VC runtime statically and takes the Universal CRT from the
- * system. Libraries built `/MT` ask for the static Universal CRT, so the final link swaps it for
- * the shared one.
- */
-const UCRT_FROM_SYSTEM = ["/NODEFAULTLIB:libucrt.lib", "/DEFAULTLIB:ucrt.lib"];
-
 const toolEnv = ({ tc, ctx }: Input): Record<string, string> => ({
   AR: tc.ar,
   CC: tc.cc,
@@ -260,7 +227,10 @@ const windowsFlags = (input: Input): Flags => {
     "/guard:cf",
     "/Brepro",
     "/MT",
+    // `cl` ignores `/pathmap:` without it, with warning D9007.
+    "/experimental:deterministic",
     `/pathmap:${ctx.buildRoot}=.`,
+    ...MSVC_PROJECT_DEFINES,
   ];
   const finalLink = [
     ...MSVC_ARCH_LINK[platform.arch],
@@ -270,7 +240,7 @@ const windowsFlags = (input: Input): Flags => {
   ];
   return {
     cflags,
-    cxxflags: [...cflags, "/D_MSVC_STL_HARDENING=1"],
+    cxxflags: [...cflags, "/EHsc", "/D_MSVC_STL_HARDENING=1"],
     env: toolEnv(input),
     ldflags: [
       ...MSVC_LINK_KIND[variant.kind],
