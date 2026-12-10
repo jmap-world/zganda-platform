@@ -11,6 +11,14 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
 SPDX-License-Identifier = "GPL-3.0-only"
 
+# The records of how each set of the binary checks' fixtures was built, copied from the release
+# asset that holds the fixtures. They cannot hold a comment.
+[[annotations]]
+path = "test/fixtures/bin/*.build.txt"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # Documentation (CC-BY-4.0). "override": documents quote the header lines of other files in code
 # blocks, which reuse would otherwise read as their own.
 [[annotations]]

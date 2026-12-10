@@ -40,9 +40,13 @@ workflows: _github-token
 secrets:
     betterleaks git --ignore-gitleaks-allow --redact --verbose --no-color --no-banner .
 
-# Installs the scripts' packages from the frozen lock.
+# Installs the scripts' packages from the frozen lock, and what the tests of the binary checks
+# need: the pinned LLVM release's `llvm-readobj`, into build/llvm-readobj, and the fixtures that
+# test/fixtures/bin/fixtures.toml names, into build/fixtures/bin.
 setup:
     bun install --frozen-lockfile
+    bun src/llvm-readobj.ts install
+    bun test/fixtures/bin/install.ts
 
 # Lints and type-checks the scripts. `--bun` runs Oxlint on Bun: its launcher asks for `node`,
 # which mise.toml hides here, and without the flag bunx would run any Node on PATH or fail on

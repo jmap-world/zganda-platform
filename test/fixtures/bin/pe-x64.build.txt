@@ -1,0 +1,20 @@
+variant: windows-x64-release-x86-64-v2
+compiler: C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\HostX64\x64\cl.exe
+Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029 for x64
+MSVC toolset: 14.52.37025
+Windows SDK: 10.0.26100.0\
+
+hardened: cl /nologo /arch:SSE4.2 /O2 /GL /GS /guard:cf /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\hardened.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /DYNAMICBASE /HIGHENTROPYVA /guard:cf /CETCOMPAT /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib
+
+no-dynamic-base: cl /nologo /arch:SSE4.2 /O2 /GL /GS /guard:cf /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\no-dynamic-base.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /HIGHENTROPYVA /guard:cf /CETCOMPAT /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib /DYNAMICBASE:NO
+
+no-high-entropy-va: cl /nologo /arch:SSE4.2 /O2 /GL /GS /guard:cf /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\no-high-entropy-va.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /DYNAMICBASE /guard:cf /CETCOMPAT /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib /HIGHENTROPYVA:NO
+
+no-nx-compat: cl /nologo /arch:SSE4.2 /O2 /GL /GS /guard:cf /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\no-nx-compat.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /DYNAMICBASE /HIGHENTROPYVA /guard:cf /CETCOMPAT /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib /NXCOMPAT:NO
+
+no-guard-cf: cl /nologo /arch:SSE4.2 /O2 /GL /GS /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\no-guard-cf.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /DYNAMICBASE /HIGHENTROPYVA /CETCOMPAT /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib
+
+no-cet-compat: cl /nologo /arch:SSE4.2 /O2 /GL /GS /guard:cf /Brepro /MT /experimental:deterministic /pathmap:D:/a/zganda-platform/zganda-platform/test/fixtures/bin=. /DWIN32 /D_WINDOWS hello.c /Fe:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\no-cet-compat.exe /Fo:D:\a\zganda-platform\zganda-platform\test\fixtures\bin\pe-x64\obj\ /link /LTCG /DYNAMICBASE /HIGHENTROPYVA /guard:cf /Brepro /PDBALTPATH:%_PDB% /NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib /CETCOMPAT:NO
+
+no-gs: the hardened fixture with SecurityCookie set to 0 in the load configuration
+

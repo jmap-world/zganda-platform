@@ -1,0 +1,10 @@
+variant: macos-arm64-release-apple-m1
+compiler: /Users/runner/work/_temp/fixtures/llvm/LLVM-23.1.5-macOS-ARM64/bin/clang
+SDKROOT: /Applications/Xcode_26.6.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk
+clang version 23.1.5 (https://github.com/llvm/llvm-project 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)
+
+hardened: /Users/runner/work/_temp/fixtures/llvm/LLVM-23.1.5-macOS-ARM64/bin/clang -mcpu=apple-m1 -O2 -flto=thin -D_FORTIFY_SOURCE=3 -fstack-protector-strong -mbranch-protection=standard -fPIE -ffile-prefix-map=/Users/runner/work/zganda-platform/zganda-platform/test/fixtures/bin=. -mmacosx-version-min=15.0 hello.c -mmacosx-version-min=15.0 -Wl\,-lto_library\,/Users/runner/work/_temp/fixtures/llvm/LLVM-23.1.5-macOS-ARM64/lib/libLTO.dylib -flto=thin -o /Users/runner/work/zganda-platform/zganda-platform/test/fixtures/bin/macho-arm64/hardened
+
+no-stack-protector: /Users/runner/work/_temp/fixtures/llvm/LLVM-23.1.5-macOS-ARM64/bin/clang -mcpu=apple-m1 -O2 -flto=thin -D_FORTIFY_SOURCE=3 -mbranch-protection=standard -fPIE -ffile-prefix-map=/Users/runner/work/zganda-platform/zganda-platform/test/fixtures/bin=. -mmacosx-version-min=15.0 -fno-stack-protector hello.c -mmacosx-version-min=15.0 -Wl\,-lto_library\,/Users/runner/work/_temp/fixtures/llvm/LLVM-23.1.5-macOS-ARM64/lib/libLTO.dylib -flto=thin -o /Users/runner/work/zganda-platform/zganda-platform/test/fixtures/bin/macho-arm64/no-stack-protector
+
+no-pie: the hardened fixture with MH_PIE (0x200000) cleared in the header flags

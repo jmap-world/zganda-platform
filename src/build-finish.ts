@@ -6,7 +6,9 @@ import type { Component, LayerName } from "./pins";
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
 import { RefusalError, eachInOrder } from "./lib";
 import { realpath, rm } from "node:fs/promises";
+import type { Finding } from "./checks/hardening";
 import type { PackContext } from "./layers/index";
+import { checkLayerBinaries } from "./checks/layer-binaries";
 import { join } from "node:path/posix";
 import { walkTree } from "./tree";
 
@@ -88,6 +90,34 @@ const refuseBuildPaths = (layer: LayerName, found: readonly BuildPath[]): void =
   }
 };
 
+const refuseFindings = (layer: LayerName, found: readonly Finding[]): void => {
+  if (found.length > NONE) {
+    const named = found.map((entry) => `${entry.file} (${entry.missing})`).join(", ");
+    throw new RefusalError(
+      `layer \`${layer}\` holds binaries without the variant's hardening: ${named}`,
+    );
+  }
+};
+
+/**
+ * Refuses an executable or shared library the build added that lacks a hardening property of its
+ * variant. A layer of every platform compiles nothing and has none to check.
+ */
+const checkBinaries = async (
+  build: LayerBuild,
+  layer: LayerName,
+  before: Readonly<Map<string, string>>,
+): Promise<void> => {
+  const { built: variant, prefix, toolchain } = build;
+  if (variant && toolchain) {
+    const found = await checkLayerBinaries(prefix, before, {
+      readobj: toolchain.readobj,
+      variant,
+    });
+    refuseFindings(layer, found);
+  }
+};
+
 /** What the layer's last hook sees: the prefix, and the variant's flags and toolchain. */
 const packContextOf = (build: LayerBuild): PackContext => {
   const { built: variant, flags, prefix, toolchain } = build;
@@ -107,7 +137,10 @@ export const buildAll = async (
   });
 };
 
-/** Deletes what nothing needs, refuses paths of this machine, and runs the layer's last hook. */
+/**
+ * Deletes what nothing needs, refuses paths of this machine and binaries without the variant's
+ * hardening, and runs the layer's last hook.
+ */
 export const finish = async (
   build: LayerBuild,
   layer: LayerName,
@@ -117,6 +150,7 @@ export const finish = async (
   await deleteLibtoolArchives(prefix, before);
   const needles = await needlesOf(build);
   refuseBuildPaths(layer, await findBuildPaths(prefix, needles));
+  await checkBinaries(build, layer, before);
   const { beforePack } = build.hook;
   if (beforePack) {
     await beforePack(packContextOf(build));
