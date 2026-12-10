@@ -29,9 +29,9 @@ import { RefusalError, jsonText } from "./lib";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
-import { mkdir, rm } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
+import { mkdir } from "node:fs/promises";
 import { sdkOf } from "./host-checks";
 import { toolchainOf } from "./toolchain";
 import { write } from "bun";
@@ -240,13 +240,12 @@ const packAdded = async (
   return packed.sha256;
 };
 
-/** Clears the work directory, builds every component, then checks and packs what they added. */
+/** Builds every component into the prefix, then checks and packs what they added. */
 const buildAndPack = async (
   request: BuildRequest,
   build: LayerBuild,
   components: readonly Component[],
 ): Promise<string> => {
-  await rm(build.work, { force: true, recursive: true });
   const before = await snapshot(request.deps);
   await buildAll(build, components);
   await finish(build, { components, name: request.layer.name }, before);

@@ -3,6 +3,7 @@
 
 import {
   BUILD_TIMEOUT,
+  REPO_ROOT,
   WRONG_IDENTITY,
   archiveOf,
   layer,
@@ -14,17 +15,21 @@ import {
   root,
   variant,
 } from "./build-support";
+import { type Component, readEnvironment, readPins } from "../src/pins";
+import { type LayerBuild, buildComponent } from "../src/build-steps";
 import { PLATFORMS, variantById } from "../src/platform";
 import { type Probed, identityOf } from "../src/identity";
 import { RefusalError, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
-import { buildLayer, probeHost, requestOf } from "../src/build";
+import { buildLayer, comparable, probeHost, requestOf } from "../src/build";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
-import { readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { BUILD_PATHS } from "../src/build-paths";
+import type { BuildContext } from "../src/recipes";
+import type { BuildRequest } from "../src/build-layer";
+import { file } from "bun";
 import { join } from "node:path/posix";
 import process from "node:process";
-import { readEnvironment } from "../src/pins";
 
 afterAll(removeRoot);
 
@@ -219,3 +224,70 @@ test("the command line reads the plan from --identity and --probed", async () =>
   const request = await requestOf([...args, "--probed", probedFile]);
   expect(request.plan).toEqual({ identity: WRONG_IDENTITY, probed: NO_PROBES });
 });
+
+test("the drive letter of a fixed path has no case, and nothing else changes", () => {
+  expect(comparable("C:/zp/work")).toBe(comparable("c:/zp/work"));
+  expect(comparable("D:/zp/Work")).toBe("d:/zp/Work");
+  expect(comparable("D:/zp/work")).not.toBe(comparable("d:/zp/Work"));
+  expect(comparable("/zp/work")).toBe("/zp/work");
+});
+
+const STOP = "stop before the recipe runs";
+
+/** The only component of the fixture's pins. */
+const componentOf = async (pinsDir: string): Promise<Component> => {
+  const found = await readPins(pinsDir, { forBuild: true });
+  const [first] = found;
+  if (!first) {
+    throw new Error("the fixture has no component");
+  }
+  return first;
+};
+
+/** A layer build in `work` whose hook passes on what its component's build tree holds, then stops. */
+const stoppingBuild = (
+  request: Readonly<BuildRequest>,
+  work: string,
+  onSeen: (names: readonly string[]) => void,
+): LayerBuild => ({
+  cache: request.cache,
+  epoch: 0,
+  hook: {
+    beforeComponent: async (ctx: BuildContext): Promise<void> => {
+      onSeen(await readdir(ctx.build));
+      throw new Error(STOP);
+    },
+  },
+  jobs: 1,
+  prefix: request.deps,
+  repoRoot: REPO_ROOT,
+  work,
+});
+
+/** A work directory that holds a file of an earlier build in the component's tree, and another. */
+const plantedWork = async (component: Readonly<Component>): Promise<string> => {
+  const work = join(root, "stale-work");
+  const tree = join(work, component.name, "build");
+  await mkdir(tree, { recursive: true });
+  await writeFile(join(tree, "stale.txt"), "left by an earlier build");
+  await writeFile(join(work, "other.txt"), "not the build's");
+  return work;
+};
+
+test(
+  "a component's build tree is emptied before it is built, and the rest of the work directory is not",
+  async () => {
+    const request = await requestIn("stale-tree");
+    const component = await componentOf(request.pinsDir);
+    const work = await plantedWork(component);
+    let seen: readonly string[] = ["not seen"];
+    const build = stoppingBuild(request, work, (names) => {
+      seen = names;
+    });
+    const error = await rejection(buildComponent(build, component));
+    expect(String(error)).toContain(STOP);
+    expect(seen).toEqual([]);
+    expect(await file(join(work, "other.txt")).exists()).toBe(true);
+  },
+  BUILD_TIMEOUT,
+);

@@ -119,7 +119,8 @@ const prepareContextOf = (cache: string, built?: Variant): PrepareContext => {
 
 /**
  * Runs the layer's check of a component's source, then unpacks and patches the source, and makes
- * its empty build tree.
+ * its empty build tree: what an earlier build, such as a failed hand build, left in the tree
+ * is deleted, and nothing else of the work directory.
  */
 const prepare = async (build: LayerBuild, component: Component): Promise<BuildContext> => {
   const { built, cache, hook, repoRoot, work } = build;
@@ -130,6 +131,7 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
   const source = await unpackSource(archive, join(work, component.name, "source"));
   await applyPatches(component, source, repoRoot);
   const tree = join(work, component.name, "build");
+  await rm(tree, { force: true, recursive: true });
   await mkdir(tree, { recursive: true });
   return contextOf(build, component, { build: tree, source });
 };

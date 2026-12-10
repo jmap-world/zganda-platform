@@ -49,7 +49,7 @@ const absolute = (value: string): string => path.resolve(value).replaceAll("\\",
 const DRIVE_LETTER = /^[A-Za-z]:/u;
 
 /** An absolute path as two spellings of one directory compare it: a drive letter has no case. */
-const comparable = (value: string): string =>
+export const comparable = (value: string): string =>
   value.replace(DRIVE_LETTER, (drive) => drive.toLowerCase());
 
 /**
