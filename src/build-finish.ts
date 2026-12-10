@@ -5,6 +5,7 @@ import { type BuildPath, LIBTOOL_ARCHIVE, findBuildPaths } from "./checks/reloca
 import type { Component, LayerName } from "./pins";
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
 import { RefusalError, eachInOrder } from "./lib";
+import { findFortified, refuseFortified } from "./checks/fortified";
 import { realpath, rm } from "node:fs/promises";
 import type { Finding } from "./checks/hardening";
 import type { PackContext } from "./layers/index";
@@ -108,7 +109,8 @@ export interface FinishedLayer {
 
 /**
  * Refuses an executable or shared library the build added that lacks a hardening property of its
- * variant. A layer of every platform compiles nothing and has none to check.
+ * variant, and in an AddressSanitizer variant any archive or binary with fortified code. A layer
+ * of every platform compiles nothing and has none to check.
  */
 const checkBinaries = async (
   build: LayerBuild,
@@ -123,6 +125,9 @@ const checkBinaries = async (
       variant,
     });
     refuseFindings(layer.name, found);
+    if (variant.kind === "asan") {
+      refuseFortified(layer.name, await findFortified(prefix, before, toolchain.nm));
+    }
   }
 };
 

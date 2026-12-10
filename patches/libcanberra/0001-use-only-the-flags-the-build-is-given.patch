@@ -1,0 +1,19 @@
+diff --git a/configure b/configure
+index 944bd2a..4eac03b 100755
+--- a/configure
++++ b/configure
+@@ -6419,13 +6419,8 @@ fi
+         -Wunsafe-loop-optimizations \
+         -Wpacked \
+         -Werror=overflow \
+-        -Wp,-D_FORTIFY_SOURCE=2 \
+-        -ffast-math \
+         -fno-common \
+-        -fdiagnostics-show-option \
+-        -fno-strict-aliasing \
+-        -ffunction-sections \
+-        -fdata-sections; do
++        -fdiagnostics-show-option; do
+ 
+   { $as_echo "$as_me:${as_lineno-$LINENO}: checking if $CC supports flag $flag in envvar CFLAGS" >&5
+ $as_echo_n "checking if $CC supports flag $flag in envvar CFLAGS... " >&6; }

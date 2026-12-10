@@ -1,0 +1,55 @@
+diff --git a/config-scripts/cups-compiler.m4 b/config-scripts/cups-compiler.m4
+index ecb7b2d..5e4b052 100644
+--- a/config-scripts/cups-compiler.m4
++++ b/config-scripts/cups-compiler.m4
+@@ -108,16 +108,15 @@ AS_IF([test -n "$GCC"], [
+     ], [echo "$CXXFLAGS $CFLAGS" | grep -q _FORTIFY_SOURCE], [
+         # Don't add _FORTIFY_SOURCE if it is already there
+     ], [
+-	# Otherwise use the Fortify enhancements to catch any unbounded
+-	# string operations...
+-	CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3"
+-	CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3"
++	# The flags the build is given decide whether to fortify: an
++	# AddressSanitizer build must not.
++	:
+     ])
+ 
+     # Default optimization options...
+     AS_IF([test -z "$OPTIM"], [
+-	# Default to optimize-for-size and debug
+-	OPTIM="-Os -g"
++	# The flags the build is given hold the optimization and debug options.
++	OPTIM=""
+     ])
+ 
+     # Generate position-independent code as needed...
+diff --git a/configure b/configure
+index 6d9065a..2cdadec 100755
+--- a/configure
++++ b/configure
+@@ -8124,10 +8124,9 @@ then :
+ 
+ else $as_nop
+ 
+-	# Otherwise use the Fortify enhancements to catch any unbounded
+-	# string operations...
+-	CFLAGS="$CFLAGS -D_FORTIFY_SOURCE=3"
+-	CXXFLAGS="$CXXFLAGS -D_FORTIFY_SOURCE=3"
++	# The flags the build is given decide whether to fortify: an
++	# AddressSanitizer build must not.
++	:
+ 
+ fi
+ 
+@@ -8135,8 +8134,8 @@ fi
+     if test -z "$OPTIM"
+ then :
+ 
+-	# Default to optimize-for-size and debug
+-	OPTIM="-Os -g"
++	# The flags the build is given hold the optimization and debug options.
++	OPTIM=""
+ 
+ fi
+ 
