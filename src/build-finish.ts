@@ -10,6 +10,7 @@ import type { Finding } from "./checks/hardening";
 import type { PackContext } from "./layers/index";
 import { checkLayerBinaries } from "./checks/layer-binaries";
 import { join } from "node:path/posix";
+import { uncheckedPaths } from "./checks/build-time";
 import { walkTree } from "./tree";
 
 const NONE = 0;
@@ -99,23 +100,29 @@ const refuseFindings = (layer: LayerName, found: readonly Finding[]): void => {
   }
 };
 
+/** The layer `finish` packs: its name, and the components it was built from. */
+export interface FinishedLayer {
+  readonly name: LayerName;
+  readonly components: readonly Component[];
+}
+
 /**
  * Refuses an executable or shared library the build added that lacks a hardening property of its
  * variant. A layer of every platform compiles nothing and has none to check.
  */
 const checkBinaries = async (
   build: LayerBuild,
-  layer: LayerName,
+  layer: FinishedLayer,
   before: Readonly<Map<string, string>>,
 ): Promise<void> => {
   const { built: variant, prefix, toolchain } = build;
   if (variant && toolchain) {
     const found = await checkLayerBinaries(prefix, before, {
-      layer,
       readobj: toolchain.readobj,
+      unchecked: uncheckedPaths(layer.name, variant.platform, layer.components),
       variant,
     });
-    refuseFindings(layer, found);
+    refuseFindings(layer.name, found);
   }
 };
 
@@ -145,7 +152,7 @@ export const buildAll = async (
  */
 export const finish = async (
   build: LayerBuild,
-  layer: LayerName,
+  layer: FinishedLayer,
   before: Readonly<Map<string, string>>,
 ): Promise<void> => {
   const { prefix } = build;
@@ -155,6 +162,6 @@ export const finish = async (
   if (beforePack) {
     await beforePack(packContextOf(build));
   }
-  refuseBuildPaths(layer, await findBuildPaths(prefix, needles));
+  refuseBuildPaths(layer.name, await findBuildPaths(prefix, needles));
   await checkBinaries(build, layer, before);
 };

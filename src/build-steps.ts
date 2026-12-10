@@ -109,9 +109,15 @@ const runSteps = async (steps: readonly Step[]): Promise<void> => {
   });
 };
 
-/** Unpacks and patches a component's source, and makes its empty build tree. */
+/**
+ * Runs the layer's check of a component's source, then unpacks and patches the source, and makes
+ * its empty build tree.
+ */
 const prepare = async (build: LayerBuild, component: Component): Promise<BuildContext> => {
-  const { built, cache, repoRoot, work } = build;
+  const { built, cache, hook, repoRoot, work } = build;
+  if (hook.beforePrepare) {
+    await hook.beforePrepare(component, { cache, variant: built });
+  }
   const archive = await fetchSource(component, assetKeyOf(built), cache);
   const source = await unpackSource(archive, join(work, component.name, "source"));
   await applyPatches(component, source, repoRoot);
@@ -122,8 +128,8 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
 
 /**
  * Fetches, unpacks, patches, builds and installs one component into the prefix, with the layer's
- * hooks around its recipe, then deletes its source and build trees, which a large layer has no
- * room to keep.
+ * check of its source before it is unpacked and its hooks around the recipe, then deletes its
+ * source and build trees, which a large layer has no room to keep.
  */
 export const buildComponent = async (build: LayerBuild, component: Component): Promise<void> => {
   const recipe = recipeOf(component);

@@ -14,6 +14,7 @@ export {
 } from "./components";
 export { type Asset, type AssetKey, type Source, expandUrl, sourceOf } from "./sources";
 export {
+  type AptJob,
   type AptPackage,
   type Environment,
   type Schema,

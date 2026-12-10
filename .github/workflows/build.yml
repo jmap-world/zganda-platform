@@ -209,6 +209,47 @@ jobs:
           path: ${{ runner.temp }}/probed.json
           if-no-files-found: error
 
+  # The OpenPGP signature and the Sigstore bundle of every LLVM release file that this run's
+  # toolchain builds unpack. gpgv is installed only in the Linux image, so one job checks every
+  # platform's files, and every toolchain job waits for it. It is a job of its own, on the arm64
+  # runner, so that it still runs when a Linux platform is blocked. Each file is downloaded,
+  # checked and deleted in turn, so that the runner's disk holds one at a time.
+  verify-llvm:
+    name: verify-llvm
+    needs: [plan]
+    if: ${{ !cancelled() && !failure() && contains(fromJSON(needs.plan.outputs.toolchain).*.build, true) }}
+    runs-on: ubuntu-26.04-arm
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # The checkout needs git, mise needs curl, and every download needs the certificates.
+      - run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:cli/cli
+      - run: mise exec -- bun install --frozen-lockfile
+      - run: mise exec -- bun src/job.ts apt-install verify-llvm
+      - name: Check every LLVM release file the toolchain builds unpack
+        env:
+          TOOLCHAIN: ${{ needs.plan.outputs.toolchain }}
+        run: |
+          printf '%s' "$TOOLCHAIN" > "$RUNNER_TEMP/toolchain.json"
+          mise exec -- bun src/job.ts verify-llvm "$RUNNER_TEMP/toolchain.json" --cache "$RUNNER_TEMP/llvm"
+
   # Each layer is a job of its own, with one matrix entry per key, rather than one job building
   # a whole variant: no job may run for more than six hours, and Qt alone takes up to two. A
   # layer's jobs start once every job of the layers directly below has finished; an empty
@@ -218,7 +259,7 @@ jobs:
   # the plan, so that the others still build.
   toolchain:
     name: ${{ matrix.layer }}@${{ matrix.key }}
-    needs: [plan]
+    needs: [plan, verify-llvm]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.toolchain != '[]' }}
     strategy:
       fail-fast: false

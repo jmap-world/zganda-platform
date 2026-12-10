@@ -9,7 +9,7 @@ import {
   projectSourceOf,
   tripleOf,
 } from "../recipes/llvm-release";
-import { PLATFORMS, type PlatformId } from "../platform";
+import { PLATFORMS, type PlatformId, type Variant } from "../platform";
 import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
 import { buildCrtObjects, replaceCrtObjects } from "../crt";
 import { dirname, join } from "node:path/posix";
@@ -19,12 +19,12 @@ import type { LayerHook } from "./index";
 import { checkMarks } from "../checks/llvm";
 import { flagsFor } from "../flags";
 import { readEnvironment } from "../pins";
-import { verifyRelease } from "../llvm-signatures";
+import { verifyBundles } from "../llvm-signatures";
 import { write } from "bun";
 
 /**
- * The toolchain layer's work around the `llvm-release` recipe. Before it: the release's signatures
- * are checked, its programs and clang's resource directory copied into the layer, and on Linux
+ * The toolchain layer's work around the `llvm-release` recipe. Before the release's files are
+ * read, their sha256 and Sigstore bundles are checked. Before the recipe: the release's programs and clang's resource directory copied into the layer, and on Linux
  * the llvm-project source unpacked for the C++ runtime the recipe builds. After it, on Linux:
  * compiler-rt's C start and end objects are built again with the platform's flags, and every
  * object of the runtime archives and of the start objects is checked for the control-flow marks
@@ -60,16 +60,10 @@ const isLinux = (platform: PlatformId): boolean => PLATFORMS[platform].os === "l
 /** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
 const asIs = (_key: string, value: unknown): unknown => value;
 
-/** Checks the release, copies its files into the layer, and unpacks the source on Linux. */
+/** Copies the release's files into the layer, and unpacks the source on Linux. */
 const beforeLlvm = async (ctx: BuildContext): Promise<void> => {
   const { variant } = compiledOf(ctx, "llvm-release");
   const { platform } = variant;
-  const work = dirname(ctx.build);
-  await verifyRelease(ctx.component, platform, {
-    cache: ctx.cache,
-    repoRoot: ctx.repoRoot,
-    scratch: join(work, "keys"),
-  });
   await installRelease(ctx.source, join(ctx.prefix, TOOLCHAIN_DIR), platform);
   if (isLinux(platform)) {
     const archive = await fetchSource(ctx.component, "source", ctx.cache);
@@ -110,31 +104,41 @@ const hardenLinux = async (ctx: BuildContext, compiled: Compiled): Promise<void>
 };
 
 /** What `toolchain.json` records of the system the layer was built on. */
-const systemRecord = async (
-  ctx: BuildContext,
+export const systemRecord = async (
+  repoRoot: string,
   platform: PlatformId,
 ): Promise<Readonly<Record<string, unknown>>> => {
   const { os } = PLATFORMS[platform];
   if (os === "windows") {
     return msvcRecord(await readMsvc(), platform);
   }
-  const env = await readEnvironment(join(ctx.repoRoot, "pins"));
+  const env = await readEnvironment(join(repoRoot, "pins"));
   if (os === "macos") {
     return { xcode: env.xcode };
   }
   return { container: env.linuxContainer, triple: LINUX_TRIPLES[platform] };
 };
 
+/** What the record of a toolchain layer is made from. */
+export interface RecordInputs {
+  readonly llvm: string;
+  readonly variant: Variant;
+  readonly epoch: number;
+}
+
 /**
- * Writes `toolchain/toolchain.json`: the LLVM version, the system the layer was built on, and the
- * flags of the variant the layer was built as, with `{prefix}` for the directory the layers are
- * unpacked into and `{build}` for the directory sources are built in.
+ * The content of `toolchain/toolchain.json`: the LLVM version, the flags of the variant the layer
+ * was built as, with `{prefix}` for the directory the layers are unpacked into and `{build}` for
+ * the directory sources are built in, and what `system` records of the system it was built on.
  */
-const writeRecord = async (ctx: BuildContext, compiled: Compiled): Promise<void> => {
-  const { variant } = compiled;
+export const toolchainRecord = (
+  inputs: RecordInputs,
+  system: Readonly<Record<string, unknown>>,
+): Record<string, unknown> => {
+  const { epoch, llvm, variant } = inputs;
   const flags = flagsFor(variant, toolchainOf(PLACEHOLDERS.prefix, variant.platform), {
     buildRoot: PLACEHOLDERS.build,
-    epoch: ctx.epoch,
+    epoch,
   });
   const shared = {
     flags: {
@@ -143,15 +147,24 @@ const writeRecord = async (ctx: BuildContext, compiled: Compiled): Promise<void>
       ldflags: flags.ldflags,
       rustflags: flags.rustflags,
     },
-    llvm: ctx.component.version,
+    llvm,
     placeholders: {
       [PLACEHOLDERS.build]: "the directory sources are built in, which becomes `.`",
       [PLACEHOLDERS.prefix]: "the directory the layers are unpacked into",
     },
     variant: variant.id,
   };
-  const system = await systemRecord(ctx, variant.platform);
-  const record = Object.fromEntries([...Object.entries(shared), ...Object.entries(system)]);
+  return Object.fromEntries([...Object.entries(shared), ...Object.entries(system)]);
+};
+
+/** Writes `toolchain/toolchain.json`. */
+const writeRecord = async (ctx: BuildContext, compiled: Compiled): Promise<void> => {
+  const { variant } = compiled;
+  const system = await systemRecord(ctx.repoRoot, variant.platform);
+  const record = toolchainRecord(
+    { epoch: ctx.epoch, llvm: ctx.component.version, variant },
+    system,
+  );
   await write(
     join(ctx.prefix, TOOLCHAIN_DIR, "toolchain.json"),
     `${JSON.stringify(record, asIs, INDENT)}\n`,
@@ -177,6 +190,11 @@ export const TOOLCHAIN_HOOK: LayerHook = {
   beforeComponent: async (ctx) => {
     if (ctx.component.build === "llvm-release") {
       await beforeLlvm(ctx);
+    }
+  },
+  beforePrepare: async (component, { cache, variant }) => {
+    if (component.build === "llvm-release" && variant) {
+      await verifyBundles(component, variant.platform, cache);
     }
   },
 };

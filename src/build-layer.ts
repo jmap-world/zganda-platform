@@ -237,7 +237,7 @@ const buildAndPack = async (
 ): Promise<string> => {
   const before = await snapshot(request.deps);
   await buildAll(build, components);
-  await finish(build, request.layer.name, before);
+  await finish(build, { components, name: request.layer.name }, before);
   const packed = await packAdded(request, build, before);
   return packed;
 };

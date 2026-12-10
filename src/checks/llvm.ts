@@ -104,16 +104,26 @@ export interface MarkTools {
 /**
  * The objects that lack one of the GNU property features `wanted`, such as `IBT` and `SHSTK`,
  * each as `<file>(<member>): <missing>`, from what `llvm-readobj --notes` printed for an ELF
- * archive or object file.
+ * archive or object file, `file`. Output that names no object at all is refused too: a check
+ * that read nothing has shown nothing.
  */
-export const missingFromNotes = (printed: string, wanted: readonly string[]): string[] =>
-  featuresByObject(parseReadobj(printed)).flatMap(({ member, features }) => {
+export const missingFromNotes = (
+  printed: string,
+  wanted: readonly string[],
+  file = "the file",
+): string[] => {
+  const objects = featuresByObject(parseReadobj(printed));
+  if (objects.length === SAME) {
+    return [`${file}: llvm-readobj read no object`];
+  }
+  return objects.flatMap(({ member, features }) => {
     const missing = wanted.filter((feature) => !features.includes(feature));
     if (missing.length === SAME) {
       return [];
     }
     return [`${member}: ${missing.join(", ")}`];
   });
+};
 
 /** The objects of an ELF archive or object file that lack a wanted GNU property feature. */
 const missingFeatures = async (
@@ -122,7 +132,7 @@ const missingFeatures = async (
   readobj: string,
 ): Promise<string[]> => {
   const printed = await run([readobj, "--notes", file]);
-  return missingFromNotes(printed, wanted);
+  return missingFromNotes(printed, wanted, file);
 };
 
 /** Whether any object of an archive calls `__stack_chk_fail`, the stack protector's failure. */
