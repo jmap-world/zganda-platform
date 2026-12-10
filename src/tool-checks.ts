@@ -125,21 +125,37 @@ type Checked = Readonly<{ host: HostView; platform: PlatformId }>;
 const NONE = 0;
 const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
 
+/** PATHEXT's extensions, each with its leading dot, as Windows reads it; none are empty. */
+const extensionsOf = (pathext: string | undefined): string[] =>
+  (pathext ?? DEFAULT_PATHEXT)
+    .split(";")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "" && entry !== ".")
+    .map((entry) => {
+      if (entry.startsWith(".")) {
+        return entry;
+      }
+      return `.${entry}`;
+    });
+
 /**
  * The names a command of this name can resolve to in one directory. On Windows, a command
- * without an extension, or with one of PATHEXT, runs the first file of that name plus one of
- * PATHEXT's extensions, so `pkg-config.bat` hides `pkg-config.exe`; elsewhere only the name.
+ * without an extension runs the first file of that name plus one of PATHEXT's extensions, and a
+ * command with one of PATHEXT's own may be hidden by a file that has another of them, so
+ * `pkg-config.bat` hides `pkg-config.exe`; elsewhere only the name.
  */
-const candidatesOf = (name: string, checked: Checked): string[] => {
-  if (!isWindows(checked.platform)) {
+export const namesFor = (
+  name: string,
+  platform: PlatformId,
+  pathext: string | undefined,
+): string[] => {
+  if (!isWindows(platform)) {
     return [name];
   }
-  const extensions = (checked.host.env["PATHEXT"] ?? DEFAULT_PATHEXT)
-    .split(";")
-    .filter((extension) => extension !== "");
-  const extension = extname(name).toLowerCase();
-  const known = extensions.some((entry) => entry.toLowerCase() === extension);
-  if (!known) {
+  const extensions = extensionsOf(pathext);
+  const extension = extname(name);
+  const known = extensions.some((entry) => entry.toLowerCase() === extension.toLowerCase());
+  if (extension !== "" && !known) {
     return [name];
   }
   const stem = name.slice(NONE, name.length - extension.length);
@@ -148,7 +164,7 @@ const candidatesOf = (name: string, checked: Checked): string[] => {
 
 /** The first directory of PATH that holds a file of this name, or "" when none does. */
 const firstOnPath = async (name: string, checked: Checked): Promise<string> => {
-  const names = candidatesOf(name, checked);
+  const names = namesFor(name, checked.platform, checked.host.env["PATHEXT"]);
   const found = await Promise.all(
     checked.host.path.map(async (dir) => {
       const here = await Promise.all(

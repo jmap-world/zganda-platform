@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 import { type Environment, type Tool, readEnvironment } from "../src/pins";
-
-import { type HostView, checkTools, providesOf } from "../src/tool-checks";
+import { type HostView, checkTools, namesFor, providesOf } from "../src/tool-checks";
 import { checkHost, checkXcode } from "../src/host-checks";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
@@ -221,4 +220,52 @@ test("on Windows, a file whose extension PATHEXT does not list does not hide the
 test("a layer built without a variant that has tools is refused, not skipped", async () => {
   await expectRefusal(checkHost("base", ENV), ["without a variant", "[[tool]]"]);
   await checkHost("kde", NO_TOOLS);
+});
+
+test("on Windows, a name without an extension is tried with each of PATHEXT's", () => {
+  expect(namesFor("pkg-config", "windows-x64", ".COM;.EXE;.BAT")).toEqual([
+    "pkg-config",
+    "pkg-config.COM",
+    "pkg-config.EXE",
+    "pkg-config.BAT",
+  ]);
+});
+
+test("a PATHEXT entry without its dot is read as if it had one, and empty ones are dropped", () => {
+  expect(namesFor("nasm", "windows-x64", "EXE;;.cmd; ")).toEqual(["nasm", "nasm.EXE", "nasm.cmd"]);
+  expect(namesFor("nasm.exe", "windows-x64", "EXE;BAT")).toEqual([
+    "nasm.exe",
+    "nasm.EXE",
+    "nasm.BAT",
+  ]);
+});
+
+test("a name with an extension PATHEXT does not list, or on another system, is tried as it is", () => {
+  expect(namesFor("gas-preprocessor.pl", "windows-x64", ".COM;.EXE")).toEqual([
+    "gas-preprocessor.pl",
+  ]);
+  expect(namesFor("zstd", "macos-arm64", ".EXE")).toEqual(["zstd"]);
+});
+
+const DOTLESS_ENV = {
+  MSGFMT: WINDOWS_ENV.MSGFMT,
+  MSGMERGE: WINDOWS_ENV.MSGMERGE,
+  MSYS2_ROOT: WINDOWS_ENV.MSYS2_ROOT,
+  PATHEXT: "EXE;BAT",
+};
+
+test("a PATHEXT without dots still finds the batch file that hides the program", async () => {
+  const files = [
+    ...installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64"),
+    "C:/Strawberry/perl/bin/pkg-config.bat",
+  ];
+  const path = ["C:/Strawberry/perl/bin", ...WINDOWS_PATH];
+  await expectRefusal(
+    checkTools(
+      WINDOWS_BASE,
+      { platform: "windows-x64", root: WINDOWS_ROOT },
+      hostWith(files, { env: DOTLESS_ENV, path }),
+    ),
+    ["pkg-config.exe", "C:/Strawberry/perl/bin"],
+  );
 });
