@@ -79,11 +79,15 @@ const checkRecord = async (path: string, below: Below): Promise<void> => {
   }
 };
 
+/** The file name of a layer's packed archive. */
+const archiveOf = (below: Below): string => `${below.layer}-${below.key}.tar.gz`;
+
 /**
- * Unpacks each layer below, in build order, from the directory the artifacts were downloaded
- * into, one directory per artifact, into the prefix, and puts its record beside it. A layer
- * that was not downloaded, or whose record holds another identity, is refused before anything
- * is unpacked.
+ * Unpacks each layer below, in build order, from the one directory every artifact was downloaded
+ * into, into the prefix, and puts its record beside it. Each artifact's files are named after
+ * its layer and key, so the artifacts never collide, and the layout is the same whether one
+ * layer is below or many. A layer whose archive or record was not downloaded, or whose record
+ * holds another identity, is refused before anything is unpacked.
  */
 export const unpackBelow = async (
   belowFile: string,
@@ -92,20 +96,20 @@ export const unpackBelow = async (
 ): Promise<string> => {
   const below = await readBelow(belowFile);
   const downloaded = await readdir(artifacts).catch((): string[] => []);
-  const missing = below.filter((entry) => !downloaded.includes(artifactName(entry)));
+  const missing = below.filter(
+    (entry) => !downloaded.includes(archiveOf(entry)) || !downloaded.includes(recordOf(entry)),
+  );
   if (missing.length > NONE) {
     throw new RefusalError(
       `the layers below were not downloaded: ${missing.map((entry) => artifactName(entry)).join(", ")}`,
     );
   }
   await eachInOrder(below, async (entry) => {
-    await checkRecord(join(artifacts, artifactName(entry), recordOf(entry)), entry);
+    await checkRecord(join(artifacts, recordOf(entry)), entry);
   });
   await eachInOrder(below, async (entry) => {
-    const dir = join(artifacts, artifactName(entry));
-    const record = recordOf(entry);
-    await unpackLayer(join(dir, `${entry.layer}-${entry.key}.tar.gz`), prefix);
-    await copyFile(join(dir, record), join(prefix, record));
+    await unpackLayer(join(artifacts, archiveOf(entry)), prefix);
+    await copyFile(join(artifacts, recordOf(entry)), join(prefix, recordOf(entry)));
   });
   return below.map((entry) => `${entry.layer}@${entry.key}`).join("\n");
 };

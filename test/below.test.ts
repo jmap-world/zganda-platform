@@ -29,24 +29,26 @@ test("the download pattern of several layers lists their names in braces", () =>
   expect(patternOf([TOOLCHAIN, BASE])).toBe(`{${artifactName(TOOLCHAIN)},${artifactName(BASE)}}`);
 });
 
-/** An artifact directory holding one packed layer with one file, and its record. */
+/**
+ * The files of one artifact, downloaded beside every other artifact's into one directory: one
+ * packed layer with one file, and its record.
+ */
 const artifactOf = async (
   artifacts: string,
   below: Readonly<{ layer: "toolchain" | "base"; key: string; identity: string }>,
   recorded: string,
 ): Promise<void> => {
   const staged = await dirWith({ [`${below.layer}.txt`]: `${below.layer}\n` });
-  const dir = join(artifacts, artifactName(below));
-  await mkdir(dir, { recursive: true });
+  await mkdir(artifacts, { recursive: true });
   await packLayer({
     epoch: EPOCH,
     files: [`${below.layer}.txt`],
     layer: below.layer,
-    out: join(dir, `${below.layer}-${below.key}.tar.gz`),
+    out: join(artifacts, `${below.layer}-${below.key}.tar.gz`),
     prefix: staged,
   });
   await write(
-    join(dir, `${below.layer}-${below.key}.record.json`),
+    join(artifacts, `${below.layer}-${below.key}.record.json`),
     JSON.stringify({ identity: recorded, key: below.key, layer: below.layer }),
   );
 };
@@ -100,4 +102,13 @@ test("unpack refuses a record of another identity, and unpacks nothing", async (
 
 test("no layer below makes no pattern, since an empty one would download every artifact", () => {
   expect(() => patternOf([])).toThrow(RefusalError);
+});
+
+test("unpack reads one layer below from the same flat directory as several", async () => {
+  const where = await setUp([TOOLCHAIN]);
+  await artifactOf(where.artifacts, TOOLCHAIN, TOOLCHAIN.identity);
+  expect(await unpackBelow(where.belowFile, where.artifacts, where.prefix)).toBe(
+    "toolchain@linux-x64",
+  );
+  expect(await file(join(where.prefix, "toolchain.txt")).text()).toBe("toolchain\n");
 });
