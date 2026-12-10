@@ -219,3 +219,17 @@ test("sourceOf substitutes {minor} with the version's first two parts, whatever 
     url: "https://example.org/6.140/6.140.0/beta-6.140.0.tar.xz",
   });
 });
+
+const BAD_NAMES = ["../evil", ".", "..", "a/b", String.raw`a\b`, "Alpha", "-alpha", "al pha"];
+
+for (const bad of BAD_NAMES) {
+  test(`readPins refuses the component name \`${bad}\`, naming the file and the name`, async () => {
+    const text = changed(VALID, 'name = "alpha"', `name = ${JSON.stringify(bad)}`);
+    await expectRefusal(loadPins(text), ["case.toml", `\`${bad}\``, "path segment"]);
+  });
+}
+
+test("readPins refuses an empty component name, naming the file", async () => {
+  const text = changed(VALID, 'name = "alpha"', 'name = ""');
+  await expectRefusal(loadPins(text), ["case.toml", "name"]);
+});
