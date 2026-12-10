@@ -108,10 +108,11 @@ test(
   "a layer that adds a program without a hardening property is refused, naming both",
   async () => {
     const set = hostFixtureSet();
-    const request = await requestIn("unhardened", { options: [installing("no-pie")] });
+    const [check = ""] = set.checks;
+    const request = await requestIn("unhardened", { options: [installing(`no-${check}`)] });
     const error = await rejection(buildLayer(request));
     expect(error).toBeInstanceOf(RefusalError);
-    expect(String(error)).toContain(`bin/no-pie${set.suffix} (pie)`);
+    expect(String(error)).toContain(`bin/no-${check}${set.suffix} (${check})`);
   },
   BUILD_TIMEOUT,
 );
