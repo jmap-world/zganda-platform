@@ -105,6 +105,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "1994-2025 Free Software Foundation, Inc."
 SPDX-License-Identifier = "FSFULLRWD"
 
+# Changes to libiconv's makefile, part of libiconv.
+[[annotations]]
+path = "patches/libiconv/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
 # The archived spike scripts, patches and workflows are a frozen record. Many cannot hold a
 # comment (patches, lock files), so one entry covers the whole folder; it comes last so that it
 # wins over the documentation entry above, which would otherwise make them CC-BY-4.0.

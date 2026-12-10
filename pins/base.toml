@@ -601,6 +601,11 @@ purl = "pkg:generic/libiconv@{version}"
 build = "autotools"
 options = ["--disable-nls"]
 platforms = ["windows-x64", "windows-arm64"]
+# A Windows build links a version resource into the library, made for the DLL; in a static
+# library it is a stray object, which the programs that link it would carry.
+patches = [
+  { file = "patches/libiconv/0001-link-no-version-resource-into-the-static-library.patch", sha256 = "6e41c4c45e6b7f394fc8eadf4b9043c41d237e9616e1fd84d9a9a907e9fbd945" },
+]
 
 [[component]]
 name = "gettext"
