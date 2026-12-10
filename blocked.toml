@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The platforms whose builds are stopped, each with the component that stops them, why, and since
+# when (`YYYY-MM-DD`). The plan leaves out every layer of a platform named here, so the other
+# platforms still build and publish. Add an entry as
+#
+#   [[blocked]]
+#   platform = "windows-arm64"
+#   component = "qtpdf"
+#   reason = "what fails, and where it is tracked upstream"
+#   since = "2026-12-10"
+#
+# and remove it once the platform builds again.
+blocked = []

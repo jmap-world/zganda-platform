@@ -1186,7 +1186,11 @@ export function compareNeeds(found: string[], expected: string[]): { extra: stri
 **Interfaces:**
 - Consumes: `RECIPES`, `BuildContext` (Task 10); `Environment`, `sourceOf` (Task 6);
   `fetchSource`, `unpackSource` (Task 7); `readProbe` (Task 8); the `build.yml` workflow
-  (Task 14).
+  (Task 14). On macOS the job has zstd built by `src/tools.ts` (Task 14) on PATH. `job.ts fetch`
+  (Task 14) downloads each component's asset for the platform only: on Linux it must also fetch
+  the LLVM component's `assets.source`, which the libc++ build needs, before the build step. The
+  toolchain job is the one layer job whose binary checks cannot use a layer below for
+  `llvm-readobj`: it uses the one it is installing.
 - Produces:
 
 ```ts
@@ -1304,7 +1308,9 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
 - [ ] **Step 3: Write the options for each component, and `src/layers/base.ts`.**
 - [ ] **Step 4: Run the test again.** Expected: PASS.
 - [ ] **Step 5: Build the layer for all fifteen variants on the runners,** by pushing the work
-  branch so that `build.yml` runs. Expected: every job green, every relocation check clean, and
+  branch so that `build.yml` runs. The job's tools come from `src/tools.ts` (Task 14): pkgconf
+  (as `pkgconf` and `pkg-config`) and nasm on PATH, MSYS2 under `MSYS2_ROOT`, not on PATH; a
+  recipe runs MSYS2's programs from there. Expected: every job green, every relocation check clean, and
   every archive under the job's disk. On Linux, check with `llvm-nm` that the static OpenSSL's
   symbols are not exported from a test executable linking libcups (`--exclude-libs` for its
   archives if they are), since Qt loads the system's libssl into the same process at run time;
@@ -1340,11 +1346,16 @@ milestone).
 export interface BlockedPlatform { platform: PlatformId; component: string; reason: string; since: string }
 export function readBlocked(path?: string): Promise<BlockedPlatform[]>;  // default "blocked.toml"
 // src/plan.ts
-export interface PlanEntry { layer: LayerName; key: string; runner: string; container?: string;
-  identity: string; below: { layer: LayerName; key: string; identity: string }[]; build: boolean }
-export function plan(identities: Map<string, string>, published: Set<string>, blocked: BlockedPlatform[]):
+export interface PlanEntry { layer: LayerName; key: string; variant?: string; runner: string;
+  container?: string; identity: string; below: { layer: LayerName; key: string; identity: string }[];
+  build: boolean }
+export interface Placement { blocked: BlockedPlatform[]; container: string }  // container: env.linuxContainer
+export function plan(identities: Map<string, string>, published: Set<string>, placement: Placement):
   Record<LayerName, PlanEntry[]>;
 ```
+
+  `variant` is the id `build.ts` is given (a platform-scope layer's baseline release variant);
+  it is absent for `fonts` and `dictionaries`.
 
   `published` holds `"<layer>@<key>#<identity>"` strings. It is empty until Task 23.
 
@@ -1352,8 +1363,9 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
   build order: every layer the build must unpack, not only the direct edges. `fonts` and
   `dictionaries` run on `ubuntu-26.04-arm` with an empty `below`.
 
-  The CLI is `bun src/plan.ts --probed <json>`, where `<json>` is the `Probed` value the probe
-  jobs report (below); it computes the identities with
+  The CLI is `bun src/plan.ts --probed <file>`, where the file holds the `Probed` value the probe
+  jobs report (below), as JSON; a file, since the two apt probes alone are about 70 KB and Linux
+  limits one argument to 128 KiB; it computes the identities with
   `allIdentities({ pins, env, probed, repoRoot: "." })`, the pins read with
   `readPins("pins", { forBuild: true })` and `env` with `readEnvironment()`, and calls `plan`. The JSON
   it prints has one array per layer. These are the `matrix.include` arrays of `build.yml`'s jobs.
@@ -1405,11 +1417,23 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
     6. upload the archive and the record as `layer-<layer>-<key>-<identity>`.
   - `timeout-minutes: 330`.
   - Build directories are deleted after each component.
-  - Sources are fetched in an earlier step than the build. On Linux the job runs in the pinned
-    container, which every step shares, so the build step alone runs through `unshare -rn` to have
-    no network. If the container refuses `unshare`, the Linux build keeps the network; record that
-    in `docs/SPIKES.md`, and Task 25's `docs/ARCHITECTURE.md` states it (spec §5.6 turns the
-    network off "wherever the platform allows it").
+  - Sources are fetched in an earlier step than the build (`bun src/job.ts fetch`). The pinned
+    container refuses `unshare` (`docs/SPIKES.md`, "The build workflow's container"), so the
+    Linux build keeps the network; Task 25's `docs/ARCHITECTURE.md` states it.
+  - Every Linux job (probes, layers, smoke) runs `apt-get upgrade` before it installs anything,
+    so that a package the image holds has the archive's version whichever packages a job
+    installs; without it, a narrow install differs from the probe's (`libzstd1`, measured).
+  - The `[[tool]]` entries whose `jobs` include the layer, on its platform, are installed by
+    `bun src/tools.ts install --layer <layer> [--variant <id>]` into `build/tools`, outside the
+    prefix, and put on PATH through `$GITHUB_PATH`: pkgconf (Meson, static, also as
+    `pkg-config`) and zstd (CMake) are built from source; nasm and gas-preprocessor are unpacked
+    onto PATH; MSYS2 and its packages are unpacked into `build/tools/msys2/msys64`, exported as
+    `MSYS2_ROOT` and not put on PATH, since its tools would replace Git's and Windows' own.
+  - The Linux image is written with its digest in `container:` (zizmor's `unpinned-images`
+    cannot see that an expression is pinned); `test/workflows.test.ts` checks every image a
+    workflow names equals `linux_container`, and Renovate moves them in one group. `layer.yml`
+    therefore has two jobs, `container` and `runner`, sharing one step list through a YAML
+    anchor; a change to the steps changes both.
 - [ ] **Step 6: Write `build.yml`.** It runs on `workflow_dispatch` and on pushes to `work/**`.
   It has:
   - one `probe` job on each Windows runner, which runs `vcvarsall.bat <x64|arm64>` and passes
@@ -1433,11 +1457,10 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
 
   Comments explain why each layer is its own job: no job may run more than six hours.
 - [ ] **Step 7: Run `mise exec -- just ci`.** actionlint, zizmor and pinact pass.
-- [ ] **Step 8: Push `work/build`.** Expected: the four `probe` jobs and the `plan` job are green, and
-  the `toolchain` jobs
-  fail with the `RefusalError` that names `llvm-release` or `msvc`, which have no recipe until
-  Task 12; the
-  later layers are skipped. Tasks 12 and 13 then build their layers through this workflow.
+- [ ] **Step 8: Push `work/milestone-1`.** Expected: the four `probe` jobs and the `plan` job are
+  green, and the `toolchain` jobs fail with the `RefusalError` that names `llvm-release`, which
+  has no recipe until Task 12; the later layers are skipped. `fonts@all` and `dictionaries@all`,
+  which need no toolchain, fail with "installed nothing" until Task 19 gives them components. Tasks 12 and 13 then build their layers through this workflow.
 - [ ] **Step 9: Commit.** Commit `ci: chain the layer builds, one job per layer and variant`.
 
   Pull request 1 is opened at the end of Task 13 (Step 7 there), once Tasks 12 and 13 have built
@@ -1963,7 +1986,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     (`CARGO_TARGET_<TRIPLE>_LINKER`), since Git's bash puts its own `link.exe` first on `PATH`;
     offscreen runs set `QT_QPA_FONTDIR=C:/Windows/Fonts`, or text renders as boxes.
 - [ ] **Step 5: Write `smoke.yml`.** One job per variant, running on its platform's runner, in
-  the container on Linux. On Linux the job installs, by name, every `[[apt]]` entry whose `jobs`
+  the container on Linux. The image is written with its digest, as in `layer.yml` (Task 14),
+  which `test/workflows.test.ts` checks; the job runs `apt-get upgrade` before installing. On Linux the job installs, by name, every `[[apt]]` entry whose `jobs`
   hold `"smoke"`: the development files the link needs (`libc6-dev`, `libgcc-13-dev`,
   `pkg-config`, and the `-dev` packages of every library in `needs-linux-*.txt`: GLib,
   libmount, libva, libdrm, libpulse, EGL and GL, libwayland), and the run-time packages and test
@@ -2209,7 +2233,8 @@ export function verifyAttestation(ref: string): Promise<void>; // gh attestation
 - Create: `test/publish.test.ts`, `test/compare.test.ts`
 
 **Interfaces:**
-- Consumes: `plan` (Task 14), `BlockedPlatform`, `readBlocked` (Task 14), `publishedIdentities`,
+- Consumes: `plan(identities, published, { blocked, container })` (Task 14), `BlockedPlatform`,
+  `readBlocked` (Task 14), `publishedIdentities`,
   `pushLayer`, `variantIndex`, `verifyAttestation`, `MEDIA` (Task 23), the SBOM CLI (Task 22),
   and the smoke workflow (Task 20).
 - Produces:
@@ -2277,8 +2302,8 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   - Last, it pushes `nightly-status` with the outcome, also when nothing changed.
   - Permissions are granted per job: `packages: write`, `id-token: write` and
     `attestations: write` only where pushing and attesting happen.
-  - In `layer.yml` and `smoke.yml`, a layer in `below` (or in the variant) with `build: false` is
-    pulled from GHCR with oras, after `verifyAttestation` passes on it, instead of from this run's
+  - In `layer.yml` (both of its jobs, which share one step list) and `smoke.yml`, a layer in
+    `below` (or in the variant) with `build: false` is pulled from GHCR with oras, after `verifyAttestation` passes on it, instead of from this run's
     artifacts.
   - Check: after the first nightly, `verifyAttestation` passes on the first layer it published.
 - [ ] **Step 6: Change `build.yml` for pull requests.** On `pull_request`, it builds and
@@ -2367,8 +2392,8 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   packages changed. Write the answer into the pin's comment or marker. No pin is left silently
   manual.
 - [ ] **Step 3: Write the documentation.** It states the current design and cites `pins/` and
-  `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says whether the Linux build
-  step runs without network (`unshare -rn`, Task 14) or keeps it, because the container refused.
+  `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says that the Linux build
+  step keeps the network, because the container refuses `unshare` (`docs/SPIKES.md`, Task 14).
 - [ ] **Step 4: Run `mise exec -- just ci`.** Expected: PASS.
 - [ ] **Step 5: Commit.** Commit `docs: describe the platform and how zganda consumes it`.
 - [ ] **Step 6: Open pull request 4.** Ask for review, and do not merge it. Once the developer

@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+name: Enter the MSVC environment
+description: >-
+  Runs vcvarsall.bat for one architecture with the toolset and Windows SDK the runner image
+  provides, and passes the variables it sets to the later steps of the job.
+
+inputs:
+  arch:
+    description: The architecture vcvarsall.bat sets up, `x64` or `arm64`.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # vcvarsall.bat reports success even when the toolset it was asked for is missing, leaving
+    # VCToolsVersion unset and no cl.exe on PATH, so both variables are checked after it. Every
+    # variable whose value it changed is written to GITHUB_ENV, PATH included.
+    - name: Run vcvarsall.bat
+      shell: pwsh
+      env:
+        ARCH: ${{ inputs.arch }}
+      run: |
+        if ($env:ARCH -notin @('x64', 'arm64')) { throw "unknown architecture '$env:ARCH': use x64 or arm64" }
+        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+        $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+        $before = @{}
+        Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+        $after = @{}
+        cmd /c "`"$vcvars`" $env:ARCH >nul && set" | ForEach-Object {
+          if ($_ -match '^([^=]+)=(.*)$') { $after[$Matches[1]] = $Matches[2] }
+        }
+        if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat $env:ARCH failed with exit code $LASTEXITCODE" }
+        if (-not $after['VCToolsVersion']) { throw 'vcvarsall.bat set no VCToolsVersion: the MSVC toolset is missing' }
+        if (-not $after['WindowsSDKVersion']) { throw 'vcvarsall.bat set no WindowsSDKVersion: the Windows SDK is missing' }
+        foreach ($name in $after.Keys) {
+          if ($before[$name] -ne $after[$name]) { "$name=$($after[$name])" >> $env:GITHUB_ENV }
+        }
+        Write-Output "MSVC toolset $($after['VCToolsVersion']), Windows SDK $($after['WindowsSDKVersion'])"

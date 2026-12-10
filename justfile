@@ -30,10 +30,11 @@ _github-token:
         *) echo "GITHUB_TOKEN is of no kind this recipe accepts; only github_pat_ and ghs_ are" >&2; exit 1 ;;
     esac
 
-# Checks the workflows with actionlint, zizmor (no configuration, no inline ignores) and pinact.
+# Checks the workflows with actionlint, zizmor (only .github/zizmor.yml, no inline ignores) and
+# pinact.
 workflows: _github-token
     actionlint
-    zizmor --persona=auditor --no-config --no-ignores --strict-collection .github/workflows
+    zizmor --persona=auditor --config .github/zizmor.yml --no-ignores --strict-collection .github/workflows
     pinact run --check --verify-comment
 
 # Scans every commit of every ref for secrets, ignoring inline allow comments and redacting.

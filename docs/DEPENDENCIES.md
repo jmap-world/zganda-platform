@@ -261,6 +261,7 @@ Renovate has nothing to move for these entries.
 | Package | Jobs | Why |
 | --- | --- | --- |
 | `ca-certificates`, `curl`, `xz-utils`, `tar` | `toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | Downloads, `.tar.xz` sources, packing and unpacking |
+| `git` | `toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | The checkout, the list of files the identities hash (`git ls-files`) and the patches (`git apply`) |
 | `zstd` | `toolchain` | LLVM's archives |
 | `gpgv` | `toolchain` | LLVM's signatures |
 | `libc6-dev`, `libgcc-13-dev`, `linux-libc-dev` | `toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`, `qtpdf`, `kde`, `smoke` | glibc's headers and start files, the start files clang finds through the GCC installation, and the kernel headers (V4L2 for the camera, DRM formats): every job compiles or links |
