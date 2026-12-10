@@ -46,12 +46,18 @@ const layerOf = (name: string): LayerSpec => {
 /** An absolute directory, with forward slashes. */
 const absolute = (value: string): string => path.resolve(value).replaceAll("\\", "/");
 
+const DRIVE_LETTER = /^[A-Za-z]:/u;
+
+/** An absolute path as two spellings of one directory compare it: a drive letter has no case. */
+const comparable = (value: string): string =>
+  value.replace(DRIVE_LETTER, (drive) => drive.toLowerCase());
+
 /**
  * The fixed prefix or work directory, which `--deps` or `--work` may name but not move: a layer
  * built elsewhere would hold other paths, and its archive other bytes.
  */
 const fixed = (value: string | undefined, option: string, where: string): string => {
-  if (typeof value === "string" && absolute(value) !== where) {
+  if (typeof value === "string" && comparable(absolute(value)) !== comparable(where)) {
     throw new RefusalError(
       `layers are built in ${where} on this system, not in ${absolute(value)}: unpack the layers below and their records into the prefix, and leave out \`--${option}\``,
     );
