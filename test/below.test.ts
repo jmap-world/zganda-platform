@@ -2,9 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { afterAll, expect, test } from "bun:test";
-import { artifactName, patternOf, unpackBelow } from "../src/job";
+import { artifactName, patternOf, unpackBelow } from "../src/below";
 import { dirWith, expectRefusal, removeDirs, sumOf } from "./pins-support";
 import { file, write } from "bun";
+import { RefusalError } from "../src/lib";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
 import { packLayer } from "../src/archive";
@@ -95,4 +96,8 @@ test("unpack refuses a record of another identity, and unpacks nothing", async (
     BASE.identity,
   ]);
   expect(await file(join(where.prefix, "toolchain.txt")).exists()).toBe(false);
+});
+
+test("no layer below makes no pattern, since an empty one would download every artifact", () => {
+  expect(() => patternOf([])).toThrow(RefusalError);
 });

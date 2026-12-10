@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { RefusalError, eachInOrder } from "./lib";
+import { basename, dirname, join } from "node:path/posix";
+import { isWindows, msys2Root } from "./tool-installs";
+import type { PlatformId } from "./platform";
+import type { Tool } from "./pins";
+
+/**
+ * What an installed `[[tool]]` must leave on the machine, and the check that a build runs on
+ * exactly that: a layer's identity holds each tool's version, so a build must not find another
+ * copy of the same program first.
+ */
+
+/** A file a tool installs, and whether a build finds it on PATH or by its full path. */
+export interface ToolFile {
+  readonly file: string;
+  readonly onPath: boolean;
+}
+
+/** What one tool leaves: its files, and the variables that name where it is. */
+export interface ToolProvides {
+  readonly files: readonly ToolFile[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/** Where tools are installed, and for which platform. */
+export interface ToolPlace {
+  readonly root: string;
+  readonly platform: PlatformId;
+}
+
+/** What a check reads of the machine. */
+export interface HostView {
+  /** The directories of PATH, in order. */
+  readonly path: readonly string[];
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly exists: (file: string) => Promise<boolean>;
+}
+
+const MSYS2_PACKAGE = "msys2-";
+/** The program that shows an MSYS2 package is installed, by package. */
+const MSYS2_PROGRAMS: Readonly<Record<string, string>> = {
+  diffutils: "cmp",
+  make: "make",
+  perl: "perl",
+};
+
+const exe = (name: string, platform: PlatformId): string => {
+  if (isWindows(platform)) {
+    return `${name}.exe`;
+  }
+  return name;
+};
+
+const onPath = (file: string): ToolFile => ({ file, onPath: true });
+const byPath = (file: string): ToolFile => ({ file, onPath: false });
+
+const PROVIDES: Readonly<Record<string, (place: ToolPlace) => ToolProvides>> = {
+  "gas-preprocessor": (place) => ({
+    env: {},
+    files: [onPath(join(place.root, "gas-preprocessor", "gas-preprocessor.pl"))],
+  }),
+  msys2: (place) => ({
+    env: { MSYS2_ROOT: msys2Root(place.root) },
+    files: [byPath(join(msys2Root(place.root), "usr", "bin", "bash.exe"))],
+  }),
+  nasm: (place) => ({
+    env: {},
+    files: [onPath(join(place.root, "nasm", exe("nasm", place.platform)))],
+  }),
+  pkgconf: (place) => ({
+    env: {},
+    files: ["pkgconf", "pkg-config"].map((name) =>
+      onPath(join(place.root, "pkgconf", "bin", exe(name, place.platform))),
+    ),
+  }),
+  zstd: (place) => ({
+    env: {},
+    files: [onPath(join(place.root, "zstd", "bin", exe("zstd", place.platform)))],
+  }),
+};
+
+/** What an MSYS2 package leaves: one program under MSYS2's `usr/bin`. */
+const msys2PackageProvides = (name: string, place: ToolPlace): ToolProvides => {
+  const { [name.slice(MSYS2_PACKAGE.length)]: program } = MSYS2_PROGRAMS;
+  if (typeof program !== "string") {
+    throw new RefusalError(
+      `\`[[tool]]\` \`${name}\` has no program to check; the MSYS2 packages known are ${Object.keys(MSYS2_PROGRAMS).join(", ")}`,
+    );
+  }
+  return { env: {}, files: [byPath(join(msys2Root(place.root), "usr", "bin", `${program}.exe`))] };
+};
+
+/** What a tool leaves once installed; a tool this file does not know is refused. */
+export const providesOf = (tool: Readonly<Tool>, place: ToolPlace): ToolProvides => {
+  if (tool.name.startsWith(MSYS2_PACKAGE)) {
+    return msys2PackageProvides(tool.name, place);
+  }
+  const { [tool.name]: provides } = PROVIDES;
+  if (!provides) {
+    throw new RefusalError(`\`[[tool]]\` \`${tool.name}\` has no files to check`);
+  }
+  return provides(place);
+};
+
+/** A path as a check compares it: forward slashes, and on Windows in one case. */
+const sameAs = (path: string, platform: PlatformId): string => {
+  const slashed = path.replaceAll("\\", "/").replace(/\/+$/u, "");
+  if (isWindows(platform)) {
+    return slashed.toLowerCase();
+  }
+  return slashed;
+};
+
+/** The first directory of PATH that holds a file of this name, or "" when none does. */
+const firstOnPath = async (name: string, host: HostView): Promise<string> => {
+  const found = await Promise.all(
+    host.path.map(async (dir) => {
+      const here = await host.exists(join(dir.replaceAll("\\", "/"), name));
+      return here;
+    }),
+  );
+  return host.path[found.indexOf(true)] ?? "";
+};
+
+/** Refuses a tool file that is missing, or that is not the first of its name on PATH. */
+const checkFile = async (
+  tool: Readonly<Tool>,
+  wanted: ToolFile,
+  checked: Readonly<{ host: HostView; platform: PlatformId }>,
+): Promise<void> => {
+  const { host } = checked;
+  if (!(await host.exists(wanted.file))) {
+    throw new RefusalError(
+      `\`[[tool]]\` \`${tool.name}\` is not installed: ${wanted.file} is missing; run bun src/tools.ts install first`,
+    );
+  }
+  if (!wanted.onPath) {
+    return;
+  }
+  const first = await firstOnPath(basename(wanted.file), host);
+  if (sameAs(first, checked.platform) !== sameAs(dirname(wanted.file), checked.platform)) {
+    throw new RefusalError(
+      `the first ${basename(wanted.file)} on PATH is in ${first || "no directory"}, not in ${dirname(wanted.file)}, where \`[[tool]]\` \`${tool.name}\` ${tool.version} is installed`,
+    );
+  }
+};
+
+/**
+ * Refuses a build unless every tool is installed under the tools root, each program a build finds
+ * on PATH is the tool's own, and each variable that names a tool's place names it.
+ */
+export const checkTools = async (
+  tools: readonly Tool[],
+  place: ToolPlace,
+  host: HostView,
+): Promise<void> => {
+  const checked = { host, platform: place.platform };
+  await eachInOrder(tools, async (tool) => {
+    const provides = providesOf(tool, place);
+    await eachInOrder(provides.files, async (wanted) => {
+      await checkFile(tool, wanted, checked);
+    });
+    for (const [name, value] of Object.entries(provides.env)) {
+      if (sameAs(host.env[name] ?? "", place.platform) !== sameAs(value, place.platform)) {
+        throw new RefusalError(
+          `${name} is \`${host.env[name] ?? ""}\`, not ${value}, where \`[[tool]]\` \`${tool.name}\` is installed`,
+        );
+      }
+    }
+  });
+};

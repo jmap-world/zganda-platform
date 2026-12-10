@@ -50,7 +50,9 @@ jobs:
       - run: mise exec -- bun install --frozen-lockfile
       - id: probe
         shell: bash
-        run: echo "probe=$(mise exec -- bun src/job.ts probe-msvc)" >> "$GITHUB_OUTPUT"
+        run: |
+          probe=$(mise exec -- bun src/job.ts probe-msvc)
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
 
   probe-windows-arm64:
     name: probe (windows-arm64)
@@ -75,12 +77,14 @@ jobs:
       - run: mise exec -- bun install --frozen-lockfile
       - id: probe
         shell: bash
-        run: echo "probe=$(mise exec -- bun src/job.ts probe-msvc)" >> "$GITHUB_OUTPUT"
+        run: |
+          probe=$(mise exec -- bun src/job.ts probe-msvc)
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
 
   # The packages apt installs in the pinned image, with the packages they pull in. The packages
-  # carry no version, so each Linux layer's identity holds what the archive gives today. Every
-  # package is first upgraded, as each layer job does, so that a package the image holds has the
-  # archive's version whichever packages a job installs. The image is `linux_container` of
+  # carry no version, so each Linux layer's identity holds what the archive gives today. The
+  # probe installs every package with the command each layer job installs its own with, which
+  # first upgrades what the image holds. The image is `linux_container` of
   # pins/environment.toml, written here with its digest; a test checks that the two are equal.
   probe-linux-x64:
     name: probe (linux-x64)
@@ -97,9 +101,9 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
+      # The checkout needs git, mise needs curl, and every download needs the certificates.
       - run: |
           apt-get update
-          apt-get upgrade -y --no-install-recommends
           apt-get install -y --no-install-recommends ca-certificates curl git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,12 +114,11 @@ jobs:
           cache: false
           install_args: bun
       - run: mise exec -- bun install --frozen-lockfile
-      - name: Install every apt package
-        run: |
-          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages)"
-          apt-get install -y --no-install-recommends "${packages[@]}"
+      - run: mise exec -- bun src/job.ts apt-install
       - id: probe
-        run: echo "probe=$(mise exec -- bun src/job.ts probe-apt)" >> "$GITHUB_OUTPUT"
+        run: |
+          probe=$(mise exec -- bun src/job.ts probe-apt)
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
 
   probe-linux-arm64:
     name: probe (linux-arm64)
@@ -132,9 +135,9 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
+      # The checkout needs git, mise needs curl, and every download needs the certificates.
       - run: |
           apt-get update
-          apt-get upgrade -y --no-install-recommends
           apt-get install -y --no-install-recommends ca-certificates curl git
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -145,15 +148,15 @@ jobs:
           cache: false
           install_args: bun
       - run: mise exec -- bun install --frozen-lockfile
-      - name: Install every apt package
-        run: |
-          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages)"
-          apt-get install -y --no-install-recommends "${packages[@]}"
+      - run: mise exec -- bun src/job.ts apt-install
       - id: probe
-        run: echo "probe=$(mise exec -- bun src/job.ts probe-apt)" >> "$GITHUB_OUTPUT"
+        run: |
+          probe=$(mise exec -- bun src/job.ts probe-apt)
+          echo "probe=$probe" >> "$GITHUB_OUTPUT"
 
   # Every identity, from the four probes, and the jobs of each layer, as the matrices below. The
-  # probes are passed on to every layer job, whose build checks that it computes the same identity.
+  # probes are uploaded once, as the artifact `probed`, for every layer job, whose build checks
+  # that it computes the same identity.
   plan:
     name: plan
     needs: [probe-windows-x64, probe-windows-arm64, probe-linux-x64, probe-linux-arm64]
@@ -162,7 +165,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      probed: ${{ steps.plan.outputs.probed }}
       toolchain: ${{ steps.plan.outputs.toolchain }}
       base: ${{ steps.plan.outputs.base }}
       icu: ${{ steps.plan.outputs.icu }}
@@ -195,16 +197,25 @@ jobs:
             '{msvc: {"windows-x64": $wx, "windows-arm64": $wa}, apt: {"linux-x64": $lx, "linux-arm64": $la}}' \
             > "$RUNNER_TEMP/probed.json"
           bun src/plan.ts --probed "$RUNNER_TEMP/probed.json" > "$RUNNER_TEMP/plan.json"
-          echo "probed=$(cat "$RUNNER_TEMP/probed.json")" >> "$GITHUB_OUTPUT"
-          for layer in $(jq -r 'keys_unsorted[]' "$RUNNER_TEMP/plan.json"); do
-            echo "$layer=$(jq -c --arg layer "$layer" '.[$layer]' "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          layers=$(jq -r 'keys_unsorted[]' "$RUNNER_TEMP/plan.json")
+          for layer in $layers; do
+            matrix=$(jq -c --arg layer "$layer" '.[$layer]' "$RUNNER_TEMP/plan.json")
+            echo "$layer=$matrix" >> "$GITHUB_OUTPUT"
           done
           wc -c "$RUNNER_TEMP/probed.json" "$RUNNER_TEMP/plan.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probed
+          path: ${{ runner.temp }}/probed.json
+          if-no-files-found: error
 
   # Each layer is a job of its own, with one matrix entry per key, rather than one job building
   # a whole variant: no job may run for more than six hours, and Qt alone takes up to two. A
   # layer's jobs start once every job of the layers directly below has finished; an empty
-  # matrix, where every key is blocked, skips the job without failing the run.
+  # matrix, where every key is blocked, skips the job without failing the run. One failed key
+  # therefore skips every later layer on every platform, not only on its own: a platform that
+  # cannot build a component for a while is listed in blocked.toml, which takes its keys out of
+  # the plan, so that the others still build.
   toolchain:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan]
@@ -225,7 +236,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -247,7 +257,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   icu:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -269,7 +278,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   media:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -291,7 +299,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   qt-tools:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -313,7 +320,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   qt:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -335,7 +341,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   qtpdf:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -357,7 +362,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   kde:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -379,7 +383,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   fonts:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -401,7 +404,6 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}
 
   dictionaries:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -423,4 +425,3 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
-      probed: ${{ needs.plan.outputs.probed }}

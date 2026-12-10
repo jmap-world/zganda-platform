@@ -9,6 +9,7 @@ import { afterAll, expect, test } from "bun:test";
 import { dirWith, removeDirs } from "./pins-support";
 import type { BlockedPlatform } from "../src/blocked";
 import { join } from "node:path/posix";
+import { readEnvironment } from "../src/pins";
 
 afterAll(removeDirs);
 
@@ -150,8 +151,10 @@ const APT = {
   packages: { libc6: "2.39", "libc6-dev": "2.39" },
 };
 
-/** Runs the plan command on a probe and returns its exit code and error stream. */
-const planCommand = async (probed: unknown): Promise<{ code: number; stderr: string }> => {
+/** Runs the plan command on a probe and returns its exit code and both streams. */
+const planCommand = async (
+  probed: unknown,
+): Promise<{ code: number; stdout: string; stderr: string }> => {
   const dir = await dirWith({ "probed.json": JSON.stringify(probed) });
   const child = spawn({
     cmd: ["bun", "src/plan.ts", "--probed", join(dir, "probed.json")],
@@ -159,9 +162,38 @@ const planCommand = async (probed: unknown): Promise<{ code: number; stderr: str
     stderr: "pipe",
     stdout: "pipe",
   });
-  const [stderr, code] = await Promise.all([child.stderr.text(), child.exited]);
-  return { code, stderr };
+  const [stdout, stderr, code] = await Promise.all([
+    child.stdout.text(),
+    child.stderr.text(),
+    child.exited,
+  ]);
+  return { code, stderr, stdout };
 };
+
+/** A complete probe of the four runners, with every `[[apt]]` package of the real pins. */
+const fullProbe = (names: readonly string[]): unknown => {
+  const apt = {
+    closures: Object.fromEntries(names.map((name) => [name, [name]])),
+    packages: Object.fromEntries(names.map((name) => [name, "1.0"])),
+  };
+  return {
+    apt: { "linux-arm64": apt, "linux-x64": apt },
+    msvc: { "windows-arm64": MSVC, "windows-x64": MSVC },
+  };
+};
+
+test("the plan command puts Linux jobs in pins/environment.toml's container", async () => {
+  const env = await readEnvironment(join(ROOT, "pins"));
+  const { code, stderr, stdout } = await planCommand(fullProbe(env.apt.map((entry) => entry.name)));
+  expect(stderr).toBe("");
+  expect(code).toBe(NONE);
+  const containers: string[] = [];
+  for (const match of stdout.matchAll(/"container": "(?<image>[^"]+)"/gu)) {
+    containers.push(match[ONE] ?? "");
+  }
+  expect(containers.length).toBeGreaterThan(NONE);
+  expect(new Set(containers)).toEqual(new Set([env.linuxContainer]));
+});
 
 test.each([
   [

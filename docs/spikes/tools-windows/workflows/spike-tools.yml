@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# One-off check that the [[tool]] entries install on the Windows runners.
+name: spike-tools
+
+on:
+  push:
+    branches: ["spike/tools-windows"]
+
+permissions: {}
+
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2025, arch: x64, layer: base, variant: windows-x64-debug }
+          - { runner: windows-11-arm, arch: arm64, layer: media, variant: windows-arm64-debug }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/msvc
+        with:
+          arch: ${{ matrix.arch }}
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          cache: false
+      - run: mise exec -- bun install --frozen-lockfile
+      - run: mise exec -- bun src/tools.ts install --layer "${{ matrix.layer }}" --variant "${{ matrix.variant }}"
+      - run: |
+          echo "PATH=$PATH" | tr ':' '\n' | head -8
+          echo "MSYS2_ROOT=$MSYS2_ROOT"
+          pkg-config --version
+          pkgconf --version
+          if [ "${{ matrix.layer }}" = base ]; then nasm -v; fi
+          if [ "${{ matrix.layer }}" = media ]; then ls "$(dirname "$(command -v gas-preprocessor.pl)")"; fi
+          "$MSYS2_ROOT/usr/bin/make.exe" --version | head -1
+          "$MSYS2_ROOT/usr/bin/perl.exe" -v | head -2
+          "$MSYS2_ROOT/usr/bin/cmp.exe" --version | head -1

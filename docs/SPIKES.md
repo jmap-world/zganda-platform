@@ -27,6 +27,7 @@ The repository uses SHA-256 object names; short names below are their first seve
 | `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
 | `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
 | `spike/build-probe` | `17c3080f08ded2477ca8325b7d292d547d2fe0eef77177199ec5df31439a7885` | `spikes/build-probe/workflows/spike-build-probe.yml` | `spikes/build-probe/` (`closures.sh`, `lists.ts`, `cmp.ts`) | the build workflow's container |
+| `spike/tools-windows` | `45606954b92115ad7770d5265b970f74e73b55ae964f8ad8b2637625b3154132` | `spikes/tools-windows/workflows/spike-tools.yml` | the work branch's `src/tools.ts` and `src/tool-installs.ts`, as of that commit | the build workflow's container (the `[[tool]]` installs on Windows) |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 
@@ -876,8 +877,8 @@ whichever packages follow, and the closures agree. The probe's JSON is 34.5 KB o
 Linux layer builds keep the network. Every source is still fetched in a step before the build,
 which reads them from the cache.
 
-**Do the `[[tool]]` entries install on the Windows runners?** Yes, in run 48457614193 of a
-one-off workflow on a deleted branch, `bun src/tools.ts install` for `base` on `windows-2025`
+**Do the `[[tool]]` entries install on the Windows runners?** Yes, in run 48457614193 of
+`spike/tools-windows` (its workflow is archived in `spikes/tools-windows/`), `bun src/tools.ts install` for `base` on `windows-2025`
 and for `media` on `windows-11-arm`, after the `msvc` action. pkgconf 3.0.11 builds with Meson
 and `cl` once Meson is given MSVC's `link.exe` by full path (`CC_LD`): without it Meson finds
 Git's `/usr/bin/link.exe` first and stops. nasm 3.02, gas-preprocessor and MSYS2 20261120 with

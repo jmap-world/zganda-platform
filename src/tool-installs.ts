@@ -191,7 +191,8 @@ const prebuilt =
     return { env: {}, path: [dest], steps: unpackInto(context, dest) };
   };
 
-const msys2Root = (root: string): string => join(root, MSYS2, "msys64");
+/** Where MSYS2's base unpacks under the tools root. */
+export const msys2Root = (root: string): string => join(root, MSYS2, "msys64");
 
 /**
  * MSYS2's base archive, whose one directory is `msys64`. It is not put on PATH: its shell and

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import type { Environment, LayerName } from "./pins";
+import { type HostView, checkTools } from "./tool-checks";
+import { PLATFORMS, type Variant } from "./platform";
+import { RefusalError, run } from "./lib";
+import { buildPathsOf } from "./build-paths";
+import { file } from "bun";
+import path from "node:path";
+import process from "node:process";
+import { toolsFor } from "./tool-installs";
+
+/**
+ * Checks that the machine a layer is built on is the one its identity describes, where the
+ * identity names a version the build cannot install itself: the Xcode a macOS build compiles
+ * with, and the build tools of `[[tool]]`.
+ */
+
+/** Refuses an `xcodebuild -version` output whose first line is not the pinned Xcode. */
+export const checkXcode = (reported: string, pinned: string): void => {
+  const [first = ""] = reported.trim().split("\n");
+  if (first.trim() !== `Xcode ${pinned}`) {
+    throw new RefusalError(
+      `the active Xcode is \`${first.trim()}\`, not Xcode ${pinned}: select it with xcode-select -s`,
+    );
+  }
+};
+
+const activeXcode = async (): Promise<string> => {
+  const reported = await run(["xcodebuild", "-version"]).catch((error: unknown) => {
+    throw new RefusalError(
+      "xcodebuild cannot report the active Xcode: select one with xcode-select -s",
+      {
+        cause: error,
+      },
+    );
+  });
+  return reported;
+};
+
+/** This machine's PATH, variables and files, as a tool check reads them. */
+const thisHost = (): HostView => ({
+  env: process.env,
+  exists: async (name: string): Promise<boolean> => {
+    const found = await file(name).exists();
+    return found;
+  },
+  path: (process.env["PATH"] ?? "").split(path.delimiter).filter((dir) => dir !== ""),
+});
+
+/**
+ * Refuses to build a layer on a machine other than the one its identity describes: on macOS,
+ * another Xcode than `env.xcode`; anywhere, a `[[tool]]` of the layer that is missing from the
+ * fixed tools directory or that another copy hides on PATH.
+ */
+export const checkHost = async (
+  layer: LayerName,
+  env: Environment,
+  built?: Variant,
+): Promise<void> => {
+  if (!built) {
+    return;
+  }
+  const { platform } = built;
+  if (PLATFORMS[platform].os === "macos") {
+    checkXcode(await activeXcode(), env.xcode);
+  }
+  const tools = toolsFor(env.tools, layer, platform);
+  await checkTools(tools, { platform, root: buildPathsOf(platform).tools }, thisHost());
+};

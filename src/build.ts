@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type BuildRequest, buildLayer } from "./build-layer";
+import { LAYER_NAMES, readEnvironment } from "./pins";
 import { type LayerSpec, layerNamed } from "./layers";
 import { RefusalError, messageOf } from "./lib";
 import { hostPlatform, variantById } from "./platform";
-import { LAYER_NAMES } from "./pins";
 import { buildPathsOf } from "./build-paths";
+import { checkHost } from "./host-checks";
 import { file } from "bun";
 import { parseArgs } from "node:util";
 import { parseProbed } from "./probe";
@@ -120,9 +121,21 @@ export const requestOf = async (args: readonly string[]): Promise<BuildRequest> 
   });
 };
 
+/**
+ * Refuses a planned build, one that may be published, on a machine other than the one its
+ * identity describes: another Xcode, or a build tool missing or hidden on PATH.
+ */
+const checkPlanned = async (request: Readonly<BuildRequest>): Promise<void> => {
+  if (request.plan) {
+    const env = await readEnvironment(request.pinsDir);
+    await checkHost(request.layer.name, env, request.variant);
+  }
+};
+
 if (import.meta.main) {
   try {
     const request = await requestOf(process.argv.slice(FIRST_ARGUMENT));
+    await checkPlanned(request);
     const record = await buildLayer(request);
     process.stdout.write(`built ${record.layer}@${record.key}, identity ${record.identity}\n`);
   } catch (error) {
