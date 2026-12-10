@@ -2,21 +2,22 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type BuildRequest, buildLayer } from "./build-layer";
-import { type LayerSpec, layerKey, layerNamed } from "./layers";
-import { type Probed, parseProbed } from "./probe";
+import { type LayerSpec, layerNamed } from "./layers";
 import { RefusalError, messageOf } from "./lib";
+import { hostPlatform, variantById } from "./platform";
 import { LAYER_NAMES } from "./pins";
+import { buildPathsOf } from "./build-paths";
 import { file } from "bun";
 import { parseArgs } from "node:util";
+import { parseProbed } from "./probe";
 import path from "node:path";
 import process from "node:process";
-import { variantById } from "./platform";
 
-export { type BuildRequest, type LayerRecord, buildLayer } from "./build-layer";
+export { type BuildRequest, type LayerRecord, type Plan, buildLayer } from "./build-layer";
 export { probeHost } from "./build-inputs";
 
 const USAGE =
-  "usage: bun src/build.ts layer <layer> [--variant <id>] [--identity <hex>] [--probed <file>] --deps <dir> --out <dir> [--work <dir>] [--cache <dir>]";
+  "usage: bun src/build.ts layer <layer> [--variant <id>] [--identity <hex> --probed <file>] --out <dir> [--cache <dir>] [--deps <the prefix>] [--work <the work directory>]";
 const FIRST_ARGUMENT = 2;
 const NONE = 0;
 const FAILURE = 1;
@@ -41,18 +42,20 @@ const layerOf = (name: string): LayerSpec => {
   return layerNamed(found);
 };
 
-/** The plan's probe, from the JSON file `--probed` names. */
-const readPlanned = async (where: string): Promise<Probed> => {
-  const text = await file(where).text();
-  return parseProbed(text, where);
-};
+/** An absolute directory, with forward slashes. */
+const absolute = (value: string): string => path.resolve(value).replaceAll("\\", "/");
 
-/** An absolute directory, with forward slashes, from an option or its default. */
-const directory = (value: string | undefined, option: string): string => {
-  if (typeof value !== "string") {
-    throw new RefusalError(`\`--${option}\` is required; ${USAGE}`);
+/**
+ * The fixed prefix or work directory, which `--deps` or `--work` may name but not move: a layer
+ * built elsewhere would hold other paths, and its archive other bytes.
+ */
+const fixed = (value: string | undefined, option: string, where: string): string => {
+  if (typeof value === "string" && absolute(value) !== where) {
+    throw new RefusalError(
+      `layers are built in ${where} on this system, not in ${absolute(value)}: unpack the layers below and their records into the prefix, and leave out \`--${option}\``,
+    );
   }
-  return path.resolve(value).replaceAll("\\", "/");
+  return where;
 };
 
 /** The variant of a layer built per platform or variant; a layer of every platform has none. */
@@ -74,20 +77,23 @@ const variantPart = (layer: LayerSpec, values: Values): Pick<BuildRequest, "vari
   return { variant: variantById(variant) };
 };
 
-/** The identity the plan computed, and the probe it computed it from, when given. */
-const plannedPart = async (values: Values): Promise<Pick<BuildRequest, "identity" | "planned">> => {
-  const found: { identity?: string; planned?: Probed } = {};
-  if (typeof values.identity === "string") {
-    found.identity = values.identity;
+/** The identity the plan computed and the probe it computed it from, which come together. */
+const planPart = async (values: Values): Promise<Pick<BuildRequest, "plan">> => {
+  const { identity, probed } = values;
+  if (typeof identity !== typeof probed) {
+    throw new RefusalError(
+      "give `--identity` and `--probed` together: a build whose identity differs from the plan's names the versions that differ from the plan's probe",
+    );
   }
-  if (typeof values.probed === "string") {
-    found.planned = await readPlanned(values.probed);
+  if (typeof identity !== "string" || typeof probed !== "string") {
+    return {};
   }
-  return found;
+  const text = await file(probed).text();
+  return { plan: { identity, probed: parseProbed(text, probed) } };
 };
 
 /** The build request the command line describes. */
-const requestOf = async (args: readonly string[]): Promise<BuildRequest> => {
+export const requestOf = async (args: readonly string[]): Promise<BuildRequest> => {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     args: [...args],
@@ -99,15 +105,18 @@ const requestOf = async (args: readonly string[]): Promise<BuildRequest> => {
   }
   const layer = layerOf(name);
   const chosen = variantPart(layer, values);
-  const key = layerKey(layer, chosen.variant);
-  return Object.assign(chosen, await plannedPart(values), {
-    cache: directory(values.cache ?? "build/sources", "cache"),
-    deps: directory(values.deps, "deps"),
+  const paths = buildPathsOf((chosen.variant ?? { platform: hostPlatform() }).platform);
+  if (typeof values.out !== "string") {
+    throw new RefusalError(`\`--out\` is required; ${USAGE}`);
+  }
+  return Object.assign(chosen, await planPart(values), {
+    cache: absolute(values.cache ?? "build/sources"),
+    deps: fixed(values.deps, "deps", paths.prefix),
     layer,
-    out: directory(values.out, "out"),
+    out: absolute(values.out),
     pinsDir: "pins",
     repoRoot: ".",
-    work: directory(values.work ?? `build/work/${layer.name}-${key}`, "work"),
+    work: fixed(values.work, "work", paths.work),
   });
 };
 

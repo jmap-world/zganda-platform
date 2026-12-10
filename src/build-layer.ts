@@ -6,21 +6,33 @@ import {
   type Environment,
   type LayerName,
   type Patch,
-  componentsOf,
   optionsFor,
   readEnvironment,
   readPins,
   sourceOf,
 } from "./pins";
+import {
+  type Computed,
+  checkIdentity,
+  checkPlannedProbe,
+  identitiesBelow,
+  probeHost,
+  recordName,
+} from "./build-inputs";
 import { type Flags, type Toolchain, flagsFor } from "./flags";
 import { type FlagsView, recipeOf } from "./recipes";
-import { type LayerBuild, assetKeyOf, compilersOf, layerToolchain } from "./build-steps";
+import {
+  type LayerBuild,
+  assetKeyOf,
+  compilersOf,
+  layerComponents,
+  layerToolchain,
+} from "./build-steps";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
-import { checkIdentity, identitiesBelow, probeHost, recordName } from "./build-inputs";
 import { HOOKS } from "./layers/index";
 import { RefusalError } from "./lib";
 import { availableParallelism } from "node:os";
@@ -50,6 +62,15 @@ export interface LayerRecord {
   readonly tools: Readonly<Record<string, string>>;
 }
 
+/**
+ * What the plan computed a layer's identity from: the identity, and the probes of the runners,
+ * so that a build whose identity differs can name the versions that differ.
+ */
+export interface Plan {
+  readonly identity: string;
+  readonly probed: Probed;
+}
+
 /** What one layer is built from, and where. */
 export interface BuildRequest {
   readonly layer: LayerSpec;
@@ -62,10 +83,8 @@ export interface BuildRequest {
   readonly out: string;
   readonly work: string;
   readonly cache: string;
-  /** The identity the plan computed, which this build must match. */
-  readonly identity?: string;
-  /** What the plan's probes read, to name the versions that differ when the identities do. */
-  readonly planned?: Probed;
+  /** The identity the plan computed, which this build must match, and the probe it came from. */
+  readonly plan?: Plan;
   /** The toolchain layer's programs; by default, those in `deps`. */
   readonly toolchain?: Toolchain;
 }
@@ -81,18 +100,6 @@ const INDENT = 2;
 
 /** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
 const asIs = (_key: string, value: unknown): unknown => value;
-
-/** The components of a layer: those built on the platform, or all of them for every platform. */
-const layerComponents = (
-  layer: LayerSpec,
-  pins: readonly Component[],
-  built?: Variant,
-): Component[] => {
-  if (!built) {
-    return pins.filter((entry) => entry.layer === layer.name);
-  }
-  return componentsOf(layer.name, built.platform, pins);
-};
 
 /**
  * The variant a layer is built as on this machine, none for a layer of every platform, refused
@@ -117,48 +124,41 @@ const builtHere = (request: BuildRequest): Readonly<{ built?: Variant }> => {
   return { built };
 };
 
-/** The environment the plan computed the identity with, from the plan's probe, if given. */
-const plannedEnvironment = async (
+/** Where the layer is built, with the plan's probe checked to hold this platform's. */
+const targetOf = (request: BuildRequest): Readonly<{ built?: Variant }> => {
+  const target = builtHere(request);
+  if (request.plan) {
+    checkPlannedProbe(request.plan.probed, target.built);
+  }
+  return target;
+};
+
+/** The identity and environment the plan computed, from the plan's probe. */
+const plannedOf = async (
   request: BuildRequest,
   sources: Readonly<Sources & { below: Readonly<Record<string, string>> }>,
-  planned: Probed,
-): Promise<Readonly<Record<string, string>>> => {
+  plan: Plan,
+): Promise<Computed> => {
   const { below, env, pins } = sources;
   const inputs = await gatherInputs(
     request.layer,
-    { below, env, pins, probed: planned, repoRoot: request.repoRoot },
+    { below, env, pins, probed: plan.probed, repoRoot: request.repoRoot },
     request.variant,
   );
-  return inputs.environment;
+  return { environment: inputs.environment, identity: plan.identity };
 };
 
 /**
- * Refuses an identity that differs from the plan's, naming the apt or MSVC versions that differ
- * when the plan's probe is given.
+ * The identity of the layer and its environment. Given the plan, it must be the plan's identity;
+ * one that differs is refused, naming the apt or MSVC versions that differ from what the plan's
+ * probe saw.
  */
-const checkAgainstPlan = async (
-  request: BuildRequest,
-  sources: Readonly<Sources & { below: Readonly<Record<string, string>> }>,
-  computed: Readonly<{ identity: string; environment: Readonly<Record<string, string>> }>,
-): Promise<void> => {
-  const { identity, planned } = request;
-  if (typeof identity !== "string" || identity === computed.identity) {
-    return;
-  }
-  if (planned) {
-    const environment = await plannedEnvironment(request, sources, planned);
-    checkIdentity({ environment, identity }, computed);
-  }
-  checkIdentity({ identity }, computed);
-};
-
-/** The identity of the layer, checked against the plan's, with its environment. */
 const identityFor = async (
   request: BuildRequest,
   sources: Sources,
   built?: Variant,
-): Promise<Readonly<{ identity: string; environment: Readonly<Record<string, string>> }>> => {
-  const { layer, variant, repoRoot } = request;
+): Promise<Computed> => {
+  const { layer, plan, variant, repoRoot } = request;
   const { env, pins } = sources;
   const [below, probed] = await Promise.all([
     identitiesBelow(layer, request.deps, variant),
@@ -166,7 +166,10 @@ const identityFor = async (
   ]);
   const inputs = await gatherInputs(layer, { below, env, pins, probed, repoRoot }, variant);
   const computed = { environment: inputs.environment, identity: identityOf(inputs) };
-  await checkAgainstPlan(request, { below, env, pins }, computed);
+  if (plan && plan.identity !== computed.identity) {
+    const planned = await plannedOf(request, { below, env, pins }, plan);
+    checkIdentity(planned, computed);
+  }
   return computed;
 };
 
@@ -268,7 +271,7 @@ const sourcesOf = async (
  */
 export const buildLayer = async (request: BuildRequest): Promise<LayerRecord> => {
   const { layer } = request;
-  const { built } = builtHere(request);
+  const { built } = targetOf(request);
   const sources = await sourcesOf(request, built);
   const { environment, identity } = await identityFor(request, sources, built);
   const build = layerBuildOf(request, sources.env, built);

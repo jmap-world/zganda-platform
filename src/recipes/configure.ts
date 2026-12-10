@@ -1,8 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BuildContext, type Step, compiledOf, toolEnv } from "./common";
+import {
+  type BuildContext,
+  type Compiled,
+  type Step,
+  compiledOf,
+  isWindows,
+  toolEnv,
+} from "./common";
 import { optionsFor } from "../pins";
+
+/**
+ * The archive indexer and symbol lister, named only off Windows. With `--toolchain=msvc`, FFmpeg's
+ * configure takes `dumpbin.exe -symbols` as nm itself, and for a Windows target sets ranlib to
+ * `:`, whatever it is given.
+ */
+const unixPrograms = ({ toolchain, variant }: Compiled): string[] => {
+  if (isWindows(variant)) {
+    return [];
+  }
+  return [`--ranlib=${toolchain.ranlib}`, `--nm=${toolchain.nm}`];
+};
 
 /**
  * A hand-written `configure` in FFmpeg's style, which reads its programs and flags from its
@@ -21,8 +40,7 @@ export const configure = (ctx: BuildContext): Step[] => {
         `--cc=${toolchain.cc}`,
         `--cxx=${toolchain.cxx}`,
         `--ar=${toolchain.ar}`,
-        `--ranlib=${toolchain.ranlib}`,
-        `--nm=${toolchain.nm}`,
+        ...unixPrograms(compiled),
         `--extra-cflags=${flags.cflags.join(" ")}`,
         `--extra-cxxflags=${flags.cxxflags.join(" ")}`,
         `--extra-ldflags=${flags.ldflags.join(" ")}`,

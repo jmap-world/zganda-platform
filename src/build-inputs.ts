@@ -29,13 +29,22 @@ const MSVC_NAMES: ReadonlySet<string> = new Set(Object.values(MSVC_KEYS));
  * banner to the error stream, then its usage, and has no option that prints its version alone.
  */
 export const bannerOf = async (program: string): Promise<string> => {
-  const child = spawn({ cmd: [program], stderr: "pipe", stdout: "pipe" });
-  const [stderr, stdout] = await Promise.all([
-    child.stderr.text(),
-    child.stdout.text(),
-    child.exited,
-  ]);
-  return `${stderr}${stdout}`;
+  const read = async (): Promise<string> => {
+    const child = spawn({ cmd: [program], stderr: "pipe", stdout: "pipe" });
+    const [stderr, stdout] = await Promise.all([
+      child.stderr.text(),
+      child.stdout.text(),
+      child.exited,
+    ]);
+    return `${stderr}${stdout}`;
+  };
+  const banner = await read().catch((error: unknown) => {
+    throw new RefusalError(
+      `could not start \`${program}\`: enter the MSVC environment with vcvarsall.bat <x64|arm64> first`,
+      { cause: error },
+    );
+  });
+  return banner;
 };
 
 /** The installed versions of the dependency closure of the layer's own apt packages. */
@@ -137,32 +146,51 @@ const probedDifferences = (
 
 /** What a refusal of a differing identity names, besides the two identities. */
 const differencesOf = (
-  planned: Readonly<Record<string, string>> | undefined,
+  planned: Readonly<Record<string, string>>,
   here: Readonly<Record<string, string>>,
 ): string => {
-  if (!planned) {
-    return "pass the plan's probe with `--probed` to see which apt or MSVC versions differ";
-  }
   const differences = probedDifferences(planned, here);
   if (differences.length === NONE) {
-    return "no apt or MSVC version differs, so the inputs below or the repository do";
+    return "no apt or MSVC version differs, so the layers below or the repository do";
   }
   return differences.join("; ");
 };
 
+/** An identity and the environment it was computed with. */
+export interface Computed {
+  readonly identity: string;
+  readonly environment: Readonly<Record<string, string>>;
+}
+
 /**
  * Refuses to build a layer whose identity differs from the one the plan computed, naming both
- * and, given the environment the plan computed it with, every apt or MSVC version that differs:
- * this runner's toolset or packages are then not the ones the plan saw.
+ * and every apt or MSVC version that differs between the two environments: this runner's
+ * toolset or packages are then not the ones the plan saw.
  */
-export const checkIdentity = (
-  wanted: Readonly<{ identity?: string; environment?: Readonly<Record<string, string>> }>,
-  computed: Readonly<{ identity: string; environment: Readonly<Record<string, string>> }>,
-): void => {
-  if (typeof wanted.identity !== "string" || wanted.identity === computed.identity) {
+export const checkIdentity = (planned: Computed, here: Computed): void => {
+  if (planned.identity === here.identity) {
     return;
   }
   throw new RefusalError(
-    `the plan's identity is ${wanted.identity}, but this runner's is ${computed.identity}: ${differencesOf(wanted.environment, computed.environment)}`,
+    `the plan's identity is ${planned.identity}, but this runner's is ${here.identity}: ${differencesOf(planned.environment, here.environment)}`,
   );
+};
+
+/**
+ * Refuses a plan's probe that holds no probe of the platform a layer is built on: the plan's
+ * environment could not be computed to compare with this runner's.
+ */
+export const checkPlannedProbe = (planned: Probed, built?: Variant): void => {
+  if (!built) {
+    return;
+  }
+  const { platform } = built;
+  const missing =
+    ((platform === "linux-x64" || platform === "linux-arm64") && !planned.apt[platform]) ||
+    ((platform === "windows-x64" || platform === "windows-arm64") && !planned.msvc[platform]);
+  if (missing) {
+    throw new RefusalError(
+      `the plan's probe has no probe of ${platform}: pass the probe the plan computed the identities from, with every platform's probe in it`,
+    );
+  }
 };

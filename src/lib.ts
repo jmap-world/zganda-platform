@@ -105,3 +105,18 @@ export const messageOf = (error: unknown): string => {
   }
   return String(error);
 };
+
+/**
+ * Runs `step` on each item, each started only once the one before has finished: each builds on
+ * what the one before it left.
+ */
+export const eachInOrder = async <Item extends object>(
+  items: readonly Item[],
+  step: (item: Item) => Promise<void>,
+): Promise<void> => {
+  const [first, ...rest] = items;
+  if (first) {
+    await step(first);
+    await eachInOrder(rest, step);
+  }
+};

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { AssetKey, Component } from "./pins";
+import { type AssetKey, type Component, componentsOf } from "./pins";
 import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
 import { PLATFORMS, type PlatformId, type Variant } from "./platform";
-import { RefusalError, inOrder, run } from "./lib";
+import { RefusalError, eachInOrder, run } from "./lib";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
 import { dirname, join } from "node:path/posix";
 import { mkdir, rm } from "node:fs/promises";
 import type { LayerHook } from "./layers/index";
+import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
 import { which } from "bun";
@@ -142,14 +143,9 @@ const contextOf = (
 
 /** Runs the steps of a recipe one after another, each on what the one before it left. */
 const runSteps = async (steps: readonly Step[]): Promise<void> => {
-  const ran: string[] = [];
-  const running = inOrder(steps, async (step) => {
+  await eachInOrder(steps, async (step) => {
     await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
-    return step.cmd.join(" ");
   });
-  for await (const command of running) {
-    ran.push(command);
-  }
 };
 
 /** Unpacks and patches a component's source, and makes its empty build tree. */
@@ -180,4 +176,16 @@ export const buildComponent = async (build: LayerBuild, component: Component): P
     await afterComponent(ctx);
   }
   await rm(join(build.work, component.name), { force: true, recursive: true });
+};
+
+/** The components of a layer: those built on the platform, or all of them for every platform. */
+export const layerComponents = (
+  layer: LayerSpec,
+  pins: readonly Component[],
+  built?: Variant,
+): Component[] => {
+  if (!built) {
+    return pins.filter((entry) => entry.layer === layer.name);
+  }
+  return componentsOf(layer.name, built.platform, pins);
 };
