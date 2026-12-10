@@ -588,10 +588,12 @@ options = [
   "--with-systemdsystemunitdir=no",
 ]
 platforms = ["linux-x64", "linux-arm64"]
-# configure adds its own fortification, fast-math, aliasing and section options to the
-# variant's flags; the patch to the generated script leaves only its warnings.
+# configure adds its own fortification, fast-math, aliasing and section options to CFLAGS, and
+# --as-needed and --gc-sections to LDFLAGS. The patches to the generated script remove them, so the
+# variant's flags are the only source; what is left is warnings and -fdiagnostics-show-option.
 patches = [
   { file = "patches/libcanberra/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "85a6f5eeb41f6ab0aa6f605ccedb9b4d63bdbaa4a8a2ced7f5b87ab50982c891" },
+  { file = "patches/libcanberra/0002-leave-linking-and-diagnostics-flags-to-the-build.patch", sha256 = "c11303f54918e514bebbe3fe1f3db3fa9c2aff5d2607d1c6a90456eaadc10dab" },
 ]
 
 [[component]]

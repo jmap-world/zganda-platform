@@ -1,0 +1,28 @@
+--- a/configure
++++ b/configure
+@@ -6383,7 +6383,6 @@
+ 
+ 
+   for flag in \
+-        -pipe \
+         -Wall \
+         -W \
+         -Wextra \
+@@ -6418,8 +6417,6 @@
+         -Wno-unused-result \
+         -Wunsafe-loop-optimizations \
+         -Wpacked \
+-        -Werror=overflow \
+-        -fno-common \
+         -fdiagnostics-show-option; do
+ 
+   { $as_echo "$as_me:${as_lineno-$LINENO}: checking if $CC supports flag $flag in envvar CFLAGS" >&5
+@@ -6488,7 +6485,7 @@
+ 
+   done
+ 
+-GCLDFLAGS=$with_ldflags
++GCLDFLAGS=
+ 
+ 
+ #### libtool stuff ####
