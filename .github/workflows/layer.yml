@@ -95,9 +95,7 @@ jobs:
         if: ${{ inputs.container != '' }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
-      # The toolchain's clang is LLVM's, which does not ask xcrun for the SDK as Xcode's clang does.
-      # CMake passes the SDK itself, but a build that runs the compiler on its own (libpng's
-      # generated headers, every configure script) relies on SDKROOT, which clang reads.
+      # The build takes the macOS SDK from the active Xcode and passes it in the variant's flags.
       - name: Select the pinned Xcode
         if: ${{ runner.os == 'macOS' }}
         run: |
@@ -106,7 +104,6 @@ jobs:
           version=$(xcodebuild -version)
           echo "$version"
           grep -qx "Xcode ${xcode}" <<< "$version"
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
 
       # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
       # everything on D:, the fixed build directories included.

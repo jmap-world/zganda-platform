@@ -32,6 +32,7 @@ import { buildAll, finish } from "./build-finish";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
+import { sdkOf } from "./host-checks";
 import { toolchainOf } from "./toolchain";
 import { write } from "bun";
 
@@ -174,7 +175,11 @@ const hooksOf = (name: LayerName): LayerHook => {
 };
 
 /** The layer's shared build settings: the variant's flags and toolchain, where it has a variant. */
-const layerBuildOf = (request: BuildRequest, env: Environment, built?: Variant): LayerBuild => {
+const layerBuildOf = async (
+  request: BuildRequest,
+  env: Environment,
+  built?: Variant,
+): Promise<LayerBuild> => {
   const shared = {
     cache: request.cache,
     epoch: env.sourceDateEpoch,
@@ -188,7 +193,8 @@ const layerBuildOf = (request: BuildRequest, env: Environment, built?: Variant):
     return shared;
   }
   const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
-  const flags = flagsFor(built, toolchain, { buildRoot: request.work, epoch: env.sourceDateEpoch });
+  const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
+  const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
   return Object.assign(shared, { built, flags, toolchain });
 };
 
@@ -274,7 +280,7 @@ export const buildLayer = async (request: BuildRequest): Promise<LayerRecord> =>
   const { built } = targetOf(request);
   const sources = await sourcesOf(request, built);
   const { environment, identity } = await identityFor(request, sources, built);
-  const build = layerBuildOf(request, sources.env, built);
+  const build = await layerBuildOf(request, sources.env, built);
   const archiveSha256 = await buildAndPack(request, build, sources.components);
   const key = layerKey(layer, request.variant);
   const record: LayerRecord = {

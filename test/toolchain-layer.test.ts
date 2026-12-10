@@ -105,7 +105,11 @@ describe("toolchain.json", () => {
     const text = JSON.stringify(record);
     expect(text).toContain("-fcf-protection=full");
     expect(text).toContain("-ffile-prefix-map={build}=.");
-    expect(Object.keys(record["placeholders"] ?? {}).toSorted()).toEqual(["{build}", "{prefix}"]);
+    expect(Object.keys(record["placeholders"] ?? {}).toSorted()).toEqual([
+      "{build}",
+      "{prefix}",
+      "{sdk}",
+    ]);
   });
 
   test("records the container and triple on Linux, and Xcode on macOS", async () => {

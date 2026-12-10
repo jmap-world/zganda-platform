@@ -42,6 +42,8 @@ export interface FlagsContext {
   readonly buildRoot: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
+  /** The macOS SDK of the pinned Xcode, which a macOS variant compiles and links against. */
+  readonly sdk?: string;
 }
 
 interface Input {
@@ -186,8 +188,32 @@ const toolEnv = ({ tc, ctx }: Input): Record<string, string> => ({
 
 const remapRust = ({ ctx }: Input): string => `--remap-path-prefix=${ctx.buildRoot}=.`;
 
+/** What the SDK adds to the flags of one of macOS and Linux. */
+interface SdkFlags {
+  readonly options: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+}
+
+/**
+ * The toolchain's clang is LLVM's, which does not ask `xcrun` for the SDK as Xcode's clang does,
+ * so a macOS variant names it: `-isysroot` on every compile and link line, and `SDKROOT` for a
+ * build that runs the compiler without the flags, such as a configure script's test or Rust's
+ * linker. Linux compiles against the system's headers.
+ */
+const sdkFlags = ({ ctx, platform, variant }: Input): SdkFlags => {
+  if (platform.os !== "macos") {
+    return { env: {}, options: [] };
+  }
+  const { sdk } = ctx;
+  if (typeof sdk !== "string") {
+    throw new RefusalError(`no flags for \`${variant.id}\` without the macOS SDK to build against`);
+  }
+  return { env: { SDKROOT: sdk }, options: ["-isysroot", sdk] };
+};
+
 const unixFlags = (input: Input, system: UnixSystem): Flags => {
   const { variant, platform, tc, ctx } = input;
+  const sdk = sdkFlags(input);
   const cflags = [
     C_LEVEL[variant.level],
     ...UNIX_KIND[variant.kind],
@@ -196,12 +222,13 @@ const unixFlags = (input: Input, system: UnixSystem): Flags => {
     "-fPIE",
     `-ffile-prefix-map=${ctx.buildRoot}=.`,
     ...system.compile,
+    ...sdk.options,
   ];
   return {
     cflags,
     cxxflags: [...cflags, "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST", ...system.cxx],
-    env: Object.assign(toolEnv(input), system.env),
-    ldflags: [...system.link(tc), ...UNIX_LINK_KIND[variant.kind]],
+    env: Object.assign(toolEnv(input), system.env, sdk.env),
+    ldflags: [...system.link(tc), ...sdk.options, ...UNIX_LINK_KIND[variant.kind]],
     rustflags: [
       ...RUST_LEVEL[variant.level],
       ...UNIX_RUST_KIND[variant.kind],

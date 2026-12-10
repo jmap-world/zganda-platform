@@ -3,7 +3,7 @@
 
 import type { Environment, LayerName } from "./pins";
 import { type HostView, checkTools } from "./tool-checks";
-import { PLATFORMS, type Variant } from "./platform";
+import { PLATFORMS, type PlatformId, type Variant } from "./platform";
 import { RefusalError, run } from "./lib";
 import { buildPathsOf } from "./build-paths";
 import { file } from "bun";
@@ -37,6 +37,18 @@ const activeXcode = async (): Promise<string> => {
     );
   });
   return reported;
+};
+
+/**
+ * The SDK a macOS variant is built against: the one of the active Xcode, which `checkHost` has
+ * found to be the pinned one. Other platforms have none.
+ */
+export const sdkOf = async (platform: PlatformId): Promise<Readonly<{ sdk?: string }>> => {
+  if (PLATFORMS[platform].os !== "macos") {
+    return {};
+  }
+  const printed = await run(["xcrun", "--sdk", "macosx", "--show-sdk-path"]);
+  return { sdk: printed.trim() };
 };
 
 /** This machine's PATH, variables and files, as a tool check reads them. */
