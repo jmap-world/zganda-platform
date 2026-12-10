@@ -1,0 +1,169 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds the binary checks' fixtures, test/fixtures/bin/, each format on its own runner, and
+# uploads them, to be committed.
+name: fixtures
+
+on:
+  push:
+    branches: [work/milestone-1]
+    paths:
+      - "test/fixtures/bin/**"
+      - ".github/workflows/fixtures.yml"
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  # The pinned LLVM is unpacked and the flags are written on the runner; the fixtures are built in
+  # the Linux container that pins/environment.toml names by digest, at the same paths, as layers
+  # are built. Ubuntu 24.04's runner serves for x64: the container is the build environment.
+  elf:
+    name: elf (${{ matrix.format }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            format: elf-x64
+          - runner: ubuntu-26.04-arm
+            format: elf-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - run: mise exec -- bun test/fixtures/bin/prepare.ts "$RUNNER_TEMP/fixtures"
+      - name: Build the fixtures in the Linux container
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: |
+          image="$(mise exec -- bun -e 'const { readEnvironment } = await import("./src/pins"); console.log((await readEnvironment("pins")).linuxContainer)')"
+          docker run --rm -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$RUNNER_TEMP:$RUNNER_TEMP" \
+            -w "$GITHUB_WORKSPACE" -e FORMAT -e RUNNER_TEMP "$image" bash -euo pipefail -c '
+              apt-get update -qq
+              DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+                ca-certificates libc6-dev libgcc-13-dev linux-libc-dev >/dev/null
+              dpkg-query -W libc6-dev libgcc-13-dev
+              bash test/fixtures/bin/make.sh "$RUNNER_TEMP/fixtures/flags" "test/fixtures/bin/$FORMAT"
+            '
+      - name: Show what the checks read
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: |
+          readobj=("$RUNNER_TEMP"/fixtures/llvm/*/bin/llvm-readobj)
+          for f in "test/fixtures/bin/$FORMAT"/*; do
+            [[ "$f" == *.txt ]] && continue
+            "${readobj[0]}" --file-headers --program-headers --dynamic-table --notes \
+              --needed-libs --dyn-syms "$f"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.format }}
+          path: test/fixtures/bin/${{ matrix.format }}/
+          if-no-files-found: error
+
+  macho:
+    name: macho (macho-arm64)
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      - name: Select the pinned Xcode
+        run: |
+          xcode="$(mise exec -- bun -e 'const { readEnvironment } = await import("./src/pins"); console.log((await readEnvironment("pins")).xcode)')"
+          sudo xcode-select -s "/Applications/Xcode_${xcode}.app"
+          xcodebuild -version
+      - run: mise exec -- bun test/fixtures/bin/prepare.ts "$RUNNER_TEMP/fixtures"
+      - run: bash test/fixtures/bin/make.sh "$RUNNER_TEMP/fixtures/flags" test/fixtures/bin/macho-arm64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macho-arm64
+          path: test/fixtures/bin/macho-arm64/
+          if-no-files-found: error
+
+  pe:
+    name: pe (${{ matrix.format }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            format: pe-x64
+            arch: x64
+          - runner: windows-11-arm
+            format: pe-arm64
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The workspace is on D:, but %TEMP% is on C:, which has the least room.
+      - name: Put the temporary directory on drive D
+        shell: pwsh
+        run: |
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun
+      - run: mise exec -- bun install --frozen-lockfile
+      # vcvarsall.bat reports success even when the toolset it was asked for is missing, so the
+      # variables it sets are checked after it.
+      - name: Enter the MSVC environment and build the fixtures
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          FORMAT: ${{ matrix.format }}
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+          cmd /c "`"$vcvars`" $env:ARCH >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') {
+              [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2])
+            }
+          }
+          if (-not $env:VCToolsVersion) { throw 'vcvarsall.bat set no VCToolsVersion: the MSVC toolset is missing' }
+          if (-not $env:WindowsSDKVersion) { throw 'vcvarsall.bat set no WindowsSDKVersion: the Windows SDK is missing' }
+          mise exec -- bun test/fixtures/bin/prepare.ts "$env:RUNNER_TEMP\fixtures"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./test/fixtures/bin/make.ps1 "$env:RUNNER_TEMP\fixtures\flags" "test/fixtures/bin/$env:FORMAT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.format }}
+          path: test/fixtures/bin/${{ matrix.format }}/
+          if-no-files-found: error
