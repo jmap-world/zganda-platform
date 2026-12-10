@@ -70,20 +70,31 @@ const linkProgram = async (
   return program;
 };
 
-/** The OpenSSL symbols a program linked with the given options exports. */
-const leakedWith = async (
+/** What a linked program exports, and what the static OpenSSL defines. */
+interface Exports {
+  readonly exported: readonly string[];
+  readonly defined: readonly string[];
+}
+
+/** What a program linked with the given options exports, and what the OpenSSL archives define. */
+const exportsWith = async (
   ctx: BasePack,
   work: string,
   link: Readonly<{ name: string; options: readonly string[] }>,
-): Promise<string[]> => {
+): Promise<Exports> => {
   const archives = ["libssl.a", "libcrypto.a"].map((name) => join(ctx.prefix, "lib", name));
   const program = await linkProgram(ctx, work, link);
   const [exported, defined] = await Promise.all([
     exportedBy(ctx.toolchain.nm, program),
     definedIn(ctx.toolchain.nm, archives),
   ]);
+  return { defined, exported };
+};
+
+/** How many of the OpenSSL's symbols the program exports. */
+const leakedCount = ({ defined, exported }: Exports): number => {
   const known = new Set(defined);
-  return exported.filter((name) => known.has(name));
+  return exported.filter((name) => known.has(name)).length;
 };
 
 /** The libcups link options, refused unless they hide the static OpenSSL. */
@@ -103,18 +114,19 @@ export const checkOpensslHidden = async (ctx: BasePack, work: string): Promise<v
   const libs = await hidingLibs(ctx);
   const unhidden = libs.filter((option) => option !== EXCLUDE);
   const [consumer, all, leaked] = await Promise.all([
-    leakedWith(ctx, work, { name: "cups-tls", options: libs }),
-    leakedWith(ctx, work, { name: "cups-tls-all", options: [EXPORT_ALL, ...libs] }),
-    leakedWith(ctx, work, { name: "cups-tls-unhidden", options: [EXPORT_ALL, ...unhidden] }),
+    exportsWith(ctx, work, { name: "cups-tls", options: libs }),
+    exportsWith(ctx, work, { name: "cups-tls-all", options: [EXPORT_ALL, ...libs] }),
+    exportsWith(ctx, work, { name: "cups-tls-unhidden", options: [EXPORT_ALL, ...unhidden] }),
   ]);
-  refuseExported(consumer, consumer, WHAT);
-  refuseExported(all, all, `${WHAT}, with ${EXPORT_ALL},`);
-  if (leaked.length === NONE) {
+  refuseExported(consumer.exported, consumer.defined, WHAT);
+  refuseExported(all.exported, all.defined, `${WHAT}, with ${EXPORT_ALL},`);
+  const leakedWithout = leakedCount(leaked);
+  if (leakedWithout === NONE) {
     throw new RefusalError(
       `a program linking ${WHAT} with ${EXPORT_ALL} and without ${EXCLUDE} exports none of its symbols, so the check cannot fail`,
     );
   }
   process.stdout.write(
-    `checked: a program linking libcups exports no symbol of the static OpenSSL, also with ${EXPORT_ALL}; without ${EXCLUDE} it exports ${String(leaked.length)}\n`,
+    `checked: a program linking libcups exports no symbol of the static OpenSSL, also with ${EXPORT_ALL}; without ${EXCLUDE} it exports ${String(leakedWithout)}\n`,
   );
 };
