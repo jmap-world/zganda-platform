@@ -70,6 +70,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "OpenPrinting"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
+# Changes to libcanberra's configure script, which Autoconf generates under this licence.
+[[annotations]]
+path = "patches/libcanberra/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1992-2012 Free Software Foundation, Inc."
+SPDX-License-Identifier = "FSFUL"
+
 # Changes to OpenSSL's build files.
 [[annotations]]
 path = "patches/openssl/**"

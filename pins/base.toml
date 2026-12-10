@@ -400,7 +400,6 @@ options = [
   "--disable-tcp-wrappers",
   "--with-ondemand=no",
   "--without-systemd",
-  "--with-optim=-fPIC",
   "--exec-prefix=/usr",
   "--libdir=${prefix}/lib",
   "--sysconfdir=/etc",
@@ -417,6 +416,7 @@ patches = [
   { file = "patches/libcups/0002-install-no-message-catalogues-with-the-library.patch", sha256 = "253125654ff8943046c32feb071328ce5f1f68deeb8ddcddb9d75b1ad6b18904" },
   { file = "patches/libcups/0003-name-the-system-libraries-for-static-linking.patch", sha256 = "74897d38c78a46db6b54c40941b3d6018037f6b0ccde614494968f77b0bfc917" },
   { file = "patches/libcups/0004-name-the-openssl-libraries-for-static-linking.patch", sha256 = "b4e52bf3e4190c74fb9e510c3489027ac7ea2ffed35420895ebcfcc1f99ec571" },
+  { file = "patches/libcups/0005-use-only-the-flags-the-build-is-given.patch", sha256 = "3e94567e70a8c4396a45dd75c51f87100cacb196418f1dc9c7bb19a7e247e4ab" },
 ]
 
 [[component]]
@@ -582,6 +582,11 @@ options = [
   "--with-systemdsystemunitdir=no",
 ]
 platforms = ["linux-x64", "linux-arm64"]
+# configure adds its own fortification, fast-math, aliasing and section options to the
+# variant's flags; the patch to the generated script leaves only its warnings.
+patches = [
+  { file = "patches/libcanberra/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "85a6f5eeb41f6ab0aa6f605ccedb9b4d63bdbaa4a8a2ced7f5b87ab50982c891" },
+]
 
 [[component]]
 name = "libiconv"
