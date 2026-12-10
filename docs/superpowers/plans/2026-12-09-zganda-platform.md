@@ -1170,7 +1170,10 @@ export function compareNeeds(found: string[], expected: string[]): { extra: stri
 - [ ] **Step 2: Run `bun test test/hardening.test.ts test/needs.test.ts`.** Expected: FAIL.
 - [ ] **Step 3: Implement.**
   - `src/build.ts layer` runs `checkHardening` on every executable and shared library the layer
-    adds, and fails on any finding (spec §5.2: every published binary is checked).
+    adds, and fails on any finding (spec §5.2: every published binary is checked). It passes over
+  only the files that `BUILD_TIME_ONLY` (`src/checks/build-time.ts`) names for the layer: the
+  toolchain layer's prebuilt LLVM tools and shared sanitizer runtimes. A binary a later task
+  compiles into any layer must not match that list.
   - In `checks.yml`, each job gets `llvm-readobj` by fetching the pinned LLVM asset of its
     platform with `fetchSource`, cached by its `sha256` with `actions/cache`. LLVM's version stays
     written once, in `pins/toolchain.toml`.
