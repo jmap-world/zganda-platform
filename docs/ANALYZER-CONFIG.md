@@ -26,3 +26,5 @@ A grant lives in a tool's configuration with its reason, and here.
 - `.github/actionlint.yaml` declares the runner label `ubuntu-26.04-arm`, which actionlint 1.7.12
   does not know. Granted by the developer on 2026-12-09. Remove it once actionlint knows the
   label.
+- `.github/actionlint.yaml` declares the runner label `ubuntu-26.04`, the x64 runner, for the same
+  reason. Granted by the developer on 2026-12-10. Remove it once actionlint knows the label.

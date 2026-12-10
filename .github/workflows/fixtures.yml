@@ -26,14 +26,14 @@ env:
 jobs:
   # The pinned LLVM is unpacked and the flags are written on the runner; the fixtures are built in
   # the Linux container that pins/environment.toml names by digest, at the same paths, as layers
-  # are built. Ubuntu 24.04's runner serves for x64: the container is the build environment.
+  # are built.
   elf:
     name: elf (${{ matrix.format }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          - runner: ubuntu-24.04
+          - runner: ubuntu-26.04
             format: elf-x64
           - runner: ubuntu-26.04-arm
             format: elf-arm64
