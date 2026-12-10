@@ -18,8 +18,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 while IFS= read -r line; do
   export "${line?}"
 done <"$flags_dir/env.txt"
-mapfile -t cflags <"$flags_dir/cflags.txt"
-mapfile -t ldflags <"$flags_dir/ldflags.txt"
+# macOS runs bash 3.2, which has no `mapfile`, and which treats an empty array as unset under
+# `set -u`, hence the `${array[@]+...}` forms below.
+cflags=()
+while IFS= read -r line; do cflags+=("$line"); done <"$flags_dir/cflags.txt"
+ldflags=()
+while IFS= read -r line; do ldflags+=("$line"); done <"$flags_dir/ldflags.txt"
 
 # Each removal: the check, the flag left out, and the flag added in its place, if any.
 case "$(uname -s)-$(uname -m)" in
@@ -92,7 +96,8 @@ for removal in "${removals[@]}"; do
   fi
   extra=()
   [[ -z "$added" ]] || extra=("$added")
-  build "no-$check" "${kept_c[@]}" "${extra[@]}" hello.c "${kept_ld[@]}"
+  build "no-$check" ${kept_c[@]+"${kept_c[@]}"} ${extra[@]+"${extra[@]}"} hello.c \
+    ${kept_ld[@]+"${kept_ld[@]}"}
 done
 
 # MH_PIE is bit 0x200000 of the little-endian flags word at offset 24 of a 64-bit Mach-O header,
