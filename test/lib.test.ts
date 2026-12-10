@@ -96,3 +96,39 @@ test("mapInBatches keeps the items' order and runs at most the batch size at onc
   expect(results).toEqual(items.map((item) => item * item));
   expect(most).toBe(BATCH);
 });
+
+const ITEM_LIST = [...Array.from({ length: BATCH + STEP }).keys()];
+const ZERO = 0;
+const FRACTION = 1.5;
+const BAD_SIZES = [ZERO, -STEP, FRACTION, Number.NaN, Number.POSITIVE_INFINITY];
+
+test("mapInBatches rejects the whole call when one step rejects", async () => {
+  const failure = new Error("step failed");
+  const error = await rejection(
+    mapInBatches(ITEM_LIST, BATCH, async (item) => {
+      await sleep(STEP);
+      if (item === BATCH) {
+        throw failure;
+      }
+      return item;
+    }),
+  );
+  expect(error).toBe(failure);
+});
+
+test("mapInBatches refuses a batch size that is not a whole number of at least 1", async () => {
+  const errors = await Promise.all(
+    BAD_SIZES.map(async (size) => {
+      const error = await rejection(
+        mapInBatches(ITEM_LIST, size, async (item) => {
+          await sleep(STEP);
+          return item;
+        }),
+      );
+      return error;
+    }),
+  );
+  for (const error of errors) {
+    expect(error).toBeInstanceOf(RangeError);
+  }
+});

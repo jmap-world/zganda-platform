@@ -99,10 +99,15 @@ export const inOrder = async function* inOrder<Item, Result>(
 };
 
 const FIRST = 0;
+const ONE = 1;
+
+/** Whether an error says that a path does not exist. */
+export const isNotFound = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
 
 /**
  * The results of `step` on each item, in the order of the items, with at most `size` steps
- * running at once: a step that reads a file or starts a process holds a descriptor or a process
+ * running at once, which must be at least 1: a step that reads a file or starts a process holds a descriptor or a process
  * while it runs, and a layer can add thousands of files.
  */
 export const mapInBatches = async <Item, Result>(
@@ -110,6 +115,9 @@ export const mapInBatches = async <Item, Result>(
   size: number,
   step: (item: Item) => Promise<Result>,
 ): Promise<Result[]> => {
+  if (!Number.isSafeInteger(size) || size < ONE) {
+    throw new RangeError(`the batch size must be a whole number of at least 1, not ${size}`);
+  }
   const starts = [...items.keys()].filter((index) => index % size === FIRST);
   const results: Result[] = [];
   const batches = inOrder(starts, async (start) => {
