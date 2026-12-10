@@ -57,6 +57,17 @@ test("the autotools recipe runs every step on Windows through MSYS2's shell, for
   }
 });
 
+test("the autotools recipe gives lib the reproducible options, and /LTCG in release, as CMake does", () => {
+  const windows = VARIANTS.filter((variant) => PLATFORMS[variant.platform].os === "windows");
+  const options = windows.map((variant): string => {
+    const [configure = { cmd: [], cwd: "", env: {} }] = stepsOf("autotools", variant);
+    const { MSVC_LIB_OPTIONS = "" } = configure.env;
+    expect(configure.cmd.join(" ")).toContain("lib -nologo $MSVC_LIB_OPTIONS");
+    return `${variant.kind} ${MSVC_LIB_OPTIONS}`;
+  });
+  expect(new Set(options)).toEqual(new Set(["debug /Brepro", "release /LTCG /Brepro"]));
+});
+
 test("the autotools recipe gives MSVC's options to cl and link.exe directly, past libtool", () => {
   const flags = flagsOf(WINDOWS);
   for (const step of stepsOf("autotools", WINDOWS)) {

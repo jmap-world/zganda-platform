@@ -4,6 +4,7 @@
 import {
   type BuildContext,
   type Compiled,
+  LIBRARIAN,
   type Step,
   compiledOf,
   isWindows,
@@ -25,8 +26,10 @@ const WINDOWS_HOST = { arm64: "aarch64-w64-mingw32", x64: "x86_64-w64-mingw32" }
  * Runs its arguments with MSVC as the compiler, through automake's `compile` and `ar-lib`
  * wrappers, which translate the Unix options a `configure` script and libtool pass into `cl`'s and
  * `lib`'s. A package keeps them in `build-aux`, or in its parent's when it is one directory of a
- * larger source, or at its top. MSVC's directory comes first on PATH: `cl` runs the first `link.exe` it finds, and MSYS2's
- * coreutils have a `link` of their own.
+ * larger source, or at its top. MSVC's directory comes first on PATH: `cl` runs the first
+ * `link.exe` it finds, and MSYS2's coreutils have a `link` of their own. `ar-lib` passes on only
+ * the few `lib` options it knows, and `/Brepro` is not one of them, so the librarian's options go
+ * inside the program's quoted name; `lib` reads no environment variable.
  */
 const WINDOWS_SCRIPT = [
   "set -eu",
@@ -35,7 +38,7 @@ const WINDOWS_SCRIPT = [
   'PATH="$(cygpath -u "$MSVC_BIN"):/usr/bin:$PATH"',
   'CC="$(wrapper compile) cl -nologo"',
   'CXX="$CC"',
-  'AR="$(wrapper ar-lib) lib -nologo"',
+  "AR=\"$(wrapper ar-lib) 'lib -nologo $MSVC_LIB_OPTIONS'\"",
   'NM="$(cygpath -u "$MSVC_NM")"',
   'LD="link -nologo"',
   "export PATH CC CXX AR NM LD",
@@ -93,6 +96,7 @@ const windowsEnv = (ctx: BuildContext, compiled: Compiled): Record<string, strin
     CPPFLAGS,
     LDFLAGS: LIBDIRS,
     MSVC_BIN: toolchain.root,
+    MSVC_LIB_OPTIONS: LIBRARIAN[compiled.variant.kind],
     MSVC_NM: toolchain.nm,
     MSYS2_ARG_CONV_EXCL: "*",
     MSYS2_ENV_CONV_EXCL: "_LINK_",

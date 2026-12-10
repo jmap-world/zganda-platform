@@ -4,6 +4,7 @@
 import {
   type BuildContext,
   type Compiled,
+  LIBRARIAN,
   type Step,
   baseEnv,
   compiledOf,
@@ -36,13 +37,6 @@ const PER_CONFIG = [
 const NO_CONFIG_FLAGS = CONFIGS.flatMap((config) =>
   PER_CONFIG.map((variable) => `-DCMAKE_${variable}_${config}=`),
 );
-
-/** `lib.exe` writes no time stamps with `/Brepro`, and archives `/GL` objects only with `/LTCG`. */
-const LIBRARIAN: Readonly<Record<Kind, string>> = {
-  asan: "/Brepro",
-  debug: "/Brepro",
-  release: "/LTCG /Brepro",
-};
 
 /**
  * On Windows every variant links the VC runtime statically (`/MT`), and an old project's policy
