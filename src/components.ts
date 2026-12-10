@@ -146,6 +146,24 @@ const optionalOf = (
   return Object.assign(found, platformsOf(table, where));
 };
 
+const NAME_SHAPE = /^[a-z0-9][a-z0-9._+-]*$/u;
+
+/**
+ * A component's name, which names directories of the work and cache trees, so it must be one path
+ * segment: a lower-case letter or digit first, then letters, digits and `.`, `_`, `+`, `-`. That
+ * leaves out the empty name, `.`, `..` and any separator.
+ */
+const nameOf = (table: Table, where: string): string => {
+  const name = text(table, "name", where);
+  if (!NAME_SHAPE.test(name)) {
+    refuse(
+      where,
+      `component name \`${name}\` is not one path segment of lower-case letters, digits and . _ + -, starting with a letter or digit`,
+    );
+  }
+  return name;
+};
+
 const componentOf = (table: Table, path: string, forBuild: boolean): Component => {
   const where = labelOf(table, "component", path);
   const plainKeys = Object.keys(table).filter((key) => !key.startsWith(OPTIONS_PREFIX));
@@ -154,7 +172,7 @@ const componentOf = (table: Table, path: string, forBuild: boolean): Component =
     build: buildOf(text(table, "build", where), where),
     layer: layerOf(text(table, "layer", where), where),
     license: text(table, "license", where),
-    name: text(table, "name", where),
+    name: nameOf(table, where),
     options: texts(table, "options", where),
     optionsBy: optionsByOf(table, where),
     patches: patchesOf(table, where, forBuild),

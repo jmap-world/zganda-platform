@@ -9,6 +9,7 @@ import {
 import { expect, test } from "bun:test";
 import type { LayerName } from "../src/layer-names";
 import type { Os } from "../src/platform";
+import { join } from "node:path/posix";
 import { readPins } from "../src/pins";
 
 const PREFIX = "/opt/zp/prefix";
@@ -69,7 +70,7 @@ test("a build that finds nothing reports every listed file of every entry", () =
 });
 
 test("every exception names a component of the pins", async () => {
-  const pins = await readPins("pins", { forBuild: true });
+  const pins = await readPins(join(import.meta.dir, "..", "pins"), { forBuild: true });
   const names = pins.map((component) => component.name);
   for (const exception of COMPILED_PATH_EXCEPTIONS) {
     expect(names).toContain(exception.component);
