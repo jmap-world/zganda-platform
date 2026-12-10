@@ -1246,8 +1246,8 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
     `release-sources.yml`). Either failing is a `RefusalError`. The `verify-llvm` job of
     `build.yml` checks both for every file the run's toolchain jobs unpack, and every toolchain
     job needs it. Each toolchain job checks its own files' sha256 and Sigstore bundle again,
-    in the `beforePrepare` hook, before anything reads them. It unpacks the archive (`zstd -d --long=31`, Task 7) and copies only the
-    files listed above into the prefix.
+    in the `beforePrepare` hook, before anything reads them. It unpacks the archive (`zstd -d
+    --long=31`, Task 7) and copies only the files listed above into the prefix.
   - On Linux it then builds libc++, libc++abi and libunwind from the verified `llvm-project`
     source with the release's own clang: `cmake -S runtimes
     -DLLVM_ENABLE_RUNTIMES="libcxx;libcxxabi;libunwind"`, static only, PIC, at the platform's

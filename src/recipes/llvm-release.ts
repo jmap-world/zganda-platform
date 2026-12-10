@@ -175,9 +175,9 @@ const removeLeftOut = async (dir: string): Promise<void> => {
 
 /**
  * Copies the release's files the layer holds from the unpacked archive `release` into `root`: the
- * system's programs, and off Windows clang's resource directory, with its sanitizer runtimes
- * but those `LEFT_OUT` names,
- * and on macOS `lib/libLTO.dylib`, which ld64 loads to read the bitcode of this LLVM.
+ * system's programs; off Windows, clang's resource directory with its sanitizer runtimes, but
+ * for the files `LEFT_OUT` names; and on macOS `lib/libLTO.dylib`, which ld64 loads to read the
+ * bitcode of this LLVM.
  */
 export const installRelease = async (
   release: string,

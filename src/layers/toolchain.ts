@@ -16,6 +16,7 @@ import { dirname, join } from "node:path/posix";
 import { fetchSource, unpackSource } from "../fetch";
 import { msvcRecord, readMsvc } from "../recipes/msvc";
 import type { LayerHook } from "./index";
+import { RefusalError } from "../lib";
 import { checkMarks } from "../checks/llvm";
 import { flagsFor } from "../flags";
 import { readEnvironment } from "../pins";
@@ -24,8 +25,9 @@ import { write } from "bun";
 
 /**
  * The toolchain layer's work around the `llvm-release` recipe. Before the release's files are
- * read, their sha256 and Sigstore bundles are checked. Before the recipe: the release's programs and clang's resource directory copied into the layer, and on Linux
- * the llvm-project source unpacked for the C++ runtime the recipe builds. After it, on Linux:
+ * read, their sha256 and Sigstore bundles are checked. Before the recipe, the release's programs
+ * and clang's resource directory are copied into the layer, and on Linux the llvm-project source
+ * is unpacked for the C++ runtime the recipe builds. After it, on Linux:
  * compiler-rt's C start and end objects are built again with the platform's flags, and every
  * object of the runtime archives and of the start objects is checked for the control-flow marks
  * and the stack protector. Last, on every platform, `toolchain/toolchain.json` is written.
@@ -193,8 +195,14 @@ export const TOOLCHAIN_HOOK: LayerHook = {
     }
   },
   beforePrepare: async (component, { cache, variant }) => {
-    if (component.build === "llvm-release" && variant) {
-      await verifyBundles(component, variant.platform, cache);
+    if (component.build !== "llvm-release") {
+      return;
     }
+    if (!variant) {
+      throw new RefusalError(
+        "LLVM's release is built for one platform: pass the toolchain layer a variant",
+      );
+    }
+    await verifyBundles(component, variant.platform, cache);
   },
 };
