@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { BUILD_ONLY, KEPT, flagsJson, missingKept, portableToolchain } from "../src/layers/base";
+import { BUILD_ONLY, KEPT, missingKept } from "../src/layers/base";
 import { type Component, readEnvironment, readPins } from "../src/pins";
 import { type Flags, type Toolchain, flagsFor } from "../src/flags";
 import { PLATFORMS, type PlatformId, VARIANTS } from "../src/platform";
 import { PREFIX, TOOLCHAIN } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
+import { flagsJson, portableToolchain } from "../src/layers/base-flags";
 import { relocateCmake, relocatePc } from "../src/layers/base-relocate";
 import { byCodeUnits } from "../src/tree";
 

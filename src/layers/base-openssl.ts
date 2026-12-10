@@ -11,13 +11,20 @@ import process from "node:process";
 
 /**
  * On Linux, libcups links a static OpenSSL, while Qt loads the system's libssl into the same
- * process at run time. A program must therefore not export the static copy's symbols, or the
- * system's libssl would bind to them. A program that opens an encrypted connection with libcups
- * is linked as consumers link it, through `cups.pc`, and its dynamic symbol table is compared
- * with the symbols the OpenSSL archives define.
+ * process at run time. A program or shared library must therefore not export the static copy's
+ * symbols, or the system's libssl would bind to them. `cups.pc` hides them with
+ * `-Wl,--exclude-libs`. A program that opens an encrypted connection with libcups is linked three
+ * times, and its dynamic symbol table compared with the symbols the OpenSSL archives define: as
+ * consumers link it, which must export none; exporting every symbol it can, as a shared library
+ * does, which must still export none; and the same without the exclusion, which must export
+ * them, or the check could not fail.
  */
 
 const WORDS = /\s+/u;
+const EXCLUDE = "-Wl,--exclude-libs,libssl.a:libcrypto.a";
+const EXPORT_ALL = "-Wl,--export-dynamic";
+const WHAT = "libcups and its static OpenSSL";
+const NONE = 0;
 
 /** A program that uses libcups' TLS, so that the link pulls OpenSSL in. */
 const PROGRAM = `#include <cups/cups.h>
@@ -36,16 +43,16 @@ const cupsLibs = async (prefix: string): Promise<string[]> => {
   return printed.trim().split(WORDS);
 };
 
-/** What linking the program needs: the variant's flags and compiler, and the prefix. */
 type Linking = Pick<BasePack, "flags" | "prefix" | "toolchain">;
 
-/** Compiles and links the program in `work`, as a consumer links libcups, and returns its path. */
+/** Compiles and links the program in `work` with the given link options, and returns its path. */
 const linkProgram = async (
   { flags, prefix, toolchain }: Linking,
   work: string,
+  link: Readonly<{ name: string; options: readonly string[] }>,
 ): Promise<string> => {
-  const source = join(work, "cups-tls.c");
-  const program = join(work, "cups-tls");
+  const source = join(work, `${link.name}.c`);
+  const program = join(work, link.name);
   await file(source).write(PROGRAM);
   await run(
     [
@@ -56,27 +63,58 @@ const linkProgram = async (
       "-o",
       program,
       ...flags.ldflags,
-      ...(await cupsLibs(prefix)),
+      ...link.options,
     ],
     { env: flags.env },
   );
   return program;
 };
 
-/** Links the program against the layer's libcups and refuses it if it exports OpenSSL. */
-export const checkOpensslHidden = async (ctx: BasePack, work: string): Promise<void> => {
-  const { flags, prefix, toolchain, variant } = ctx;
-  if (PLATFORMS[variant.platform].os !== "linux") {
-    throw new RefusalError(`libcups is built for Linux only, not for ${variant.platform}`);
-  }
-  const program = await linkProgram({ flags, prefix, toolchain }, work);
-  const archives = ["libssl.a", "libcrypto.a"].map((name) => join(prefix, "lib", name));
+/** The OpenSSL symbols a program linked with the given options exports. */
+const leakedWith = async (
+  ctx: BasePack,
+  work: string,
+  link: Readonly<{ name: string; options: readonly string[] }>,
+): Promise<string[]> => {
+  const archives = ["libssl.a", "libcrypto.a"].map((name) => join(ctx.prefix, "lib", name));
+  const program = await linkProgram(ctx, work, link);
   const [exported, defined] = await Promise.all([
-    exportedBy(toolchain.nm, program),
-    definedIn(toolchain.nm, archives),
+    exportedBy(ctx.toolchain.nm, program),
+    definedIn(ctx.toolchain.nm, archives),
   ]);
-  refuseExported(exported, defined, "libcups and its static OpenSSL");
+  const known = new Set(defined);
+  return exported.filter((name) => known.has(name));
+};
+
+/** The libcups link options, refused unless they hide the static OpenSSL. */
+const hidingLibs = async (ctx: BasePack): Promise<string[]> => {
+  if (PLATFORMS[ctx.variant.platform].os !== "linux") {
+    throw new RefusalError(`libcups is built for Linux only, not for ${ctx.variant.platform}`);
+  }
+  const libs = await cupsLibs(ctx.prefix);
+  if (!libs.includes(EXCLUDE)) {
+    throw new RefusalError(`cups.pc does not hide the static OpenSSL with ${EXCLUDE}`);
+  }
+  return libs;
+};
+
+/** Links the program against the layer's libcups three ways, and refuses what it must refuse. */
+export const checkOpensslHidden = async (ctx: BasePack, work: string): Promise<void> => {
+  const libs = await hidingLibs(ctx);
+  const unhidden = libs.filter((option) => option !== EXCLUDE);
+  const [consumer, all, leaked] = await Promise.all([
+    leakedWith(ctx, work, { name: "cups-tls", options: libs }),
+    leakedWith(ctx, work, { name: "cups-tls-all", options: [EXPORT_ALL, ...libs] }),
+    leakedWith(ctx, work, { name: "cups-tls-unhidden", options: [EXPORT_ALL, ...unhidden] }),
+  ]);
+  refuseExported(consumer, consumer, WHAT);
+  refuseExported(all, all, `${WHAT}, with ${EXPORT_ALL},`);
+  if (leaked.length === NONE) {
+    throw new RefusalError(
+      `a program linking ${WHAT} with ${EXPORT_ALL} and without ${EXCLUDE} exports none of its symbols, so the check cannot fail`,
+    );
+  }
   process.stdout.write(
-    `checked: a program linking libcups exports none of the ${String(defined.length)} symbols of the static OpenSSL (${String(exported.length)} exported in all)\n`,
+    `checked: a program linking libcups exports no symbol of the static OpenSSL, also with ${EXPORT_ALL}; without ${EXCLUDE} it exports ${String(leaked.length)}\n`,
   );
 };

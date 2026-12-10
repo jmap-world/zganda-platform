@@ -70,6 +70,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "OpenPrinting"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
+# Changes to OpenSSL's build files.
+[[annotations]]
+path = "patches/openssl/**"
+precedence = "override"
+SPDX-FileCopyrightText = "The OpenSSL Project Authors"
+SPDX-License-Identifier = "Apache-2.0"
+
 # Changes to speech-dispatcher's build files.
 [[annotations]]
 path = "patches/speech-dispatcher/**"
