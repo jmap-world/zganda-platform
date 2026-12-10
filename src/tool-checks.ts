@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { RefusalError, eachInOrder } from "./lib";
-import { basename, dirname, join } from "node:path/posix";
+import { basename, dirname, extname, join } from "node:path/posix";
 import { isWindows, msys2Env, msys2Root } from "./tool-installs";
 import type { PlatformId } from "./platform";
 import type { Tool } from "./pins";
@@ -119,22 +119,55 @@ const sameAs = (path: string, platform: PlatformId): string => {
   return slashed;
 };
 
+/** The machine a check reads, and the platform whose conventions it follows. */
+type Checked = Readonly<{ host: HostView; platform: PlatformId }>;
+
+const NONE = 0;
+const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
+
+/**
+ * The names a command of this name can resolve to in one directory. On Windows, a command
+ * without an extension, or with one of PATHEXT, runs the first file of that name plus one of
+ * PATHEXT's extensions, so `pkg-config.bat` hides `pkg-config.exe`; elsewhere only the name.
+ */
+const candidatesOf = (name: string, checked: Checked): string[] => {
+  if (!isWindows(checked.platform)) {
+    return [name];
+  }
+  const extensions = (checked.host.env["PATHEXT"] ?? DEFAULT_PATHEXT)
+    .split(";")
+    .filter((extension) => extension !== "");
+  const extension = extname(name).toLowerCase();
+  const known = extensions.some((entry) => entry.toLowerCase() === extension);
+  if (!known) {
+    return [name];
+  }
+  const stem = name.slice(NONE, name.length - extension.length);
+  return [name, ...extensions.map((entry) => `${stem}${entry}`)];
+};
+
 /** The first directory of PATH that holds a file of this name, or "" when none does. */
-const firstOnPath = async (name: string, host: HostView): Promise<string> => {
+const firstOnPath = async (name: string, checked: Checked): Promise<string> => {
+  const names = candidatesOf(name, checked);
   const found = await Promise.all(
-    host.path.map(async (dir) => {
-      const here = await host.exists(join(dir.replaceAll("\\", "/"), name));
-      return here;
+    checked.host.path.map(async (dir) => {
+      const here = await Promise.all(
+        names.map(async (candidate) => {
+          const exists = await checked.host.exists(join(dir.replaceAll("\\", "/"), candidate));
+          return exists;
+        }),
+      );
+      return here.includes(true);
     }),
   );
-  return host.path[found.indexOf(true)] ?? "";
+  return checked.host.path[found.indexOf(true)] ?? "";
 };
 
 /** Refuses a tool file that is missing, or that is not the first of its name on PATH. */
 const checkFile = async (
   tool: Readonly<Tool>,
   wanted: ToolFile,
-  checked: Readonly<{ host: HostView; platform: PlatformId }>,
+  checked: Checked,
 ): Promise<void> => {
   const { host } = checked;
   if (!(await host.exists(wanted.file))) {
@@ -145,7 +178,7 @@ const checkFile = async (
   if (!wanted.onPath) {
     return;
   }
-  const first = await firstOnPath(basename(wanted.file), host);
+  const first = await firstOnPath(basename(wanted.file), checked);
   if (sameAs(first, checked.platform) !== sameAs(dirname(wanted.file), checked.platform)) {
     throw new RefusalError(
       `the first ${basename(wanted.file)} on PATH is in ${first || "no directory"}, not in ${dirname(wanted.file)}, where \`[[tool]]\` \`${tool.name}\` ${tool.version} is installed`,
