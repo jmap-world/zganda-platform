@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type HostView, checkTools, providesOf } from "../src/tool-checks";
+import { type Tool, readEnvironment } from "../src/pins";
+import { expect, test } from "bun:test";
+import { RefusalError } from "../src/lib";
+import { checkXcode } from "../src/host-checks";
+import { expectRefusal } from "./pins-support";
+import { join } from "node:path/posix";
+import { toolsFor } from "../src/tool-installs";
+
+const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
+const MAC_ROOT = "/opt/zp/tools";
+const WINDOWS_ROOT = "D:/zp/tools";
+const SHA256_LENGTH = 64;
+
+test("the pinned Xcode passes", () => {
+  expect(() => {
+    checkXcode("Xcode 26.6\nBuild version 17F43\n", "26.6");
+  }).not.toThrow();
+});
+
+test("another Xcode is refused, naming both", () => {
+  expect(() => {
+    checkXcode("Xcode 26.5\nBuild version 17E5\n", "26.6");
+  }).toThrow(/Xcode 26\.5.*Xcode 26\.6/u);
+  expect(() => {
+    checkXcode("Xcode 26.6.1\nBuild version 17F50\n", "26.6");
+  }).toThrow(RefusalError);
+});
+
+/**
+ * A machine whose files are `files`, with PATH and variables as given. Its file names are in one
+ * case, as on Windows.
+ */
+const hostWith = (
+  files: readonly string[],
+  view: Readonly<{ path: readonly string[]; env?: Readonly<Record<string, string>> }>,
+): HostView => ({
+  env: view.env ?? {},
+  exists: async (name: string): Promise<boolean> => {
+    await Promise.resolve();
+    return files.some((known) => known.toLowerCase() === name.toLowerCase());
+  },
+  path: view.path,
+});
+
+/** Every file the tools of a layer leave under a root. */
+const installedFiles = (
+  tools: readonly Tool[],
+  root: string,
+  platform: "macos-arm64" | "windows-x64",
+): string[] =>
+  tools.flatMap((tool) => providesOf(tool, { platform, root }).files.map((entry) => entry.file));
+
+const MAC_TOOLCHAIN = toolsFor(ENV.tools, "toolchain", "macos-arm64");
+const WINDOWS_BASE = toolsFor(ENV.tools, "base", "windows-x64");
+const WINDOWS_PATH = [
+  `${WINDOWS_ROOT}/pkgconf/bin`,
+  `${WINDOWS_ROOT}/nasm`,
+  "C:/Strawberry/perl/bin",
+];
+const WINDOWS_ENV = { MSYS2_ROOT: String.raw`D:\zp\tools\msys2\msys64` };
+
+test("tools installed under the root and first on PATH pass", async () => {
+  const files = installedFiles(MAC_TOOLCHAIN, MAC_ROOT, "macos-arm64");
+  await checkTools(
+    MAC_TOOLCHAIN,
+    { platform: "macos-arm64", root: MAC_ROOT },
+    hostWith(files, { path: [`${MAC_ROOT}/zstd/bin`, "/usr/bin"] }),
+  );
+  const windows = installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64");
+  await checkTools(
+    WINDOWS_BASE,
+    { platform: "windows-x64", root: WINDOWS_ROOT },
+    hostWith([...windows, "C:/Strawberry/perl/bin/pkg-config.exe"], {
+      env: WINDOWS_ENV,
+      path: WINDOWS_PATH.map((dir) => dir.replaceAll("/", "\\").toUpperCase()),
+    }),
+  );
+});
+
+test("a tool that is not installed is refused, naming it", async () => {
+  await expectRefusal(
+    checkTools(
+      MAC_TOOLCHAIN,
+      { platform: "macos-arm64", root: MAC_ROOT },
+      hostWith([], { path: [`${MAC_ROOT}/zstd/bin`] }),
+    ),
+    ["zstd", `${MAC_ROOT}/zstd/bin/zstd`],
+  );
+});
+
+test("a tool that another copy hides on PATH is refused, naming both places", async () => {
+  const files = [
+    ...installedFiles(MAC_TOOLCHAIN, MAC_ROOT, "macos-arm64"),
+    "/opt/homebrew/bin/zstd",
+  ];
+  await expectRefusal(
+    checkTools(
+      MAC_TOOLCHAIN,
+      { platform: "macos-arm64", root: MAC_ROOT },
+      hostWith(files, { path: ["/opt/homebrew/bin", `${MAC_ROOT}/zstd/bin`] }),
+    ),
+    ["/opt/homebrew/bin", `${MAC_ROOT}/zstd/bin`],
+  );
+});
+
+test("an MSYS2_ROOT other than the tools root's MSYS2 is refused", async () => {
+  const files = installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64");
+  await expectRefusal(
+    checkTools(
+      WINDOWS_BASE,
+      { platform: "windows-x64", root: WINDOWS_ROOT },
+      hostWith(files, { env: { MSYS2_ROOT: "C:/msys64" }, path: WINDOWS_PATH }),
+    ),
+    ["MSYS2_ROOT", "C:/msys64"],
+  );
+});
+
+test("an MSYS2 package without a known program is refused", () => {
+  const unknown: Tool = {
+    jobs: ["base"],
+    name: "msys2-sed",
+    sha256: "0".repeat(SHA256_LENGTH),
+    url: "https://example.org/sed",
+    version: "4.9",
+  };
+  expect(() => providesOf(unknown, { platform: "windows-x64", root: WINDOWS_ROOT })).toThrow(
+    RefusalError,
+  );
+});

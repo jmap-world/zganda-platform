@@ -13,6 +13,7 @@ import {
 } from "./tool-installs";
 import type { Tool } from "./pins";
 import { appendFile } from "node:fs/promises";
+import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
@@ -28,8 +29,7 @@ import { which } from "bun";
  * archive, and its programs are put on PATH for the job's later steps.
  */
 
-const USAGE =
-  "usage: bun src/tools.ts install --layer <layer> [--variant <id>] [--root <dir>] [--cache <dir>]";
+const USAGE = "usage: bun src/tools.ts install --layer <layer> [--variant <id>] [--cache <dir>]";
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
 
@@ -83,7 +83,6 @@ const requestOf = async (args: readonly string[]): Promise<InstallRequest> => {
     options: {
       cache: { type: "string" },
       layer: { type: "string" },
-      root: { type: "string" },
       variant: { type: "string" },
     },
   });
@@ -97,7 +96,7 @@ const requestOf = async (args: readonly string[]): Promise<InstallRequest> => {
   return {
     cache: values.cache ?? "build/sources",
     platform,
-    root: path.resolve(values.root ?? "build/tools").replaceAll("\\", "/"),
+    root: buildPathsOf(platform).tools,
     tools,
   };
 };

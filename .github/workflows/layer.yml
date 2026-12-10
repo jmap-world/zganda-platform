@@ -43,10 +43,6 @@ on:
         description: False when a layer of this identity is published already.
         type: boolean
         required: true
-      probed:
-        description: JSON of the probes the plan computed the identities from.
-        type: string
-        required: true
 
 permissions: {}
 
@@ -56,7 +52,6 @@ env:
   # mise retries a failed download this many times, backing off between tries.
   MISE_HTTP_RETRIES: "5"
   LAYER: ${{ inputs.layer }}
-  KEY: ${{ inputs.key }}
   VARIANT: ${{ inputs.variant }}
   IDENTITY: ${{ inputs.identity }}
 
@@ -79,17 +74,14 @@ jobs:
         shell: bash
     steps: &steps
       # The image has neither git, which the checkout and the build need, nor curl, which installs
-      # mise, nor the certificates every download needs. Every installed package is first brought
-      # to the version the archive offers today, as the probe did: a package the image holds would
-      # otherwise keep its older version in a job that does not install what depends on its newer
-      # one, and differ from the version the probe saw.
+      # mise, nor the certificates every download needs. The layer's own packages follow, once
+      # the repository is there to name them.
       - name: Install git, curl and the certificates
         if: ${{ inputs.container != '' }}
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get upgrade -y --no-install-recommends
           apt-get install -y --no-install-recommends ca-certificates curl git
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,28 +120,17 @@ jobs:
 
       - run: mise exec -- bun install --frozen-lockfile
 
-      # The [[tool]] entries of pins/environment.toml whose jobs include the layer, on this
-      # platform: built or unpacked under build/tools, outside the prefix, and put on PATH (MSYS2
-      # through MSYS2_ROOT) for the later steps.
-      - name: Install the build tools
-        run: |
-          args=(install --layer "$LAYER")
-          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
-          mise exec -- bun src/tools.ts "${args[@]}"
-
-      # The layer's own packages, by name. build.ts compares the dependency closure of what they
-      # installed with the closure the probe saw, and refuses to build on packages the identity
-      # does not describe.
+      # The layer's own packages, by name, after every package of the image is upgraded, as the
+      # probe installed them. build.ts compares the dependency closure of what they installed
+      # with the closure the probe saw, and refuses to build on packages the identity does not
+      # describe.
       - name: Install the layer's apt packages
         if: ${{ inputs.container != '' }}
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          read -ra packages <<< "$(mise exec -- bun src/job.ts apt-packages "$LAYER")"
-          apt-get install -y --no-install-recommends "${packages[@]}"
+        run: mise exec -- bun src/job.ts apt-install "$LAYER"
 
-      # build.ts builds at fixed paths on each system: /zp in the container, /opt/zp on macOS
-      # and D:/zp on Windows. Outside the container the job's user is given the directory.
+      # build.ts builds at fixed paths on each system, BUILD_PATHS in src/build-paths.ts: under
+      # /zp in the container, /opt/zp on macOS and D:/zp on Windows, the build tools' directory
+      # included. Outside the container the job's user is given the directory.
       - name: Create the build directories
         run: |
           case "$RUNNER_OS" in
@@ -158,24 +139,40 @@ jobs:
             Windows) root=D:/zp ;;
           esac
           if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p "$root/prefix" "$root/work"
+            mkdir -p "$root/prefix" "$root/work" "$root/tools"
           else
-            sudo mkdir -p "$root/prefix" "$root/work"
+            sudo mkdir -p "$root/prefix" "$root/work" "$root/tools"
             sudo chown -R "$(id -u):$(id -g)" "$root"
           fi
 
-      - name: Write the plan's probes and the layers below
-        env:
-          PROBED: ${{ inputs.probed }}
-          BELOW: ${{ inputs.below }}
+      # The [[tool]] entries of pins/environment.toml whose jobs include the layer, on this
+      # platform: built or unpacked into the fixed tools directory, outside the prefix, and put on
+      # PATH (MSYS2 through MSYS2_ROOT) for the later steps. A planned build refuses unless it
+      # finds each of them there.
+      - name: Install the build tools
         run: |
-          printf '%s' "$PROBED" > "$RUNNER_TEMP/probed.json"
-          printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
+          args=(install --layer "$LAYER")
+          if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
+          mise exec -- bun src/tools.ts "${args[@]}"
+
+      # The probes the plan computed every identity from, which the plan job uploaded once.
+      - name: Download the plan's probes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: probed
+          path: ${{ runner.temp }}/probed
+
+      - name: Write the layers below
+        env:
+          BELOW: ${{ inputs.below }}
+        run: printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
 
       - name: Name the artifacts of the layers below
         id: below
         if: ${{ inputs.below != '[]' }}
-        run: echo "pattern=$(mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/below.json")" >> "$GITHUB_OUTPUT"
+        run: |
+          pattern=$(mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/below.json")
+          echo "pattern=$pattern" >> "$GITHUB_OUTPUT"
 
       - name: Download the layers below
         if: ${{ inputs.below != '[]' }}
@@ -200,7 +197,7 @@ jobs:
       # network: the container refuses `unshare`, whose network namespace would take it away.
       - name: Build the layer
         run: |
-          args=(layer "$LAYER" --out "$RUNNER_TEMP/out" --identity "$IDENTITY" --probed "$RUNNER_TEMP/probed.json")
+          args=(layer "$LAYER" --out "$RUNNER_TEMP/out" --identity "$IDENTITY" --probed "$RUNNER_TEMP/probed/probed.json")
           if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
           mise exec -- bun src/build.ts "${args[@]}"
 

@@ -104,6 +104,10 @@ carries those entries into `REGISTER.md`.
   - Every version, checksum and digest is written once, in `pins/` (P6). The exceptions are:
     - tool versions, which live in `mise.toml`;
     - the commits of actions and the Renovate image's digest, which live in the workflows;
+    - the Linux container's digest, written again in each workflow job that runs in it
+      (`build.yml`, `layer.yml`, and `smoke.yml` from Task 20), because zizmor cannot see that an
+      image given by an expression is pinned; `test/workflows.test.ts` keeps each equal to
+      `linux_container`, and Renovate moves them together in one group (Task 14);
     - the smoke program's crate versions, which live in `smoke/Cargo.lock`.
   - The Windows toolset and SDK are not written anywhere: they are read on the runner.
   - Packages installed with apt in the Linux container carry no version. Each Linux job records
@@ -1420,15 +1424,26 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
   - Sources are fetched in an earlier step than the build (`bun src/job.ts fetch`). The pinned
     container refuses `unshare` (`docs/SPIKES.md`, "The build workflow's container"), so the
     Linux build keeps the network; Task 25's `docs/ARCHITECTURE.md` states it.
-  - Every Linux job (probes, layers, smoke) runs `apt-get upgrade` before it installs anything,
-    so that a package the image holds has the archive's version whichever packages a job
-    installs; without it, a narrow install differs from the probe's (`libzstd1`, measured).
+  - Every Linux job (probes, layers, smoke) installs its `[[apt]]` packages with
+    `bun src/job.ts apt-install [<layer>]` (`src/apt-install.ts`): `apt-get update`, `upgrade`,
+    then `install --no-install-recommends`, so that a package the image holds has the archive's
+    version whichever packages a job installs; without the upgrade, a narrow install differs
+    from the probe's (`libzstd1`, measured). The probes run it with no layer: every package.
   - The `[[tool]]` entries whose `jobs` include the layer, on its platform, are installed by
-    `bun src/tools.ts install --layer <layer> [--variant <id>]` into `build/tools`, outside the
-    prefix, and put on PATH through `$GITHUB_PATH`: pkgconf (Meson, static, also as
+    `bun src/tools.ts install --layer <layer> [--variant <id>]` into the fixed tools directory of
+    `BUILD_PATHS` (`/zp/tools`, `/opt/zp/tools`, `D:/zp/tools`), outside the prefix, and put on
+    PATH through `$GITHUB_PATH`: pkgconf (Meson, static, also as
     `pkg-config`) and zstd (CMake) are built from source; nasm and gas-preprocessor are unpacked
-    onto PATH; MSYS2 and its packages are unpacked into `build/tools/msys2/msys64`, exported as
+    onto PATH; MSYS2 and its packages are unpacked into `<tools>/msys2/msys64`, exported as
     `MSYS2_ROOT` and not put on PATH, since its tools would replace Git's and Windows' own.
+  - A planned build (`--identity`) refuses to start on a machine its identity does not describe
+    (`src/host-checks.ts`): on macOS an active Xcode other than `env.xcode`, and anywhere a
+    `[[tool]]` of the layer missing from the tools directory, hidden by another copy earlier on
+    PATH, or with `MSYS2_ROOT` elsewhere. Workflows are not hashed into identities, so what
+    shapes bytes is checked in `src/`. Unpacking the layers below lives in `src/below.ts`, which
+    is hashed; `src/job.ts`, which only calls such modules, is not.
+  - The plan job uploads the assembled probes once, as the artifact `probed`, which each layer
+    job downloads, rather than passing 70 KB through every job's inputs.
   - The Linux image is written with its digest in `container:` (zizmor's `unpinned-images`
     cannot see that an expression is pinned); `test/workflows.test.ts` checks every image a
     workflow names equals `linux_container`, and Renovate moves them in one group. `layer.yml`
