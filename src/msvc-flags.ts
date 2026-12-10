@@ -17,8 +17,7 @@ export const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
 
 /**
  * What CMake puts in its MSVC default flags, which a project's own flags replace: the macros many
- * projects test to find Windows. `/EHsc`, C++ exceptions as the standard defines them, is the C++
- * flag of the same defaults.
+ * projects test to find Windows.
  */
 export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
 
