@@ -138,8 +138,9 @@ export const buildAll = async (
 };
 
 /**
- * Deletes what nothing needs, refuses paths of this machine and binaries without the variant's
- * hardening, and runs the layer's last hook.
+ * Deletes what nothing needs, runs the layer's last hook, and then refuses paths of this machine
+ * and binaries without the variant's hardening. The checks come last, just before packing, so
+ * that what the hook adds is checked as well.
  */
 export const finish = async (
   build: LayerBuild,
@@ -149,10 +150,10 @@ export const finish = async (
   const { prefix } = build;
   await deleteLibtoolArchives(prefix, before);
   const needles = await needlesOf(build);
-  refuseBuildPaths(layer, await findBuildPaths(prefix, needles));
-  await checkBinaries(build, layer, before);
   const { beforePack } = build.hook;
   if (beforePack) {
     await beforePack(packContextOf(build));
   }
+  refuseBuildPaths(layer, await findBuildPaths(prefix, needles));
+  await checkBinaries(build, layer, before);
 };

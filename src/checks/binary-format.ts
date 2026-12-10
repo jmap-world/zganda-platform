@@ -31,6 +31,18 @@ const MH_EXECUTE = 2;
 const MH_DYLIB = 6;
 const MH_BUNDLE = 8;
 
+/*
+ * A universal Mach-O file starts with a big-endian magic that Java class files share. In a
+ * universal file the next word counts its architectures, a small number; in a class file it holds
+ * the class format's versions, of which the major alone is 45 or more.
+ */
+const FAT_MAGICS: ReadonlySet<string> = new Set([
+  "\u00CA\u00FE\u00BA\u00BE",
+  "\u00CA\u00FE\u00BA\u00BF",
+]);
+const FAT_COUNT = 4;
+const MOST_ARCHITECTURES = 20;
+
 // PE: the DOS header's `MZ`, which holds at offset 60 the offset of the `PE\0\0` signature.
 const DOS_MAGIC = "MZ";
 const PE_POINTER = 60;
@@ -72,6 +84,24 @@ const isLinkedMachO = (head: Header): boolean => {
   return type === MH_EXECUTE || type === MH_DYLIB || type === MH_BUNDLE;
 };
 
+/** Whether the header is a universal Mach-O file, and not a Java class file. */
+const isUniversalMachO = (head: Header): boolean => {
+  if (!FAT_MAGICS.has(textAt(head, START, WORD))) {
+    return false;
+  }
+  return numberOf(head.slice(FAT_COUNT, FAT_COUNT + WORD), false) < MOST_ARCHITECTURES;
+};
+
+/** Whether the header is a thin linked Mach-O file; a universal one is refused, naming it. */
+const isMachOImage = (path: string, head: Header): boolean => {
+  if (isUniversalMachO(head)) {
+    throw new RefusalError(
+      `${path} is a universal Mach-O file, whose architectures the hardening checks do not read`,
+    );
+  }
+  return isLinkedMachO(head);
+};
+
 /** Whether the file is a PE image: a DOS header whose pointer leads to the `PE\0\0` signature. */
 const isPeImage = async (path: string, head: Header): Promise<boolean> => {
   if (textAt(head, START, SHORT) !== DOS_MAGIC) {
@@ -95,8 +125,9 @@ const headerOf = async (path: string): Promise<Header> => {
  * or bundle, or a PE executable or DLL. Any other file is `none`: an object file, a static
  * archive (`!<arch>`, which holds objects or LLVM bitcode, as `.a` and `.lib` files and import
  * libraries do), a script or a data file. None of those is loaded as it is, so no linker has
- * given it the properties the hardening checks read. A universal Mach-O file is `none` too: every
- * platform is built for one architecture, and gives none.
+ * given it the properties the hardening checks read. A universal Mach-O file is refused: every
+ * platform is built for one architecture, and its slices are not checked one by one, so passing
+ * it over would let an unchecked binary through.
  */
 export const linkedFormatOf = async (path: string): Promise<BinaryFormat | "none"> => {
   const head = await headerOf(path);
@@ -106,7 +137,7 @@ export const linkedFormatOf = async (path: string): Promise<BinaryFormat | "none
   if (isLinkedElf(head)) {
     return "elf";
   }
-  if (isLinkedMachO(head)) {
+  if (isMachOImage(path, head)) {
     return "macho";
   }
   if (await isPeImage(path, head)) {

@@ -20,7 +20,10 @@ export interface LayerHook {
   readonly beforeComponent?: (ctx: BuildContext) => Promise<void>;
   /** Runs once a component is installed, while its build tree still exists. */
   readonly afterComponent?: (ctx: BuildContext) => Promise<void>;
-  /** Runs once every component is installed and checked, before the layer is packed. */
+  /**
+   * Runs once every component is installed, before the layer is checked for paths of this
+   * machine and unhardened binaries, and packed: what it adds is checked too.
+   */
   readonly beforePack?: (ctx: PackContext) => Promise<void>;
 }
 

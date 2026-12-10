@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { availableParallelism } from "node:os";
 import { file } from "bun";
 import { join } from "node:path/posix";
+import { mapInBatches } from "../lib";
 import { walkTree } from "../tree";
 
 /**
@@ -55,16 +57,13 @@ export const findBuildPaths = async (
   needles: readonly string[],
 ): Promise<BuildPath[]> => {
   const entries = await walkTree(prefix);
-  const found = await Promise.all(
-    entries
-      .filter((entry) => entry.kind === "file")
-      .map(async ({ path }): Promise<BuildPath[]> => {
-        if (path.endsWith(LIBTOOL_ARCHIVE)) {
-          return [{ file: path, needle: LIBTOOL_ARCHIVE }];
-        }
-        const held = await needlesIn(join(prefix, path), needles);
-        return held.map((needle) => ({ file: path, needle }));
-      }),
-  );
+  const files = entries.filter((entry) => entry.kind === "file");
+  const found = await mapInBatches(files, availableParallelism(), async ({ path }) => {
+    if (path.endsWith(LIBTOOL_ARCHIVE)) {
+      return [{ file: path, needle: LIBTOOL_ARCHIVE }];
+    }
+    const held = await needlesIn(join(prefix, path), needles);
+    return held.map((needle): BuildPath => ({ file: path, needle }));
+  });
   return found.flat();
 };
