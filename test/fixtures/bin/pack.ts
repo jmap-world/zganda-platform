@@ -11,7 +11,7 @@ import { stat } from "node:fs/promises";
 import { walkTree } from "../../../src/tree";
 
 /**
- * Packs the fixture sets that fixtures.yml uploads, one directory per format, each with its
+ * Packs the fixture sets that the fixtures workflow uploads (see make.sh), one directory per format, each with its
  * build.txt, into one reproducible archive under a top-level `bin/`: sorted paths, the pinned
  * epoch as every time, no owners, mode 0755 for a program and 0644 for a record.
  * Usage: bun pack.ts <directory holding the sets> <archive to write>
