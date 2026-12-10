@@ -220,6 +220,9 @@ Fifteen variants per build:
   - Every published binary is checked for these before publishing (ELF, Mach-O and PE checks, in
     the spirit of divbast's `check-elf.sh`). `/GS` alone is checked in the flags, not in the
     binary: the static C runtime brings its own security cookie, so `/GS-` leaves no mark.
+    The check covers binaries that can ship in an application. The toolchain layer's prebuilt
+    LLVM tools and sanitizer runtimes run only at build or test time. They are named on an
+    explicit list instead, and the release's OpenPGP and Sigstore signatures are their guarantee.
 - **Oldest systems supported:**
   - Linux: glibc 2.39 (Ubuntu 24.04, Debian 13, RHEL 10 and newer).
   - macOS: 15 (`MACOSX_DEPLOYMENT_TARGET=15.0`).

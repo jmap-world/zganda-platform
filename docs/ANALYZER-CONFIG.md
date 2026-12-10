@@ -39,3 +39,22 @@ A grant lives in a tool's configuration with its reason, and here.
   an expression is pinned. `test/workflows.test.ts` checks that every image a workflow names
   equals `linux_container`, and Renovate moves all copies in one group ("Linux container").
   Granted by the developer on 2026-12-10.
+- The layer binary hardening check (`src/checks/layer-binaries.ts`) skips the files that
+  `BUILD_TIME_ONLY` in `src/checks/build-time.ts` names. Each entry names one layer and one
+  exact path or one narrow pattern, and gives its reason. Today every entry is for the
+  `toolchain` layer:
+  - the programs it copies from LLVM's release `bin/`;
+  - the shared `libclang_rt.*.so` sanitizer runtimes on Linux;
+  - the `libclang_rt.*_osx_dynamic.dylib` runtimes on macOS.
+
+  These are LLVM's prebuilt release files, unchanged. They run only while code is built or
+  tested, never ship in an application, and do not meet the platform's flags (no CET, fortify,
+  stack protector, BIND_NOW or Control Flow Guard, depending on platform). They are guaranteed
+  instead by the release's OpenPGP signature (gpgv) and Sigstore bundle (`gh attestation
+  verify`), which the toolchain build checks before it copies them. Everything else is checked
+  in every layer, including the same paths in other layers and every toolchain file the list
+  does not name. That covers the libc++, libc++abi and libunwind archives and the C start objects
+  the toolchain layer compiles itself; their marks and stack protector are also checked member
+  by member by `checkMarks` in `src/checks/llvm.ts`. The developer decided on 2026-12-10 that
+  the check covers binaries that can ship in an application. Revisit if the toolchain is ever
+  built from source with the platform's flags.

@@ -111,6 +111,7 @@ const checkBinaries = async (
   const { built: variant, prefix, toolchain } = build;
   if (variant && toolchain) {
     const found = await checkLayerBinaries(prefix, before, {
+      layer,
       readobj: toolchain.readobj,
       variant,
     });

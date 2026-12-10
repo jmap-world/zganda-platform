@@ -3,6 +3,7 @@
 
 import { afterAll, expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { dirname, join } from "node:path/posix";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
 import type { LayerBuild } from "../src/build-steps";
 import type { LayerHook } from "../src/layers/index";
@@ -10,7 +11,6 @@ import { RefusalError } from "../src/lib";
 import { file } from "bun";
 import { finish } from "../src/build-finish";
 import { hostToolchain } from "./host-toolchain";
-import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
 
 const made = await mkdtemp(join(tmpdir(), "build-finish-test-"));
@@ -34,15 +34,18 @@ const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> 
   throw new Error("the promise resolved");
 };
 
-/** A layer build in a fresh prefix whose last hook installs one fixture as `bin/<fixture>`. */
-const buildInstalling = async (fixture: string): Promise<LayerBuild> => {
+/**
+ * A layer build in a fresh prefix whose last hook installs one fixture as `<dir>/<fixture>`, by
+ * default `bin/<fixture>`, with the platform's suffix.
+ */
+const buildInstalling = async (fixture: string, path = `bin/${fixture}`): Promise<LayerBuild> => {
   const dir = await mkdtemp(join(root, "case-"));
   const prefix = join(dir, "prefix");
-  await mkdir(join(prefix, "bin"), { recursive: true });
-  const name = `${fixture}${set.suffix}`;
+  const installed = `${path}${set.suffix}`;
+  await mkdir(dirname(join(prefix, installed)), { recursive: true });
   const hook: LayerHook = {
     beforePack: async (ctx) => {
-      await copyFile(fixtureOf(set, fixture), join(ctx.prefix, "bin", name));
+      await copyFile(fixtureOf(set, fixture), join(ctx.prefix, installed));
     },
   };
   return {
@@ -71,4 +74,30 @@ test("a hardened binary the last hook adds is accepted", async () => {
   await finish(build, "toolchain", new Map());
   const installed = file(join(build.prefix, "bin", `hardened${set.suffix}`));
   expect(await installed.exists()).toBe(true);
+});
+
+/** A tool of the toolchain layer that `BUILD_TIME_ONLY` names on every platform, with `.exe`. */
+const LISTED_TOOL = "toolchain/bin/llvm-readobj";
+
+test("a build-time-only file of the toolchain layer is not checked", async () => {
+  const [check = ""] = set.checks;
+  const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
+  await finish(build, "toolchain", new Map());
+  expect(await file(join(build.prefix, `${LISTED_TOOL}${set.suffix}`)).exists()).toBe(true);
+});
+
+test("the same path in another layer is checked", async () => {
+  const [check = ""] = set.checks;
+  const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
+  const error = await rejection(finish(build, "base", new Map()));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(String(error)).toContain(`${LISTED_TOOL}${set.suffix} (${check})`);
+});
+
+test("a binary of the toolchain layer that the list does not name is checked", async () => {
+  const [check = ""] = set.checks;
+  const build = await buildInstalling(`no-${check}`, "toolchain/bin/unlisted");
+  const error = await rejection(finish(build, "toolchain", new Map()));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(String(error)).toContain(`toolchain/bin/unlisted${set.suffix} (${check})`);
 });
