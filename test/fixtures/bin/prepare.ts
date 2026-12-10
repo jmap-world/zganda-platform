@@ -17,6 +17,7 @@ import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import process from "node:process";
+import { sdkOf } from "../../../src/host-checks";
 import { toolchainIn } from "../../../src/toolchain";
 import { write } from "bun";
 
@@ -63,7 +64,8 @@ const toolchainRoot = async (): Promise<string> => {
 };
 
 const toolchain = toolchainIn(await toolchainRoot(), platform);
-const flags = flagsFor(variant, toolchain, { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch });
+const context = { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch };
+const flags = flagsFor(variant, toolchain, Object.assign(context, await sdkOf(platform)));
 const out = join(work, "flags");
 await mkdir(out, { recursive: true });
 

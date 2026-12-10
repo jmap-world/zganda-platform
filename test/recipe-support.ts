@@ -22,7 +22,7 @@ export const TOOLCHAIN: Toolchain = {
 };
 
 export const flagsOf = (variant: Variant): FlagsView =>
-  flagsFor(variant, TOOLCHAIN, { buildRoot: "/work", epoch: EPOCH });
+  flagsFor(variant, TOOLCHAIN, { buildRoot: "/work", epoch: EPOCH, sdk: "/sdk" });
 
 /** A context of a layer built for every platform, which has no variant, flags or toolchain. */
 export const BARE: BuildContext = {

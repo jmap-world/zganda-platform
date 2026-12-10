@@ -53,6 +53,7 @@ const START_MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
 export const PLACEHOLDERS = {
   build: "{build}",
   prefix: "{prefix}",
+  sdk: "{sdk}",
 } as const;
 
 const isLinux = (platform: PlatformId): boolean => PLATFORMS[platform].os === "linux";
@@ -125,8 +126,9 @@ export interface RecordInputs {
 
 /**
  * The content of `toolchain/toolchain.json`: the LLVM version, the flags of the variant the layer
- * was built as, with `{prefix}` for the directory the layers are unpacked into and `{build}` for
- * the directory sources are built in, and what `system` records of the system it was built on.
+ * was built as, with `{prefix}` for the directory the layers are unpacked into, `{build}` for the
+ * directory sources are built in and `{sdk}` for the macOS SDK, and what `system` records of the
+ * system it was built on.
  */
 export const toolchainRecord = (
   inputs: RecordInputs,
@@ -136,6 +138,7 @@ export const toolchainRecord = (
   const flags = flagsFor(variant, toolchainOf(PLACEHOLDERS.prefix, variant.platform), {
     buildRoot: PLACEHOLDERS.build,
     epoch,
+    sdk: PLACEHOLDERS.sdk,
   });
   const shared = {
     flags: {
@@ -148,6 +151,7 @@ export const toolchainRecord = (
     placeholders: {
       [PLACEHOLDERS.build]: "the directory sources are built in, which becomes `.`",
       [PLACEHOLDERS.prefix]: "the directory the layers are unpacked into",
+      [PLACEHOLDERS.sdk]: "on macOS, the SDK `xcrun --sdk macosx --show-sdk-path` prints",
     },
     variant: variant.id,
   };

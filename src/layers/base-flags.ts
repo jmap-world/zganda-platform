@@ -73,14 +73,16 @@ export const portableToolchain = (toolchain: Toolchain, prefix: string): Toolcha
 };
 
 /**
- * Writes the variant's flags with `{prefix}` for the directory the layers are unpacked into and
- * `{build}` for the directory sources are built in, as `toolchain/toolchain.json` writes them.
+ * Writes the variant's flags with `{prefix}` for the directory the layers are unpacked into,
+ * `{build}` for the directory sources are built in and `{sdk}` for the macOS SDK, as
+ * `toolchain/toolchain.json` writes them.
  */
 export const writeFlags = async (ctx: BasePack): Promise<void> => {
   const { flags, prefix, toolchain, variant } = ctx;
   const portable = flagsFor(variant, portableToolchain(toolchain, prefix), {
     buildRoot: PLACEHOLDERS.build,
     epoch: Number(flags.env["SOURCE_DATE_EPOCH"]),
+    sdk: PLACEHOLDERS.sdk,
   });
   const path = join(prefix, FLAGS_FILE);
   await mkdir(dirname(path), { recursive: true });

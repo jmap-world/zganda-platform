@@ -15,11 +15,12 @@ const TOOLCHAIN: Toolchain = {
   root: "/opt/toolchain",
 };
 const BUILD_ROOT = "/work/build";
+const SDK = "/Applications/Xcode.app/MacOSX.sdk";
 const EPOCH = 1_765_324_800;
 const NO_VARIANTS = 0;
 
 const flagsOf = (id: string): Flags =>
-  flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+  flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
 
 const expectAll = (list: readonly string[], wanted: readonly string[]): void => {
   for (const flag of wanted) {
@@ -220,7 +221,7 @@ test("every Windows variant, debug included, compiles with the security cookie o
   const windows = VARIANTS.filter((variant) => variant.id.startsWith("windows-"));
   expect(windows.length).toBeGreaterThan(NO_VARIANTS);
   for (const variant of windows) {
-    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
     expect(flags.cflags).toContain("/GS");
     expect(flags.cflags).not.toContain("/GS-");
   }
@@ -228,7 +229,7 @@ test("every Windows variant, debug included, compiles with the security cookie o
 
 test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => {
   for (const variant of VARIANTS) {
-    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
     expect(flags.env["SOURCE_DATE_EPOCH"]).toBe(String(EPOCH));
     expect(flags.rustflags.some((flag) => flag.startsWith("-Ctarget-cpu="))).toBe(true);
   }
