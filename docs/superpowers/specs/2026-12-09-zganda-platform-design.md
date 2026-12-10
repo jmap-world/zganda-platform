@@ -1,7 +1,7 @@
 # zganda-platform: every native dependency, built from source, published nightly
 
 Design, 2026-12-09. Written from a brainstorming session with the developer; every decision in §5
-is the developer's unless marked _(builder's call)_.
+is the developer's unless marked *(builder's call)*.
 
 ## 1. Intent
 
@@ -22,8 +22,8 @@ the chain gives a complete bill of materials.
 **zganda-platform** replaces all of this. Every native dependency is built from source by GitHub
 Actions, natively on each operating system and processor, at pinned versions that Renovate moves.
 Each component is configured for what zganda needs and nothing more. Each build is published as a
-signed, content-addressed set of layers with an SBOM that meets CISA's _2026 Minimum Elements for
-a Software Bill of Materials_. zganda then stops dealing with native dependencies: it names a
+signed, content-addressed set of layers with an SBOM that meets CISA's *2026 Minimum Elements for
+a Software Bill of Materials*. zganda then stops dealing with native dependencies: it names a
 platform build by digest and links it.
 
 ## 2. Goals, non-goals, anti-goals
@@ -45,7 +45,7 @@ platform build by digest and links it.
 
 **Non-goals**
 
-- Packaging zganda for users. That is stage 67's work. The platform is a _build input_; users
+- Packaging zganda for users. That is stage 67's work. The platform is a *build input*; users
   never see it.
 - Building the compilers or Rust from source.
 - Profile-guided optimisation and BOLT in the first version (§10).
@@ -138,11 +138,11 @@ platform build by digest and links it.
 
 ### 5.1 Toolchains
 
-| Platform           | Compiler and linker                                                                                                                        | C++ library                                                                                                                                                                    | Build environment                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| macOS arm64        | LLVM's official release build, at the major version rustc uses (23 today); `ld64`. QtPdf alone is built with the pinned Xcode's AppleClang | The system's libc++                                                                                                                                                            | The runner, with a pinned Xcode version selected for its SDK                    |
-| Linux x64, arm64   | The same LLVM release; `lld`                                                                                                               | LLVM's libc++, built from the same release's source with the platform's hardening, **linked statically**                                                                       | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
-| Windows x64, arm64 | MSVC and the Windows SDK as the runner image provides them, unpinned; the versions found are recorded per build                            | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner                                                                      |
+| Platform | Compiler and linker | C++ library | Build environment |
+| --- | --- | --- | --- |
+| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64`. QtPdf alone is built with the pinned Xcode's AppleClang | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
+| Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, built from the same release's source with the platform's hardening, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
+| Windows x64, arm64 | MSVC and the Windows SDK as the runner image provides them, unpinned; the versions found are recorded per build | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner |
 
 - LLVM comes in pinned by checksum and verified against upstream's OpenPGP signature and
   Sigstore attestation, as rustup's Rust already is. Renovate moves it. A check fails if rustc's
@@ -164,12 +164,12 @@ platform build by digest and links it.
   `_MSC_FULL_VER` with the one `toolchain.json` records, and stops with a message naming both
   when they differ. The nightly after the image update rebuilds the Windows layers, and zganda's
   next platform bump brings the two back in line.
-- **On macOS, QtPdf is built with the pinned Xcode's AppleClang** _(builder's call)_. QtPdf's
+- **On macOS, QtPdf is built with the pinned Xcode's AppleClang** *(builder's call)*. QtPdf's
   build accepts no other compiler on macOS. Its archives hold ordinary objects, not LLVM 23
   bitcode, so QtPdf takes no part in cross-language LTO there.
 - Rust stays pinned in zganda, for zganda.
 - The platform pins a stable Rust of its own, for its smoke test alone. It is a separate fact,
-  moved by Renovate on the same schedule _(builder's call)_.
+  moved by Renovate on the same schedule *(builder's call)*.
 - zganda's check that rustc's LLVM is no newer than the platform's applies to its stable
   toolchain. The dated nightly that builds the fuzz targets is outside it (§9, item 8).
 
@@ -177,13 +177,13 @@ platform build by digest and links it.
 
 Fifteen variants per build:
 
-| Platform      | Release levels                                                                            | Debug       | ASan+UBSan |
-| ------------- | ----------------------------------------------------------------------------------------- | ----------- | ---------- |
-| Linux x64     | `x86-64-v2`, `x86-64-v3`                                                                  | at v2       | at v2      |
-| Linux arm64   | `armv8-a`, `armv8.2-a`                                                                    | at armv8.0  | at armv8.0 |
-| Windows x64   | `x86-64-v2`, `x86-64-v3`                                                                  | at v2       | —          |
-| Windows arm64 | `armv8.2-a` only (Windows 11 24H2 needs ARMv8.1; every supported Windows ARM CPU is 8.2+) | at armv8.2  | —          |
-| macOS arm64   | `apple-m1`                                                                                | at apple-m1 | —          |
+| Platform | Release levels | Debug | ASan+UBSan |
+| --- | --- | --- | --- |
+| Linux x64 | `x86-64-v2`, `x86-64-v3` | at v2 | at v2 |
+| Linux arm64 | `armv8-a`, `armv8.2-a` | at armv8.0 | at armv8.0 |
+| Windows x64 | `x86-64-v2`, `x86-64-v3` | at v2 | — |
+| Windows arm64 | `armv8.2-a` only (Windows 11 24H2 needs ARMv8.1; every supported Windows ARM CPU is 8.2+) | at armv8.2 | — |
+| macOS arm64 | `apple-m1` | at apple-m1 | — |
 
 - **CPU levels.** The levels CI cannot run were dropped by the developer: `x86-64-v4` (AVX-512
   only on some x64 runners), Armv9.2-A and apple-m4 (no runner has those CPUs). The tools Qt runs
@@ -216,7 +216,7 @@ Fifteen variants per build:
   - Control-flow protection: `-fcf-protection=full` on x64, `-mbranch-protection=standard` on
     arm64.
   - The C++ library's fast bounds checks: `_LIBCPP_HARDENING_MODE=fast`, and MSVC's equivalent
-    where it exists _(builder's call to name it)_.
+    where it exists *(builder's call to name it)*.
   - Every published binary is checked for these before publishing (ELF, Mach-O and PE checks, in
     the spirit of divbast's `check-elf.sh`).
 - **Oldest systems supported:**
@@ -295,7 +295,7 @@ Fifteen variants per build:
   theme on Linux. All are static, with the patch set of §5.3.
 - **Two KDE back ends are loadable modules upstream:** KWindowSystem's Wayland back end and
   `KIconEnginePlugin`. A static build would lose them, and with them Wayland window activation and
-  KDE's icon theming. The platform's patches port both to static Qt plugins _(builder's call)_.
+  KDE's icon theming. The platform's patches port both to static Qt plugins *(builder's call)*.
 - **Sonnet:** Hunspell on Linux, and the system's spell checker on macOS and Windows.
 - **Translations:** KDE's and Qt's own catalogues are built in every language they ship. This
   ends `KF_SKIP_PO_PROCESSING`.
@@ -356,14 +356,14 @@ dictionaries.
   - **COSMIC.**
 
   Distribution Qt plugins cannot be loaded into our Qt, so every integration is built in, each
-  the established way for its desktop _(builder's call, from the developer's direction that this
-  part be done well before it can be tested live)_:
+  the established way for its desktop *(builder's call, from the developer's direction that this
+  part be done well before it can be tested live)*:
 
-  | Concern                                        | Plasma                                | GNOME                                                              | COSMIC and the tiling compositors                      |
-  | ---------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------ |
-  | Platform theme (palette, fonts, dark or light) | plasma-integration's KDE theme        | Qt's built-in GNOME theme, which reads the portal's `color-scheme` | Qt's `xdgdesktopportal` theme                          |
-  | File dialogs                                   | the portal (KDE's backend)            | the portal (GNOME's backend)                                       | the portal (the desktop's backend)                     |
-  | Window decorations                             | server-side, through `xdg-decoration` | client-side, qtwayland's `adwaita` plugin                          | server-side where offered, else qtwayland's `bradient` |
+  | Concern | Plasma | GNOME | COSMIC and the tiling compositors |
+  | --- | --- | --- | --- |
+  | Platform theme (palette, fonts, dark or light) | plasma-integration's KDE theme | Qt's built-in GNOME theme, which reads the portal's `color-scheme` | Qt's `xdgdesktopportal` theme |
+  | File dialogs | the portal (KDE's backend) | the portal (GNOME's backend) | the portal (the desktop's backend) |
+  | Window decorations | server-side, through `xdg-decoration` | client-side, qtwayland's `adwaita` plugin | server-side where offered, else qtwayland's `bradient` |
 
   On every desktop:
   - Input methods use Wayland's `text-input-v3`, Qt's built-in IBus support, and Fcitx 5's Qt
@@ -466,7 +466,7 @@ zganda's Renovate then opens the bump pull request.
   gap is fixed. Ordinary failures (a flaky build, a failing test, a bad bump) still stop the whole
   set.
 
-**Reproducibility measures** _(builder's call on the full list)_:
+**Reproducibility measures** *(builder's call on the full list)*:
 
 - `SOURCE_DATE_EPOCH` and `-ffile-prefix-map`;
 - deterministic archives: `ar D`, `ZERO_AR_DATE`, and `/Brepro` with deterministic PDB paths on
@@ -564,7 +564,7 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
   - Run zganda's Linux CI gate and release builds inside the platform's pinned `ubuntu:24.04`
     container, whose digest the toolchain layer records. What zganda links on Linux then matches
     what the platform was built against, and the glibc 2.39 floor holds. A Debug build on a
-    developer's newer distribution may run outside it _(builder's call)_.
+    developer's newer distribution may run outside it *(builder's call)*.
   - Verify §5.5 on live sessions (rule 16): Plasma, GNOME, a tiling compositor and COSMIC, input
     methods through text-input, and Windows. This is the one point where the developer runs live
     checks; the platform itself ships on its automated smoke tests.
@@ -580,7 +580,7 @@ Only the platform moves early.
 
 ## 7. What is decided and by whom
 
-All of §5 is the developer's, except where marked _(builder's call)_. The builder's calls, for the
+All of §5 is the developer's, except where marked *(builder's call)*. The builder's calls, for the
 developer to check while reading:
 
 - where zganda's Linux builds link (§5.10);
@@ -631,7 +631,7 @@ follows from it.
    platform's LLVM, so the ASan variants use the platform's LLVM. Should a nightly on a newer
    LLVM major ever refuse it, the ASan variants are built with the LLVM major of the nightly that
    zganda's fuzzers pin, read from zganda by the platform's workflow rather than pinned a second
-   time _(builder's call)_.
+   time *(builder's call)*.
 
 ## 10. Later
 
