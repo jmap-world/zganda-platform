@@ -10,6 +10,7 @@ on:
     branches: [work/milestone-1]
     paths:
       - "test/fixtures/bin/**"
+      - "src/crt.ts"
       - ".github/workflows/fixtures.yml"
 
 permissions: {}
