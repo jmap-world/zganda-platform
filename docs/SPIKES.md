@@ -27,7 +27,7 @@ The repository uses SHA-256 object names; short names below are their first seve
 | `spike/kde` | `caaee8007e61b8ffee628d87b8a328f7a385cb24821710f4d2f9f711fe8340f4` | `spikes/kde/workflows/spike-kde.yml` | `spikes/kde/` (`qt.sh`, `kde.sh`, `hello.sh`, `crt.sh`, `tools.sh`, `lib.sh`, `sources.txt`, `patches/`, `hello/`, `crt/`, `cmake/find-installed.cmake`, `config-deps.py`) | item 1, `WINDOWS_CRT` |
 | `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
 | `spike/build-probe` | `17c3080f08ded2477ca8325b7d292d547d2fe0eef77177199ec5df31439a7885` | `spikes/build-probe/workflows/spike-build-probe.yml` | `spikes/build-probe/` (`closures.sh`, `lists.ts`, `cmp.ts`) | the build workflow's container |
-| `spike/tools-windows` | `45606954b92115ad7770d5265b970f74e73b55ae964f8ad8b2637625b3154132` | `spikes/tools-windows/workflows/spike-tools.yml` | the work branch's `src/tools.ts` and `src/tool-installs.ts`, as of that commit | the build workflow's container (the `[[tool]]` installs on Windows) |
+| `spike/tools-windows` | `951002947aa36e67d848ecd68f2a870458e0dedf96d4481c63f3486e8d9b7d7a` | `spikes/tools-windows/workflows/spike-tools.yml` | the work branch's `src/tools.ts` and `src/tool-installs.ts` at that commit, byte-identical to the files the spike ran (the spike's own last commit is not reachable from any branch) | the build workflow's container (the `[[tool]]` installs on Windows) |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 

@@ -267,6 +267,7 @@ const windowsFlags = (input: Input): Flags => {
   ];
   return {
     cflags,
+    // CMake's default C++ flags hold `/EHsc`, which a project's own flags replace.
     cxxflags: [...cflags, "/EHsc", "/D_MSVC_STL_HARDENING=1"],
     env: toolEnv(input),
     ldflags: [
