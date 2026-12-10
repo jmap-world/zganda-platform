@@ -21,6 +21,7 @@ const toolchain = await hostToolchain();
 const PINS = await readPins("pins", { forBuild: true });
 /** The toolchain layer's components: LLVM's release, which its build-time-only files come from. */
 const LLVM = PINS.filter((component) => component.build === "llvm-release");
+const GETTEXT = PINS.filter((component) => component.name === "gettext");
 const TOOLCHAIN_LAYER = { components: LLVM, name: "toolchain" } as const;
 const EPOCH = 0;
 const JOBS = 1;
@@ -106,3 +107,15 @@ test("a binary of the toolchain layer that the list does not name is checked", a
   expect(error).toBeInstanceOf(RefusalError);
   expect(String(error)).toContain(`toolchain/bin/unlisted${set.suffix} (${check})`);
 });
+
+// Only the gettext programs of a macOS build are listed, and none is installed here.
+test.skipIf(set.variant.platform !== "macos-arm64")(
+  "a layer build that holds no binary an exception names is refused, naming the exception",
+  async () => {
+    const build = await buildInstalling("hardened");
+    const error = await rejection(finish(build, { components: GETTEXT, name: "base" }, new Map()));
+    expect(error).toBeInstanceOf(RefusalError);
+    expect(String(error)).toContain("compiled-path exceptions");
+    expect(String(error)).toContain("bin/msgfmt");
+  },
+);
