@@ -164,10 +164,13 @@ test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime",
     "/guard:cf",
     "/Brepro",
     "/MT",
+    "/experimental:deterministic",
     `/pathmap:${BUILD_ROOT}=.`,
+    "/DWIN32",
+    "/D_WINDOWS",
   ]);
-  expectAll(flags.cxxflags, ["/D_MSVC_STL_HARDENING=1"]);
-  expectNone(flags.cflags, ["/D_MSVC_STL_HARDENING=1"]);
+  expectAll(flags.cxxflags, ["/D_MSVC_STL_HARDENING=1", "/EHsc", "/DWIN32", "/D_WINDOWS"]);
+  expectNone(flags.cflags, ["/D_MSVC_STL_HARDENING=1", "/EHsc"]);
   expectAll(flags.ldflags, [
     "/LTCG",
     "/DYNAMICBASE",
