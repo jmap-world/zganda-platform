@@ -6,6 +6,7 @@ import type { LayerName } from "../pins";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { linkedFormatOf } from "./binary-format";
+import process from "node:process";
 import { walkTree } from "../tree";
 
 /**
@@ -79,4 +80,5 @@ export const refuseFortified = (layer: LayerName, found: readonly Fortified[]): 
       `layer \`${layer}\` holds code compiled with _FORTIFY_SOURCE, which AddressSanitizer does not check: ${named}`,
     );
   }
+  process.stdout.write(`checked: layer \`${layer}\` holds no code compiled with _FORTIFY_SOURCE\n`);
 };

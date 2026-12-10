@@ -3,17 +3,18 @@
 
 import { type BuildPath, LIBTOOL_ARCHIVE, findBuildPaths } from "./checks/relocatable";
 import type { Component, LayerName } from "./pins";
+import { type ExceptionScope, splitByExceptions } from "./checks/compiled-path-exceptions";
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
 import { RefusalError, eachInOrder } from "./lib";
 import { addedBinaries, checkLayerBinaries } from "./checks/layer-binaries";
 import { findFortified, refuseFortified } from "./checks/fortified";
 import { realpath, rm } from "node:fs/promises";
 import type { Finding } from "./checks/hardening";
+import { PLATFORMS } from "./platform";
 import type { PackContext } from "./layers/index";
 import { findCompiledPaths } from "./checks/compiled-paths";
 import { join } from "node:path/posix";
 import process from "node:process";
-import { splitByExceptions } from "./checks/compiled-path-exceptions";
 import { uncheckedPaths } from "./checks/build-time";
 import { walkTree } from "./tree";
 
@@ -24,7 +25,9 @@ const LETTER_END = 1;
 const BACKSLASH = "\\";
 const DOUBLED = 2;
 
-/** Deletes the libtool archives the build added: they hold absolute paths and nothing needs them. */
+/**
+ * Deletes the libtool archives the build added: they hold absolute paths and nothing needs them.
+ */
 const deleteLibtoolArchives = async (
   prefix: string,
   before: Readonly<Map<string, string>>,
@@ -112,16 +115,20 @@ export interface FinishedLayer {
 
 /**
  * Refuses the strings of binaries that name a path of this machine, but for those the exceptions
- * list, which it names so that the log shows them.
+ * list, which it names so that the log shows them. An exception that covers none of them is
+ * refused too, so that the list does not outlive the binaries it was written for.
  */
-const refuseCompiledPaths = (
-  layer: LayerName,
-  prefix: string,
-  found: readonly BuildPath[],
-): void => {
-  const { refused, tolerated } = splitByExceptions(found, { layer, prefix });
+const refuseCompiledPaths = (scope: ExceptionScope, found: readonly BuildPath[]): void => {
+  const { layer } = scope;
+  const { refused, tolerated, unused } = splitByExceptions(found, scope);
   for (const { file, needle } of tolerated) {
     process.stdout.write(`tolerated: ${file} holds ${needle}, which it relocates at run time\n`);
+  }
+  if (unused.length > NONE) {
+    const named = unused.map((entry) => `${entry.text} in ${entry.files.join(", ")}`).join("; ");
+    throw new RefusalError(
+      `layer \`${layer}\` built for ${scope.os} holds no binary that matches these compiled-path exceptions: ${named}; remove them from COMPILED_PATH_EXCEPTIONS`,
+    );
   }
   refuseBuildPaths(layer, refused);
 };
@@ -162,12 +169,16 @@ const checkBinaries = async (
     const { readobj } = toolchain;
     const ours = await oursOf(build, layer, scan);
     const { needles } = scan;
+    refuseFindings(layer.name, await checkLayerBinaries(prefix, ours, { readobj, variant }));
     refuseCompiledPaths(
-      layer.name,
-      prefix,
+      {
+        components: layer.components.map((component) => component.name),
+        layer: layer.name,
+        os: PLATFORMS[variant.platform].os,
+        prefix,
+      },
       await findCompiledPaths(prefix, ours, { needles, readobj }),
     );
-    refuseFindings(layer.name, await checkLayerBinaries(prefix, ours, { readobj, variant }));
     if (variant.kind === "asan") {
       refuseFortified(layer.name, await findFortified(prefix, scan.before, toolchain.nm));
     }
