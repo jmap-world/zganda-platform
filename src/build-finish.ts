@@ -5,11 +5,12 @@ import { type BuildPath, LIBTOOL_ARCHIVE, findBuildPaths } from "./checks/reloca
 import type { Component, LayerName } from "./pins";
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
 import { RefusalError, eachInOrder } from "./lib";
+import { addedBinaries, checkLayerBinaries } from "./checks/layer-binaries";
 import { findFortified, refuseFortified } from "./checks/fortified";
 import { realpath, rm } from "node:fs/promises";
 import type { Finding } from "./checks/hardening";
 import type { PackContext } from "./layers/index";
-import { checkLayerBinaries } from "./checks/layer-binaries";
+import { findCompiledPaths } from "./checks/compiled-paths";
 import { join } from "node:path/posix";
 import { uncheckedPaths } from "./checks/build-time";
 import { walkTree } from "./tree";
@@ -107,26 +108,46 @@ export interface FinishedLayer {
   readonly components: readonly Component[];
 }
 
+/** What the checks of a layer's binaries are given. */
+interface Scan {
+  readonly before: Readonly<Map<string, string>>;
+  readonly needles: readonly string[];
+}
+
 /**
- * Refuses an executable or shared library the build added that lacks a hardening property of its
- * variant, and in an AddressSanitizer variant any archive or binary with fortified code. A layer
- * of every platform compiles nothing and has none to check.
+ * The executables and shared libraries the layer added, without its build-time-only files, which
+ * come built from elsewhere.
+ */
+const oursOf = async (build: LayerBuild, layer: FinishedLayer, scan: Scan): Promise<string[]> => {
+  const { built: variant, prefix } = build;
+  if (!variant) {
+    return [];
+  }
+  const unchecked = uncheckedPaths(layer.name, variant.platform, layer.components);
+  const binaries = await addedBinaries(prefix, scan.before);
+  return binaries.filter((path) => !unchecked.includes(path));
+};
+
+/**
+ * Refuses an executable or shared library the build added that holds a path of this machine
+ * outside its debug information or lacks a hardening property of its variant, and in an
+ * AddressSanitizer variant any archive or binary with fortified code. A layer of every platform
+ * compiles nothing and has none to check.
  */
 const checkBinaries = async (
   build: LayerBuild,
   layer: FinishedLayer,
-  before: Readonly<Map<string, string>>,
+  scan: Scan,
 ): Promise<void> => {
   const { built: variant, prefix, toolchain } = build;
   if (variant && toolchain) {
-    const found = await checkLayerBinaries(prefix, before, {
-      readobj: toolchain.readobj,
-      unchecked: uncheckedPaths(layer.name, variant.platform, layer.components),
-      variant,
-    });
-    refuseFindings(layer.name, found);
+    const { readobj } = toolchain;
+    const ours = await oursOf(build, layer, scan);
+    const { needles } = scan;
+    refuseBuildPaths(layer.name, await findCompiledPaths(prefix, ours, { needles, readobj }));
+    refuseFindings(layer.name, await checkLayerBinaries(prefix, ours, { readobj, variant }));
     if (variant.kind === "asan") {
-      refuseFortified(layer.name, await findFortified(prefix, before, toolchain.nm));
+      refuseFortified(layer.name, await findFortified(prefix, scan.before, toolchain.nm));
     }
   }
 };
@@ -168,5 +189,5 @@ export const finish = async (
     await beforePack(packContextOf(build));
   }
   refuseBuildPaths(layer.name, await findBuildPaths(prefix, needles, before));
-  await checkBinaries(build, layer, before);
+  await checkBinaries(build, layer, { before, needles });
 };
