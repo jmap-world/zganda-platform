@@ -24,10 +24,15 @@ $cflags = @(Get-Content (Join-Path $FlagsDir 'cflags.txt'))
 $ldflags = @(Get-Content (Join-Path $FlagsDir 'ldflags.txt'))
 $variant = (Get-Content (Join-Path $FlagsDir 'variant.txt')).Trim()
 
-# Each removal: the check, the flag left out of the compile and link flags, and the link flag
-# added in its place. CET shadow stacks exist on x64 only.
-$removals = @(
-  @{ Check = 'dynamic-base'; Left = '/DYNAMICBASE'; Compile = @(); Link = @('/DYNAMICBASE:NO') },
+# Each removal: the check, the flag left out of the compile and link flags, and the flag added in
+# its place. CET shadow stacks exist on x64 only. link.exe refuses `/DYNAMICBASE:NO` for arm64,
+# so that fixture is made below by clearing the flag in the hardened one.
+$arm64 = $variant.StartsWith('windows-arm64-')
+$removals = @()
+if (-not $arm64) {
+  $removals += @{ Check = 'dynamic-base'; Left = '/DYNAMICBASE'; Compile = @(); Link = @('/DYNAMICBASE:NO') }
+}
+$removals += @(
   @{ Check = 'high-entropy-va'; Left = '/HIGHENTROPYVA'; Compile = @(); Link = @('/HIGHENTROPYVA:NO') },
   @{ Check = 'nx-compat'; Left = ''; Compile = @(); Link = @('/NXCOMPAT:NO') },
   @{ Check = 'guard-cf'; Left = '/guard:cf'; Compile = @(); Link = @() },
@@ -76,6 +81,17 @@ foreach ($removal in $removals) {
     throw "the variant's flags hold no $($removal.Left), which the $($removal.Check) check looks for"
   }
   Build-Fixture "no-$($removal.Check)" ($keptC + $removal.Compile) ($keptLd + $removal.Link)
+}
+
+# IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE is bit 0x40 of the 16-bit DllCharacteristics field, 70
+# bytes into the optional header, which follows the 4-byte signature and the 20-byte file header
+# at the offset the DOS header holds at 0x3C.
+if ($arm64) {
+  $bytes = [IO.File]::ReadAllBytes((Join-Path $Out 'hardened.exe'))
+  $at = [BitConverter]::ToInt32($bytes, 0x3C) + 4 + 20 + 70
+  $bytes[$at] = $bytes[$at] -band 0xBF
+  [IO.File]::WriteAllBytes((Join-Path $Out 'no-dynamic-base.exe'), $bytes)
+  Add-Content -Path $record -Value "no-dynamic-base: the hardened fixture with DYNAMIC_BASE (0x40) cleared in DllCharacteristics`n"
 }
 
 Remove-Item -Recurse -Force $objects
