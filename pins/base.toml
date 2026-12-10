@@ -66,6 +66,8 @@ options = [
   "-DXZ_NLS=OFF",
   "-DBUILD_TESTING=OFF",
 ]
+# CMake refuses an AddressSanitizer build that would sandbox xz's programs with Landlock, even with
+# every program off; only those programs use the sandbox, so turning it off loses nothing.
 options_asan = ["-DXZ_SANDBOX=no"]
 
 [[component]]
@@ -447,6 +449,8 @@ producer = "The libsndfile authors"
 license = "LGPL-2.1-or-later"
 purl = "pkg:github/libsndfile/libsndfile@{version}"
 build = "cmake"
+# CMakeLists.txt asks for CMake 3.1, and CMake 4 refuses a project that asks for less than 3.5
+# unless told which policies to take: those of 3.5, the oldest it still has.
 options = [
   "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
   "-DBUILD_PROGRAMS=OFF",
@@ -538,6 +542,8 @@ producer = "Xiph.Org Foundation"
 license = "BSD-3-Clause"
 purl = "pkg:github/xiph/vorbis@v{version}"
 build = "cmake"
+# CMakeLists.txt asks for CMake 2.8.12, and CMake 4 refuses a project that asks for less than 3.5
+# unless told which policies to take: those of 3.5, the oldest it still has.
 options = ["-DCMAKE_POLICY_VERSION_MINIMUM=3.5"]
 platforms = ["linux-x64", "linux-arm64"]
 
@@ -618,9 +624,11 @@ producer = "The GNU Project"
 license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
 purl = "pkg:generic/gettext@{version}"
 build = "autotools"
-# libintl is built from gettext's own sources, which NLS turned off would leave out.
+# libintl is built from gettext's own sources, which NLS turned off would leave out. Relocatable,
+# msgfmt and msgmerge find their data from where they are, not from the build's prefix.
 options = [
   "--with-included-libintl",
+  "--enable-relocatable",
   "--disable-java",
   "--disable-csharp",
   "--disable-d",
@@ -664,6 +672,7 @@ build = "autotools"
 directory = "gettext-runtime"
 options = [
   "--with-included-libintl",
+  "--enable-relocatable",
   "--disable-java",
   "--disable-csharp",
   "--disable-d",
