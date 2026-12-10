@@ -218,7 +218,8 @@ Fifteen variants per build:
   - The C++ library's fast bounds checks: `_LIBCPP_HARDENING_MODE=fast`, and MSVC's equivalent
     where it exists *(builder's call to name it)*.
   - Every published binary is checked for these before publishing (ELF, Mach-O and PE checks, in
-    the spirit of divbast's `check-elf.sh`).
+    the spirit of divbast's `check-elf.sh`). `/GS` alone is checked in the flags, not in the
+    binary: the static C runtime brings its own security cookie, so `/GS-` leaves no mark.
 - **Oldest systems supported:**
   - Linux: glibc 2.39 (Ubuntu 24.04, Debian 13, RHEL 10 and newer).
   - macOS: 15 (`MACOSX_DEPLOYMENT_TARGET=15.0`).

@@ -29,7 +29,8 @@ export interface FixtureSet {
 }
 
 const ELF = ["bind-now", "fortify", "nx-stack", "pie", "relro", "stack-protector"];
-const PE = ["dynamic-base", "gs", "guard-cf", "high-entropy-va", "nx-compat"];
+// The PE sets of the published fixtures may also hold no-gs.exe, which no check reads.
+const PE = ["dynamic-base", "guard-cf", "high-entropy-va", "nx-compat"];
 
 export const FIXTURE_SETS: readonly FixtureSet[] = [
   {

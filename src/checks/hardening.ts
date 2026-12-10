@@ -31,19 +31,12 @@ const OPTIONS: Readonly<Record<BinaryFormat, readonly string[]>> = {
     "--dyn-syms",
   ],
   macho: ["--file-headers", "--needed-libs", "--symbols"],
-  pe: [
-    "--file-headers",
-    "--needed-libs",
-    "--coff-imports",
-    "--coff-load-config",
-    "--coff-debug-directory",
-  ],
+  pe: ["--file-headers", "--needed-libs", "--coff-imports", "--coff-debug-directory"],
 };
 
 const DYNAMIC_ENTRY = /^0x[0-9A-Fa-f]+\s+(?<tag>\S+)\s+(?<value>.*)$/u;
 const SYMBOL_NAME = /^(?<name>[^@\s]+)/u;
 const CHECKED_CALL = /^__\w+_chk$/u;
-const NO_ADDRESS = /^0x0*$/u;
 const WORDS = /[\s,]+/u;
 const NONE = 0;
 
@@ -157,12 +150,6 @@ const peCharacteristic =
   ({ tree }) =>
     items(tree).some((flag) => flag.startsWith(`${name} `));
 
-/** The security cookie of `/GS`: the load configuration names its address. */
-const peSecurityCookie: Check = ({ tree }) =>
-  allNamed(tree, "LoadConfig")
-    .flatMap((config) => allNamed(config, "SecurityCookie"))
-    .some((cookie) => !NO_ADDRESS.test(cookie.value));
-
 const ELF_CHECKS: Readonly<Record<string, Check>> = {
   "bind-now": elfBindNow,
   fortify: elfFortify,
@@ -174,7 +161,6 @@ const ELF_CHECKS: Readonly<Record<string, Check>> = {
 
 const PE_CHECKS: Readonly<Record<string, Check>> = {
   "dynamic-base": peCharacteristic("IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE"),
-  gs: peSecurityCookie,
   "guard-cf": peCharacteristic("IMAGE_DLL_CHARACTERISTICS_GUARD_CF"),
   "high-entropy-va": peCharacteristic("IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA"),
   "nx-compat": peCharacteristic("IMAGE_DLL_CHARACTERISTICS_NX_COMPAT"),
@@ -223,8 +209,9 @@ const checksFor = (format: BinaryFormat, variant: Variant): Readonly<Record<stri
  *   `__stack_chk_fail`), `fortify`, and on x64 `cet` (IBT and SHSTK, from the GNU property
  *   note).
  * - Mach-O: `pie` and `stack-protector`.
- * - PE: `dynamic-base`, `high-entropy-va`, `nx-compat`, `guard-cf`, `gs` (a load configuration
- *   with a security cookie), and `cet-compat` on x64.
+ * - PE: `dynamic-base`, `high-entropy-va`, `nx-compat`, `guard-cf`, and `cet-compat` on x64.
+ *   There is no check for `/GS`: the static C runtime brings its own security cookie into every
+ *   program, so a binary compiled with `/GS-` looks the same as one compiled with `/GS`.
  */
 export const checkHardening = async (
   file: string,
