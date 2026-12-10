@@ -361,8 +361,21 @@ producer = "The OpenSSL Project"
 license = "Apache-2.0"
 purl = "pkg:github/openssl/openssl@openssl-{version}"
 build = "openssl"
-options = ["no-shared", "no-module", "no-apps", "no-tests", "no-docs", "--openssldir=/etc/ssl"]
+options = [
+  "no-shared",
+  "no-module",
+  "no-dso",
+  "no-apps",
+  "no-tests",
+  "no-docs",
+  "--openssldir=/etc/ssl",
+]
 platforms = ["linux-x64", "linux-arm64"]
+# No module directory and no compiler command line compiled into libcrypto: both would name the
+# build machine's directories.
+patches = [
+  { file = "patches/openssl/0001-compile-in-no-build-machine-paths.patch", sha256 = "f6db082aefdc37d49cad59f6a6adcad1a700081079d89462d7b324677d1e105e" },
+]
 
 [[component]]
 name = "libcups"
@@ -403,6 +416,7 @@ patches = [
   { file = "patches/libcups/0001-fix-destination-enumeration-without-dns-sd.patch", sha256 = "77d6a3f954abf3ec1777537ad22306d0c78844836fa648b0599bdbb962fcddb1" },
   { file = "patches/libcups/0002-install-no-message-catalogues-with-the-library.patch", sha256 = "253125654ff8943046c32feb071328ce5f1f68deeb8ddcddb9d75b1ad6b18904" },
   { file = "patches/libcups/0003-name-the-system-libraries-for-static-linking.patch", sha256 = "74897d38c78a46db6b54c40941b3d6018037f6b0ccde614494968f77b0bfc917" },
+  { file = "patches/libcups/0004-name-the-openssl-libraries-for-static-linking.patch", sha256 = "b4e52bf3e4190c74fb9e510c3489027ac7ea2ffed35420895ebcfcc1f99ec571" },
 ]
 
 [[component]]

@@ -1,0 +1,29 @@
+diff --git a/Configurations/unix-Makefile.tmpl b/Configurations/unix-Makefile.tmpl
+index e10d424..d4d0810 100644
+--- a/Configurations/unix-Makefile.tmpl
++++ b/Configurations/unix-Makefile.tmpl
+@@ -387,7 +387,8 @@ LIBDIR={- our $libdir = $config{libdir};
+ # $(libdir) is chosen to be compatible with the GNU coding standards
+ libdir={- file_name_is_absolute($libdir)
+           ? $libdir : '$(INSTALLTOP)/$(LIBDIR)' -}
+-MODULESDIR=$(libdir)/ossl-modules
++# Without modules there is no directory to load them from, and none is compiled in.
++MODULESDIR={- $disabled{module} ? "" : '$(libdir)/ossl-modules' -}
+ 
+ # Convenience variable for those who want to set the rpath in shared
+ # libraries and applications
+diff --git a/util/mkbuildinf.pl b/util/mkbuildinf.pl
+index 799ed3c..702feca 100755
+--- a/util/mkbuildinf.pl
++++ b/util/mkbuildinf.pl
+@@ -12,7 +12,9 @@ use warnings;
+ my $platform = pop @ARGV;
+ my $cflags = join(' ', @ARGV);
+ $cflags =~ s(\\)(\\\\)g;
+-$cflags = "compiler: $cflags";
++# The compiler's command line names the directories of the build machine, which do not belong
++# in the library: OpenSSL_version(OPENSSL_CFLAGS) reports that it is not recorded.
++$cflags = "compiler: information not available";
+ 
+ # Use the value of the envvar SOURCE_DATE_EPOCH, even if it's
+ # zero or the empty string.

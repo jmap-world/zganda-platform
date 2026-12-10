@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { FLAGS_FILE, baseHook, portableToolchain } from "../src/layers/base";
+import { FLAGS_FILE, portableToolchain } from "../src/layers/base-flags";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dirname, join } from "node:path/posix";
 import { expectRefusal, sumOf } from "./pins-support";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { ALPHA } from "./component-fixture";
 import type { BuildContext } from "../src/recipes";
 import type { Component } from "../src/pins";
 import type { LayerHook } from "../src/layers/index";
 import type { Toolchain } from "../src/flags";
+import { baseHook } from "../src/layers/base";
 import { file } from "bun";
 import { tmpdir } from "node:os";
 
@@ -59,6 +60,16 @@ const exists = async (path: string): Promise<boolean> => {
   return found;
 };
 
+/** Whether a directory is left in the prefix, empty or not. */
+const isDirectory = async (path: string): Promise<boolean> => {
+  try {
+    const found = await stat(join(prefix, path));
+    return found.isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 /** What a package installs at `path`: a pkg-config file naming the prefix, or an empty file. */
 const installedText = (path: string): string => {
   if (path.endsWith(".pc")) {
@@ -93,6 +104,14 @@ const packed = async (hook: LayerHook): Promise<void> => {
   await hook.beforePack({ flags: flagsOf(LINUX), prefix, toolchain: TOOLCHAIN, variant: LINUX });
 };
 
+/** Which of the paths are left in the prefix, as files or directories. */
+const leftOf = async (paths: readonly string[]): Promise<string[]> => {
+  const left = await Promise.all(
+    paths.map(async (path) => (await exists(path)) || (await isDirectory(path))),
+  );
+  return paths.filter((_path, index) => left[index] === true);
+};
+
 test("a component with kept files keeps only those; another loses what no component ships", async () => {
   const hook = baseHook();
   await build(hook, "libcanberra", [
@@ -103,12 +122,9 @@ test("a component with kept files keeps only those; another loses what no compon
     "share/doc/libcanberra/README",
   ]);
   await build(hook, "zlib", ["include/zlib.h", "lib/libz.a", "share/man/man3/zlib.3"]);
-  expect(await exists("include/canberra.h")).toBe(true);
-  expect(await exists("lib/pkgconfig/libcanberra.pc")).toBe(true);
-  expect(await exists("bin/canberra-boot")).toBe(false);
-  expect(await exists("share/doc/libcanberra/README")).toBe(false);
-  expect(await exists("lib/libz.a")).toBe(true);
-  expect(await exists("share/man/man3/zlib.3")).toBe(false);
+  const kept = ["include/canberra.h", "lib/pkgconfig/libcanberra.pc", "lib/libz.a"];
+  const gone = ["bin", "share/doc/libcanberra", "share/man"];
+  expect(await leftOf([...kept, ...gone])).toEqual(kept);
 });
 
 test("a component that does not install a file it is kept for stops the build", async () => {
@@ -130,6 +146,37 @@ test("packing drops the build-only packages, relocates package files and writes 
   const flags = await file(join(prefix, FLAGS_FILE)).text();
   expect(flags).not.toContain(prefix);
   expect(flags).toContain("{build}");
+});
+
+const OPENSSL_INSTALLED = [
+  "include/openssl/ssl.h",
+  "lib/cmake/OpenSSL/OpenSSLConfig.cmake",
+  "lib/libcrypto.a",
+  "lib/libssl.a",
+  "lib/pkgconfig/libcrypto.pc",
+  "lib/pkgconfig/libssl.pc",
+  "lib/pkgconfig/openssl.pc",
+];
+
+test("OpenSSL keeps its headers and pkg-config files for libcups, and no CMake files", async () => {
+  await build(baseHook(), "openssl", OPENSSL_INSTALLED);
+  const built = [
+    "include/openssl/ssl.h",
+    "lib/libcrypto.a",
+    "lib/libssl.a",
+    "lib/pkgconfig/openssl.pc",
+  ];
+  expect(await leftOf([...built, "lib/cmake"])).toEqual(built);
+});
+
+test("OpenSSL packs only its archives, so that Qt's FindOpenSSL finds none in the prefix", async () => {
+  const hook = baseHook();
+  await build(hook, "openssl", OPENSSL_INSTALLED);
+  await packed(hook);
+  const archives = ["lib/libcrypto.a", "lib/libssl.a"];
+  expect(await leftOf([...archives, "include/openssl", "lib/pkgconfig", "lib/cmake"])).toEqual(
+    archives,
+  );
 });
 
 test("each build of the layer starts with nothing recorded", async () => {

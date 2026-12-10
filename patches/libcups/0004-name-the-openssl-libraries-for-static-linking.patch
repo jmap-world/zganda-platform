@@ -1,0 +1,26 @@
+diff --git a/config-scripts/cups-tls.m4 b/config-scripts/cups-tls.m4
+index 97c6fa2..1596542 100644
+--- a/config-scripts/cups-tls.m4
++++ b/config-scripts/cups-tls.m4
+@@ -32,7 +32,7 @@ AS_IF([test $with_tls = yes -o $with_tls = openssl], [
+ 	    with_tls="openssl"
+ 	    TLSLIBS="$($PKGCONFIG --libs openssl)"
+ 	    TLSFLAGS="$($PKGCONFIG --cflags openssl)"
+-	    PKGCONFIG_REQUIRES="$PKGCONFIG_REQUIRES openssl"
++	    PKGCONFIG_LIBS_STATIC="$PKGCONFIG_LIBS_STATIC $TLSLIBS -Wl,--exclude-libs,libssl.a:libcrypto.a"
+ 	    AC_DEFINE([HAVE_TLS], [1], [Do we support TLS?])
+ 	    AC_DEFINE([HAVE_OPENSSL], [1], [Do we have the OpenSSL library?])
+ 	], [
+diff --git a/configure b/configure
+index 6d9065a..160635a 100755
+--- a/configure
++++ b/configure
+@@ -9734,7 +9734,7 @@ printf "%s\n" "yes" >&6; }
+ 	    with_tls="openssl"
+ 	    TLSLIBS="$($PKGCONFIG --libs openssl)"
+ 	    TLSFLAGS="$($PKGCONFIG --cflags openssl)"
+-	    PKGCONFIG_REQUIRES="$PKGCONFIG_REQUIRES openssl"
++	    PKGCONFIG_LIBS_STATIC="$PKGCONFIG_LIBS_STATIC $TLSLIBS -Wl,--exclude-libs,libssl.a:libcrypto.a"
+ 
+ printf "%s\n" "#define HAVE_TLS 1" >>confdefs.h
+ 
