@@ -10,13 +10,13 @@ import {
   tripleOf,
 } from "../recipes/llvm-release";
 import { PLATFORMS, type PlatformId, type Variant } from "../platform";
+import { RefusalError, jsonText } from "../lib";
 import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
 import { buildCrtObjects, replaceCrtObjects } from "../crt";
 import { dirname, join } from "node:path/posix";
 import { fetchSource, unpackSource } from "../fetch";
 import { msvcRecord, readMsvc } from "../recipes/msvc";
 import type { LayerHook } from "./index";
-import { RefusalError } from "../lib";
 import { checkMarks } from "../checks/llvm";
 import { flagsFor } from "../flags";
 import { readEnvironment } from "../pins";
@@ -55,12 +55,7 @@ export const PLACEHOLDERS = {
   prefix: "{prefix}",
 } as const;
 
-const INDENT = 2;
-
 const isLinux = (platform: PlatformId): boolean => PLATFORMS[platform].os === "linux";
-
-/** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
-const asIs = (_key: string, value: unknown): unknown => value;
 
 /** Copies the release's files into the layer, and unpacks the source on Linux. */
 const beforeLlvm = async (ctx: BuildContext): Promise<void> => {
@@ -167,10 +162,7 @@ const writeRecord = async (ctx: BuildContext, compiled: Compiled): Promise<void>
     { epoch: ctx.epoch, llvm: ctx.component.version, variant },
     system,
   );
-  await write(
-    join(ctx.prefix, TOOLCHAIN_DIR, "toolchain.json"),
-    `${JSON.stringify(record, asIs, INDENT)}\n`,
-  );
+  await write(join(ctx.prefix, TOOLCHAIN_DIR, "toolchain.json"), jsonText(record));
 };
 
 /** Hardens and checks the Linux start objects and runtime, then writes the record. */

@@ -150,3 +150,15 @@ export const eachInOrder = async <Item extends object>(
     await eachInOrder(rest, step);
   }
 };
+
+const INDENT = 2;
+
+/** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
+const asIs = (_key: string, value: unknown): unknown => value;
+
+/** A value as JSON with two spaces of indent and a final newline, the form records are written in. */
+export const jsonText = (value: unknown): string => `${JSON.stringify(value, asIs, INDENT)}\n`;
+
+/** Whether a path starts with one of the given starts. */
+export const startsWithAny = (path: string, starts: readonly string[]): boolean =>
+  starts.some((start) => path.startsWith(start));

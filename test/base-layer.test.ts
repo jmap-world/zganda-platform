@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { FLAGS_FILE, baseHook, portableToolchain } from "../src/layers/base";
+import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
+import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { dirname, join } from "node:path/posix";
+import { expectRefusal, sumOf } from "./pins-support";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { ALPHA } from "./component-fixture";
+import type { BuildContext } from "../src/recipes";
+import type { Component } from "../src/pins";
+import type { LayerHook } from "../src/layers/index";
+import type { Toolchain } from "../src/flags";
+import { file } from "bun";
+import { tmpdir } from "node:os";
+
+const linuxVariant = (): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "linux");
+  if (!found) {
+    throw new Error("VARIANTS has no Linux variant");
+  }
+  return found;
+};
+const LINUX = linuxVariant();
+
+let prefix = "";
+
+beforeEach(async () => {
+  prefix = await mkdtemp(join(tmpdir(), "zp-base-hook-"));
+});
+
+afterEach(async () => {
+  await rm(prefix, { force: true, recursive: true });
+});
+
+/** A component of the given name, built into the temporary prefix. */
+const contextFor = (name: string): BuildContext => {
+  const component: Component = {
+    build: "autotools",
+    layer: "base",
+    license: ALPHA.license,
+    name,
+    options: [],
+    optionsBy: {},
+    patches: [],
+    producer: ALPHA.producer,
+    purl: ALPHA.purl,
+    sha256: sumOf("1"),
+    url: "https://example.org/{version}.tar.xz",
+    version: ALPHA.version,
+  };
+  return Object.assign(contextOf(LINUX, component), { prefix });
+};
+
+const exists = async (path: string): Promise<boolean> => {
+  const found = await file(join(prefix, path)).exists();
+  return found;
+};
+
+/** What a package installs at `path`: a pkg-config file naming the prefix, or an empty file. */
+const installedText = (path: string): string => {
+  if (path.endsWith(".pc")) {
+    return `prefix=${prefix}\nLibs: -L${prefix}/lib -lz\n`;
+  }
+  return "";
+};
+
+/**
+ * Runs a component through the hooks, with `install` as the files its `make install` writes: a
+ * pkg-config file naming the prefix, every other file empty.
+ */
+const build = async (hook: LayerHook, name: string, install: readonly string[]): Promise<void> => {
+  const ctx = contextFor(name);
+  if (!hook.beforeComponent || !hook.afterComponent) {
+    throw new Error("the base layer has no component hooks");
+  }
+  await hook.beforeComponent(ctx);
+  await Promise.all(
+    install.map(async (path) => {
+      await mkdir(dirname(join(prefix, path)), { recursive: true });
+      await file(join(prefix, path)).write(installedText(path));
+    }),
+  );
+  await hook.afterComponent(ctx);
+};
+
+const packed = async (hook: LayerHook): Promise<void> => {
+  if (!hook.beforePack) {
+    throw new Error("the base layer has no pack hook");
+  }
+  await hook.beforePack({ flags: flagsOf(LINUX), prefix, toolchain: TOOLCHAIN, variant: LINUX });
+};
+
+test("a component with kept files keeps only those; another loses what no component ships", async () => {
+  const hook = baseHook();
+  await build(hook, "libcanberra", [
+    "bin/canberra-boot",
+    "include/canberra.h",
+    "lib/libcanberra.a",
+    "lib/pkgconfig/libcanberra.pc",
+    "share/doc/libcanberra/README",
+  ]);
+  await build(hook, "zlib", ["include/zlib.h", "lib/libz.a", "share/man/man3/zlib.3"]);
+  expect(await exists("include/canberra.h")).toBe(true);
+  expect(await exists("lib/pkgconfig/libcanberra.pc")).toBe(true);
+  expect(await exists("bin/canberra-boot")).toBe(false);
+  expect(await exists("share/doc/libcanberra/README")).toBe(false);
+  expect(await exists("lib/libz.a")).toBe(true);
+  expect(await exists("share/man/man3/zlib.3")).toBe(false);
+});
+
+test("a component that does not install a file it is kept for stops the build", async () => {
+  await expectRefusal(build(baseHook(), "libcanberra", ["lib/libcanberra.a"]), [
+    "include/canberra.h",
+  ]);
+});
+
+test("packing drops the build-only packages, relocates package files and writes the flags", async () => {
+  const hook = baseHook();
+  await build(hook, "dotconf", ["include/dotconf.h", "lib/libdotconf.a"]);
+  await build(hook, "zlib", ["lib/libz.a", "lib/pkgconfig/zlib.pc"]);
+  await packed(hook);
+  expect(await exists("lib/libdotconf.a")).toBe(false);
+  expect(await exists("include/dotconf.h")).toBe(false);
+  expect(await file(join(prefix, "lib/pkgconfig/zlib.pc")).text()).toBe(
+    `prefix=\${pcfiledir}/../..\nLibs: -L\${pcfiledir}/../../lib -lz\n`,
+  );
+  const flags = await file(join(prefix, FLAGS_FILE)).text();
+  expect(flags).not.toContain(prefix);
+  expect(flags).toContain("{build}");
+});
+
+test("each build of the layer starts with nothing recorded", async () => {
+  await build(baseHook(), "dotconf", ["lib/libdotconf.a"]);
+  await packed(baseHook());
+  expect(await exists("lib/libdotconf.a")).toBe(true);
+});
+
+test("packing a base build without the variant's flags is refused, not skipped", async () => {
+  const { beforePack } = baseHook();
+  if (!beforePack) {
+    throw new Error("the base layer has no pack hook");
+  }
+  await expectRefusal(beforePack({ prefix }), ["per variant"]);
+});
+
+test("a toolchain outside the prefix is placed under it, even beside a name that starts alike", () => {
+  const outside: Toolchain = {
+    ar: TOOLCHAIN.ar,
+    cc: TOOLCHAIN.cc,
+    cxx: TOOLCHAIN.cxx,
+    nm: TOOLCHAIN.nm,
+    ranlib: TOOLCHAIN.ranlib,
+    readobj: TOOLCHAIN.readobj,
+    root: "/deps-other/toolchain",
+  };
+  expect(portableToolchain(outside, "/deps").root).toBe("{prefix}/toolchain");
+});

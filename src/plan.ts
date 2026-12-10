@@ -6,7 +6,7 @@ import { type LayerName, readEnvironment, readPins } from "./pins";
 import { type LayerSpec, baselineOf, closureOf, layerKey, layerNamed } from "./layers";
 import { PLATFORMS, VARIANTS, type Variant } from "./platform";
 import { type Probed, parseProbed } from "./probe";
-import { RefusalError, messageOf } from "./lib";
+import { RefusalError, jsonText, messageOf } from "./lib";
 import { allIdentities } from "./identity";
 import { file } from "bun";
 import { parseArgs } from "node:util";
@@ -37,10 +37,7 @@ const SHARED_RUNNER = PLATFORMS["linux-arm64"].runner;
 const USAGE = "usage: bun src/plan.ts --probed <file holding the probes' JSON>";
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
-const INDENT = 2;
 
-/** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
-const asIs = (_key: string, value: unknown): unknown => value;
 const NONE = 0;
 
 /** The identity `allIdentities` computed for `<layer>@<key>`. */
@@ -176,7 +173,7 @@ const main = async (args: readonly string[]): Promise<Record<LayerName, PlanEntr
 if (import.meta.main) {
   try {
     const planned = await main(process.argv.slice(FIRST_ARGUMENT));
-    process.stdout.write(`${JSON.stringify(planned, asIs, INDENT)}\n`);
+    process.stdout.write(jsonText(planned));
   } catch (error) {
     process.stderr.write(`plan: ${messageOf(error)}\n`);
     process.exitCode = FAILURE;
