@@ -1139,12 +1139,16 @@ export function compareNeeds(found: string[], expected: string[]): { extra: stri
     - `high-entropy-va`;
     - `nx-compat`;
     - `guard-cf`;
-    - `gs` (the security cookie: a load configuration with a `SecurityCookie`);
     - `cet-compat` (x64 only).
+
+    No `gs` check (developer's decision, 2026-12-10): under `/MT` the static C runtime supplies
+    the security cookie, so `/GS-` cannot be seen in the binary; the flags test asserts `/GS` for
+    every Windows variant instead. The published fixtures still hold an unused `no-gs.exe` until
+    they are next rebuilt.
 
   All of them are read with `llvm-readobj`, with the options of the format: ELF `--file-headers
   --program-headers --dynamic-table --notes --needed-libs --dyn-syms`; Mach-O `--file-headers
-  --needed-libs --symbols`; PE `--file-headers --needed-libs --coff-imports --coff-load-config
+  --needed-libs --symbols`; PE `--file-headers --needed-libs --coff-imports
   --coff-debug-directory`. (LLVM 23 has no `--macho-dylib-id`.)
   - Linux arm64 has no `bti-pac` check: glibc 2.39's start files carry no BTI or PAC property, so
     lld leaves it out of every binary (developer's decision, 2026-12-10; entry in

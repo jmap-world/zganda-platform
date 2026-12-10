@@ -16,6 +16,7 @@ const TOOLCHAIN: Toolchain = {
 };
 const BUILD_ROOT = "/work/build";
 const EPOCH = 1_765_324_800;
+const NO_VARIANTS = 0;
 
 const flagsOf = (id: string): Flags =>
   flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
@@ -213,6 +214,16 @@ test("windows-x64-debug keeps the release C runtime and has no /GL", () => {
   expectAll(flags.cflags, ["/O1", "/Zi", "/DQT_FORCE_ASSERTS", "/MT"]);
   expectNone(everyList(flags), ["/GL", "/MD", "/MDd", "/MTd", "/LTCG", "-Clink-arg=/LTCG"]);
   expectAll(flags.rustflags, ["-Clink-arg=/Brepro", "-Clink-arg=/PDBALTPATH:%_PDB%"]);
+});
+
+test("every Windows variant, debug included, compiles with the security cookie of /GS", () => {
+  const windows = VARIANTS.filter((variant) => variant.id.startsWith("windows-"));
+  expect(windows.length).toBeGreaterThan(NO_VARIANTS);
+  for (const variant of windows) {
+    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH });
+    expect(flags.cflags).toContain("/GS");
+    expect(flags.cflags).not.toContain("/GS-");
+  }
 });
 
 test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => {
