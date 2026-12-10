@@ -9,6 +9,7 @@ import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
+import process from "node:process";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tar.bz2", ".tar.zst"] as const;
 const ONE = 1;
@@ -90,6 +91,18 @@ export const fetchSource = async (
   return final;
 };
 
+/**
+ * The `tar` that unpacks: on Windows, the system's own bsdtar. Git for Windows puts GNU tar first
+ * on PATH in its shell, and GNU tar reads `D:/...` as a file on a remote host named `D`.
+ */
+const tarProgram = (): string => {
+  if (process.platform !== "win32") {
+    return "tar";
+  }
+  const root = (process.env["SystemRoot"] ?? "C:/Windows").replaceAll("\\", "/");
+  return `${root}/System32/tar.exe`;
+};
+
 /** The `tar` options that decompress an archive, by its suffix. */
 const compressionOf = (archive: string): string[] => {
   if (archive.endsWith(".tar.zst")) {
@@ -133,7 +146,7 @@ export const unpackSource = async (archive: string, dest: string): Promise<strin
   }
   await rm(dest, { force: true, recursive: true });
   await mkdir(dest, { recursive: true });
-  await run(["tar", "-C", dest, ...compressionOf(archive), "-xf", archive]);
+  await run([tarProgram(), "-C", dest, ...compressionOf(archive), "-xf", archive]);
   const top = await onlyDirectory(archive, dest);
   return top;
 };
@@ -148,7 +161,7 @@ export const unpackMember = async (
   dest: string,
 ): Promise<string> => {
   await mkdir(dest, { recursive: true });
-  await run(["tar", "-C", dest, ...compressionOf(archive), "-xf", archive, member]);
+  await run([tarProgram(), "-C", dest, ...compressionOf(archive), "-xf", archive, member]);
   return join(dest, member);
 };
 

@@ -88,6 +88,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # The container runs as root, and the checkout belongs to the runner's user, so git refuses
+      # the repository as of dubious ownership. The build lists its files with git, for the
+      # identity.
+      - name: Trust the checkout
+        if: ${{ inputs.container != '' }}
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - name: Select the pinned Xcode
         if: ${{ runner.os == 'macOS' }}
         run: |

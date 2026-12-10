@@ -120,6 +120,12 @@ const headerOf = async (path: string): Promise<Header> => {
   return [...bytes];
 };
 
+/** Whether a file is a universal Mach-O file: a binary or an archive of several architectures. */
+export const isUniversalFile = async (path: string): Promise<boolean> => {
+  const head = await headerOf(path);
+  return head.length >= FAT_COUNT + WORD && isUniversalMachO(head);
+};
+
 /**
  * The format of a linked binary: an ELF executable or shared object, a Mach-O executable, dylib
  * or bundle, or a PE executable or DLL. Any other file is `none`: an object file, a static
