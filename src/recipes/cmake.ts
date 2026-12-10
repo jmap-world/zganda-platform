@@ -46,7 +46,9 @@ const LIBRARIAN: Readonly<Record<Kind, string>> = {
 
 /**
  * On Windows every variant links the VC runtime statically (`/MT`), and an old project's policy
- * is set so that CMake applies it.
+ * is set so that CMake applies it. CMake 4 adds `/RTC1` and `/Zi` to Debug through its own
+ * run-time check and debug information settings, outside the per-configuration flags; set empty,
+ * they add nothing.
  */
 const windowsDefinitions = ({ variant }: Compiled): string[] => {
   if (!isWindows(variant)) {
@@ -55,6 +57,8 @@ const windowsDefinitions = ({ variant }: Compiled): string[] => {
   return [
     "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW",
     "-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded",
+    "-DCMAKE_MSVC_RUNTIME_CHECKS=",
+    "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=",
     `-DCMAKE_STATIC_LINKER_FLAGS=${LIBRARIAN[variant.kind]}`,
   ];
 };

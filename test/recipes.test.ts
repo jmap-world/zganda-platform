@@ -128,6 +128,25 @@ const CMAKE_CASES: readonly CmakeCase[] = [
     },
     what: "links the VC runtime statically on Windows, as /MT does",
   },
+  {
+    wanted: (variant): string[] => {
+      if (!isWindows(variant)) {
+        return [];
+      }
+      return ["-DCMAKE_MSVC_RUNTIME_CHECKS=", "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT="];
+    },
+    what: "adds neither MSVC's run-time checks nor its debug information format on Windows",
+  },
+  {
+    wanted: (variant, flags): string[] => {
+      if (!isWindows(variant)) {
+        return [];
+      }
+      expect(flags.cxxflags).toContain("/EHsc");
+      return [`-DCMAKE_CXX_FLAGS=${flags.cxxflags.join(" ")}`];
+    },
+    what: "compiles Windows C++ with standard exceptions, /EHsc",
+  },
 ];
 
 /** The words of the `CMAKE_STATIC_LINKER_FLAGS` definition, if there is one. */
@@ -196,6 +215,23 @@ test("the autotools recipe configures static libraries into the prefix, then mak
     ["make", `-j${String(JOBS)}`],
     ["make", "install"],
   ]);
+});
+
+const WINDOWS = VARIANTS.find((variant) => isWindows(variant));
+if (!WINDOWS) {
+  throw new Error("VARIANTS has no Windows variant");
+}
+const WINDOWS_VARIANT: Variant = WINDOWS;
+
+test("the meson recipe leaves the C runtime on Windows to the flags' /MT", () => {
+  expect(configureArgs("meson", WINDOWS_VARIANT)).toContain("-Db_vscrt=none");
+  expect(configureArgs("meson", UNIX)).not.toContain("-Db_vscrt=none");
+});
+
+test("the configure recipe leaves ranlib and nm on Windows to FFmpeg's MSVC toolchain", () => {
+  const args = configureArgs("configure", WINDOWS_VARIANT);
+  expect(args.filter((arg) => arg.startsWith("--ranlib=") || arg.startsWith("--nm="))).toEqual([]);
+  expect(configureArgs("configure", UNIX)).toContain(`--nm=${TOOLCHAIN.nm}`);
 });
 
 test.each(["meson", "autotools"] as const)(

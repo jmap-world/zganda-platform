@@ -1007,22 +1007,31 @@ export interface LayerRecord {
 }
 ```
 
-  The CLI is `bun src/build.ts layer <layer> [--variant <id>] [--identity <hex>] --deps <dir>
-  --out <dir>`. `--variant` is given for every layer except `fonts` and `dictionaries`, and
-  refused for those two. The command:
+  The CLI is `bun src/build.ts layer <layer> [--variant <id>] [--identity <hex> --probed <file>]
+  --out <dir> [--cache <dir>]`. `--variant` is given for every layer except `fonts` and
+  `dictionaries`, and refused for those two. Every layer builds at fixed paths, `BUILD_PATHS` in
+  `src/build-paths.ts`: the prefix and the work directory are `/zp/prefix` and `/zp/work` on Linux
+  (in the container), `/opt/zp/prefix` and `/opt/zp/work` on macOS, and `D:/zp/prefix` and
+  `D:/zp/work` on Windows. A build writes these paths into what it produces (Qt compiles its
+  prefix in; clang writes source paths into ThinLTO bitcode), so the same paths everywhere keep
+  an archive's bytes independent of the checkout. `--deps` and `--work` may name them but are
+  refused for any other path; `flagsFor`'s `buildRoot` is the work directory. `--identity` and
+  `--probed` (the plan's assembled `Probed`, as JSON) come together or not at all. The command:
     1. reads the pins with `readPins("pins", { forBuild: true })`, and unpacks nothing itself;
-       `--deps` is a prefix that already holds the layers below. On Windows it reads its own
+       the fixed prefix already holds the layers below, with their records,
+       `<layer>-<key>.record.json`. On Windows it reads its own
        toolset with `readProbe(process.env, <banner of cl>)`; on Linux it runs
        `dpkg-query -W -f "$DPKG_QUERY_FORMAT"` and reads its own `AptProbe` with
        `readAptProbe(<output>, own)`, where `own = env.apt.filter((a) => a.jobs.includes(layer))`:
        a layer job installs only its own packages. It then computes the identity with
        `gatherInputs(LAYERS entry, { pins, env, probed, repoRoot: ".", below }, variant)`, where
        `probed` holds the probe it just read for its own platform, and `below` maps each of
-       `belowKeys(layer, variant)` to the identity in that layer's record under `--deps`. So
+       `belowKeys(layer, variant)` to the identity in that layer's record in the prefix. So
        the identity hashes the same apt closure, `aptVersionsOf(probe, own names)`, as the
-       plan's did (Task 8). When `--identity` is given and differs from the identity it
-       computes, it refuses, naming both and, where they differ, the `apt:` or MSVC entries of
-       the two environments: the runner's toolset or packages are not the ones the plan saw.
+       plan's did (Task 8). A `--probed` without this platform's probe is refused first. When
+       `--identity` differs from the identity it computes, it refuses, naming both and the
+       `apt:` or MSVC entries that differ between the environment `--probed` gives and its own:
+       the runner's toolset or packages are not the ones the plan saw.
        The record's `environment` is the identity's `environment`, so the installed versions of
        the whole closure are recorded under `APT_KEY_PREFIX`;
     2. builds each component in file order into that prefix, running the layer's
@@ -1369,9 +1378,14 @@ export function plan(identities: Map<string, string>, published: Set<string>, bl
        build on packages its identity does not describe; the next run probes again and builds
        against the new versions;
     4. download the layers in `below` from this run's artifacts (named
-       `layer-<layer>-<key>-<identity>`) into one prefix with `unpackLayer`;
-    5. run `bun src/build.ts layer … --identity <identity>`, without `--variant` for `fonts` and
-       `dictionaries`;
+       `layer-<layer>-<key>-<identity>`) into the fixed prefix of `BUILD_PATHS`
+       (`/zp/prefix` in the Linux container, `/opt/zp/prefix` on macOS, `D:/zp/prefix` on
+       Windows) with `unpackLayer`, and put each record, `<layer>-<key>.record.json`, beside
+       them there. The macOS job first creates `/opt/zp` with `sudo` and gives it to the
+       runner's user;
+    5. run `bun src/build.ts layer … --identity <identity> --probed <file>`, where the file holds
+       the `Probed` the plan job computed the identities from (passed in as an input), without
+       `--variant` for `fonts` and `dictionaries`;
     6. upload the archive and the record as `layer-<layer>-<key>-<identity>`.
   - `timeout-minutes: 330`.
   - Build directories are deleted after each component.

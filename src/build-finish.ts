@@ -4,7 +4,7 @@
 import { type BuildPath, LIBTOOL_ARCHIVE, findBuildPaths } from "./checks/relocatable";
 import type { Component, LayerName } from "./pins";
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
-import { RefusalError, inOrder } from "./lib";
+import { RefusalError, eachInOrder } from "./lib";
 import { realpath, rm } from "node:fs/promises";
 import type { PackContext } from "./layers/index";
 import { join } from "node:path/posix";
@@ -102,14 +102,9 @@ export const buildAll = async (
   build: LayerBuild,
   components: readonly Component[],
 ): Promise<void> => {
-  const built: string[] = [];
-  const building = inOrder(components, async (entry) => {
+  await eachInOrder(components, async (entry) => {
     await buildComponent(build, entry);
-    return entry.name;
   });
-  for await (const name of building) {
-    built.push(name);
-  }
 };
 
 /** Deletes what nothing needs, refuses paths of this machine, and runs the layer's last hook. */

@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type Os, PLATFORMS, type PlatformId } from "./platform";
+
+/** Where a layer job unpacks the layers below and installs its own, and where it builds. */
+export interface BuildPaths {
+  readonly prefix: string;
+  readonly work: string;
+}
+
+/**
+ * The fixed directories of every layer build, by operating system. A build writes these paths
+ * into what it produces: Qt and others compile the prefix into their code, and clang writes the
+ * path of each source file into ThinLTO bitcode whatever the prefix maps say. Building at the
+ * same paths everywhere keeps an archive's bytes independent of where the repository is checked
+ * out. On Linux the paths are inside the container; the macOS job creates `/opt/zp` with sudo;
+ * Windows builds on `D:`, which has the room.
+ */
+export const BUILD_PATHS: Readonly<Record<Os, BuildPaths>> = {
+  linux: { prefix: "/zp/prefix", work: "/zp/work" },
+  macos: { prefix: "/opt/zp/prefix", work: "/opt/zp/work" },
+  windows: { prefix: "D:/zp/prefix", work: "D:/zp/work" },
+};
+
+/** The fixed directories of builds on a platform. */
+export const buildPathsOf = (platform: PlatformId): BuildPaths =>
+  BUILD_PATHS[PLATFORMS[platform].os];
