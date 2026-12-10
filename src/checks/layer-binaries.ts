@@ -31,17 +31,14 @@ export const addedBinaries = async (
 };
 
 /**
- * The hardening findings of every executable and shared library a layer added to the prefix,
- * each naming its file relative to the prefix. The paths `unchecked` names are passed over: the
- * layer's build-time-only files.
+ * The hardening findings of the executables and shared libraries a layer added to the prefix,
+ * given by path relative to it, each finding naming its file.
  */
 export const checkLayerBinaries = async (
   prefix: string,
-  before: Readonly<Map<string, string>>,
-  built: Readonly<{ unchecked: readonly string[]; variant: Variant; readobj: string }>,
+  binaries: readonly string[],
+  built: Readonly<{ variant: Variant; readobj: string }>,
 ): Promise<Finding[]> => {
-  const added = await addedBinaries(prefix, before);
-  const binaries = added.filter((path) => !built.unchecked.includes(path));
   const found = await mapInBatches(binaries, availableParallelism(), async (path) => {
     const findings = await checkHardening(join(prefix, path), built.variant, built.readobj);
     return findings.map((finding) => ({ file: path, missing: finding.missing }));
