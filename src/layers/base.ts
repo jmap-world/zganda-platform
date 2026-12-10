@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { LayerHook, PackContext } from "./index";
-import { RefusalError, eachInOrder, startsWithAny } from "../lib";
+import { RefusalError, eachInOrder, isNotFound, startsWithAny } from "../lib";
 import { dirname, join } from "node:path/posix";
 import { mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
 import type { BuildContext } from "../recipes";
@@ -95,13 +95,25 @@ const filesIn = async (prefix: string): Promise<Set<string>> => {
   return new Set(entries.map((entry) => entry.path));
 };
 
+/** Whether a directory exists and holds nothing; any error but a missing directory is thrown. */
+const isEmptyDir = async (path: string): Promise<boolean> => {
+  try {
+    const left = await readdir(path);
+    return left.length === NONE;
+  } catch (error) {
+    if (isNotFound(error)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
 /** Removes a directory of the prefix and those above it, as long as each is empty. */
 const removeEmptyDirs = async (prefix: string, dir: string): Promise<void> => {
   if (dir === "." || dir === "") {
     return;
   }
-  const left = await readdir(join(prefix, dir)).catch(() => ["(gone)"]);
-  if (left.length > NONE) {
+  if (!(await isEmptyDir(join(prefix, dir)))) {
     return;
   }
   await rmdir(join(prefix, dir));
