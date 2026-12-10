@@ -17,6 +17,8 @@ import { toolsFor } from "./tool-installs";
  * with, and the build tools of `[[tool]]`.
  */
 
+const NONE = 0;
+
 /** Refuses an `xcodebuild -version` output whose first line is not the pinned Xcode. */
 export const checkXcode = (reported: string, pinned: string): void => {
   const [first = ""] = reported.trim().split("\n");
@@ -72,6 +74,12 @@ export const checkHost = async (
   built?: Variant,
 ): Promise<void> => {
   if (!built) {
+    const named = env.tools.filter((tool) => tool.jobs.includes(layer)).map((tool) => tool.name);
+    if (named.length > NONE) {
+      throw new RefusalError(
+        `layer \`${layer}\` is built without a variant, but \`[[tool]]\` ${named.join(", ")} install for it: there is no platform to check them for`,
+      );
+    }
     return;
   }
   const { platform } = built;

@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+import { type Environment, type Tool, readEnvironment } from "../src/pins";
 
 import { type HostView, checkTools, providesOf } from "../src/tool-checks";
-import { type Tool, readEnvironment } from "../src/pins";
+import { checkHost, checkXcode } from "../src/host-checks";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
-import { checkXcode } from "../src/host-checks";
 import { expectRefusal } from "./pins-support";
 import { join } from "node:path/posix";
 import { toolsFor } from "../src/tool-installs";
 
 const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
+const NO_TOOLS: Environment = {
+  apt: ENV.apt,
+  linuxContainer: ENV.linuxContainer,
+  schemas: ENV.schemas,
+  sourceDateEpoch: ENV.sourceDateEpoch,
+  tools: [],
+  xcode: ENV.xcode,
+};
 const MAC_ROOT = "/opt/zp/tools";
 const WINDOWS_ROOT = "D:/zp/tools";
 const SHA256_LENGTH = 64;
@@ -65,6 +73,19 @@ const WINDOWS_ENV = {
   MSGFMT: String.raw`D:\zp\tools\msys2\msys64\usr\bin\msgfmt.exe`,
   MSGMERGE: String.raw`D:\zp\tools\msys2\msys64\usr\bin\msgmerge.exe`,
   MSYS2_ROOT: String.raw`D:\zp\tools\msys2\msys64`,
+};
+
+const BATCH_ENV = {
+  MSGFMT: WINDOWS_ENV.MSGFMT,
+  MSGMERGE: WINDOWS_ENV.MSGMERGE,
+  MSYS2_ROOT: WINDOWS_ENV.MSYS2_ROOT,
+  PATHEXT: ".COM;.EXE;.BAT;.CMD",
+};
+const NO_BATCH_ENV = {
+  MSGFMT: WINDOWS_ENV.MSGFMT,
+  MSGMERGE: WINDOWS_ENV.MSGMERGE,
+  MSYS2_ROOT: WINDOWS_ENV.MSYS2_ROOT,
+  PATHEXT: ".COM;.EXE",
 };
 
 const OTHER_MSGFMT = {
@@ -163,4 +184,41 @@ test("an MSYS2 package without a known program is refused", () => {
   expect(() => providesOf(unknown, { platform: "windows-x64", root: WINDOWS_ROOT })).toThrow(
     RefusalError,
   );
+});
+
+test("on Windows, a batch file that hides the tool's program through PATHEXT is refused", async () => {
+  const files = [
+    ...installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64"),
+    "C:/Strawberry/perl/bin/pkg-config.bat",
+  ];
+  const path = ["C:/Strawberry/perl/bin", ...WINDOWS_PATH];
+  await expectRefusal(
+    checkTools(
+      WINDOWS_BASE,
+      { platform: "windows-x64", root: WINDOWS_ROOT },
+      hostWith(files, {
+        env: BATCH_ENV,
+        path,
+      }),
+    ),
+    ["pkg-config.exe", "C:/Strawberry/perl/bin"],
+  );
+});
+
+test("on Windows, a file whose extension PATHEXT does not list does not hide the program", async () => {
+  const files = [
+    ...installedFiles(WINDOWS_BASE, WINDOWS_ROOT, "windows-x64"),
+    "C:/Strawberry/perl/bin/pkg-config.bat",
+  ];
+  const path = ["C:/Strawberry/perl/bin", ...WINDOWS_PATH];
+  await checkTools(
+    WINDOWS_BASE,
+    { platform: "windows-x64", root: WINDOWS_ROOT },
+    hostWith(files, { env: NO_BATCH_ENV, path }),
+  );
+});
+
+test("a layer built without a variant that has tools is refused, not skipped", async () => {
+  await expectRefusal(checkHost("base", ENV), ["without a variant", "[[tool]]"]);
+  await checkHost("kde", NO_TOOLS);
 });
