@@ -49,7 +49,8 @@ $objects = Join-Path $Out 'obj'
 New-Item -ItemType Directory -Force -Path $objects | Out-Null
 $record = Join-Path $Out 'build.txt'
 $cl = (Get-Command cl.exe).Source
-$banner = (& $cl 2>&1 | Select-Object -First 1).ToString()
+# cl prints its banner, which names its version, to the error stream, and its usage after it.
+$banner = & $cl 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match 'Version' } | Select-Object -First 1
 @(
   "variant: $variant",
   "compiler: $cl",
