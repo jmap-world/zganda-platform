@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { PLATFORMS, hostPlatform, variantsOf } from "../../../src/platform";
+import { fetchSource, unpackSource } from "../../../src/fetch";
+import { readEnvironment, readPins } from "../../../src/pins";
+import { RefusalError } from "../../../src/lib";
+import { flagsFor } from "../../../src/flags";
+import { join } from "node:path/posix";
+import { layerToolchain } from "../../../src/build-steps";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+import process from "node:process";
+import { write } from "bun";
+
+/**
+ * Writes the flags that `make.sh` and `make.ps1` build the fixtures with: those of the platform's
+ * release variant at its first level, with the compilers of the pinned LLVM release on macOS and
+ * Linux, which this script downloads and unpacks into `<work>/llvm`, and MSVC on Windows.
+ * Usage: bun prepare.ts <work directory>. It writes `<work>/flags/{env,cflags,ldflags}.txt`,
+ * one entry per line.
+ */
+
+const FIRST_ARGUMENT = 2;
+const SOURCE_DIR = import.meta.dir.replaceAll("\\", "/");
+
+const [given] = process.argv.slice(FIRST_ARGUMENT);
+if (typeof given !== "string") {
+  throw new RefusalError("usage: bun prepare.ts <work directory>");
+}
+const work = path.resolve(given).replaceAll("\\", "/");
+const platform = hostPlatform();
+const variant = variantsOf(platform).find((entry) => entry.kind === "release");
+if (!variant) {
+  throw new RefusalError(`${platform} has no release variant`);
+}
+const pinsDir = join(SOURCE_DIR, "../../../pins");
+const [pins, env] = await Promise.all([
+  readPins(pinsDir, { forBuild: true }),
+  readEnvironment(pinsDir),
+]);
+
+/** The pinned LLVM release unpacked into the work directory; Windows uses the runner's MSVC. */
+const toolchainRoot = async (): Promise<string> => {
+  if (PLATFORMS[platform].os === "windows") {
+    return "";
+  }
+  const llvm = pins.find((entry) => entry.name === "llvm");
+  if (!llvm) {
+    throw new RefusalError("the pins hold no `llvm` component");
+  }
+  const archive = await fetchSource(llvm, platform, join(work, "sources"));
+  const root = await unpackSource(archive, join(work, "llvm"));
+  return root;
+};
+
+const toolchain = layerToolchain(await toolchainRoot(), platform);
+const flags = flagsFor(variant, toolchain, { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch });
+const out = join(work, "flags");
+await mkdir(out, { recursive: true });
+const lines = (entries: readonly string[]): string => entries.map((entry) => `${entry}\n`).join("");
+const envLines = Object.entries(flags.env).map((pair: readonly [string, string]) => pair.join("="));
+await Promise.all([
+  write(join(out, "env.txt"), lines(envLines)),
+  write(join(out, "cflags.txt"), lines(flags.cflags)),
+  write(join(out, "ldflags.txt"), lines(flags.ldflags)),
+  write(join(out, "variant.txt"), lines([variant.id])),
+]);
+process.stdout.write(`flags of ${variant.id} written to ${out}\n`);
