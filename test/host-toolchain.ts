@@ -3,6 +3,7 @@
 
 import { dirname, join } from "node:path/posix";
 import { realpath, stat } from "node:fs/promises";
+import { READOBJ } from "./readobj-support";
 import type { Toolchain } from "../src/flags";
 import process from "node:process";
 import { run } from "../src/lib";
@@ -34,8 +35,8 @@ const xcrunFind = async (name: string): Promise<string> => {
 
 /** Xcode's programs, by the names `xcrun` finds them under. */
 const macosToolchain = async (): Promise<Toolchain> => {
-  const [cc, cxx, ar, ranlib, nm, readobj] = await Promise.all(
-    ["clang", "clang++", "ar", "ranlib", "nm", "otool"].map(async (name) => {
+  const [cc, cxx, ar, ranlib, nm] = await Promise.all(
+    ["clang", "clang++", "ar", "ranlib", "nm"].map(async (name) => {
       const found = await xcrunFind(name);
       return found;
     }),
@@ -46,7 +47,7 @@ const macosToolchain = async (): Promise<Toolchain> => {
     cxx: cxx ?? "",
     nm: nm ?? "",
     ranlib: ranlib ?? "",
-    readobj: readobj ?? "",
+    readobj: READOBJ,
     root: dirname(dirname(cc ?? "")),
   };
 };
@@ -65,13 +66,12 @@ const linuxToolchain = async (): Promise<Toolchain> => {
     }
     return onPath(fallback);
   };
-  const [ar, ranlib, nm, readobj] = await Promise.all([
+  const [ar, ranlib, nm] = await Promise.all([
     llvm("ar", "ar"),
     llvm("ranlib", "ranlib"),
     llvm("nm", "nm"),
-    llvm("readobj", "readelf"),
   ]);
-  return { ar, cc, cxx: join(bin, "clang++"), nm, ranlib, readobj, root: dirname(bin) };
+  return { ar, cc, cxx: join(bin, "clang++"), nm, ranlib, readobj: READOBJ, root: dirname(bin) };
 };
 
 /** MSVC's compiler and librarian, from the environment vcvarsall set up. */
@@ -85,14 +85,15 @@ const windowsToolchain = (): Toolchain => {
     cxx: cl,
     nm: dumpbin,
     ranlib: lib,
-    readobj: dumpbin,
+    readobj: READOBJ,
     root: dirname(cl),
   };
 };
 
 /**
  * The host's own compilers, standing in for the toolchain layer, which the build test does not
- * build.
+ * build, with the pinned release's `llvm-readobj`, which the checks of the binaries a layer adds
+ * read every format with.
  */
 export const hostToolchain = async (): Promise<Toolchain> => {
   if (process.platform === "darwin") {

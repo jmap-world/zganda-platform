@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The binary checks' fixtures, the asset of a prerelease of this repository, which `just setup`
+# downloads, checks and unpacks into build/fixtures/bin. make.sh says how to build them again.
+# This is not a pin of a dependency: only a new set of fixtures changes it.
+name = "fixtures-binary-checks"
+version = "1"
+url = "https://github.com/jmap-world/zganda-platform/releases/download/fixtures-binary-checks-{version}/binary-checks.tar.gz"
+sha256 = "265c291f88efb86203a5e41b80c22ecdc3ac523765e088d85e84e708d7f003cd"

@@ -47,6 +47,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libmagic1t64
 
+      # The pinned LLVM release's llvm-readobj, which the tests of the binary checks read with,
+      # kept by the checksum of the archive it comes from; `just setup` installs it if the cache
+      # has none.
+      - id: llvm
+        run: echo "sha256=$(mise exec -- bun src/llvm-readobj.ts sha256)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/llvm-readobj
+          key: llvm-readobj-${{ steps.llvm.outputs.sha256 }}
+      # The binary checks' fixtures, a release asset, kept by the checksum fixtures.toml gives.
+      - id: fixtures
+        run: echo "sha256=$(sed -n 's/^sha256 = "\(.*\)"$/\1/p' test/fixtures/bin/fixtures.toml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sources/fixtures-binary-checks-*
+          key: fixtures-${{ steps.fixtures.outputs.sha256 }}
+
       - run: just setup
 
       # The job's token, for zizmor's online audits and pinact's check of each tag's commit.
@@ -80,6 +97,29 @@ jobs:
           cache: false
 
       - run: mise exec -- bun install --frozen-lockfile
+
+      # The pinned LLVM release's llvm-readobj, as in the job above.
+      - id: llvm
+        shell: pwsh
+        run: |
+          $sum = mise exec -- bun src/llvm-readobj.ts sha256
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "sha256=$sum" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/llvm-readobj
+          key: llvm-readobj-${{ steps.llvm.outputs.sha256 }}
+      - run: mise exec -- bun src/llvm-readobj.ts install
+      - id: fixtures
+        shell: pwsh
+        run: |
+          $sum = (Select-String -Path test/fixtures/bin/fixtures.toml -Pattern '^sha256 = "(.*)"$').Matches[0].Groups[1].Value
+          "sha256=$sum" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/sources/fixtures-binary-checks-*
+          key: fixtures-${{ steps.fixtures.outputs.sha256 }}
+      - run: mise exec -- bun test/fixtures/bin/install.ts
 
       # vcvarsall.bat reports success even when the toolset it was asked for is missing, leaving
       # VCToolsVersion unset and no cl.exe on PATH, so both variables are checked after it. Its

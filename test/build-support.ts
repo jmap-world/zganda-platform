@@ -62,8 +62,15 @@ const fixtureSource = async (): Promise<{ readonly url: string; readonly sha256:
 const source = await fixtureSource();
 const environment = await readFile(join(REPO_ROOT, "test/fixtures/layer/environment.toml"));
 
-/** A pins directory of the fixture's environment and one component built with `build`. */
-const pinsWith = async (name: string, build: string): Promise<string> => {
+/**
+ * A pins directory of the fixture's environment and one component built with `build`, with the
+ * options given after the fixture's own.
+ */
+const pinsWith = async (
+  name: string,
+  build: string,
+  options: readonly string[],
+): Promise<string> => {
   const dir = join(root, name, "pins");
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "environment.toml"), environment);
@@ -79,7 +86,7 @@ producer = "zganda-platform"
 license = "GPL-3.0-only"
 purl = "pkg:generic/hello@{version}"
 build = "${build}"
-options = ["-DHELLO_FIXTURE=ON"]
+options = ${JSON.stringify(["-DHELLO_FIXTURE=ON", ...options])}
 `,
   );
   return dir;
@@ -92,6 +99,8 @@ export interface Case {
   /** The prefix, emptied first; by default one of the test's own. */
   readonly deps?: string;
   readonly built?: Variant;
+  /** Options of the component beyond the fixture's own. */
+  readonly options?: readonly string[];
 }
 
 /**
@@ -99,7 +108,12 @@ export interface Case {
  * on the toolchain's record in an empty prefix.
  */
 export const requestIn = async (name: string, chosen: Case = {}): Promise<BuildRequest> => {
-  const { build = "cmake", built = variant, deps = join(root, name, "deps") } = chosen;
+  const {
+    build = "cmake",
+    built = variant,
+    deps = join(root, name, "deps"),
+    options = [],
+  } = chosen;
   await rm(deps, { force: true, recursive: true });
   await mkdir(deps, { recursive: true });
   const key = layerKey(layerNamed("toolchain"), built);
@@ -110,7 +124,7 @@ export const requestIn = async (name: string, chosen: Case = {}): Promise<BuildR
     deps,
     layer,
     out: join(root, name, "out"),
-    pinsDir: await pinsWith(name, build),
+    pinsDir: await pinsWith(name, build, options),
     repoRoot: REPO_ROOT,
     toolchain: await hostToolchain(),
     variant: built,

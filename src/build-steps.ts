@@ -59,7 +59,8 @@ export const assetKeyOf = (built?: Variant): AssetKey => {
 
 /**
  * The programs of the toolchain layer in a prefix, by absolute path. On Windows the layer holds no
- * compiler: MSVC is the runner's, and vcvarsall put it on PATH.
+ * compiler: MSVC is the runner's, and vcvarsall put it on PATH. It holds `llvm-readobj`, which
+ * reads every format, for the checks of the binaries a layer adds.
  */
 export const layerToolchain = (prefix: string, platform: PlatformId): Toolchain => {
   if (PLATFORMS[platform].os === "windows") {
@@ -72,7 +73,7 @@ export const layerToolchain = (prefix: string, platform: PlatformId): Toolchain 
       cxx: cl,
       nm: dumpbin,
       ranlib: lib,
-      readobj: dumpbin,
+      readobj: join(prefix, "bin", "llvm-readobj.exe"),
       root: dirname(cl),
     };
   }

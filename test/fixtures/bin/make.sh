@@ -7,6 +7,18 @@
 # that check looks for. Where the toolchain would turn the property on by default, the flag's
 # opposite is added too, so that the fixture lacks it. build.txt records the compiler and every
 # command line.
+#
+# The fixtures are not kept in the repository: they are the asset of a prerelease of it, which
+# fixtures.toml names by URL and sha256, and `just setup` unpacks into build/fixtures/bin. To
+# build them again:
+#   1. Push a change to this directory, or add .github/workflows/fixtures.yml back: its push
+#      trigger builds every set on its own runner (make.sh here, make.ps1 on Windows).
+#   2. `gh run download <run id> -D <dir>`, then `bun test/fixtures/bin/pack.ts <dir> <archive>`.
+#   3. `gh release create fixtures-binary-checks-<n+1> <archive> --prerelease --target <commit>`,
+#      with the run's URL in the notes.
+#   4. Set `version` and `sha256` in fixtures.toml, and copy each set's build.txt to
+#      <format>.build.txt here.
+#
 # Usage: make.sh <flags directory written by prepare.ts> <output directory>
 set -euo pipefail
 

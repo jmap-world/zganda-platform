@@ -13,3 +13,8 @@ project(hello VERSION 1.0 LANGUAGES C)
 add_library(hello STATIC hello.c)
 install(TARGETS hello ARCHIVE DESTINATION lib)
 install(FILES hello.h DESTINATION include)
+
+# A prebuilt program the tests install as it is, to see the checks of the binaries a layer adds.
+if(DEFINED HELLO_PROGRAM)
+  install(PROGRAMS "${HELLO_PROGRAM}" DESTINATION bin)
+endif()

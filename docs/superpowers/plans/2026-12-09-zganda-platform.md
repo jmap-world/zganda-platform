@@ -1139,8 +1139,17 @@ export function compareNeeds(found: string[], expected: string[]): { extra: stri
     - `gs` (the security cookie: a load configuration with a `SecurityCookie`);
     - `cet-compat` (x64 only).
 
-  All of them are read with `llvm-readobj` (`--file-headers --program-headers --dynamic-table
-  --notes --needed-libs --coff-imports --macho-dylib-id`).
+  All of them are read with `llvm-readobj`, with the options of the format: ELF `--file-headers
+  --program-headers --dynamic-table --notes --needed-libs --dyn-syms`; Mach-O `--file-headers
+  --needed-libs --symbols`; PE `--file-headers --needed-libs --coff-imports --coff-load-config
+  --coff-debug-directory`. (LLVM 23 has no `--macho-dylib-id`.)
+  - Linux arm64 has no `bti-pac` check: glibc 2.39's start files carry no BTI or PAC property, so
+    lld leaves it out of every binary (developer's decision, 2026-12-10; entry in
+    `docs/REGISTER.md`). `-mbranch-protection=standard` stays in the flags.
+  - Linux x64 keeps `cet`: `src/crt.ts` builds compiler-rt's `crtbegin.c` and `crtend.c` from the
+    pinned llvm-project source with the variant's flags, and the toolchain layer (Task 12) puts
+    them in place of the release archive's `clang_rt.crtbegin.o` and `clang_rt.crtend.o`, which
+    lack IBT and SHSTK.
 
 - [ ] **Step 1: Write the failing tests.**
   - Each fully hardened fixture gives no findings.
@@ -1851,7 +1860,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   JXL, JPEG 2000, OpenEXR, a camera raw file, SVG), a one-page PDF, a one-second video (AV1 in MP4, and H.264 in MP4), and an Opus file.
   Each is listed in `REUSE.toml`.
 - Create: `smoke/expect/needs-<platform>.txt`, one per platform. The Linux lists hold exactly:
-  glibc's libraries (`libc.so.6`, `libm.so.6`, `libresolv.so.2`, the loader), `libEGL.so.1`,
+  glibc's libraries (`libc.so.6`, `libm.so.6`, `libresolv.so.2`, the loader; on arm64 the
+  loader, `ld-linux-aarch64.so.1`, is always needed, since it defines the `__stack_chk_guard`
+  that the stack protector reads), `libEGL.so.1`,
   `libGL.so.1`, `libwayland-client.so.0`, `libwayland-cursor.so.0`, `libwayland-egl.so.1`, the
   system GLib (`libglib-2.0.so.0`, `libgobject-2.0.so.0`, `libgio-2.0.so.0`,
   `libgthread-2.0.so.0`), `libmount.so.1` (with `libblkid.so.1` behind it), `libva.so.2`,

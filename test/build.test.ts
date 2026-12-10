@@ -19,6 +19,7 @@ import { type Probed, identityOf } from "../src/identity";
 import { RefusalError, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { buildLayer, probeHost, requestOf } from "../src/build";
+import { fixtureOf, hostFixtureSet } from "./readobj-support";
 import { readFile, writeFile } from "node:fs/promises";
 import { BUILD_PATHS } from "../src/build-paths";
 import { join } from "node:path/posix";
@@ -86,6 +87,34 @@ test("a component whose build system has no recipe is refused, naming it", async
   expect(error).toBeInstanceOf(RefusalError);
   expect(String(error)).toContain("`qt`");
 });
+
+/** A component option that installs one of the binary fixtures of this machine's format. */
+const installing = (name: string): string => {
+  const set = hostFixtureSet();
+  return `-DHELLO_PROGRAM=${fixtureOf(set, name)}`;
+};
+
+test(
+  "a layer that adds a hardened program builds",
+  async () => {
+    const request = await requestIn("hardened", { options: [installing("hardened")] });
+    const record = await buildLayer(request);
+    expect(record.layer).toBe(layer.name);
+  },
+  BUILD_TIMEOUT,
+);
+
+test(
+  "a layer that adds a program without a hardening property is refused, naming both",
+  async () => {
+    const set = hostFixtureSet();
+    const request = await requestIn("unhardened", { options: [installing("no-pie")] });
+    const error = await rejection(buildLayer(request));
+    expect(error).toBeInstanceOf(RefusalError);
+    expect(String(error)).toContain(`bin/no-pie${set.suffix} (pie)`);
+  },
+  BUILD_TIMEOUT,
+);
 
 const PLANNED = "0.0-planned";
 const NO_PROBES: Probed = { apt: {}, msvc: {} };
