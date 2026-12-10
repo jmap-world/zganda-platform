@@ -3,11 +3,13 @@
 
 import { type BuildContext, type Step, baseEnv, compiledOf } from "./common";
 import { type Os, PLATFORMS, type PlatformId } from "../platform";
-import { cp, lstat, mkdir, readlink, symlink } from "node:fs/promises";
+import { RefusalError, run } from "../lib";
+import { cp, lstat, mkdir, readlink, rm, symlink } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
-import { RefusalError } from "../lib";
 import { TOOLCHAIN_DIR } from "../toolchain";
+import { isUniversalFile } from "../checks/binary-format";
 import { sourceTopOf } from "../crt";
+import { walkTree } from "../tree";
 
 /**
  * LLVM's official release build, installed as the toolchain layer: a few of its programs, clang's
@@ -58,6 +60,8 @@ export const RUNTIME_ARCHIVES = ["libc++.a", "libc++abi.a", "libunwind.a"] as co
 
 const MAX_LINKS = 8;
 const LAST = -1;
+const ARM64 = "arm64";
+const WORDS = /\s+/u;
 
 /** The target triple of a Linux platform, or a refusal for another. */
 export const tripleOf = (platform: PlatformId): string => {
@@ -126,6 +130,32 @@ const installTools = async (release: string, root: string, os: Os): Promise<void
 };
 
 /**
+ * Reduces every universal Mach-O file under `dir` to its arm64 part, with the release's own
+ * `llvm-lipo`, and deletes one that has none. The macOS release ships some of clang's runtimes
+ * for several architectures; the layer is for arm64 alone, and the hardening checks read one
+ * architecture per file.
+ */
+const thinUniversal = async (lipo: string, dir: string): Promise<void> => {
+  const entries = await walkTree(dir);
+  await Promise.all(
+    entries
+      .filter((entry) => entry.kind === "file")
+      .map(async ({ path }) => {
+        const at = join(dir, path);
+        if (!(await isUniversalFile(at))) {
+          return;
+        }
+        const archs = await run([lipo, "-archs", at]);
+        if (!archs.split(WORDS).includes(ARM64)) {
+          await rm(at);
+          return;
+        }
+        await run([lipo, at, "-thin", ARM64, "-output", at]);
+      }),
+  );
+};
+
+/**
  * Copies the release's files the layer holds from the unpacked archive `release` into `root`: the
  * system's programs, and off Windows clang's resource directory, with its sanitizer runtimes,
  * and on macOS `lib/libLTO.dylib`, which ld64 loads to read the bitcode of this LLVM.
@@ -148,6 +178,7 @@ export const installRelease = async (
     await cp(join(release, "lib", "libLTO.dylib"), join(root, "lib", "libLTO.dylib"), {
       dereference: true,
     });
+    await thinUniversal(join(release, "bin", "llvm-lipo"), join(root, "lib", "clang"));
   }
 };
 
