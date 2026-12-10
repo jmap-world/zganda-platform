@@ -21,14 +21,14 @@ import {
 } from "./build-inputs";
 import { type Flags, type Toolchain, flagsFor } from "./flags";
 import { type FlagsView, recipeOf } from "./recipes";
+import { HOOKS, type LayerHook } from "./layers/index";
 import { type LayerBuild, assetKeyOf, compilersOf, layerComponents } from "./build-steps";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
+import { RefusalError, jsonText } from "./lib";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
-import { HOOKS } from "./layers/index";
-import { RefusalError } from "./lib";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
@@ -91,10 +91,6 @@ interface Sources {
 
 const NO_FLAGS: Flags = { cflags: [], cxxflags: [], env: {}, ldflags: [], rustflags: [] };
 const NONE = 0;
-const INDENT = 2;
-
-/** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
-const asIs = (_key: string, value: unknown): unknown => value;
 
 /**
  * The variant a layer is built as on this machine, none for a layer of every platform, refused
@@ -168,12 +164,21 @@ const identityFor = async (
   return computed;
 };
 
+/** The hooks of one build of a layer: none for a layer without any. */
+const hooksOf = (name: LayerName): LayerHook => {
+  const { [name]: made } = HOOKS;
+  if (made) {
+    return made();
+  }
+  return {};
+};
+
 /** The layer's shared build settings: the variant's flags and toolchain, where it has a variant. */
 const layerBuildOf = (request: BuildRequest, env: Environment, built?: Variant): LayerBuild => {
   const shared = {
     cache: request.cache,
     epoch: env.sourceDateEpoch,
-    hook: HOOKS[request.layer.name] ?? {},
+    hook: hooksOf(request.layer.name),
     jobs: availableParallelism(),
     prefix: request.deps,
     repoRoot: request.repoRoot,
@@ -283,9 +288,6 @@ export const buildLayer = async (request: BuildRequest): Promise<LayerRecord> =>
     layer: layer.name,
     tools: await compilersOf(build),
   };
-  await write(
-    join(request.out, recordName(layer.name, key)),
-    `${JSON.stringify(record, asIs, INDENT)}\n`,
-  );
+  await write(join(request.out, recordName(layer.name, key)), jsonText(record));
   return record;
 };

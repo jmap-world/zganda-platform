@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { RefusalError, run } from "../lib";
 import { definedIn, exportedBy, refuseExported } from "../checks/exported";
+import type { BasePack } from "./base";
 import { PLATFORMS } from "../platform";
-import type { PackContext } from "./index";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import process from "node:process";
-import { run } from "../lib";
 
 /**
  * On Linux, libcups links a static OpenSSL, while Qt loads the system's libssl into the same
@@ -37,11 +37,7 @@ const cupsLibs = async (prefix: string): Promise<string[]> => {
 };
 
 /** What linking the program needs: the variant's flags and compiler, and the prefix. */
-interface Linking {
-  readonly flags: NonNullable<PackContext["flags"]>;
-  readonly prefix: string;
-  readonly toolchain: NonNullable<PackContext["toolchain"]>;
-}
+type Linking = Pick<BasePack, "flags" | "prefix" | "toolchain">;
 
 /** Compiles and links the program in `work`, as a consumer links libcups, and returns its path. */
 const linkProgram = async (
@@ -68,10 +64,10 @@ const linkProgram = async (
 };
 
 /** Links the program against the layer's libcups and refuses it if it exports OpenSSL. */
-export const checkOpensslHidden = async (ctx: PackContext, work: string): Promise<void> => {
+export const checkOpensslHidden = async (ctx: BasePack, work: string): Promise<void> => {
   const { flags, prefix, toolchain, variant } = ctx;
-  if (!flags || !toolchain || !variant || PLATFORMS[variant.platform].os !== "linux") {
-    return;
+  if (PLATFORMS[variant.platform].os !== "linux") {
+    throw new RefusalError(`libcups is built for Linux only, not for ${variant.platform}`);
   }
   const program = await linkProgram({ flags, prefix, toolchain }, work);
   const archives = ["libssl.a", "libcrypto.a"].map((name) => join(prefix, "lib", name));

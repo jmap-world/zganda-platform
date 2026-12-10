@@ -3,6 +3,7 @@
 
 import { file } from "bun";
 import { join } from "node:path/posix";
+import { startsWithAny } from "../lib";
 
 /**
  * Makes the package files of the base layer find the prefix from where the layer is unpacked:
@@ -15,9 +16,6 @@ const CMAKE_DIRS: readonly string[] = ["lib/cmake/", "share/cmake/"];
 const CMAKE = ".cmake";
 const CMAKE_PREFIX = "_IMPORT_PREFIX";
 const DRIVE = /^(?<letter>[A-Za-z]):(?<rest>\/.*)$/u;
-
-const matches = (path: string, starts: readonly string[]): boolean =>
-  starts.some((start) => path.startsWith(start));
 
 /**
  * Every spelling of the prefix a pkg-config file may hold: as given and, on Windows, with the
@@ -67,7 +65,8 @@ export const relocateCmake = (text: string, prefix: string): string => {
   return done;
 };
 
-const isCmakePackage = (path: string): boolean => path.endsWith(CMAKE) && matches(path, CMAKE_DIRS);
+const isCmakePackage = (path: string): boolean =>
+  path.endsWith(CMAKE) && startsWithAny(path, CMAKE_DIRS);
 
 /** A pkg-config or CMake package file made to find the prefix from where it is unpacked. */
 const relocated = (path: string, text: string, prefix: string): string => {

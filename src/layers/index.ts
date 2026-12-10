@@ -3,10 +3,10 @@
 
 import type { BuildContext, FlagsView } from "../recipes";
 import type { Component, LayerName } from "../pins";
-import { BASE_HOOK } from "./base";
 import { TOOLCHAIN_HOOK } from "./toolchain";
 import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
+import { baseHook } from "./base";
 
 /** What a layer's prefix is packed from, after its components are built. */
 export interface PackContext {
@@ -41,8 +41,11 @@ export interface LayerHook {
   readonly beforePack?: (ctx: PackContext) => Promise<void>;
 }
 
-/** The hooks of each layer that has any. */
-export const HOOKS: Readonly<Partial<Record<LayerName, LayerHook>>> = {
-  base: BASE_HOOK,
-  toolchain: TOOLCHAIN_HOOK,
+/**
+ * The hooks of each layer that has any, made afresh for each build: what a layer's hooks remember
+ * between its components belongs to that build alone.
+ */
+export const HOOKS: Readonly<Partial<Record<LayerName, () => LayerHook>>> = {
+  base: baseHook,
+  toolchain: () => TOOLCHAIN_HOOK,
 };

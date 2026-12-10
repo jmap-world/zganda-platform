@@ -3,12 +3,12 @@
 
 import type { BuildContext, FlagsView } from "../recipes";
 import type { LayerHook, PackContext } from "./index";
+import { RefusalError, jsonText, startsWithAny } from "../lib";
 import { type Toolchain, flagsFor } from "../flags";
 import { basename, dirname, join } from "node:path/posix";
 import { byCodeUnits, walkTree } from "../tree";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { PLACEHOLDERS } from "./toolchain";
-import { RefusalError } from "../lib";
 import { TOOLCHAIN_DIR } from "../toolchain";
 import { checkOpensslHidden } from "./base-openssl";
 import { file } from "bun";
@@ -72,24 +72,15 @@ const UNSHIPPED: readonly string[] = [
 /** Where the flags of the variant are written, for C compiled outside the platform. */
 export const FLAGS_FILE = "share/zganda-platform/flags.json";
 
-const INDENT = 2;
 const NONE = 0;
 
-/** The files of the prefix before the component being built installed anything. */
-let before = new Set<string>();
-/**
- * What each component built so far installed and the layer keeps until it is packed. Packing
- * empties it, so that the next layer built in the same process starts with nothing recorded.
- */
-const installed = new Map<string, readonly string[]>();
+/** What each component a build installed and the layer keeps, by component. */
+type Installed = Readonly<Map<string, readonly string[]>>;
 
 const filesIn = async (prefix: string): Promise<Set<string>> => {
   const entries = await walkTree(prefix);
   return new Set(entries.map((entry) => entry.path));
 };
-
-const matches = (path: string, starts: readonly string[]): boolean =>
-  starts.some((start) => path.startsWith(start));
 
 const deleteAll = async (prefix: string, paths: readonly string[]): Promise<void> => {
   await Promise.all(
@@ -109,10 +100,13 @@ export const missingKept = (name: string, added: readonly string[]): string[] =>
 };
 
 /**
- * Deletes what a component installed outside its kept files, and records what is left. A kept
- * file it did not install stops the build.
+ * Deletes what a component installed outside its kept files, given the files of the prefix
+ * before it, and returns what is left. A kept file it did not install stops the build.
  */
-const afterInstall = async (ctx: BuildContext): Promise<void> => {
+const afterInstall = async (
+  ctx: BuildContext,
+  before: Readonly<Set<string>>,
+): Promise<string[]> => {
   const now = await filesIn(ctx.prefix);
   const added = [...now].filter((path) => !before.has(path));
   const missing = missingKept(ctx.component.name, added);
@@ -124,18 +118,15 @@ const afterInstall = async (ctx: BuildContext): Promise<void> => {
   const { [ctx.component.name]: kept } = KEPT;
   const shipped = (path: string): boolean => {
     if (kept) {
-      return matches(path, kept);
+      return startsWithAny(path, kept);
     }
-    return !matches(path, UNSHIPPED);
+    return !startsWithAny(path, UNSHIPPED);
   };
   await deleteAll(
     ctx.prefix,
     added.filter((path) => !shipped(path)),
   );
-  installed.set(
-    ctx.component.name,
-    added.filter((path) => shipped(path)),
-  );
+  return added.filter((path) => shipped(path));
 };
 
 /** A value with the keys of every object in it sorted, so that equal values print equally. */
@@ -152,23 +143,18 @@ const sortedKeys = (value: unknown): unknown => {
   return value;
 };
 
-/** A `JSON.stringify` replacer that changes nothing, so that an indent can follow it. */
-const asIs = (_key: string, value: unknown): unknown => value;
-
 /**
  * `Flags` as canonical JSON: keys sorted by UTF-16 code units at every level, two spaces of
  * indent, a final newline.
  */
-export const flagsJson = (flags: FlagsView): string =>
-  `${JSON.stringify(sortedKeys(flags), asIs, INDENT)}\n`;
+export const flagsJson = (flags: FlagsView): string => jsonText(sortedKeys(flags));
 
-/**
- * The variant's flags with `{prefix}` for the directory the layers are unpacked into and
- * `{build}` for the directory sources are built in, as `toolchain/toolchain.json` writes them.
- */
+/** Whether a path is a directory or inside it, compared by whole path components. */
+const isWithin = (path: string, dir: string): boolean => path === dir || path.startsWith(`${dir}/`);
+
 /** A program of the toolchain as a consumer finds it: from `{prefix}`, or by name on PATH. */
 const portablePath = (path: string, prefix: string): string => {
-  if (path === prefix || path.startsWith(`${prefix}/`)) {
+  if (isWithin(path, prefix)) {
     return `${PLACEHOLDERS.prefix}${path.slice(prefix.length)}`;
   }
   return basename(path);
@@ -181,7 +167,7 @@ const portablePath = (path: string, prefix: string): string => {
 export const portableToolchain = (toolchain: Toolchain, prefix: string): Toolchain => {
   const { ar, cc, cxx, nm, ranlib, readobj } = toolchain;
   let { root } = toolchain;
-  if (!root.startsWith(prefix)) {
+  if (!isWithin(root, prefix)) {
     root = join(prefix, TOOLCHAIN_DIR);
   }
   return {
@@ -195,11 +181,31 @@ export const portableToolchain = (toolchain: Toolchain, prefix: string): Toolcha
   };
 };
 
-const writeFlags = async (ctx: PackContext): Promise<void> => {
+/** What a build of the base layer has: it is built per variant, so all of these. */
+export interface BasePack {
+  readonly prefix: string;
+  readonly flags: NonNullable<PackContext["flags"]>;
+  readonly toolchain: NonNullable<PackContext["toolchain"]>;
+  readonly variant: NonNullable<PackContext["variant"]>;
+}
+
+/** The pack context of a base build, refused when it lacks what a variant's build has. */
+export const basePackOf = (ctx: PackContext): BasePack => {
   const { flags, prefix, toolchain, variant } = ctx;
   if (!flags || !toolchain || !variant) {
-    return;
+    throw new RefusalError(
+      "the base layer is built per variant, but its pack context has no flags, toolchain or variant",
+    );
   }
+  return { flags, prefix, toolchain, variant };
+};
+
+/**
+ * Writes the variant's flags with `{prefix}` for the directory the layers are unpacked into and
+ * `{build}` for the directory sources are built in, as `toolchain/toolchain.json` writes them.
+ */
+const writeFlags = async (ctx: BasePack): Promise<void> => {
+  const { flags, prefix, toolchain, variant } = ctx;
   const portable = flagsFor(variant, portableToolchain(toolchain, prefix), {
     buildRoot: PLACEHOLDERS.build,
     epoch: Number(flags.env["SOURCE_DATE_EPOCH"]),
@@ -210,9 +216,7 @@ const writeFlags = async (ctx: PackContext): Promise<void> => {
 };
 
 /** Deletes the build-only packages, relocates what is left, and returns the components built. */
-const pruneAndRelocate = async (prefix: string): Promise<string[]> => {
-  const record = new Map(installed);
-  installed.clear();
+const pruneAndRelocate = async (prefix: string, record: Installed): Promise<string[]> => {
   const unshipped = BUILD_ONLY.flatMap((name) => record.get(name) ?? []);
   await deleteAll(prefix, unshipped);
   const shipped = [...record.keys()]
@@ -226,8 +230,9 @@ const pruneAndRelocate = async (prefix: string): Promise<string[]> => {
  * Readies the prefix for packing, writes the flags, and checks how libcups holds OpenSSL when the
  * layer built it.
  */
-const beforePack = async (ctx: PackContext): Promise<void> => {
-  const built = await pruneAndRelocate(ctx.prefix);
+const beforePack = async (pack: PackContext, installed: Installed): Promise<void> => {
+  const ctx = basePackOf(pack);
+  const built = await pruneAndRelocate(ctx.prefix, installed);
   await writeFlags(ctx);
   if (!built.includes("libcups")) {
     return;
@@ -240,11 +245,19 @@ const beforePack = async (ctx: PackContext): Promise<void> => {
   }
 };
 
-/** The hooks of the base layer. */
-export const BASE_HOOK: LayerHook = {
-  afterComponent: afterInstall,
-  beforeComponent: async (ctx) => {
-    before = await filesIn(ctx.prefix);
-  },
-  beforePack,
+/** The hooks of one build of the base layer, with the state that build keeps. */
+export const baseHook = (): LayerHook => {
+  let before: Readonly<Set<string>> = new Set();
+  const installed = new Map<string, readonly string[]>();
+  return {
+    afterComponent: async (ctx): Promise<void> => {
+      installed.set(ctx.component.name, await afterInstall(ctx, before));
+    },
+    beforeComponent: async (ctx): Promise<void> => {
+      before = await filesIn(ctx.prefix);
+    },
+    beforePack: async (ctx): Promise<void> => {
+      await beforePack(ctx, installed);
+    },
+  };
 };
