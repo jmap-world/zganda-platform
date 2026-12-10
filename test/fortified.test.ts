@@ -9,6 +9,7 @@ import { file } from "bun";
 import { hostPlatform } from "../src/platform";
 import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
+import process from "node:process";
 import { sdkOf } from "../src/host-checks";
 import { tmpdir } from "node:os";
 
@@ -61,17 +62,24 @@ test("the checked forms are picked out of what llvm-nm prints, with Mach-O's ext
   expect(checkedFormsIn(printed)).toEqual(["___strcpy_chk", "__memcpy_chk"]);
 });
 
-test("an archive compiled with _FORTIFY_SOURCE is refused, naming the file and the call", async () => {
-  const prefix = await archiveWith(["-D_FORTIFY_SOURCE=2"]);
-  const found = await findFortified(prefix, BEFORE, toolchain.nm);
-  expect(found.map((entry) => entry.file)).toEqual(["lib/libcopy.a"]);
-  expect(() => {
-    refuseFortified("base", found);
-  }).toThrow(RefusalError);
-});
+// MSVC has no _FORTIFY_SOURCE, and Windows no AddressSanitizer variant.
+test.skipIf(process.platform === "win32")(
+  "an archive compiled with _FORTIFY_SOURCE is refused, naming the file and the call",
+  async () => {
+    const prefix = await archiveWith(["-D_FORTIFY_SOURCE=2"]);
+    const found = await findFortified(prefix, BEFORE, toolchain.nm);
+    expect(found.map((entry) => entry.file)).toEqual(["lib/libcopy.a"]);
+    expect(() => {
+      refuseFortified("base", found);
+    }).toThrow(RefusalError);
+  },
+);
 
-test("an archive compiled with _FORTIFY_SOURCE off passes", async () => {
-  // The macOS SDK fortifies an optimised build unless told not to.
-  const prefix = await archiveWith(["-D_FORTIFY_SOURCE=0"]);
-  expect(await findFortified(prefix, BEFORE, toolchain.nm)).toEqual([]);
-});
+test.skipIf(process.platform === "win32")(
+  "an archive compiled with _FORTIFY_SOURCE off passes",
+  async () => {
+    // The macOS SDK fortifies an optimised build unless told not to.
+    const prefix = await archiveWith(["-D_FORTIFY_SOURCE=0"]);
+    expect(await findFortified(prefix, BEFORE, toolchain.nm)).toEqual([]);
+  },
+);

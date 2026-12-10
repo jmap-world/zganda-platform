@@ -9,6 +9,7 @@ import { file } from "bun";
 import { hostPlatform } from "../src/platform";
 import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
+import process from "node:process";
 import { run } from "../src/lib";
 import { sdkOf } from "../src/host-checks";
 import { tmpdir } from "node:os";
@@ -30,20 +31,41 @@ const sysroot = (): string[] => {
   return [];
 };
 
+const WINDOWS = process.platform === "win32";
+/** The program's path in the prefix, with Windows' suffix. */
+const SUFFIXES: Readonly<Partial<Record<string, string>>> = { win32: ".exe" };
+const PROGRAM = `bin/demo${SUFFIXES[process.platform] ?? ""}`;
+
+/** The commands that compile the source to an object with debug information, and link it. */
+const commandsFor = (source: string, object: string, program: string): string[][] => {
+  if (WINDOWS) {
+    return [
+      [toolchain.cc, "/nologo", "/Z7", "/c", source, `/Fo${object}`],
+      [toolchain.cc, "/nologo", object, `/Fe${program}`],
+    ];
+  }
+  return [
+    [toolchain.cc, "-g", ...sysroot(), "-c", source, "-o", object],
+    [toolchain.cc, ...sysroot(), object, "-o", program],
+  ];
+};
+
 /**
- * A prefix holding `bin/demo`, compiled with debug information from a source in the prefix, so
- * that the debug information names the prefix whatever the program's strings hold.
+ * A prefix holding the program, compiled with debug information from a source in the prefix, so
+ * that on ELF and Mach-O the debug information names the prefix whatever the strings hold.
  */
 const programIn = async (body: string): Promise<string> => {
   const prefix = await mkdtemp(join(root, "prefix-"));
   const source = join(prefix, "demo.c");
   await file(source).write(`#include <stdio.h>\nint main(void) {\n${body}\n  return 0;\n}\n`);
-  const object = join(prefix, "demo.o");
   await mkdir(join(prefix, "bin"));
-  await run([toolchain.cc, "-g", ...sysroot(), "-c", source, "-o", object], { cwd: prefix });
-  await run([toolchain.cc, ...sysroot(), object, "-o", join(prefix, "bin", "demo")], {
-    cwd: prefix,
-  });
+  const [compile = [], link = []] = commandsFor(
+    source,
+    join(prefix, "demo.o"),
+    join(prefix, PROGRAM),
+  );
+  await run(compile, { cwd: prefix });
+  await run(link, { cwd: prefix });
   return prefix;
 };
 
@@ -68,20 +90,24 @@ test("only the dumped strings are read, not the header that names the file", () 
 
 test("a program that holds the prefix in its strings is reported", async () => {
   const prefix = await programIn(`  puts("${root}/share/locale");`);
-  const found = await findCompiledPaths(prefix, ["bin/demo"], {
+  const found = await findCompiledPaths(prefix, [PROGRAM], {
     needles: [root],
     readobj: READOBJ,
   });
-  expect(found).toEqual([{ file: "bin/demo", needle: root }]);
+  expect(found).toEqual([{ file: PROGRAM, needle: root }]);
 });
 
-test("a program that names the prefix only in its debug information passes", async () => {
-  const prefix = await programIn('  puts("hello");');
-  const bytes = await file(join(prefix, "bin", "demo")).text();
-  expect(bytes).toContain(root);
-  const found = await findCompiledPaths(prefix, ["bin/demo"], {
-    needles: [root],
-    readobj: READOBJ,
-  });
-  expect(found).toEqual([]);
-});
+// A PE program keeps its debug information in a separate PDB file.
+test.skipIf(WINDOWS)(
+  "a program that names the prefix only in its debug information passes",
+  async () => {
+    const prefix = await programIn('  puts("hello");');
+    const bytes = await file(join(prefix, PROGRAM)).text();
+    expect(bytes).toContain(root);
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: [root],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([]);
+  },
+);
