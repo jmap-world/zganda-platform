@@ -4,27 +4,17 @@
 import { RefusalError, run } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { checkedFormsIn, findFortified, refuseFortified } from "../src/checks/fortified";
+import { hostToolchain, sysroot } from "./host-toolchain";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { file } from "bun";
-import { hostPlatform } from "../src/platform";
-import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
 import process from "node:process";
-import { sdkOf } from "../src/host-checks";
 import { tmpdir } from "node:os";
 
 const made = await mkdtemp(join(tmpdir(), "fortified-test-"));
 const root = await realpath(made);
 const toolchain = await hostToolchain();
-const { sdk } = await sdkOf(hostPlatform());
-
-/** On macOS, Xcode's clang finds the SDK without help only when run through `xcrun`. */
-const sysroot = (): string[] => {
-  if (typeof sdk === "string") {
-    return ["-isysroot", sdk];
-  }
-  return [];
-};
+const sysrootOptions = await sysroot();
 
 afterAll(async () => {
   await rm(root, { force: true, recursive: true });
@@ -45,7 +35,7 @@ const archiveWith = async (options: readonly string[]): Promise<string> => {
   const source = join(prefix, "copy.c");
   const object = join(prefix, "copy.o");
   await file(source).write(SOURCE);
-  await run([toolchain.cc, "-O1", ...sysroot(), ...options, "-c", source, "-o", object]);
+  await run([toolchain.cc, "-O1", ...sysrootOptions, ...options, "-c", source, "-o", object]);
   await mkdir(join(prefix, "lib"));
   await run([toolchain.ar, "rcs", join(prefix, "lib", "libcopy.a"), object]);
   return prefix;

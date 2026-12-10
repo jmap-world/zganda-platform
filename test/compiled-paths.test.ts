@@ -3,33 +3,23 @@
 
 import { afterAll, expect, test } from "bun:test";
 import { findCompiledPaths, sectionsToSearch, stringsOf } from "../src/checks/compiled-paths";
+import { hostToolchain, sysroot } from "./host-toolchain";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { READOBJ } from "./readobj-support";
 import { file } from "bun";
-import { hostPlatform } from "../src/platform";
-import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { run } from "../src/lib";
-import { sdkOf } from "../src/host-checks";
 import { tmpdir } from "node:os";
 
 const made = await mkdtemp(join(tmpdir(), "compiled-paths-test-"));
 const root = await realpath(made);
 const toolchain = await hostToolchain();
-const { sdk } = await sdkOf(hostPlatform());
+const sysrootOptions = await sysroot();
 
 afterAll(async () => {
   await rm(root, { force: true, recursive: true });
 });
-
-/** On macOS, Xcode's clang finds the SDK without help only when run through `xcrun`. */
-const sysroot = (): string[] => {
-  if (typeof sdk === "string") {
-    return ["-isysroot", sdk];
-  }
-  return [];
-};
 
 const WINDOWS = process.platform === "win32";
 /** The program's path in the prefix, with Windows' suffix. */
@@ -45,8 +35,8 @@ const commandsFor = (source: string, object: string, program: string): string[][
     ];
   }
   return [
-    [toolchain.cc, "-g", ...sysroot(), "-c", source, "-o", object],
-    [toolchain.cc, ...sysroot(), object, "-o", program],
+    [toolchain.cc, "-g", ...sysrootOptions, "-c", source, "-o", object],
+    [toolchain.cc, ...sysrootOptions, object, "-o", program],
   ];
 };
 
