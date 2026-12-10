@@ -91,6 +91,18 @@ export const replaceCrtObjects = async (cc: string, objects: CrtObjects): Promis
 };
 
 /**
+ * The one top-level directory of the pinned llvm-project source archive,
+ * `llvm-project-<version>.src`, named after the archive.
+ */
+export const sourceTopOf = (llvm: Component): string => {
+  const name = basename(new URL(sourceOf(llvm, "source").url).pathname);
+  if (!name.endsWith(SOURCE_SUFFIX)) {
+    throw new RefusalError(`the LLVM source archive is not a \`${SOURCE_SUFFIX}\`: ${name}`);
+  }
+  return name.slice(START, -ARCHIVE_SUFFIX.length);
+};
+
+/**
  * Unpacks only the two sources from the pinned llvm-project source archive into `dest`, and
  * returns the `llvm-project-<version>.src` directory there, for a build that has no unpacked
  * source tree of its own.
@@ -101,11 +113,7 @@ export const unpackCrtSources = async (
   dest: string,
 ): Promise<string> => {
   const archive = await fetchSource(llvm, "source", cache);
-  const name = basename(new URL(sourceOf(llvm, "source").url).pathname);
-  if (!name.endsWith(SOURCE_SUFFIX)) {
-    throw new RefusalError(`the LLVM source archive is not a \`${SOURCE_SUFFIX}\`: ${name}`);
-  }
-  const top = name.slice(START, -ARCHIVE_SUFFIX.length);
+  const top = sourceTopOf(llvm);
   await Promise.all(
     NAMES.map(async (base) => {
       await unpackMember(archive, `${top}/${CRT_SOURCE_DIR}/${base}.c`, dest);

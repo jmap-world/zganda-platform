@@ -39,7 +39,7 @@ const sumIfPresent = async (path: string): Promise<string> => {
 };
 
 /** Downloads a file to `part`, and refuses an answer that is not a success. */
-const download = async (url: string, part: string): Promise<void> => {
+export const download = async (url: string, part: string): Promise<void> => {
   const response = await fetch(url, { redirect: "follow" });
   if (!response.ok) {
     throw new RefusalError(`${url} answered ${String(response.status)}; check the pinned url`);

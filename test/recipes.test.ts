@@ -1,46 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BuildContext, type FlagsView, RECIPES, type Recipe, type Step } from "../src/recipes";
+import { BARE, EPOCH, JOBS, PREFIX, TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { type BuildSystem, optionsFor } from "../src/pins";
+import { type FlagsView, RECIPES, type Recipe, type Step } from "../src/recipes";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
-import { type Toolchain, flagsFor } from "../src/flags";
 import { describe, expect, test } from "bun:test";
 import { ALPHA } from "./component-fixture";
 import { RefusalError } from "../src/lib";
 
-const EPOCH = 1_767_225_600;
-const JOBS = 6;
-const PREFIX = "/deps";
 const NEXT = 1;
 const NOT_FOUND = -1;
 const COMMAND_WORDS = 2;
 const FIRST = 0;
-
-const TOOLCHAIN: Toolchain = {
-  ar: "/deps/bin/llvm-ar",
-  cc: "/deps/bin/clang",
-  cxx: "/deps/bin/clang++",
-  nm: "/deps/bin/llvm-nm",
-  ranlib: "/deps/bin/llvm-ranlib",
-  readobj: "/deps/bin/llvm-readobj",
-  root: PREFIX,
-};
-
-const flagsOf = (variant: Variant): FlagsView =>
-  flagsFor(variant, TOOLCHAIN, { buildRoot: "/work", epoch: EPOCH });
-
-const contextOf = (variant: Variant): BuildContext => ({
-  build: "/work/alpha/build",
-  component: ALPHA,
-  epoch: EPOCH,
-  flags: flagsOf(variant),
-  jobs: JOBS,
-  prefix: PREFIX,
-  source: "/work/alpha/source",
-  toolchain: TOOLCHAIN,
-  variant,
-});
 
 const recipeOf = (build: BuildSystem): Recipe => {
   const { [build]: recipe } = RECIPES;
@@ -293,8 +265,6 @@ describe.each(COMPILE_RECIPES.map((build) => [build] as const))("every %s step",
   });
 
   test("is refused without a variant's flags and toolchain", () => {
-    const { build: tree, component, epoch, jobs, prefix, source } = contextOf(UNIX);
-    const bare: BuildContext = { build: tree, component, epoch, jobs, prefix, source };
-    expect(() => recipeOf(build)(bare)).toThrow(RefusalError);
+    expect(() => recipeOf(build)(BARE)).toThrow(RefusalError);
   });
 });

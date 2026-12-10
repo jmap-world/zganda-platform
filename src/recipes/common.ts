@@ -26,6 +26,10 @@ export interface BuildContext {
   readonly flags?: FlagsView;
   readonly toolchain?: Toolchain;
   readonly jobs: number;
+  /** The download cache, which holds every source of the layer, checked against its pin. */
+  readonly cache: string;
+  /** The repository's checkout, which holds `pins/` and the patches. */
+  readonly repoRoot: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
 }

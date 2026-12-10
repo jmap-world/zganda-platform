@@ -21,13 +21,7 @@ import {
 } from "./build-inputs";
 import { type Flags, type Toolchain, flagsFor } from "./flags";
 import { type FlagsView, recipeOf } from "./recipes";
-import {
-  type LayerBuild,
-  assetKeyOf,
-  compilersOf,
-  layerComponents,
-  layerToolchain,
-} from "./build-steps";
+import { type LayerBuild, assetKeyOf, compilersOf, layerComponents } from "./build-steps";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
 import { type Variant, hostPlatform } from "./platform";
@@ -38,6 +32,7 @@ import { RefusalError } from "./lib";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
+import { toolchainOf } from "./toolchain";
 import { write } from "bun";
 
 /** What a layer was built from and what it produced, written beside its archive. */
@@ -187,7 +182,7 @@ const layerBuildOf = (request: BuildRequest, env: Environment, built?: Variant):
   if (!built) {
     return shared;
   }
-  const toolchain = request.toolchain ?? layerToolchain(request.deps, built.platform);
+  const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
   const flags = flagsFor(built, toolchain, { buildRoot: request.work, epoch: env.sourceDateEpoch });
   return Object.assign(shared, { built, flags, toolchain });
 };

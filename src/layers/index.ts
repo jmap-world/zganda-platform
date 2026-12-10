@@ -3,6 +3,7 @@
 
 import type { BuildContext, FlagsView } from "../recipes";
 import type { LayerName } from "../pins";
+import { TOOLCHAIN_HOOK } from "./toolchain";
 import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
 
@@ -28,4 +29,6 @@ export interface LayerHook {
 }
 
 /** The hooks of each layer that has any. */
-export const HOOKS: Readonly<Partial<Record<LayerName, LayerHook>>> = {};
+export const HOOKS: Readonly<Partial<Record<LayerName, LayerHook>>> = {
+  toolchain: TOOLCHAIN_HOOK,
+};
