@@ -35,6 +35,62 @@ precedence = "override"
 SPDX-FileCopyrightText = "LLVM Project contributors"
 SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
 
+# The patches to the base libraries carry no header of their own, as `git diff` writes them; each
+# is under the licence of what it changes.
+#
+# bzip2's CMake build comes from vcpkg's port, under vcpkg's MIT licence; the patch also changes
+# bzip2's own header.
+[[annotations]]
+path = "patches/bzip2/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "Microsoft Corporation and vcpkg contributors",
+  "1996-2019 Julian R Seward",
+]
+SPDX-License-Identifier = "MIT AND bzip2-1.0.6"
+
+# libpng's pkg-config files written with MSVC too, under libpng's licence.
+[[annotations]]
+path = "patches/libpng/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1995-2026 The PNG Reference Library Authors"
+SPDX-License-Identifier = "libpng-2.0"
+
+# A CMake build for dotconf, under dotconf's licence.
+[[annotations]]
+path = "patches/dotconf/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+# Changes to CUPS's sources: one taken from CUPS's own history, and changes to its build files.
+[[annotations]]
+path = "patches/libcups/**"
+precedence = "override"
+SPDX-FileCopyrightText = "OpenPrinting"
+SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
+
+# Changes to speech-dispatcher's build files.
+[[annotations]]
+path = "patches/speech-dispatcher/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Brailcom, o.p.s."
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Automake's `ar-lib` wrapper, added to gettext's sources.
+[[annotations]]
+path = "patches/gettext-runtime/0001-add-automake-ar-lib-wrapper.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2026 Free Software Foundation, Inc."
+SPDX-License-Identifier = "GPL-2.0-or-later WITH Autoconf-exception-generic"
+
+# Changes to two of gettext's Makefile.in files, which automake generates under this licence.
+[[annotations]]
+path = "patches/gettext-runtime/0002-link-no-version-resource-into-the-static-library.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "1994-2025 Free Software Foundation, Inc."
+SPDX-License-Identifier = "FSFULLRWD"
+
 # The archived spike scripts, patches and workflows are a frozen record. Many cannot hold a
 # comment (patches, lock files), so one entry covers the whole folder; it comes last so that it
 # wins over the documentation entry above, which would otherwise make them CC-BY-4.0.

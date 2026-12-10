@@ -51,13 +51,17 @@ const needlesIn = async (path: string, needles: readonly string[]): Promise<stri
  *   disagree on it;
  * - each directory the build used: the prefix, the build tree, the source tree and the
  *   toolchain's location when it is not the prefix.
+ *
+ * The files in `below`, those of the layers the build started on, are not searched: each layer is
+ * checked when it is built, and a layer's record in the prefix names the build's paths on purpose.
  */
 export const findBuildPaths = async (
   prefix: string,
   needles: readonly string[],
+  below: Readonly<Map<string, string>> = new Map(),
 ): Promise<BuildPath[]> => {
   const entries = await walkTree(prefix);
-  const files = entries.filter((entry) => entry.kind === "file");
+  const files = entries.filter((entry) => entry.kind === "file" && !below.has(entry.path));
   const found = await mapInBatches(files, availableParallelism(), async ({ path }) => {
     if (path.endsWith(LIBTOOL_ARCHIVE)) {
       return [{ file: path, needle: LIBTOOL_ARCHIVE }];

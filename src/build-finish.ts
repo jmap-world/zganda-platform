@@ -162,6 +162,6 @@ export const finish = async (
   if (beforePack) {
     await beforePack(packContextOf(build));
   }
-  refuseBuildPaths(layer.name, await findBuildPaths(prefix, needles));
+  refuseBuildPaths(layer.name, await findBuildPaths(prefix, needles, before));
   await checkBinaries(build, layer, before);
 };

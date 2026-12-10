@@ -1,0 +1,56 @@
+diff --git a/gettext-runtime/intl/Makefile.in b/gettext-runtime/intl/Makefile.in
+index 8b46cef..e66731b 100644
+--- a/gettext-runtime/intl/Makefile.in
++++ b/gettext-runtime/intl/Makefile.in
+@@ -100,7 +100,6 @@ host_triplet = @host@
+ @WOE32_TRUE@am__append_1 = -D__USE_MINGW_ANSI_STDIO=0
+ # A bison-2.1 generated plural.c includes <libintl.h> if ENABLE_NLS.
+ @USE_INCLUDED_LIBINTL_TRUE@am__append_2 = libintl.h
+-@WOE32_TRUE@am__append_3 = libintl.res.lo
+ subdir = .
+ ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
+ am__aclocal_m4_deps = $(top_srcdir)/gnulib-m4/00gnulib.m4 \
+@@ -248,7 +247,6 @@ CONFIG_HEADER = config.h
+ CONFIG_CLEAN_FILES =
+ CONFIG_CLEAN_VPATH_FILES =
+ LTLIBRARIES = $(noinst_LTLIBRARIES)
+-@WOE32_TRUE@am__DEPENDENCIES_1 = libintl.res.lo
+ am__libgnuintl_la_SOURCES_DIST = bindtextdom.c dcgettext.c dgettext.c \
+ 	gettext.c finddomain.c hash-string.c loadmsgcat.c \
+ 	localealias.c textdomain.c l10nflist.c explodename.c \
+@@ -2403,7 +2401,6 @@ LIBINTLSOURCES = \
+ # Dependencies.
+ PLURAL_DEPS = $(am__append_2)
+ @WOE32_FALSE@WOE32_LIBADD = 
+-@WOE32_TRUE@WOE32_LIBADD = libintl.res.lo
+ 
+ # What object files to include in libintl.la and libgnuintl.la.
+ libintl_la_LIBADD = gnulib-lib/libgnu.la $(WOE32_LIBADD)
+diff --git a/gettext-runtime/src/Makefile.in b/gettext-runtime/src/Makefile.in
+index f346342..9516d8e 100644
+--- a/gettext-runtime/src/Makefile.in
++++ b/gettext-runtime/src/Makefile.in
+@@ -95,7 +95,6 @@ host_triplet = @host@
+ bin_PROGRAMS = gettext$(EXEEXT) ngettext$(EXEEXT) \
+ 	printf_gettext$(EXEEXT) printf_ngettext$(EXEEXT) \
+ 	envsubst$(EXEEXT)
+-@WOE32_TRUE@am__append_1 = gettext.res
+ subdir = src
+ ACLOCAL_M4 = $(top_srcdir)/aclocal.m4
+ am__aclocal_m4_deps = $(top_srcdir)/gnulib-m4/00gnulib.m4 \
+@@ -334,7 +333,6 @@ libgrtsrc_a_OBJECTS = $(am_libgrtsrc_a_OBJECTS)
+ am_envsubst_OBJECTS = envsubst-envsubst.$(OBJEXT)
+ envsubst_OBJECTS = $(am_envsubst_OBJECTS)
+ envsubst_LDADD = $(LDADD)
+-@WOE32_TRUE@am__DEPENDENCIES_1 = gettext.res
+ envsubst_DEPENDENCIES = libgrtsrc.a ../gnulib-lib/libgrt.a \
+ 	$(am__DEPENDENCIES_1)
+ AM_V_lt = $(am__v_lt_@AM_V@)
+@@ -2420,7 +2418,6 @@ bin_SCRIPTS = gettext.sh
+ @WOE32_FALSE@WOE32_LDADD = 
+ 
+ # Version information according to Woe32 conventions.
+-@WOE32_TRUE@WOE32_LDADD = gettext.res
+ all: all-am
+ 
+ .SUFFIXES:

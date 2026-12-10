@@ -43,7 +43,13 @@ if (!LINUX) {
 const UNIX: Variant = LINUX;
 
 const BUILD_TYPE = { asan: "RelWithDebInfo", debug: "Debug", release: "Release" } as const;
-const COMPILE_RECIPES: readonly BuildSystem[] = ["cmake", "meson", "autotools", "configure"];
+const COMPILE_RECIPES: readonly BuildSystem[] = [
+  "cmake",
+  "meson",
+  "autotools",
+  "configure",
+  "openssl",
+];
 
 interface CmakeCase {
   readonly what: string;
@@ -71,6 +77,10 @@ const CMAKE_CASES: readonly CmakeCase[] = [
   {
     wanted: () => ["-DBUILD_SHARED_LIBS=OFF", "-DCMAKE_POSITION_INDEPENDENT_CODE=ON"],
     what: "builds static, position-independent libraries",
+  },
+  {
+    wanted: () => ["-DZLIB_USE_STATIC_LIBS=ON"],
+    what: "finds the static zlib of the layer below by its static names",
   },
   {
     wanted: (_variant, flags) => [
@@ -178,6 +188,7 @@ test("the meson recipe builds static libraries with no flags of its own, into th
 test("the autotools recipe configures static libraries into the prefix, then makes and installs them", () => {
   expect(stepsOf("autotools", UNIX).map((step) => step.cmd)).toEqual([
     [
+      "sh",
       "./configure",
       `--prefix=${PREFIX}`,
       "--enable-static",
@@ -217,9 +228,10 @@ test.each(["meson", "autotools"] as const)(
         CFLAGS: flags.cflags.join(" "),
         CXX: TOOLCHAIN.cxx,
         CXXFLAGS: flags.cxxflags.join(" "),
-        LDFLAGS: flags.ldflags.join(" "),
         RANLIB: TOOLCHAIN.ranlib,
       });
+      const { LDFLAGS = "" } = step.env;
+      expect(LDFLAGS.startsWith(flags.ldflags.join(" "))).toBe(true);
     }
   },
 );

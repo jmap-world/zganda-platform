@@ -13,6 +13,7 @@ const ROLES: Readonly<Record<keyof Component, "build" | "describes">> = {
   assets: "build",
   build: "build",
   cpe: "describes",
+  directory: "build",
   layer: "build",
   license: "describes",
   name: "build",

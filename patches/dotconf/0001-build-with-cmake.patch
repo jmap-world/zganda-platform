@@ -1,0 +1,33 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+new file mode 100644
+index 0000000..e1b80a6
+--- /dev/null
++++ b/CMakeLists.txt
+@@ -0,0 +1,27 @@
++# SPDX-License-Identifier: LGPL-2.1-or-later
++# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
++#
++# dotconf's release holds only its autotools sources, without a generated configure script.
++# This builds the same library and installs the same header and dotconf.pc, with CMake.
++
++cmake_minimum_required(VERSION 3.16)
++project(dotconf VERSION 1.4.1 LANGUAGES C)
++
++include(GNUInstallDirs)
++
++add_library(dotconf src/dotconf.c src/readdir.c)
++target_include_directories(dotconf PRIVATE src)
++
++install(TARGETS dotconf
++    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
++    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
++    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
++install(FILES src/dotconf.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
++
++set(prefix "${CMAKE_INSTALL_PREFIX}")
++set(exec_prefix "\${prefix}")
++set(libdir "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
++set(includedir "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
++set(VERSION "${PROJECT_VERSION}")
++configure_file(dotconf.pc.in dotconf.pc @ONLY)
++install(FILES ${CMAKE_CURRENT_BINARY_DIR}/dotconf.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)

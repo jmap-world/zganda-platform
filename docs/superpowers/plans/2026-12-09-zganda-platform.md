@@ -80,7 +80,7 @@ carries those entries into `REGISTER.md`.
   links the VC runtime statically and takes the Universal CRT from the system.
 - Release: `-O2`, ThinLTO; the C and C++ libraries ship as bitcode archives on macOS and Linux.
   On Windows, `/O2 /GL`. No `-O3`.
-- Debug: `-Og` with full debug information and `QT_FORCE_ASSERTS`. On Windows, `/O1 /Zi` and the
+- Debug: `-Og` with full debug information and `QT_FORCE_ASSERTS`. On Windows, `/O1 /Z7` and the
   release C runtime.
 - ASan+UBSan: Linux only, at the baseline level, without `_FORTIFY_SOURCE`.
 - Hardening in every variant: spec §5.2's standard set, control-flow protection, and the C++
@@ -468,7 +468,7 @@ export function flagsFor(v: Variant, tc: Toolchain, ctx: { buildRoot: string; ep
   | `macos-arm64-release-apple-m1` | `-mcpu=apple-m1`, `-mmacosx-version-min=15.0`, `-flto=thin`, `-D_FORTIFY_SOURCE=3`, `-fstack-protector-strong`, `-fstack-clash-protection`, `-mbranch-protection=standard` (cflags); `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST` (cxxflags); `-Wl,-lto_library,<root>/lib/libLTO.dylib` (ldflags); `-Ctarget-cpu=apple-m1`, `-Clinker-plugin-lto` (rustflags); env `MACOSX_DEPLOYMENT_TARGET=15.0`, `ZERO_AR_DATE=1` | `-fuse-ld=lld`, `-stdlib=libc++` |
   | `windows-x64-release-x86-64-v3` | `/arch:AVX2`, `/O2`, `/GL`, `/GS`, `/guard:cf`, `/Brepro`, `/MT`, `/D_MSVC_STL_HARDENING=1`, `/pathmap:<buildRoot>=.` (cflags); `/LTCG`, `/DYNAMICBASE`, `/HIGHENTROPYVA`, `/CETCOMPAT`, `/guard:cf`, `/Brepro`, `/PDBALTPATH:%_PDB%`, `/NODEFAULTLIB:libucrt.lib`, `/DEFAULTLIB:ucrt.lib` (ldflags); `-Ctarget-cpu=x86-64-v3`, `-Ctarget-feature=+crt-static`, `-Clink-arg=/NODEFAULTLIB:libucrt.lib`, `-Clink-arg=/DEFAULTLIB:ucrt.lib` (rustflags) | `-O2`, `-Clinker-plugin-lto`, `/MD` |
   | `windows-arm64-release-armv8.2-a` | `/arch:armv8.2`, `/guard:cf`, `/O2`, `/GL`, `/MT`; `-Ctarget-feature=+crt-static` (rustflags) | `/CETCOMPAT` |
-  | `windows-x64-debug` | `/O1`, `/Zi`, `/DQT_FORCE_ASSERTS`, `/MT` (`WINDOWS_CRT`) | `/GL`, `/MD`, `/MDd`, `/MTd` |
+  | `windows-x64-debug` | `/O1`, `/Z7`, `/DQT_FORCE_ASSERTS`, `/MT` (`WINDOWS_CRT`) | `/GL`, `/MD`, `/MDd`, `/MTd` |
 
   Two rows need checking against current documentation before they are relied on (rule 8):
   - `windows-x64-release-x86-64-v2`: what x86-64-v2 maps to in MSVC (no `/arch:AVX` and no
@@ -1305,10 +1305,13 @@ export function toolchainOf(prefix: string, platform: PlatformId): Toolchain;
   - `speech-dispatcher` (Linux) builds and installs only its client library, `libspeechd`,
     against the system's GLib (`libglib2.0-dev`, an `[[apt]]` entry); dotconf and libsndfile are
     built only because its `configure` asks for them, and are packed into no layer;
-  - `gettext` and `libiconv` on Windows are built by the platform's own recipe from their release
+  - `gettext-runtime` (libintl alone, from the gettext release's `gettext-runtime` directory)
+    and `libiconv` on Windows are built by the platform's own recipe from their release
     tarballs, configured from MSYS2 with MSVC's `cl` through automake's `compile` and `ar-lib`
-    wrappers; on macOS gettext is built with the toolchain's clang. Both install `msgfmt` and
-    `msgmerge` for the later layers.
+    wrappers; on macOS the whole of gettext is built with the toolchain's clang and installs
+    `msgfmt` and `msgmerge` for the later layers. On Windows those two come from MSYS2's own
+    gettext, which the pinned MSYS2 base holds: jobs find them through `MSGFMT` and `MSGMERGE`,
+    and no layer packs them.
 
   No static GLib or libffi is built: qtbase, QtPdf and the speech client all use the system's
   shared GLib, because two copies of GLib in one process break GObject's type registry.
@@ -1855,8 +1858,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   - kstatusnotifieritem: `-DWITHOUT_X11=ON` (it finds the X11 headers itself and includes
     `KWindowInfo`).
   - KDE's i18n macros require `msgfmt` and `msgmerge` on `PATH` in every job that finds
-    KF6I18n's package: apt's `gettext` on Linux, the `base` layer's gettext on macOS and
-    Windows.
+    KF6I18n's package: apt's `gettext` on Linux, the `base` layer's gettext on macOS, and
+    MSYS2's gettext on Windows (`MSGFMT` and `MSGMERGE` name them).
   - On Linux, KWindowSystem needs wayland-protocols 1.46 or later (Ubuntu 24.04 has 1.34): the
     base layer's wayland-protocols must be at least that. The KIO chain needs flex, bison and
     gperf, and the development files of the system's shared libmount, which KCoreAddons and KIO

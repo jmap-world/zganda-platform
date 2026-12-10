@@ -135,7 +135,11 @@ test("MSYS2 is not put on PATH, and its packages are unpacked over its base", ()
   const context = { archive: "/c/msys2.tar.xz", platform: "windows-arm64", root: ROOT } as const;
   const base = installOf(toolNamed("msys2"), context);
   expect(base.path).toEqual([]);
-  expect(base.env).toEqual({ MSYS2_ROOT: `${ROOT}/msys2/msys64` });
+  expect(base.env).toEqual({
+    MSGFMT: `${ROOT}/msys2/msys64/usr/bin/msgfmt.exe`,
+    MSGMERGE: `${ROOT}/msys2/msys64/usr/bin/msgmerge.exe`,
+    MSYS2_ROOT: `${ROOT}/msys2/msys64`,
+  });
   const make = installOf(toolNamed("msys2-make"), {
     archive: "/c/make.pkg.tar.zst",
     platform: context.platform,

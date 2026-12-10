@@ -3,7 +3,7 @@
 
 import { RefusalError, eachInOrder } from "./lib";
 import { basename, dirname, join } from "node:path/posix";
-import { isWindows, msys2Root } from "./tool-installs";
+import { isWindows, msys2Env, msys2Root } from "./tool-installs";
 import type { PlatformId } from "./platform";
 import type { Tool } from "./pins";
 
@@ -62,10 +62,15 @@ const PROVIDES: Readonly<Record<string, (place: ToolPlace) => ToolProvides>> = {
     env: {},
     files: [onPath(join(place.root, "gas-preprocessor", "gas-preprocessor.pl"))],
   }),
-  msys2: (place) => ({
-    env: { MSYS2_ROOT: msys2Root(place.root) },
-    files: [byPath(join(msys2Root(place.root), "usr", "bin", "bash.exe"))],
-  }),
+  msys2: (place) => {
+    const env = msys2Env(place.root);
+    return {
+      env,
+      files: [join(msys2Root(place.root), "usr", "bin", "bash.exe"), env.MSGFMT, env.MSGMERGE].map(
+        (file) => byPath(file),
+      ),
+    };
+  },
   nasm: (place) => ({
     env: {},
     files: [onPath(join(place.root, "nasm", exe("nasm", place.platform)))],

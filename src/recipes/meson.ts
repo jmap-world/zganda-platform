@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BuildContext, type Step, compiledOf, isWindows, toolEnv } from "./common";
+import {
+  type BuildContext,
+  type Compiled,
+  type Step,
+  compiledOf,
+  isWindows,
+  toolEnv,
+} from "./common";
 import type { Variant } from "../platform";
 import { optionsFor } from "../pins";
 
@@ -14,13 +21,25 @@ const windowsOptions = (variant: Variant): string[] => {
 };
 
 /**
+ * On Windows, MSVC's linker by its path. Meson looks for `link` on PATH, where Git's and MSYS2's
+ * coreutils `link` may come before MSVC's, and refuses to go on with either.
+ */
+const linkerEnv = ({ toolchain, variant }: Compiled): Record<string, string> => {
+  if (!isWindows(variant)) {
+    return {};
+  }
+  const link = `${toolchain.root}/link.exe`;
+  return { CC_LD: link, CXX_LD: link };
+};
+
+/**
  * Sets up a static build that adds no flags of its own (`plain`), so that the variant's flags in
  * the environment are the only ones. Libraries go to `lib`, not to a multiarch directory, and a
  * subproject is never downloaded: everything a build uses is pinned.
  */
 export const meson = (ctx: BuildContext): Step[] => {
   const compiled = compiledOf(ctx, "meson");
-  const env = toolEnv(ctx, compiled);
+  const env = Object.assign(toolEnv(ctx, compiled), linkerEnv(compiled));
   const { build, source } = ctx;
   return [
     {

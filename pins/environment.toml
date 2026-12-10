@@ -55,7 +55,9 @@ jobs = ["toolchain"]
 # MSYS2 on Windows, for FFmpeg's `configure` and `make` with MSVC and for gettext's and
 # libiconv's builds. Its programs are x64; on Windows arm64 they run under emulation, and only run
 # build scripts: every object is compiled by the native MSVC. The dated base archive, then each
-# package installed on it.
+# package installed on it. The base holds MSYS2's gettext, which its pacman needs: its `msgfmt`
+# and `msgmerge` compile and merge message catalogues in the layers that have translations, named
+# by MSGFMT and MSGMERGE, and its version moves with the base's date.
 [[tool]]
 name = "msys2"
 # renovate: datasource=custom.html-index depName=msys2-base registryUrl=https://repo.msys2.org/distrib/x86_64/ versioning=regex:^(?<major>\d{4})(?<minor>\d{2})(?<patch>\d{2})$ extractVersion=^msys2-base-x86_64-(?<version>\d{8})\.tar\.xz$
@@ -63,7 +65,7 @@ version = "20261120"
 sha256 = "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
 url = "https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-{version}.tar.xz"
 platforms = ["windows-x64", "windows-arm64"]
-jobs = ["base", "media"]
+jobs = ["base", "media", "qt", "kde"]
 
 [[tool]]
 name = "msys2-make"
@@ -190,10 +192,11 @@ jobs = ["base", "kde"]
 name = "flex"
 jobs = ["kde"]
 
-# `msgfmt` and `msgmerge`, which KDE's i18n macros run.
+# `msgfmt` and `msgmerge`, which KDE's i18n macros run, and which speech-dispatcher's `configure`
+# requires even with its translations off.
 [[apt]]
 name = "gettext"
-jobs = ["qt", "kde"]
+jobs = ["base", "qt", "kde"]
 
 # Headers of the OpenSSL that Qt loads at run time; qtbase is built in both layers.
 [[apt]]
