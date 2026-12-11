@@ -27,17 +27,20 @@ options = [
   "--disable-layoutex",
   "--with-data-packaging=static",
 ]
-# With MSVC: libraries named as on the other systems, without the `s` of ICU's static names, which
-# CMake's FindICU does not look for; the librarian the build names, so that the archives are
-# written without time stamps and take link-time code; the same for the data library, which
-# `pkgdata` writes itself; headers that declare the libraries static, as nothing else tells a
-# consumer to; automake's wrappers, through which the build runs MSVC; and the build directory
-# given to ICU's own tools as a Windows path, since MSYS2 converts no argument for them.
+# Every patch applies on every platform; all but one change only the MSVC build. Libraries named
+# as on the other systems, without the `s` of ICU's static names, which CMake's FindICU does not
+# look for (the Linux and macOS makefiles already drop the `s`); the librarian the build names, so
+# that the archives are written without time stamps and take link-time code; the same for the data
+# library, which `pkgdata` writes itself; installed headers that declare the libraries static, as
+# nothing else tells a consumer to (this one changes every platform); automake's wrappers, through
+# which the build runs MSVC; the build directory given to ICU's own tools as a Windows path, since
+# MSYS2 converts no argument for them; and C++17, which ICU needs and MSVC does not default to.
 patches = [
   { file = "patches/icu/0001-name-static-libraries-without-a-prefix.patch", sha256 = "36ea764be6b8cab920371b843259da5b334eb70821141567bc60c253520d43fd" },
-  { file = "patches/icu/0002-archive-with-the-librarian-the-build-names.patch", sha256 = "40f2a374d3c2add8937b907e5fce4b8c6532c22d265dccbb819f58190aad7a11" },
+  { file = "patches/icu/0002-archive-with-the-librarian-the-build-names.patch", sha256 = "941488eecb83920987e6ea3d4c81e23cf0ba3c1556cd13835b0dfab09d90a64d" },
   { file = "patches/icu/0003-write-the-data-library-without-time-stamps.patch", sha256 = "d0f8bc316c68c533c0e6556b2dee9f43b2762a116da92d38b3801f4c116842de" },
   { file = "patches/icu/0004-declare-the-libraries-static-in-the-installed-headers.patch", sha256 = "699606907478661a4c3fa07c7ee83cba397cfe4993d883ecbd5cf14bfb4d77cd" },
   { file = "patches/icu/0005-add-automake-compile-and-ar-lib-wrappers.patch", sha256 = "da65b9da9e94096db5ea25882dcc9c200d37509e6904dd557b40c21b29a8d263" },
   { file = "patches/icu/0006-give-the-tools-the-build-directory-as-a-windows-path.patch", sha256 = "5164fa0919e6792fddea5772730a4845937b9138efd01e601be200eeb03106f4" },
+  { file = "patches/icu/0007-compile-cxx-as-cxx17-with-msvc.patch", sha256 = "c874f9c9b6d30e90579a215a80b55ea47646ed167e16e140ef462cc02a797463" },
 ]
