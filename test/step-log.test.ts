@@ -15,16 +15,34 @@ test("the tail of a log is its last lines", () => {
   expect(logTail("a\nb\n", LINES)).toBe("a\nb\n");
 });
 
-test("a failed step that names a log still fails, whether or not the log was written", async () => {
+test("a failed step shows the end of the log it names, and still fails", async () => {
   const dir = await mkdtemp(join(tmpdir(), "step-log-"));
   try {
     const log = join(dir, "config.log");
     await writeFile(log, "checking for cl.exe... no\n");
-    const written = await rejection(runStep({ cmd: ["false"], cwd: dir, env: {}, log }));
+    const shown: string[] = [];
+    const show = (text: string): void => {
+      shown.push(text);
+    };
+    const written = await rejection(runStep({ cmd: ["false"], cwd: dir, env: {}, log }, show));
     expect(String(written)).toContain("`false` failed");
-    const missing = join(dir, "missing.log");
-    const unwritten = await rejection(runStep({ cmd: ["false"], cwd: dir, env: {}, log: missing }));
-    expect(String(unwritten)).toContain("`false` failed");
+    expect(shown).toEqual([`the end of ${log}:\nchecking for cl.exe... no\n`]);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("a failed step whose log was never written shows nothing more, and still fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "step-log-"));
+  try {
+    const shown: string[] = [];
+    const show = (text: string): void => {
+      shown.push(text);
+    };
+    const step = { cmd: ["false"], cwd: dir, env: {}, log: join(dir, "missing.log") };
+    const error = await rejection(runStep(step, show));
+    expect(String(error)).toContain("`false` failed");
+    expect(shown).toEqual([]);
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

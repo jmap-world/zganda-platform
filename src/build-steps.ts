@@ -113,19 +113,27 @@ export const logTail = (text: string, lines: number = LOG_LINES): string => {
   return `${all.slice(Math.max(all.length - lines, NONE)).join("\n")}\n`;
 };
 
+/** Writes text to the standard error, where a failed command's own output went. */
+const showOnStderr = (text: string): void => {
+  process.stderr.write(text);
+};
+
 /**
  * Runs one step. When it fails and names a log, the end of that log is shown before the failure:
  * a job that fails keeps no files, and some commands, such as FFmpeg's `configure`, write why
  * they failed only to their log.
  */
-export const runStep = async (step: Step): Promise<void> => {
+export const runStep = async (
+  step: Step,
+  show: (text: string) => void = showOnStderr,
+): Promise<void> => {
   try {
     await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
   } catch (error) {
     if (typeof step.log === "string") {
       const log = file(step.log);
       if (await log.exists()) {
-        process.stderr.write(`the end of ${step.log}:\n${logTail(await log.text())}`);
+        show(`the end of ${step.log}:\n${logTail(await log.text())}`);
       }
     }
     throw error;
@@ -134,7 +142,9 @@ export const runStep = async (step: Step): Promise<void> => {
 
 /** Runs the steps of a recipe one after another, each on what the one before it left. */
 const runSteps = async (steps: readonly Step[]): Promise<void> => {
-  await eachInOrder(steps, runStep);
+  await eachInOrder(steps, async (step) => {
+    await runStep(step);
+  });
 };
 
 /** What the layer's check of a source sees: the cache, and the variant if the layer has one. */
