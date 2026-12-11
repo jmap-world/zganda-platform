@@ -170,9 +170,12 @@ precedence = "override"
 SPDX-FileCopyrightText = "1999-2026 Free Software Foundation, Inc."
 SPDX-License-Identifier = "GPL-2.0-or-later WITH Autoconf-exception-generic"
 
-# A change to LibRaw's header.
+# Changes to LibRaw's header and pkg-config files.
 [[annotations]]
-path = "patches/libraw/0002-declare-the-library-static.patch"
+path = [
+  "patches/libraw/0002-declare-the-library-static.patch",
+  "patches/libraw/0003-leave-the-cxx-library-to-the-consumer.patch",
+]
 precedence = "override"
 SPDX-FileCopyrightText = "2008-2026 LibRaw LLC"
 SPDX-License-Identifier = "LGPL-2.1-only OR CDDL-1.0"
@@ -191,7 +194,28 @@ precedence = "override"
 SPDX-FileCopyrightText = "The JPEG XL Project Authors"
 SPDX-License-Identifier = "BSD-3-Clause"
 
-# Changes to FFmpeg's configure script.
+# Changes to libde265's build files.
+[[annotations]]
+path = "patches/libde265/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2026 struktur AG, Dirk Farin"
+SPDX-License-Identifier = "LGPL-3.0-or-later"
+
+# Changes to libdeflate's build files.
+[[annotations]]
+path = "patches/libdeflate/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016 Eric Biggers", "2024 Google LLC"]
+SPDX-License-Identifier = "MIT"
+
+# Changes to OpenJPH's build files.
+[[annotations]]
+path = "patches/openjph/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2019 Aous Naman", "2019 Kakadu Software Pty Ltd, Australia"]
+SPDX-License-Identifier = "BSD-2-Clause"
+
+# Changes to FFmpeg's configure script and build scripts.
 [[annotations]]
 path = "patches/ffmpeg/**"
 precedence = "override"

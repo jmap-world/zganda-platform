@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 2c5a093..3bec1a9 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -303,7 +303,7 @@ if(LIBDEFLATE_BUILD_STATIC_LIB)
+     # same way with add_subdirectory() as with other ways.
+     add_library(libdeflate::libdeflate_static ALIAS libdeflate_static)
+ 
+-    if(WIN32 AND NOT MINGW)
++    if(WIN32 AND NOT MINGW AND LIBDEFLATE_BUILD_SHARED_LIB)
+         set(STATIC_LIB_NAME deflatestatic)
+     else()
+         set(STATIC_LIB_NAME deflate)

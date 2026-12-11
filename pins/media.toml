@@ -134,6 +134,11 @@ build = "cmake"
 # ENABLE_DECODER and ENABLE_ENCODER build the example programs `dec265` and `enc265`, not the
 # library's decoder.
 options = ["-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF", "-DENABLE_SDL=OFF"]
+# On Windows the library is named libde265.lib, while its pkg-config file names -lde265, which MSVC
+# reads as de265.lib; the patch keeps the prefix for the DLL only.
+patches = [
+  { file = "patches/libde265/0001-name-the-static-library-de265-on-windows.patch", sha256 = "4d3e29773f23332e7e29f4ed6e51eff9ce21c8572953b3a7ba45702d397b3aac" },
+]
 
 # Decoding only, with libde265, dav1d and libjpeg-turbo built in and no plugins loaded at run time.
 # The plugin directory, a full path under the prefix by default, is written into an installed
@@ -263,10 +268,12 @@ options = [
   "-DJPEGXL_BUNDLE_LIBPNG=OFF",
   "-DBUILD_TESTING=OFF",
 ]
-# One encoder source is compiled with -O3 (/O2 with MSVC) of its own; the patch leaves it to the
-# variant's flags.
+# One encoder source is compiled with -O3 (/O2 with MSVC) of its own; the first patch leaves it to
+# the variant's flags. With MSVC and static libraries, libjxl.pc names -ljxl-static, a library the
+# build does not make; the second patch names jxl.lib.
 patches = [
   { file = "patches/libjxl/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "3be8579a37ac528b158057b97d4bc0922cbd7cc2268ab56a2f5ee7c7d1921216" },
+  { file = "patches/libjxl/0002-name-the-static-library-jxl-in-libjxl-pc.patch", sha256 = "0383716c2c58c0e51cbaa4cc2e9fde81d39da824450d0e6ae2791d0fb9ab47eb" },
 ]
 
 # KImageFormats' JPEG 2000 plugin.
@@ -323,6 +330,12 @@ options = [
   "-DLIBDEFLATE_BUILD_TESTS=OFF",
   "-DLIBDEFLATE_USER_SET_RELEASE_FLAGS=ON",
 ]
+# With MSVC the static library is named deflatestatic.lib, so that it does not meet the DLL's
+# import library, while the pkg-config file names -ldeflate; the patch keeps that name for builds
+# that make both.
+patches = [
+  { file = "patches/libdeflate/0001-name-the-static-library-deflate-when-no-shared-one-is-built.patch", sha256 = "eb843b57bd17e9e674fed866671a93cc86e8d7febbbb10825c25c55f65c9e6e1" },
+]
 
 # OpenEXR's HTJ2K compression.
 [[component]]
@@ -342,6 +355,11 @@ options = [
   "-DOJPH_BUILD_FUZZER=OFF",
   "-DOJPH_BUILD_STREAM_EXPAND=OFF",
   "-DOJPH_ENABLE_TIFF_SUPPORT=OFF",
+]
+# With MSVC the library is named with its version, openjph.0.33.lib, while the pkg-config file
+# names -lopenjph; the patch keeps the versioned name for the DLL only.
+patches = [
+  { file = "patches/openjph/0001-name-the-static-library-openjph-with-msvc.patch", sha256 = "42a11b44ab214d17595756f40e6f2318ce2190578ceaa80718cc7d83239bb9a5" },
 ]
 
 # KImageFormats' EXR plugin, on the layer's Imath, libdeflate and OpenJPH and the base layer's
@@ -381,7 +399,9 @@ options = [
 # KImageFormats' camera raw plugin, with zlib, libjpeg-turbo and lcms2, and no OpenMP.
 # Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks. With MSVC its
 # header marks the API as imported from a DLL unless LIBRAW_NODLL is defined, which no consumer
-# defines; the second patch makes the header declare the static library the layer ships.
+# defines; the second patch makes the header declare the static library the layer ships. The third
+# takes -lstdc++ out of the pkg-config files: it is GNU's C++ library, which neither MSVC, macOS
+# nor these Linux builds, which use libc++, link; a C++ consumer links its own.
 [[component]]
 name = "libraw"
 layer = "media"
@@ -403,10 +423,11 @@ options = [
 patches = [
   { file = "patches/libraw/0001-add-automake-ar-lib-wrapper.patch", sha256 = "7b623f3d2c386e9be97f51615eff200275b0240dbfa10aab8e1162b3ecb3ca09" },
   { file = "patches/libraw/0002-declare-the-library-static.patch", sha256 = "6d84aa30992f7e0736adb82f93e2da509f08714a6d09ee620488961216b4922c" },
+  { file = "patches/libraw/0003-leave-the-cxx-library-to-the-consumer.patch", sha256 = "bc0f4e19e5f55dfdbf0419ae6b9e5e31bb4e07160073734090354feb39f0a8fc" },
 ]
 
-# FFmpeg, static and decode-only: every decoder, demuxer, parser and bitstream filter of its LGPL
-# code, local files as the only protocol, the platform's hardware decoders and dav1d for AV1. No
+# FFmpeg, static and decode-only: the decoders, demuxers, parsers and hardware decoders named
+# below from its LGPL code, local files as the only protocol, and dav1d for AV1. No
 # encoder, muxer, filter, device, network protocol or program, and nothing taken from the build
 # machine that the options do not name. The media layer's hook checks the build tree's
 # configuration against these rules.
@@ -744,8 +765,11 @@ options_windows-arm64 = ["--arch=aarch64"]
 # configure adds -O3 and two floating point options of its own, -fomit-frame-pointer, and
 # --as-needed and -z noexecstack to the link; the patch removes them, so that the variant's flags
 # are the only source. configure also gives the assembler the C flags; on Windows on Arm the
-# second patch keeps cl.exe's `/` options, which `armasm64` refuses, from it.
+# second patch keeps cl.exe's `/` options, which `armasm64` refuses, from it. With MSVC the
+# pkg-config files list library directories as link.exe's -libpath:, which pkg-config reads as a
+# library; the third patch writes them as -L.
 patches = [
   { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
   { file = "patches/ffmpeg/0002-keep-msvc-compiler-options-from-armasm.patch", sha256 = "ce18209dddf5c22ad4f306d6b25b12a79a907e620b1638a66327651e9fbac30c" },
+  { file = "patches/ffmpeg/0003-write-msvc-library-paths-as-l-in-pkg-config-files.patch", sha256 = "e1e14d57b2f1d0e8fd3d49e5449d0ea977972b5b7ae677c6d6af183e86fffde6" },
 ]

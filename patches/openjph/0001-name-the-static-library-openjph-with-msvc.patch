@@ -1,0 +1,13 @@
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 4037b26..9a4a4ed 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -200,7 +200,7 @@ if (NOT MSVC)
+   endif()
+ endif()
+ 
+-if (MSVC)
++if (MSVC AND BUILD_SHARED_LIBS)
+   set(OJPH_LIB_NAME_STRING "openjph.${OPENJPH_VERSION_MAJOR}.${OPENJPH_VERSION_MINOR}")
+   set_target_properties(openjph
+     PROPERTIES

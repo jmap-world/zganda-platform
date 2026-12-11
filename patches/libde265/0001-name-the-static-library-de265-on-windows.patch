@@ -1,0 +1,13 @@
+diff --git a/libde265/CMakeLists.txt b/libde265/CMakeLists.txt
+index ba98bfb..2aa6afc 100644
+--- a/libde265/CMakeLists.txt
++++ b/libde265/CMakeLists.txt
+@@ -152,7 +152,7 @@ set_target_properties(de265 PROPERTIES
+   SOVERSION "${DE265_SOVERSION}"
+ )
+ 
+-if (WIN32)
++if (WIN32 AND BUILD_SHARED_LIBS)
+     set_target_properties(de265 PROPERTIES PREFIX "lib")
+ endif()
+ 

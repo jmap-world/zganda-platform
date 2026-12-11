@@ -1,0 +1,14 @@
+diff --git a/ffbuild/pkgconfig_generate.sh b/ffbuild/pkgconfig_generate.sh
+index ab7575e..b657424 100755
+--- a/ffbuild/pkgconfig_generate.sh
++++ b/ffbuild/pkgconfig_generate.sh
+@@ -13,6 +13,9 @@ name=lib${shortname}
+ fullname=${name}${build_suffix}
+ comment=$2
+ libs=$(eval echo \$extralibs_${shortname})
++# With MSVC, configure writes the extra libraries' search paths as link.exe's -libpath:,
++# which pkg-config and its users read as -l followed by "ibpath:"; write them as -L.
++libs=$(echo "$libs" | sed 's/-libpath:/-L/g')
+ deps=$(eval echo \$${shortname}_deps)
+ 
+ for dep in $deps; do
