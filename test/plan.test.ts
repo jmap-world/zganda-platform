@@ -212,7 +212,7 @@ test("the plan command puts Linux jobs in pins/environment.toml's container", as
   const env = await readEnvironment(join(ROOT, "pins"));
   const { code, stderr, stdout } = await planCommand(fullProbe(env.apt.map((entry) => entry.name)));
   expect(stderr).toBe(
-    "plan: leaving out layers with nothing to build: icu, media, qt-tools, qt, qtpdf, kde, fonts, dictionaries\n",
+    "plan: leaving out layers with nothing to build: qt-tools, qt, qtpdf, kde, fonts, dictionaries\n",
   );
   expect(code).toBe(NONE);
   const containers: string[] = [];
