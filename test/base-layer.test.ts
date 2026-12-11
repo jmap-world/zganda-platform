@@ -233,6 +233,6 @@ test("on Windows a packed base whose zlib.pc names another library is refused", 
   await expectRefusal(packedZlibOnWindows("lib/libzs.lib"), [
     "base",
     "lib/pkgconfig/zlib.pc names -lz",
-    "lib/z.lib",
+    "neither the prefix's lib/ nor LIB holds z.lib",
   ]);
 });

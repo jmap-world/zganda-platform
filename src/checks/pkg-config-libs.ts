@@ -142,7 +142,8 @@ export const checkMsvcLibraries = async (
   const texts = await packageFilesIn(prefix);
   return texts.flatMap(([path, text]) =>
     unfoundLibraries(text, libraries).map(
-      (library) => `${path} names -l${library}, but the prefix has no lib/${library}.lib`,
+      (library) =>
+        `${path} names -l${library}, but neither the prefix's lib/ nor LIB holds ${library}.lib`,
     ),
   );
 };

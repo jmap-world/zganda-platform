@@ -52,7 +52,7 @@ test("checkMsvcLibraries names each package file whose library the prefix does n
     await writeFile(join(prefix, "lib", "pkgconfig", "zlib.pc"), ZLIB_PC);
     await writeFile(join(prefix, "lib", "pkgconfig", "libjpeg.pc"), "Libs: -L/x -ljpeg\n");
     expect(await checkMsvcLibraries(prefix)).toEqual([
-      "lib/pkgconfig/libjpeg.pc names -ljpeg, but the prefix has no lib/jpeg.lib",
+      "lib/pkgconfig/libjpeg.pc names -ljpeg, but neither the prefix's lib/ nor LIB holds jpeg.lib",
     ]);
   } finally {
     await rm(prefix, { force: true, recursive: true });
@@ -101,7 +101,7 @@ test("checkMsvcLibraries reads share/pkgconfig as well", async () => {
     await mkdir(join(prefix, "share", "pkgconfig"), { recursive: true });
     await writeFile(join(prefix, "share", "pkgconfig", "proto.pc"), "Libs: -lproto\n");
     expect(await checkMsvcLibraries(prefix)).toEqual([
-      "share/pkgconfig/proto.pc names -lproto, but the prefix has no lib/proto.lib",
+      "share/pkgconfig/proto.pc names -lproto, but neither the prefix's lib/ nor LIB holds proto.lib",
     ]);
   } finally {
     await rm(prefix, { force: true, recursive: true });
@@ -118,7 +118,7 @@ test("checkMsvcLibraries finds a system library in the linker's search path, in 
     await writeFile(join(sdk, "bcrypt.lib"), "");
     await writeFile(join(prefix, "lib", "pkgconfig", "net.pc"), "Libs: -lws2_32 -lbcrypt -lgone\n");
     expect(await checkMsvcLibraries(prefix, [sdk])).toEqual([
-      "lib/pkgconfig/net.pc names -lgone, but the prefix has no lib/gone.lib",
+      "lib/pkgconfig/net.pc names -lgone, but neither the prefix's lib/ nor LIB holds gone.lib",
     ]);
   } finally {
     await rm(prefix, { force: true, recursive: true });
