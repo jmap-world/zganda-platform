@@ -11,6 +11,14 @@ import { run } from "../src/lib";
 import { sdkOf } from "../src/host-checks";
 import { which } from "bun";
 
+/**
+ * The time a test that runs the host's compiler is given, in milliseconds. On a fresh CI runner
+ * the first run of the compiler in a job reads it from a cold disk: one small file then took
+ * from one to more than five seconds to compile, past Bun's default of five, while the next took
+ * 30 ms. Whichever test runs the compiler first pays for it.
+ */
+export const COMPILE_TIMEOUT = 60_000;
+
 /** The absolute path of a program on PATH, or a refusal that names it. */
 const onPath = (name: string): string => {
   const found = which(name);

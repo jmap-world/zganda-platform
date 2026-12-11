@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { COMPILE_TIMEOUT, hostToolchain, sysroot } from "./host-toolchain";
 import { RefusalError, run } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { checkedFormsIn, findFortified, refuseFortified } from "../src/checks/fortified";
-import { hostToolchain, sysroot } from "./host-toolchain";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { file } from "bun";
 import { join } from "node:path/posix";
@@ -63,6 +63,7 @@ test.skipIf(process.platform === "win32")(
       refuseFortified("base", found);
     }).toThrow(RefusalError);
   },
+  COMPILE_TIMEOUT,
 );
 
 test.skipIf(process.platform === "win32")(
@@ -72,4 +73,5 @@ test.skipIf(process.platform === "win32")(
     const prefix = await archiveWith(["-D_FORTIFY_SOURCE=0"]);
     expect(await findFortified(prefix, BEFORE, toolchain.nm)).toEqual([]);
   },
+  COMPILE_TIMEOUT,
 );

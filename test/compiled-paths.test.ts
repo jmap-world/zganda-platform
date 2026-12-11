@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { COMPILE_TIMEOUT, hostToolchain, sysroot } from "./host-toolchain";
 import { afterAll, expect, test } from "bun:test";
 import { findCompiledPaths, sectionsToSearch, stringsOf } from "../src/checks/compiled-paths";
-import { hostToolchain, sysroot } from "./host-toolchain";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { READOBJ } from "./readobj-support";
 import { file } from "bun";
@@ -78,16 +78,20 @@ test("only the dumped strings are read, not the header that names the file", () 
   expect(stringsOf(printed)).toEqual(["hello"]);
 });
 
-test("a program that holds the prefix in its strings is reported", async () => {
-  // Forward slashes, so that a Windows path is no C escape sequence.
-  const planted = root.replaceAll("\\", "/");
-  const prefix = await programIn(`  puts("${planted}/share/locale");`);
-  const found = await findCompiledPaths(prefix, [PROGRAM], {
-    needles: [planted],
-    readobj: READOBJ,
-  });
-  expect(found).toEqual([{ file: PROGRAM, needle: `${planted}/share/locale` }]);
-});
+test(
+  "a program that holds the prefix in its strings is reported",
+  async () => {
+    // Forward slashes, so that a Windows path is no C escape sequence.
+    const planted = root.replaceAll("\\", "/");
+    const prefix = await programIn(`  puts("${planted}/share/locale");`);
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: [planted],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([{ file: PROGRAM, needle: `${planted}/share/locale` }]);
+  },
+  COMPILE_TIMEOUT,
+);
 
 // A PE program keeps its debug information in a separate PDB file.
 test.skipIf(WINDOWS)(
@@ -102,4 +106,5 @@ test.skipIf(WINDOWS)(
     });
     expect(found).toEqual([]);
   },
+  COMPILE_TIMEOUT,
 );
