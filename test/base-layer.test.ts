@@ -207,17 +207,7 @@ test("a toolchain outside the prefix is placed under it, even beside a name that
   expect(portableToolchain(outside, "/deps").root).toBe("{prefix}/toolchain");
 });
 
-test("on Windows the pack refuses a pkg-config file naming a library the prefix lacks", async () => {
-  const hook = baseHook();
-  await build(hook, "zlib", ["include/zlib.h", "lib/libzs.lib", "lib/pkgconfig/zlib.pc"]);
-  if (!hook.beforePack) {
-    throw new Error("the base layer has no pack hook");
-  }
-  const pack = { flags: flagsOf(WINDOWS), prefix, toolchain: TOOLCHAIN, variant: WINDOWS };
-  await expectRefusal(hook.beforePack(pack), ["lib/pkgconfig/zlib.pc names -lz", "lib/z.lib"]);
-});
-
-test("on Windows the pack passes when each pkg-config file's library is there", async () => {
+test("on Windows the pack keeps the libraries a pkg-config file names", async () => {
   const hook = baseHook();
   await build(hook, "zlib", ["include/zlib.h", "lib/z.lib", "lib/pkgconfig/zlib.pc"]);
   if (!hook.beforePack) {

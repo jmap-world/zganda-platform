@@ -4,9 +4,7 @@
 import { type InstallTracker, type PruneRules, missingIn, trackInstalls } from "./prune";
 import type { LayerHook, PackContext } from "./index";
 import { mkdtemp, rm } from "node:fs/promises";
-import { PLATFORMS } from "../platform";
 import { RefusalError } from "../lib";
-import { checkMsvcLibraries } from "../checks/pkg-config-libs";
 import { checkOpensslHidden } from "./base-openssl";
 import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
@@ -118,31 +116,13 @@ export const basePackOf = (ctx: PackContext): BasePack => {
   return { flags, prefix, toolchain, variant };
 };
 
-const NONE = 0;
-
 /**
- * On Windows, refuses a pkg-config file whose `Libs:` names a library the prefix does not hold:
- * MSVC's linker reads `-lfoo` as `foo.lib`, and several projects name their MSVC static library
- * otherwise.
- */
-const checkPackageFiles = async (ctx: BasePack): Promise<void> => {
-  if (PLATFORMS[ctx.variant.platform].os !== "windows") {
-    return;
-  }
-  const unfound = await checkMsvcLibraries(ctx.prefix);
-  if (unfound.length > NONE) {
-    throw new RefusalError(unfound.join("\n"));
-  }
-};
-
-/**
- * Readies the prefix for packing, checks the pkg-config files on Windows, writes the flags, and checks how libcups holds OpenSSL when the
+ * Readies the prefix for packing, writes the flags, and checks how libcups holds OpenSSL when the
  * layer built it.
  */
 const beforePack = async (pack: PackContext, tracker: InstallTracker): Promise<void> => {
   const ctx = basePackOf(pack);
   const built = await tracker.beforePack(ctx.prefix);
-  await checkPackageFiles(ctx);
   await writeFlags(ctx);
   if (!built.includes("libcups")) {
     return;

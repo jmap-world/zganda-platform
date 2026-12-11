@@ -15,6 +15,7 @@ import type { PackContext } from "./layers/index";
 import { findCompiledPaths } from "./checks/compiled-paths";
 import { join } from "node:path/posix";
 import process from "node:process";
+import { refuseUnfoundLibraries } from "./checks/pkg-config-libs";
 import { uncheckedPaths } from "./checks/build-time";
 import { walkTree } from "./tree";
 
@@ -205,8 +206,9 @@ export const buildAll = async (
 };
 
 /**
- * Deletes what nothing needs, runs the layer's last hook, and then refuses paths of this machine
- * and binaries without the variant's hardening. The checks come last, just before packing, so
+ * Deletes what nothing needs, runs the layer's last hook, and then refuses, on Windows, pkg-config
+ * files that name libraries the prefix does not hold, paths of this machine, and binaries without
+ * the variant's hardening. The checks come last, just before packing, so
  * that what the hook adds is checked as well.
  */
 export const finish = async (
@@ -221,6 +223,7 @@ export const finish = async (
   if (beforePack) {
     await beforePack(packContextOf(build));
   }
+  await refuseUnfoundLibraries(layer.name, prefix, build.built);
   refuseBuildPaths(layer.name, await findBuildPaths(prefix, needles, before));
   await checkBinaries(build, layer, { before, needles });
 };

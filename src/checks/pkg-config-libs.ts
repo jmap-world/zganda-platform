@@ -8,8 +8,9 @@
  * `-lfoo`, and a consumer that links through that file then fails to find the library.
  */
 
+import { PLATFORMS, type Variant } from "../platform";
+import { RefusalError, isNotFound } from "../lib";
 import { file } from "bun";
-import { isNotFound } from "../lib";
 import { join } from "node:path/posix";
 import { readdir } from "node:fs/promises";
 
@@ -110,4 +111,27 @@ export const checkMsvcLibraries = async (prefix: string): Promise<string[]> => {
         `${PACKAGE_FILES}/${name} names -l${library}, but the prefix has no lib/${library}.lib`,
     ),
   );
+};
+
+const NONE = 0;
+
+/**
+ * Refuses a layer built for Windows whose prefix holds a pkg-config file that names a library the
+ * prefix does not hold, the layers below included. Other systems, and layers of every platform,
+ * pass: their linkers find `-lfoo` as `libfoo.a`, which every project installs.
+ */
+export const refuseUnfoundLibraries = async (
+  layer: string,
+  prefix: string,
+  variant?: Variant,
+): Promise<void> => {
+  if (!variant || PLATFORMS[variant.platform].os !== "windows") {
+    return;
+  }
+  const unfound = await checkMsvcLibraries(prefix);
+  if (unfound.length > NONE) {
+    throw new RefusalError(
+      `the ${layer} layer's pkg-config files name libraries MSVC cannot find:\n${unfound.join("\n")}`,
+    );
+  }
 };

@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { checkMsvcLibraries, unfoundLibraries } from "../src/checks/pkg-config-libs";
+import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
+import {
+  checkMsvcLibraries,
+  refuseUnfoundLibraries,
+  unfoundLibraries,
+} from "../src/checks/pkg-config-libs";
 import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { expectRefusal } from "./pins-support";
 import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
 
@@ -58,6 +64,31 @@ test("checkMsvcLibraries finds nothing in a prefix without libraries or package 
     expect(await checkMsvcLibraries(prefix)).toEqual([]);
     await mkdir(join(prefix, "lib"));
     expect(await checkMsvcLibraries(prefix)).toEqual([]);
+  } finally {
+    await rm(prefix, { force: true, recursive: true });
+  }
+});
+
+const variantOn = (os: string): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
+  if (!found) {
+    throw new Error(`no ${os} variant`);
+  }
+  return found;
+};
+
+test("refuseUnfoundLibraries refuses a Windows layer's package file, and passes the others", async () => {
+  const prefix = await mkdtemp(join(tmpdir(), "pc-libs-refuse-"));
+  try {
+    await mkdir(join(prefix, "lib", "pkgconfig"), { recursive: true });
+    await writeFile(join(prefix, "lib", "libde265.lib"), "");
+    await writeFile(join(prefix, "lib", "pkgconfig", "libde265.pc"), "Libs: -lde265\n");
+    await expectRefusal(refuseUnfoundLibraries("media", prefix, variantOn("windows")), [
+      "media",
+      "lib/pkgconfig/libde265.pc names -lde265",
+    ]);
+    await refuseUnfoundLibraries("media", prefix, variantOn("linux"));
+    await refuseUnfoundLibraries("media", prefix);
   } finally {
     await rm(prefix, { force: true, recursive: true });
   }
