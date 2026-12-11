@@ -453,7 +453,15 @@ options_macos = ["--enable-videotoolbox"]
 # Qt Multimedia then needs.
 options_linux = ["--enable-vaapi", "--enable-libdrm"]
 options_linux-x64 = ["--x86asmexe=nasm"]
-options_windows = ["--toolchain=msvc", "--target-os=win64", "--enable-d3d11va", "--enable-dxva2"]
+# With MSVC, lzma.h declares its functions imported from a DLL unless LZMA_API_STATIC is defined;
+# CMake consumers get the define from liblzma's package, and configure's test needs it given.
+options_windows = [
+  "--toolchain=msvc",
+  "--target-os=win64",
+  "--enable-d3d11va",
+  "--enable-dxva2",
+  "--extra-cflags=-DLZMA_API_STATIC",
+]
 options_windows-x64 = ["--arch=x86_64", "--x86asmexe=nasm"]
 # The arm64 assembly is GNU syntax, which gas-preprocessor translates for `armasm64`.
 options_windows-arm64 = ["--arch=aarch64"]

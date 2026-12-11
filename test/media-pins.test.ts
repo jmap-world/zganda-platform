@@ -147,9 +147,14 @@ test("FFmpeg enables each platform's hardware decoders, and nothing of another's
   const missing = (os: string, wanted: readonly string[]): string[] =>
     wanted.filter((option) => !of(os).includes(option));
   expect(missing("linux", ["--enable-vaapi", "--enable-libdrm"])).toEqual([]);
-  expect(missing("windows", ["--toolchain=msvc", "--enable-d3d11va", "--enable-dxva2"])).toEqual(
-    [],
-  );
+  expect(
+    missing("windows", [
+      "--toolchain=msvc",
+      "--enable-d3d11va",
+      "--enable-dxva2",
+      "--extra-cflags=-DLZMA_API_STATIC",
+    ]),
+  ).toEqual([]);
   expect(of("linux")).not.toContain("--enable-videotoolbox");
   expect(of("macos")).not.toContain("--enable-vaapi");
 });
