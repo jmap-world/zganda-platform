@@ -5,7 +5,8 @@ import type { EnabledLists } from "../components";
 
 /**
  * Checks that an FFmpeg build tree was configured to decode only: no encoder, no muxer, no
- * protocol but local files, no decoder or demuxer but those the pin names, no GPL, non-free or
+ * protocol but local files, no decoder or demuxer but those the pin names and every decoder,
+ * demuxer and parser it names, no GPL, non-free or
  * version 3 code, and nothing found on the build machine that the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
  * its configuration, so the check reads the two headers `configure` writes.
  */
@@ -122,6 +123,31 @@ const componentViolations = (configComponentsH: string, allowed: EnabledLists): 
   return found;
 };
 
+const TURNED_ON = /^#define CONFIG_(?<name>\w+) 1$/gmu;
+
+/**
+ * The kinds whose every listed name must be on. Hardware decoders are left out: configure keeps
+ * only those of the platform's API, so most of the list is off on any one platform.
+ */
+const REQUIRED_KINDS = ["decoder", "demuxer", "parser"] as const;
+
+/**
+ * The names in the pin's lists that `config_components.h` does not turn on: a misspelled name,
+ * which configure only warns about, or one whose dependencies are not met.
+ */
+const missingViolations = (configComponentsH: string, allowed: EnabledLists): string[] => {
+  const on = new Set<string>();
+  for (const { groups } of configComponentsH.matchAll(TURNED_ON)) {
+    const { name = "" } = groups ?? {};
+    on.add(name);
+  }
+  return REQUIRED_KINDS.flatMap((kind) =>
+    (allowed[kind] ?? [])
+      .filter((name) => !on.has(`${name}_${kind}`.toUpperCase()))
+      .map((name) => `the pin names the ${name} ${kind}, but configure did not turn it on`),
+  );
+};
+
 /**
  * Every way in which the configuration of an FFmpeg build tree breaks the rules of a decode-only
  * build, given its `config.h` and `config_components.h` and the decoders and demuxers its pin
@@ -135,4 +161,5 @@ export const checkFfmpegConfig = (
   ...optionViolations(configH),
   ...licenceViolations(configH),
   ...componentViolations(configComponentsH, allowed),
+  ...missingViolations(configComponentsH, allowed),
 ];

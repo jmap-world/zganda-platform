@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { EnabledKind, EnabledLists } from "../src/components";
 import { describe, expect, test } from "bun:test";
-import type { EnabledLists } from "../src/components";
 import { checkFfmpegConfig as checkWith } from "../src/checks/ffmpeg";
 import { file } from "bun";
 import { readPins } from "../src/pins";
@@ -91,6 +91,34 @@ describe("a decoder or demuxer the pin does not name is refused, naming it", () 
   test("with no list of a kind, every component of that kind is refused", () => {
     const found = checkWith(CONFIG_H, COMPONENTS_H, { demuxer: ALLOWED.demuxer ?? [] });
     expect(found).toHaveLength(DECODERS.length);
+  });
+});
+
+/** The pin's lists with one more name of a kind. */
+const withName = (kind: EnabledKind, name: string): EnabledLists => {
+  const lists: Partial<Record<EnabledKind, readonly string[]>> = {
+    decoder: DECODERS,
+    demuxer: ALLOWED.demuxer ?? [],
+    hwaccel: ALLOWED.hwaccel ?? [],
+    parser: ALLOWED.parser ?? [],
+  };
+  lists[kind] = [...(lists[kind] ?? []), name];
+  return lists;
+};
+
+describe("a name in the pin's lists that configure does not turn on is refused, naming it", () => {
+  test.each([
+    ["a misspelled decoder", "decoder", "h246"],
+    ["a demuxer left off", "demuxer", "ape"],
+    ["a parser left off", "parser", "tak"],
+  ] as const)("%s", (_what, kind, name) => {
+    const found = checkWith(CONFIG_H, COMPONENTS_H, withName(kind, name));
+    expect(found).toHaveLength(ONE);
+    expect(found.join("\n")).toContain(`${name} ${kind}`);
+  });
+
+  test("a hardware decoder configure leaves out on this platform is not refused", () => {
+    expect(checkWith(CONFIG_H, COMPONENTS_H, withName("hwaccel", "h264_d3d11va"))).toEqual([]);
   });
 });
 
