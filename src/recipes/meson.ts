@@ -9,6 +9,7 @@ import {
   isWindows,
   toolEnv,
 } from "./common";
+import { URL, fileURLToPath } from "node:url";
 import type { Variant } from "../platform";
 import { optionsFor } from "../pins";
 import process from "node:process";
@@ -21,6 +22,9 @@ const windowsOptions = (variant: Variant): string[] => {
   return ["-Db_vscrt=none"];
 };
 
+/** The renaming script, by this module's own place: the steps run in the build directory. */
+const RENAMER = fileURLToPath(new URL("../meson-names.ts", import.meta.url));
+
 /**
  * On Windows, a step that renames each static library the project installed from `libfoo.a` to
  * `foo.lib`, the name its pkg-config file's `-lfoo` gives MSVC's linker. Meson's own naming scheme
@@ -30,8 +34,7 @@ const renameSteps = (ctx: BuildContext, compiled: Compiled, env: Step["env"]): S
   if (!isWindows(compiled.variant)) {
     return [];
   }
-  const script = `${ctx.repoRoot}/src/meson-names.ts`;
-  return [{ cmd: [process.execPath, script, ctx.build], cwd: ctx.build, env }];
+  return [{ cmd: [process.execPath, RENAMER, ctx.build], cwd: ctx.build, env }];
 };
 
 /**

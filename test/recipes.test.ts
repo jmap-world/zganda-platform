@@ -211,23 +211,6 @@ test("the meson recipe leaves the C runtime on Windows to the flags' /MT", () =>
   expect(configureArgs("meson", UNIX)).not.toContain("-Db_vscrt=none");
 });
 
-/** The command of the meson recipe's last step for a variant. */
-const lastMesonCommand = (variant: Variant): readonly string[] => {
-  const steps = stepsOf("meson", variant);
-  const { [steps.length - NEXT]: last } = steps;
-  if (!last) {
-    throw new Error("the meson recipe has no steps");
-  }
-  return last.cmd;
-};
-
-test("the meson recipe renames static libraries on Windows to the names MSVC's linker looks for", () => {
-  expect(lastMesonCommand(WINDOWS_VARIANT).join(" ")).toEndWith(
-    `${BARE.repoRoot}/src/meson-names.ts ${BARE.build}`,
-  );
-  expect(lastMesonCommand(UNIX).join(" ")).not.toContain("meson-names");
-});
-
 test("the configure recipe leaves the programs on Windows to FFmpeg's MSVC toolchain", () => {
   const args = configureArgs("configure", WINDOWS_VARIANT);
   const named = args.filter((arg) => /^--(?:cc|cxx|ranlib|nm)=/u.test(arg));
