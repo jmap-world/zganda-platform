@@ -1,0 +1,31 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index d4f5202..f89c7ea 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -951,7 +951,7 @@ if(PCRE2_BUILD_PCRE2_8)
+     )
+     list(APPEND TARGETS pcre2-posix-static)
+ 
+-    if(MSVC)
++    if(MSVC AND BUILD_SHARED_LIBS)
+       set_target_properties(pcre2-8-static PROPERTIES OUTPUT_NAME pcre2-8-static)
+       set_target_properties(pcre2-posix-static PROPERTIES OUTPUT_NAME pcre2-posix-static)
+     else()
+@@ -1056,7 +1056,7 @@ if(PCRE2_BUILD_PCRE2_16)
+     endif()
+     list(APPEND TARGETS pcre2-16-static)
+ 
+-    if(MSVC)
++    if(MSVC AND BUILD_SHARED_LIBS)
+       set_target_properties(pcre2-16-static PROPERTIES OUTPUT_NAME pcre2-16-static)
+     else()
+       set_target_properties(pcre2-16-static PROPERTIES OUTPUT_NAME pcre2-16)
+@@ -1133,7 +1133,7 @@ if(PCRE2_BUILD_PCRE2_32)
+     endif()
+     list(APPEND TARGETS pcre2-32-static)
+ 
+-    if(MSVC)
++    if(MSVC AND BUILD_SHARED_LIBS)
+       set_target_properties(pcre2-32-static PROPERTIES OUTPUT_NAME pcre2-32-static)
+     else()
+       set_target_properties(pcre2-32-static PROPERTIES OUTPUT_NAME pcre2-32)

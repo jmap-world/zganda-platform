@@ -1,0 +1,13 @@
+diff --git a/build/cmake/lib/CMakeLists.txt b/build/cmake/lib/CMakeLists.txt
+index e3629e1..e91b1cb 100644
+--- a/build/cmake/lib/CMakeLists.txt
++++ b/build/cmake/lib/CMakeLists.txt
+@@ -192,7 +192,7 @@ if (MSVC)
+ endif ()
+ 
+ # With MSVC static library needs to be renamed to avoid conflict with import library
+-if (MSVC OR (WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MINGW))
++if (ZSTD_BUILD_SHARED AND (MSVC OR (WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND NOT MINGW)))
+     set(STATIC_LIBRARY_BASE_NAME zstd_static)
+ else ()
+     set(STATIC_LIBRARY_BASE_NAME zstd)

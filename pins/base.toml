@@ -25,6 +25,12 @@ license = "Zlib"
 purl = "pkg:github/madler/zlib@v{version}"
 build = "cmake"
 options = ["-DZLIB_BUILD_TESTING=OFF", "-DZLIB_BUILD_SHARED=OFF", "-DZLIB_BUILD_STATIC=ON"]
+# With MSVC zlib names its static library libzs (libzsd in a debug build) while zlib.pc says
+# -lz, which MSVC reads as z.lib; the patch makes zlib.pc name the library it built. CMake's
+# FindZLIB looks for the libzs names, so the library keeps them.
+patches = [
+  { file = "patches/zlib/0001-name-the-msvc-static-library-in-zlib-pc.patch", sha256 = "aea502dc08aeae0a574607e02652e1c95eb0047b855917492fe112da69298073" },
+]
 
 [[component]]
 name = "zstd"
@@ -43,6 +49,12 @@ options = [
   "-DZSTD_BUILD_CONTRIB=OFF",
   "-DZSTD_BUILD_SHARED=OFF",
   "-DZSTD_BUILD_STATIC=ON",
+]
+# With MSVC zstd names its static library zstd_static, to keep it apart from the shared
+# library's import library, while libzstd.pc says -lzstd. With no shared library built there is
+# nothing to keep it apart from; the patch then names it zstd, as libzstd.pc does.
+patches = [
+  { file = "patches/zstd/0001-name-the-static-library-zstd-when-no-shared-one-is-built.patch", sha256 = "9109715d1af3bf763ae7bc351b0611d77cc17c234ca3434f8b9da705dda0478b" },
 ]
 
 [[component]]
@@ -143,6 +155,12 @@ options = [
 # /MTd in a debug build, and the objects then disagree with the variant's /MT flag. The option's
 # name says DLL, but turned on it only leaves the choice to the recipe.
 options_windows = ["-DWITH_CRT_DLL=ON"]
+# With MSVC libjpeg-turbo names its static library jpeg-static, to keep it apart from the shared
+# library's import library, while libjpeg.pc says -ljpeg. With no shared library built, the
+# patch names it jpeg, as libjpeg.pc does.
+patches = [
+  { file = "patches/libjpeg-turbo/0001-name-the-static-library-jpeg-when-no-shared-one-is-built.patch", sha256 = "7b4f6f95856c88ed9abf5eb9de4ff39fd229b649a2ae67606f2de4b7860eff16" },
+]
 
 [[component]]
 name = "freetype"
@@ -229,6 +247,12 @@ options = [
   "-DPCRE2_SUPPORT_LIBZ=OFF",
   "-DPCRE2_SUPPORT_LIBREADLINE=OFF",
   "-DPCRE2_SUPPORT_LIBEDIT=OFF",
+]
+# With MSVC PCRE2 adds -static to its static libraries' names, to keep them apart from the
+# shared libraries' import libraries, while its pkg-config files name them without it. With no
+# shared libraries built, the patch leaves the names as the pkg-config files give them.
+patches = [
+  { file = "patches/pcre2/0001-name-the-static-libraries-plainly-when-no-shared-ones-are-built.patch", sha256 = "df8f297b47239f14a9f02c7fa27afbc559f4b3c99db1044e19b6ccb36329c7d0" },
 ]
 
 [[component]]

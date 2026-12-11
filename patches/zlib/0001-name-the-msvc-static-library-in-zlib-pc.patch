@@ -1,0 +1,32 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 63ad302..0f4d84b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -194,6 +194,16 @@ else()
+     set(pc_libdir "\${exec_prefix}/${CMAKE_INSTALL_LIBDIR}")
+ endif()
+ 
++# With MSVC the static library is libzs, and libzsd in a debug build; a static-only build's
++# zlib.pc names it, since MSVC reads -lz as z.lib.
++set(pc_libname "z")
++if(MSVC AND ZLIB_BUILD_STATIC AND NOT ZLIB_BUILD_SHARED)
++    set(pc_libname "libzs")
++    if(CMAKE_BUILD_TYPE STREQUAL "Debug")
++        set(pc_libname "libzsd")
++    endif()
++endif()
++
+ configure_file(${zlib_SOURCE_DIR}/zlib.pc.cmakein ${ZLIB_PC} @ONLY)
+ configure_file(${zlib_BINARY_DIR}/zconf.h.cmakein ${zlib_BINARY_DIR}/zconf.h)
+ configure_file(${zlib_BINARY_DIR}/zlib.def.cmakein ${zlib_BINARY_DIR}/zlib.def)
+diff --git a/zlib.pc.cmakein b/zlib.pc.cmakein
+index c53a230..2fecfe9 100644
+--- a/zlib.pc.cmakein
++++ b/zlib.pc.cmakein
+@@ -10,5 +10,5 @@ Version: @zlib_VERSION@
+ License: Zlib
+ 
+ Requires:
+-Libs: -L${libdir} -L${sharedlibdir} -lz
++Libs: -L${libdir} -L${sharedlibdir} -l@pc_libname@
+ Cflags: -I${includedir}
