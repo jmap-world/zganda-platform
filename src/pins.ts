@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Component, PLATFORM_IDS } from "./components";
+import { type Component, ENABLED_KINDS, PLATFORM_IDS } from "./components";
 import { PLATFORMS, type PlatformId, type Variant } from "./platform";
 import type { LayerName } from "./layer-names";
 
@@ -34,14 +34,18 @@ export const componentsOf = (
   );
 
 /**
- * A component's options for a variant: the common ones, then the operating system's, the kind's
- * and the platform's, so that the more specific can override the more general.
+ * A component's options for a variant: the common ones, then one `--enable-<kind>=a,b` for each
+ * kind of `enable`, after a `--disable-everything` among the common ones; then the operating
+ * system's, the kind's and the platform's, so that the more specific can override the more general.
  */
 export const optionsFor = (entry: Component, variant: Variant): string[] => {
   const { os } = PLATFORMS[variant.platform];
-  const { options, optionsBy } = entry;
+  const { enable = {}, options, optionsBy } = entry;
   return [
     ...options,
+    ...ENABLED_KINDS.filter((kind) => kind in enable).map(
+      (kind) => `--enable-${kind}=${(enable[kind] ?? []).join(",")}`,
+    ),
     ...(optionsBy[os] ?? []),
     ...(optionsBy[variant.kind] ?? []),
     ...(optionsBy[variant.platform] ?? []),

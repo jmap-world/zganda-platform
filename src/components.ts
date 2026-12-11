@@ -11,6 +11,8 @@ import {
   onlyKeys,
   readTable,
   refuse,
+  refuseRepeats,
+  tableAt,
   tablesAt,
   text,
   texts,
@@ -41,6 +43,11 @@ export interface Patch {
 
 export type OptionScope = Os | Kind | PlatformId;
 
+/** The kinds of component an FFmpeg-style `configure` enables one by one. */
+export const ENABLED_KINDS = ["decoder", "demuxer", "parser", "hwaccel"] as const;
+export type EnabledKind = (typeof ENABLED_KINDS)[number];
+export type EnabledLists = Readonly<Partial<Record<EnabledKind, readonly string[]>>>;
+
 /**
  * A component built from source. In the table, `url`, `purl` and `cpe` may hold `{version}` and
  * `{minor}`, so that the version is written once. `purl` and `cpe` are returned filled; `url` is
@@ -63,6 +70,11 @@ export interface Component extends Source {
   readonly directory?: string;
   /** The features left out of the build. */
   readonly omitted?: readonly string[];
+  /**
+   * For an FFmpeg-style `configure`: the only components of each kind it enables, which
+   * `optionsFor` turns into options after the common ones.
+   */
+  readonly enable?: EnabledLists;
 }
 
 export const PLATFORM_IDS = Object.values(PLATFORMS).map((platform) => platform.id);
@@ -96,7 +108,9 @@ const COMPONENT_KEYS = [
   "patches",
   "omitted",
   "directory",
+  "enable",
 ];
+const kindOf = oneOf(ENABLED_KINDS, "kind of component");
 
 const patchesOf = (table: Table, where: string, forBuild: boolean): Patch[] =>
   tablesAt(table, "patches", where).map((patch) => {
@@ -128,12 +142,35 @@ export const platformsOf = (
 const identifier = (table: Table, key: string, where: string): string =>
   expandUrl(address(text(table, key, where), where, false), text(table, "version", where));
 
+/** The `enable` table: lists of names by kind, only for a build by an FFmpeg-style `configure`. */
+const enableOf = (table: Table, where: string): EnabledLists => {
+  if (text(table, "build", where) !== "configure") {
+    return refuse(where, "`enable` is only for a build by an FFmpeg-style `configure`");
+  }
+  const lists = tableAt(table, "enable", where);
+  const found: Partial<Record<EnabledKind, readonly string[]>> = {};
+  for (const key of Object.keys(lists)) {
+    const names = texts(lists, key, where);
+    refuseRepeats(names, kindOf(key, where), where);
+    found[kindOf(key, where)] = names;
+  }
+  return found;
+};
+
 /** The keys a component may leave out. */
 const optionalOf = (
   table: Table,
   where: string,
-): Pick<Component, "cpe" | "directory" | "omitted" | "platforms"> => {
-  const found: { cpe?: string; directory?: string; omitted?: readonly string[] } = {};
+): Pick<Component, "cpe" | "directory" | "enable" | "omitted" | "platforms"> => {
+  const found: {
+    cpe?: string;
+    directory?: string;
+    enable?: EnabledLists;
+    omitted?: readonly string[];
+  } = {};
+  if ("enable" in table) {
+    found.enable = enableOf(table, where);
+  }
   if ("directory" in table) {
     found.directory = text(table, "directory", where);
   }
