@@ -39,6 +39,8 @@ export interface Step {
   readonly cmd: readonly string[];
   readonly cwd: string;
   readonly env: Readonly<Record<string, string>>;
+  /** A log the command writes the cause of its failure to, rather than to its output. */
+  readonly log?: string;
 }
 
 /** The commands that build and install one component. Pure: it runs nothing. */

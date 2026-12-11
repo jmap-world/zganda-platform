@@ -93,16 +93,19 @@ export const configure = (ctx: BuildContext): Step[] => {
     env,
   });
   return [
-    step([
-      "sh",
-      "./configure",
-      `--prefix=${prefix}`,
-      ...programs(compiled),
-      `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
-      `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
-      `--extra-ldflags=${[`-L${prefix}/lib`, ...flags.ldflags].join(" ")}`,
-      ...optionsFor(ctx.component, variant),
-    ]),
+    Object.assign(
+      step([
+        "sh",
+        "./configure",
+        `--prefix=${prefix}`,
+        ...programs(compiled),
+        `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
+        `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
+        `--extra-ldflags=${[`-L${prefix}/lib`, ...flags.ldflags].join(" ")}`,
+        ...optionsFor(ctx.component, variant),
+      ]),
+      { log: `${source}/ffbuild/config.log` },
+    ),
     step(["make", `-j${String(ctx.jobs)}`]),
     step(["make", "install"]),
   ];

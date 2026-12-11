@@ -11,7 +11,9 @@ import { mkdir, rm } from "node:fs/promises";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
+import { file } from "bun";
 import { join } from "node:path/posix";
+import process from "node:process";
 
 /** What every component of one layer's build shares. */
 export interface LayerBuild {
@@ -102,11 +104,37 @@ const contextOf = (
   return shared;
 };
 
+const LOG_LINES = 200;
+const NONE = 0;
+
+/** The last `lines` lines of a log. */
+export const logTail = (text: string, lines: number = LOG_LINES): string => {
+  const all = text.trimEnd().split("\n");
+  return `${all.slice(Math.max(all.length - lines, NONE)).join("\n")}\n`;
+};
+
+/**
+ * Runs one step. When it fails and names a log, the end of that log is shown before the failure:
+ * a job that fails keeps no files, and some commands, such as FFmpeg's `configure`, write why
+ * they failed only to their log.
+ */
+export const runStep = async (step: Step): Promise<void> => {
+  try {
+    await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
+  } catch (error) {
+    if (typeof step.log === "string") {
+      const log = file(step.log);
+      if (await log.exists()) {
+        process.stderr.write(`the end of ${step.log}:\n${logTail(await log.text())}`);
+      }
+    }
+    throw error;
+  }
+};
+
 /** Runs the steps of a recipe one after another, each on what the one before it left. */
 const runSteps = async (steps: readonly Step[]): Promise<void> => {
-  await eachInOrder(steps, async (step) => {
-    await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
-  });
+  await eachInOrder(steps, runStep);
 };
 
 /** What the layer's check of a source sees: the cache, and the variant if the layer has one. */

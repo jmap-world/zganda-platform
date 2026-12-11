@@ -33,6 +33,11 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       }
     });
 
+    test("names configure's log, whose end a failed configure shows", () => {
+      const [configure = { cmd: [] }] = steps;
+      expect(configure).toMatchObject({ log: `${contextOf(variant).source}/ffbuild/config.log` });
+    });
+
     test("archives with lib.exe and the librarian's options of the variant's kind", () => {
       const [configure = { cmd: [] }] = steps;
       expect(configure.cmd).toContain(`--ar=lib.exe ${LIBRARIAN[variant.kind]}`);
