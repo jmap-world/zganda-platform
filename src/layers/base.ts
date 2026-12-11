@@ -16,9 +16,10 @@ import { writeFlags } from "./base-flags";
  * leave them out. What a component installs is recorded, and what the layer does not ship is
  * deleted: all of a package built only for another's `configure`, and the parts of a few others
  * outside the files they are kept for. Before packing, the pkg-config files are made to find the
- * prefix from their own location, and on Windows checked to name libraries the prefix holds; the
- * variant's flags are written for the consumers that compile C of their own, and on Linux a program linking libcups is checked to keep the static OpenSSL's
- * symbols to itself.
+ * prefix from their own location, the variant's flags are written for the consumers that compile
+ * C of their own, and on Linux a program linking libcups is checked to keep the static OpenSSL's
+ * symbols to itself. The finish step of every layer then checks, on Windows, that the pkg-config
+ * files name libraries the prefix holds.
  */
 
 /** The files of each component the layer keeps, by path or by the start of a path. */

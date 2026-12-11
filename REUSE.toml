@@ -49,31 +49,35 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "MIT AND bzip2-1.0.6"
 
-# libpng's pkg-config files written with MSVC too, under libpng's licence.
+# zlib's pkg-config file naming the static library built with MSVC, under zlib's licence.
 [[annotations]]
 path = "patches/zlib/**"
 precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 Jean-loup Gailly and Mark Adler"
 SPDX-License-Identifier = "Zlib"
 
+# zstd's static library named plainly with MSVC, under zstd's licence.
 [[annotations]]
 path = "patches/zstd/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Meta Platforms, Inc. and affiliates"
 SPDX-License-Identifier = "BSD-3-Clause OR GPL-2.0-only"
 
+# PCRE2's static libraries named plainly with MSVC, under PCRE2's licence.
 [[annotations]]
 path = "patches/pcre2/**"
 precedence = "override"
 SPDX-FileCopyrightText = "1997-2026 University of Cambridge"
 SPDX-License-Identifier = "BSD-3-Clause WITH PCRE2-exception"
 
+# libjpeg-turbo's static library named plainly with MSVC, under libjpeg-turbo's licence.
 [[annotations]]
 path = "patches/libjpeg-turbo/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2009-2026 The libjpeg-turbo Project"
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# libpng's pkg-config files written with MSVC too, under libpng's licence.
 [[annotations]]
 path = "patches/libpng/**"
 precedence = "override"

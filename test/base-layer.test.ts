@@ -15,6 +15,7 @@ import type { LayerHook } from "../src/layers/index";
 import type { Toolchain } from "../src/flags";
 import { baseHook } from "../src/layers/base";
 import { file } from "bun";
+import { refuseUnfoundLibraries } from "../src/checks/pkg-config-libs";
 import { tmpdir } from "node:os";
 
 const linuxVariant = (): Variant => {
@@ -207,9 +208,10 @@ test("a toolchain outside the prefix is placed under it, even beside a name that
   expect(portableToolchain(outside, "/deps").root).toBe("{prefix}/toolchain");
 });
 
-test("on Windows the pack keeps the libraries a pkg-config file names", async () => {
+/** Builds zlib for Windows with the given library, packs it, and runs the finish step's check. */
+const packedZlibOnWindows = async (library: string): Promise<void> => {
   const hook = baseHook();
-  await build(hook, "zlib", ["include/zlib.h", "lib/z.lib", "lib/pkgconfig/zlib.pc"]);
+  await build(hook, "zlib", ["include/zlib.h", library, "lib/pkgconfig/zlib.pc"]);
   if (!hook.beforePack) {
     throw new Error("the base layer has no pack hook");
   }
@@ -219,5 +221,18 @@ test("on Windows the pack keeps the libraries a pkg-config file names", async ()
     toolchain: TOOLCHAIN,
     variant: WINDOWS,
   });
+  await refuseUnfoundLibraries("base", prefix, WINDOWS);
+};
+
+test("on Windows a packed base whose zlib.pc names its library passes the finish check", async () => {
+  await packedZlibOnWindows("lib/z.lib");
   expect(await exists("lib/z.lib")).toBe(true);
+});
+
+test("on Windows a packed base whose zlib.pc names another library is refused", async () => {
+  await expectRefusal(packedZlibOnWindows("lib/libzs.lib"), [
+    "base",
+    "lib/pkgconfig/zlib.pc names -lz",
+    "lib/z.lib",
+  ]);
 });
