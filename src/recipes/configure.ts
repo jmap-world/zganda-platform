@@ -30,8 +30,12 @@ const WINDOWS_SCRIPT = [
  * and `link.exe` by name, takes `dumpbin.exe -symbols` as nm, and for a Windows target sets
  * ranlib to `:`, whatever it is given; a path with spaces, as MSVC's are, would break its
  * scripts. The librarian is named by name too, with the options the variant gives it.
+ *
+ * Elsewhere the programs FFmpeg builds and runs during its build get the variant's compiler and
+ * flags: the build machine is the machine the variant targets, and the flags name the linker the
+ * toolchain has, which the system may not.
  */
-const programs = ({ toolchain, variant }: Compiled): string[] => {
+const programs = ({ flags, toolchain, variant }: Compiled): string[] => {
   if (isWindows(variant)) {
     return [`--ar=lib.exe ${LIBRARIAN[variant.kind]}`];
   }
@@ -41,6 +45,9 @@ const programs = ({ toolchain, variant }: Compiled): string[] => {
     `--ar=${toolchain.ar}`,
     `--ranlib=${toolchain.ranlib}`,
     `--nm=${toolchain.nm}`,
+    `--host-cc=${toolchain.cc}`,
+    `--host-cflags=${flags.cflags.join(" ")}`,
+    `--host-ldflags=${flags.ldflags.join(" ")}`,
   ];
 };
 

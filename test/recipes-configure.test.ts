@@ -3,7 +3,7 @@
 
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { RECIPES, type Step } from "../src/recipes";
-import { TOOLCHAIN, contextOf } from "./recipe-support";
+import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
 import { LIBRARIAN } from "../src/recipes/common";
 import { MSYS2_BASH } from "../src/recipes/autotools";
@@ -37,5 +37,22 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       const [configure = { cmd: [] }] = steps;
       expect(configure.cmd).toContain(`--ar=lib.exe ${LIBRARIAN[variant.kind]}`);
     });
+  },
+);
+
+const UNIX = VARIANTS.filter((variant) => PLATFORMS[variant.platform].os !== "windows");
+
+test.each(UNIX.map((variant) => [variant.id, variant] as const))(
+  "the configure recipe builds the programs run during the build of %s with the variant's compiler and flags",
+  (_id, variant) => {
+    const flags = flagsOf(variant);
+    const [configure = { cmd: [] }] = stepsOf(variant);
+    for (const arg of [
+      `--host-cc=${TOOLCHAIN.cc}`,
+      `--host-cflags=${flags.cflags.join(" ")}`,
+      `--host-ldflags=${flags.ldflags.join(" ")}`,
+    ]) {
+      expect(configure.cmd).toContain(arg);
+    }
   },
 );
