@@ -11,18 +11,27 @@ import {
 } from "./common";
 import type { Variant } from "../platform";
 import { optionsFor } from "../pins";
+import process from "node:process";
 
-/**
- * Meson picks an MSVC runtime of its own unless told not to; the flags' `/MT` decides alone. By
- * default it names a static library `libfoo.a` with MSVC too, while the pkg-config file it writes
- * says `-lfoo`, which MSVC's linker reads as `foo.lib`: the platform's naming scheme gives the
- * library that name.
- */
+/** Meson picks an MSVC runtime of its own unless told not to; the flags' `/MT` decides alone. */
 const windowsOptions = (variant: Variant): string[] => {
   if (!isWindows(variant)) {
     return [];
   }
-  return ["-Db_vscrt=none", "-Dnamingscheme=platform"];
+  return ["-Db_vscrt=none"];
+};
+
+/**
+ * On Windows, a step that renames each static library the project installed from `libfoo.a` to
+ * `foo.lib`, the name its pkg-config file's `-lfoo` gives MSVC's linker. Meson's own naming scheme
+ * leaves static libraries as `libfoo.a`.
+ */
+const renameSteps = (ctx: BuildContext, compiled: Compiled, env: Step["env"]): Step[] => {
+  if (!isWindows(compiled.variant)) {
+    return [];
+  }
+  const script = `${ctx.repoRoot}/src/meson-names.ts`;
+  return [{ cmd: [process.execPath, script, ctx.build], cwd: ctx.build, env }];
 };
 
 /**
@@ -68,5 +77,6 @@ export const meson = (ctx: BuildContext): Step[] => {
     },
     { cmd: ["meson", "compile", "-C", build, "-j", String(ctx.jobs)], cwd: build, env },
     { cmd: ["meson", "install", "-C", build], cwd: build, env },
+    ...renameSteps(ctx, compiled, env),
   ];
 };
