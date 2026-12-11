@@ -176,6 +176,15 @@ test("the media layer keeps FFmpeg's five libraries and their pkg-config files",
   }
 });
 
+test("LibRaw decodes lossy DNG with libjpeg on Windows too, whose library its test cannot link", () => {
+  const options = optionsFor(
+    named("libraw"),
+    variantOf((variant) => PLATFORMS[variant.platform].os === "windows"),
+  );
+  expect(options).toContain("ac_cv_lib_jpeg_jpeg_mem_src=yes");
+  expect(named("libraw").options).not.toContain("ac_cv_lib_jpeg_jpeg_mem_src=yes");
+});
+
 test("OpenEXR builds on the pinned libdeflate and OpenJPH, and never fetches its own", () => {
   expect(
     lacking("openexr", [
