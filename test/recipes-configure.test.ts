@@ -33,6 +33,12 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       }
     });
 
+    test("names the library directory to MSVC's linker in its own spelling", () => {
+      const [configure = { cmd: [] }] = steps;
+      const ldflags = configure.cmd.find((arg) => arg.startsWith("--extra-ldflags="));
+      expect(ldflags).toStartWith(`--extra-ldflags=-libpath:${contextOf(variant).prefix}/lib `);
+    });
+
     test("names configure's log, whose end a failed configure shows", () => {
       const [configure = { cmd: [] }] = steps;
       expect(configure).toMatchObject({ log: `${contextOf(variant).source}/ffbuild/config.log` });

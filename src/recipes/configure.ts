@@ -67,6 +67,18 @@ const envOf = (ctx: BuildContext, compiled: Compiled): Record<string, string> =>
   });
 };
 
+/**
+ * The option naming the directory of the layers' libraries. FFmpeg's configure hands its extra
+ * linker flags to MSVC's linker as given, which takes only its own `-libpath:`; its tests fail
+ * on the warning an unknown option gives.
+ */
+const libraryDir = ({ variant }: Compiled, prefix: string): string => {
+  if (isWindows(variant)) {
+    return `-libpath:${prefix}/lib`;
+  }
+  return `-L${prefix}/lib`;
+};
+
 /** A command run directly on macOS and Linux, and through MSYS2's shell on Windows. */
 const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
   if (!isWindows(compiled.variant)) {
@@ -101,7 +113,7 @@ export const configure = (ctx: BuildContext): Step[] => {
         ...programs(compiled),
         `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
         `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
-        `--extra-ldflags=${[`-L${prefix}/lib`, ...flags.ldflags].join(" ")}`,
+        `--extra-ldflags=${[libraryDir(compiled, prefix), ...flags.ldflags].join(" ")}`,
         ...optionsFor(ctx.component, variant),
       ]),
       { log: `${source}/ffbuild/config.log` },
