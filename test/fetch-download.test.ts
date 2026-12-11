@@ -16,6 +16,7 @@ const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
 const QUICK: RetryPolicy = { attempts: 3, delayMs: 1 };
 const LATE_MS = 100;
+const CHUNK = 65_536;
 
 const dir = await mkdtemp(join(tmpdir(), "download-test-"));
 const requests: string[] = [];
@@ -25,14 +26,24 @@ const requestsFor = (path: string): number => requests.filter((seen) => seen ===
 
 const { Response: HttpResponse } = globalThis;
 
+/** A body that sends a few bytes and then breaks off, as a connection reset in transfer does. */
+const cutBody = async function* cutBody(): AsyncGenerator<Uint8Array> {
+  yield new Uint8Array(CHUNK);
+  await sleep(LATE_MS);
+  throw new Error("connection reset");
+};
+
 /**
- * Answers `/missing...` with 404, `/down...` with 500 every time, `/flaky...` with 500 the first
+ * Answers `/cut...` with a broken-off body the first time only, `/missing...` with 404, `/down...` with 500 every time, `/flaky...` with 500 the first
  * time only, and anything else with the archive.
  */
 const server = serve({
   fetch: ({ url }: { readonly url: string }) => {
     const { pathname } = new URL(url);
     requests.push(pathname);
+    if (pathname.startsWith("/cut") && requestsFor(pathname) === ONCE) {
+      return new HttpResponse(cutBody(), { headers: { "content-length": String(CHUNK * TWICE) } });
+    }
     if (pathname.startsWith("/missing")) {
       return new HttpResponse("", { status: NOT_FOUND });
     }
@@ -118,4 +129,11 @@ test("download refuses a host that never takes the connection, naming the url", 
   const error = await rejection(download(url, join(dir, "gone.part"), QUICK));
   expect(error).toBeInstanceOf(RefusalError);
   expect(error).toHaveProperty("message", expect.stringContaining(url));
+});
+
+test("download tries again when the body breaks off, and keeps the whole file", async () => {
+  const part = join(dir, "cut.part");
+  await download(urlOf("/cut.tar.gz"), part, QUICK);
+  expect(await readFile(part, "utf8")).toBe("archive bytes");
+  expect(requestsFor("/cut.tar.gz")).toBe(TWICE);
 });

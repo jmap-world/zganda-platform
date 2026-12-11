@@ -51,56 +51,51 @@ export interface RetryPolicy {
  * a server error, or refuse the connection, for a while, and a little later they do not.
  */
 const RETRY: RetryPolicy = { attempts: 5, delayMs: 2000 };
+const SUCCESS = 200;
+const REDIRECTS = 300;
 const SERVER_ERRORS = 500;
 const DOUBLE = 2;
 
-/** The answer to one attempt, or what kept the host from giving one. */
-const attemptOf = async (url: string): Promise<Response | Error> => {
-  try {
-    return await fetch(url, { redirect: "follow" });
-  } catch (error) {
-    return new RefusalError(`${url} could not be reached: ${messageOf(error)}`);
-  }
-};
-
 /**
- * The answer to a download, tried again after a server error or a failed connection until the
- * attempts run out.
+ * One attempt: the status of the answer, with a successful answer's body written to `part`, or
+ * what broke the connection before the body was whole.
  */
-const answerOf = async (
-  url: string,
-  { attempts, delayMs }: RetryPolicy,
-  attempt = ONE,
-): Promise<Response> => {
-  const answer = await attemptOf(url);
-  const last = attempt >= attempts;
-  if (answer instanceof Error) {
-    if (last) {
-      throw answer;
+const attemptOf = async (url: string, part: string): Promise<number | Error> => {
+  try {
+    const response = await fetch(url, { redirect: "follow" });
+    if (response.ok) {
+      await write(part, response);
     }
-  } else if (answer.status < SERVER_ERRORS || last) {
-    return answer;
+    return response.status;
+  } catch (error) {
+    return new RefusalError(`${url} could not be downloaded: ${messageOf(error)}`);
   }
-  await sleep(delayMs * DOUBLE ** (attempt - ONE));
-  const again = await answerOf(url, { attempts, delayMs }, attempt + ONE);
-  return again;
 };
 
 /**
  * Downloads a file to `part`, and refuses an answer that is not a success. A server error or a
- * failed connection is tried again; any other answer is refused at once, since asking again
- * cannot change it.
+ * connection that fails before the body is whole is tried again until the attempts run out; any
+ * other answer is refused at once, since asking again cannot change it.
  */
 export const download = async (
   url: string,
   part: string,
-  retry: RetryPolicy = RETRY,
+  { attempts, delayMs }: RetryPolicy = RETRY,
 ): Promise<void> => {
-  const response = await answerOf(url, retry);
-  if (!response.ok) {
-    throw new RefusalError(`${url} answered ${String(response.status)}; check the pinned url`);
+  const answer = await attemptOf(url, part);
+  const last = attempts <= ONE;
+  if (answer instanceof Error) {
+    if (last) {
+      throw answer;
+    }
+  } else if (answer < SERVER_ERRORS || last) {
+    if (answer < SUCCESS || answer >= REDIRECTS) {
+      throw new RefusalError(`${url} answered ${String(answer)}; check the pinned url`);
+    }
+    return;
   }
-  await write(part, response);
+  await sleep(delayMs);
+  await download(url, part, { attempts: attempts - ONE, delayMs: delayMs * DOUBLE });
 };
 
 /** Downloads to `part`, checks the hash, and moves the file to `final`, or removes it. */
