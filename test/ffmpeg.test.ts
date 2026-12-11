@@ -2,12 +2,24 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { describe, expect, test } from "bun:test";
-import { checkFfmpegConfig } from "../src/checks/ffmpeg";
+import type { EnabledLists } from "../src/components";
+import { checkFfmpegConfig as checkWith } from "../src/checks/ffmpeg";
 import { file } from "bun";
+import { readPins } from "../src/pins";
 import { relocateText } from "../src/layers/media";
 
 const CONFIG_H = await file("test/fixtures/ffmpeg/config.h").text();
 const COMPONENTS_H = await file("test/fixtures/ffmpeg/config_components.h").text();
+const PINNED = await readPins("pins", { forBuild: true });
+const pinnedLists = (): EnabledLists => {
+  const ffmpeg = PINNED.find((entry) => entry.name === "ffmpeg");
+  if (!ffmpeg) {
+    throw new Error("the pins have no ffmpeg");
+  }
+  return ffmpeg.enable ?? {};
+};
+const ALLOWED = pinnedLists();
+const DECODERS = ALLOWED.decoder ?? [];
 const NONE = 0;
 const ONE = 1;
 const FOUR = 4;
@@ -31,6 +43,10 @@ const configuring = (change: (options: string) => string): string => {
   return CONFIG_H.replace(options, change(options));
 };
 
+/** The check, with the decoders and demuxers the FFmpeg pin enables. */
+const checkFfmpegConfig = (configH: string, configComponentsH: string): string[] =>
+  checkWith(configH, configComponentsH, ALLOWED);
+
 const adding =
   (...added: readonly string[]) =>
   (options: string): string =>
@@ -52,6 +68,30 @@ test("the approved configuration of each platform's hardware decoders has no vio
 test("options whose values the configuration quotes are read whole", () => {
   const quoted = configuring(adding("'--extra-cflags=-O2 -flto=thin'", "--extra-ldflags='-x y'"));
   expect(checkFfmpegConfig(quoted, COMPONENTS_H)).toEqual([]);
+});
+
+test("the pin names the decoders and demuxers the check reads", () => {
+  expect(ALLOWED.decoder).toContain("h264");
+  expect(ALLOWED.demuxer).toContain("mov");
+});
+
+describe("a decoder or demuxer the pin does not name is refused, naming it", () => {
+  test.each([
+    ["the WavPack decoder", "WAVPACK_DECODER", "wavpack decoder"],
+    ["the APE decoder", "APE_DECODER", "ape decoder"],
+    ["FFmpeg's GIF decoder", "GIF_DECODER", "gif decoder"],
+    ["the APE demuxer", "APE_DEMUXER", "ape demuxer"],
+    ["the GIF demuxer", "GIF_DEMUXER", "gif demuxer"],
+  ])("%s", (_what, line, named) => {
+    const found = checkFfmpegConfig(CONFIG_H, enabling(line));
+    expect(found).toHaveLength(ONE);
+    expect(found.join("\n")).toContain(named);
+  });
+
+  test("with no list of a kind, every component of that kind is refused", () => {
+    const found = checkWith(CONFIG_H, COMPONENTS_H, { demuxer: ALLOWED.demuxer ?? [] });
+    expect(found).toHaveLength(DECODERS.length);
+  });
 });
 
 describe("a config.h that turns on code under another licence is refused, naming it", () => {

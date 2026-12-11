@@ -97,7 +97,7 @@ const checkFfmpeg = async (ctx: BuildContext): Promise<void> => {
     file(join(ctx.source, "config.h")).text(),
     file(join(ctx.source, "config_components.h")).text(),
   ]);
-  const found = checkFfmpegConfig(configH, componentsH);
+  const found = checkFfmpegConfig(configH, componentsH, ctx.component.enable ?? {});
   if (found.length > NONE) {
     throw new RefusalError(`FFmpeg is not configured to decode only:\n- ${found.join("\n- ")}`);
   }

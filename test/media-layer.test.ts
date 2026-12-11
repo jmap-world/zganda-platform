@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { type Component, readPins } from "../src/pins";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dirname, join } from "node:path/posix";
@@ -8,7 +9,6 @@ import { expectRefusal, sumOf } from "./pins-support";
 import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { ALPHA } from "./component-fixture";
 import type { BuildContext } from "../src/recipes";
-import type { Component } from "../src/pins";
 import type { LayerHook } from "../src/layers/index";
 import { contextOf } from "./recipe-support";
 import { file } from "bun";
@@ -25,6 +25,10 @@ const linuxVariant = (): Variant => {
 };
 const LINUX = linuxVariant();
 const FIXTURES = join(import.meta.dir, "fixtures/ffmpeg");
+const PINNED = await readPins("pins", { forBuild: true });
+const LISTS: Readonly<Record<string, Component["enable"]>> = Object.fromEntries(
+  PINNED.map((entry) => [entry.name, entry.enable ?? {}]),
+);
 
 let prefix = "";
 let source = "";
@@ -45,6 +49,7 @@ afterEach(async () => {
 const contextFor = (name: string, layer: "icu" | "media"): BuildContext => {
   const component: Component = {
     build: "autotools",
+    enable: LISTS[name] ?? {},
     layer,
     license: ALPHA.license,
     name,

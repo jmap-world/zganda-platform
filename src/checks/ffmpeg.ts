@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { EnabledLists } from "../components";
+
 /**
  * Checks that an FFmpeg build tree was configured to decode only: no encoder, no muxer, no
- * protocol but local files, no GPL, non-free or version 3 code, and nothing found on the build machine that
- * the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
+ * protocol but local files, no decoder or demuxer but those the pin names, no GPL, non-free or
+ * version 3 code, and nothing found on the build machine that the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
  * its configuration, so the check reads the two headers `configure` writes.
  */
 
@@ -12,7 +14,8 @@
 const LOCAL_PROTOCOLS: ReadonlySet<string> = new Set(["file"]);
 
 const CONFIGURATION = /^#define FFMPEG_CONFIGURATION "(?<options>.*)"$/mu;
-const ENABLED = /^#define CONFIG_(?<name>\w+)_(?<kind>ENCODER|MUXER|PROTOCOL) 1$/gmu;
+const ENABLED =
+  /^#define CONFIG_(?<name>\w+)_(?<kind>ENCODER|MUXER|PROTOCOL|DECODER|DEMUXER) 1$/gmu;
 const ESCAPED = /\\(?<char>["\\])/gu;
 
 /**
@@ -76,8 +79,30 @@ const licenceViolations = (configH: string): string[] => {
   return found;
 };
 
+/** The kinds of component that only the pin's lists may turn on, by `config_components.h`'s name. */
+const LISTED: Readonly<Record<string, "decoder" | "demuxer">> = {
+  DECODER: "decoder",
+  DEMUXER: "demuxer",
+};
+
+/** The violation of a decoder or demuxer, if the pin does not name it. */
+const listedViolation = (
+  kind: "decoder" | "demuxer",
+  name: string,
+  allowed: EnabledLists,
+): string[] => {
+  if ((allowed[kind] ?? []).includes(name)) {
+    return [];
+  }
+  return [`FFmpeg enables the ${name} ${kind}, which the pin does not name`];
+};
+
 /** The violation of one component `config_components.h` turns on, if it is one. */
-const componentViolation = (kind: string, name: string): string[] => {
+const componentViolation = (kind: string, name: string, allowed: EnabledLists): string[] => {
+  const listed = LISTED[kind];
+  if (listed) {
+    return listedViolation(listed, name, allowed);
+  }
   if (kind !== "PROTOCOL") {
     return [`FFmpeg enables the ${name} ${kind.toLowerCase()}: the build decodes only`];
   }
@@ -88,21 +113,26 @@ const componentViolation = (kind: string, name: string): string[] => {
 };
 
 /** The violations among the components `config_components.h` turns on. */
-const componentViolations = (configComponentsH: string): string[] => {
+const componentViolations = (configComponentsH: string, allowed: EnabledLists): string[] => {
   const found: string[] = [];
   for (const { groups } of configComponentsH.matchAll(ENABLED)) {
     const { kind = "", name = "" } = groups ?? {};
-    found.push(...componentViolation(kind, name.toLowerCase()));
+    found.push(...componentViolation(kind, name.toLowerCase(), allowed));
   }
   return found;
 };
 
 /**
  * Every way in which the configuration of an FFmpeg build tree breaks the rules of a decode-only
- * build, given its `config.h` and `config_components.h`; none for an approved configuration.
+ * build, given its `config.h` and `config_components.h` and the decoders and demuxers its pin
+ * enables; none for an approved configuration.
  */
-export const checkFfmpegConfig = (configH: string, configComponentsH: string): string[] => [
+export const checkFfmpegConfig = (
+  configH: string,
+  configComponentsH: string,
+  allowed: EnabledLists,
+): string[] => [
   ...optionViolations(configH),
   ...licenceViolations(configH),
-  ...componentViolations(configComponentsH),
+  ...componentViolations(configComponentsH, allowed),
 ];
