@@ -3,13 +3,13 @@
 
 import { CryptoHasher, spawn } from "bun";
 import { LAYERS, baselineOf, layerKey } from "../src/layers";
+import { type LayerName, readEnvironment } from "../src/pins";
 import { PLATFORMS, VARIANTS } from "../src/platform";
-import { type PlanEntry, plan } from "../src/plan";
+import { type PlanEntry, layersLeftOut, plan } from "../src/plan";
 import { afterAll, expect, test } from "bun:test";
 import { dirWith, removeDirs } from "./pins-support";
 import type { BlockedPlatform } from "../src/blocked";
 import { join } from "node:path/posix";
-import { readEnvironment } from "../src/pins";
 
 afterAll(removeDirs);
 
@@ -47,7 +47,7 @@ const entryOf = (entries: readonly Readonly<PlanEntry>[], key: string): PlanEntr
 };
 
 const NOTHING = new Set<string>();
-const PLACEMENT = { blocked: [], container: CONTAINER };
+const PLACEMENT = { blocked: [], container: CONTAINER, leftOut: [] };
 
 test("with nothing published, every entry is built", () => {
   const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
@@ -119,7 +119,7 @@ test("the entries of a blocked platform are absent", () => {
       since: "2026-12-10",
     },
   ];
-  const planned = plan(IDENTITIES, NOTHING, { blocked, container: CONTAINER });
+  const planned = plan(IDENTITIES, NOTHING, { blocked, container: CONTAINER, leftOut: [] });
   const entries = Object.values(planned).flat();
   expect(entries.filter((entry) => entry.key.startsWith("windows-arm64"))).toEqual([]);
   expect(entries.filter((entry) => entry.key.startsWith("windows-x64")).length).toBeGreaterThan(
@@ -138,6 +138,32 @@ test("Linux entries run in the pinned container, and the others on the runner it
   }
   for (const entry of entries.filter((other) => !linux.includes(other))) {
     expect(entry).not.toHaveProperty("container");
+  }
+});
+
+/** A pin of a layer: only its layer is read. */
+const pinOf = (layer: LayerName): { layer: LayerName } => ({ layer });
+
+test("a layer with no pinned component is left out, and so is every layer built on it", () => {
+  const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt"), pinOf("fonts")]);
+  expect(out).toEqual(["icu", "media", "qt-tools", "qt", "qtpdf", "kde", "dictionaries"]);
+});
+
+test("toolchain and base stay in while they have pins, and nothing is left out when all do", () => {
+  const out = layersLeftOut([pinOf("toolchain"), pinOf("base")]);
+  expect(out).not.toContain("toolchain");
+  expect(out).not.toContain("base");
+  expect(layersLeftOut(LAYERS.map((layer) => pinOf(layer.name)))).toEqual([]);
+});
+
+test("a layer left out has an empty list, and the others are planned as before", () => {
+  const leftOut = layersLeftOut([pinOf("toolchain"), pinOf("base")]);
+  const planned = plan(IDENTITIES, NOTHING, { blocked: [], container: CONTAINER, leftOut });
+  expect(Object.keys(planned).toSorted()).toEqual(LAYERS.map((layer) => layer.name).toSorted());
+  expect(planned.toolchain).toHaveLength(Object.keys(PLATFORMS).length);
+  expect(planned.base).toHaveLength(VARIANTS.length);
+  for (const name of leftOut) {
+    expect(planned[name]).toEqual([]);
   }
 });
 
@@ -185,7 +211,9 @@ const fullProbe = (names: readonly string[]): unknown => {
 test("the plan command puts Linux jobs in pins/environment.toml's container", async () => {
   const env = await readEnvironment(join(ROOT, "pins"));
   const { code, stderr, stdout } = await planCommand(fullProbe(env.apt.map((entry) => entry.name)));
-  expect(stderr).toBe("");
+  expect(stderr).toBe(
+    "plan: leaving out layers with nothing to build: icu, media, qt-tools, qt, qtpdf, kde, fonts, dictionaries\n",
+  );
   expect(code).toBe(NONE);
   const containers: string[] = [];
   for (const match of stdout.matchAll(/"container": "(?<image>[^"]+)"/gu)) {
