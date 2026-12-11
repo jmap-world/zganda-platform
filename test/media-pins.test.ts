@@ -40,7 +40,7 @@ const SWITCHED_OFF: Readonly<Record<string, readonly string[]>> = {
   highway: ["-DHWY_ENABLE_TESTS=OFF", "-DHWY_ENABLE_EXAMPLES=OFF", "-DBUILD_TESTING=OFF"],
   icu: ["--disable-tests", "--disable-samples", "--disable-extras"],
   imath: ["-DBUILD_TESTING=OFF", "-DPYTHON=OFF"],
-  lcms2: ["-Dutils=false", "-Dsamples=false", "-Dtests=disabled"],
+  lcms2: ["-Dutils=false", "-Dtests=disabled"],
   libavif: ["-DAVIF_BUILD_APPS=OFF", "-DAVIF_BUILD_TESTS=OFF", "-DAVIF_BUILD_EXAMPLES=OFF"],
   libde265: ["-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF", "-DENABLE_SDL=OFF"],
   libdeflate: ["-DLIBDEFLATE_BUILD_GZIP=OFF", "-DLIBDEFLATE_BUILD_TESTS=OFF"],

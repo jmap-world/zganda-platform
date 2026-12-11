@@ -213,7 +213,6 @@ purl = "pkg:github/mm2/little-cms@lcms{version}"
 build = "meson"
 options = [
   "-Dutils=false",
-  "-Dsamples=false",
   "-Dtests=disabled",
   "-Djpeg=disabled",
   "-Dtiff=disabled",
@@ -370,7 +369,7 @@ options = [
   "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
 ]
 
-# KImageFormats' camera raw plugin, with zlib, libjpeg-turbo and lcms2; no OpenMP and no JasPer.
+# KImageFormats' camera raw plugin, with zlib, libjpeg-turbo and lcms2, and no OpenMP.
 # Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks.
 [[component]]
 name = "libraw"
@@ -386,7 +385,6 @@ build = "autotools"
 options = [
   "--disable-examples",
   "--disable-openmp",
-  "--disable-jasper",
   "--enable-jpeg",
   "--enable-zlib",
   "--enable-lcms",
