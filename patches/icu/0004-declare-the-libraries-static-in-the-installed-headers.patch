@@ -1,0 +1,39 @@
+diff --git a/source/common/unicode/platform.h b/source/common/unicode/platform.h
+index 943de30..12864a1 100644
+--- a/source/common/unicode/platform.h
++++ b/source/common/unicode/platform.h
+@@ -808,7 +808,7 @@
+ 
+ #ifdef U_EXPORT
+     /* Use the predefined value. */
+-#elif defined(U_STATIC_IMPLEMENTATION)
++#elif 1
+ #   define U_EXPORT
+ #elif defined(_MSC_VER) || (UPRV_HAS_DECLSPEC_ATTRIBUTE(__dllexport__) && \
+                             UPRV_HAS_DECLSPEC_ATTRIBUTE(__dllimport__))
+diff --git a/source/common/unicode/utf_old.h b/source/common/unicode/utf_old.h
+index 49e2d9b..5e9e09a 100644
+--- a/source/common/unicode/utf_old.h
++++ b/source/common/unicode/utf_old.h
+@@ -292,7 +292,7 @@ typedef int32_t UTextOffset;
+ */
+ #ifdef U_UTF8_IMPL
+ // No forward declaration if compiling utf_impl.cpp, which defines utf8_countTrailBytes.
+-#elif defined(U_STATIC_IMPLEMENTATION) || defined(U_COMMON_IMPLEMENTATION)
++#elif 1
+ U_CAPI const uint8_t utf8_countTrailBytes[];
+ #else
+ U_CFUNC U_IMPORT const uint8_t utf8_countTrailBytes[];
+diff --git a/source/common/unicode/utypes.h b/source/common/unicode/utypes.h
+index 729dae3..25e25be 100644
+--- a/source/common/unicode/utypes.h
++++ b/source/common/unicode/utypes.h
+@@ -318,7 +318,7 @@ typedef double UDate;
+ #define U_LAYOUTEX_API U_EXPORT
+ #define U_IO_API       U_EXPORT
+ #define U_TOOLUTIL_API U_EXPORT
+-#elif defined(U_STATIC_IMPLEMENTATION)
++#elif 1
+ #define U_DATA_API
+ #define U_COMMON_API
+ #define U_I18N_API

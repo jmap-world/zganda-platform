@@ -7,6 +7,8 @@ import { TOOLCHAIN_HOOK } from "./toolchain";
 import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
 import { baseHook } from "./base";
+import { icuHook } from "./icu";
+import { mediaHook } from "./media";
 
 /** What a layer's prefix is packed from, after its components are built. */
 export interface PackContext {
@@ -47,5 +49,7 @@ export interface LayerHook {
  */
 export const HOOKS: Readonly<Partial<Record<LayerName, () => LayerHook>>> = {
   base: baseHook,
+  icu: icuHook,
+  media: mediaHook,
   toolchain: () => TOOLCHAIN_HOOK,
 };

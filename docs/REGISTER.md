@@ -12,7 +12,7 @@ cause is. The adoption stage carries these entries into zganda's `docs/REGISTER.
 ## Tolerances
 
 Where a package's build is accepted as it is, or given a value in place of a test it gets wrong
-(P10). Each is written beside the option in `pins/base.toml` too.
+(P10). Each is written beside the option or patch in `pins/*.toml` too.
 
 | Tolerance | Where | Why it is safe | What would end it |
 | --- | --- | --- | --- |
@@ -21,6 +21,18 @@ Where a package's build is accepted as it is, or given a value in place of a tes
 | `LIBS=-liconv` | gettext, macOS | The included libxml converts text with iconv, which on macOS is in libiconv; configure finds the system's iconv not working and does not add the library, so the link would fail. macOS ships libiconv | A gettext whose configure adds libiconv itself on macOS |
 | Strings that hold the prefix in gettext's programs | `bin/msgfmt` and `bin/msgmerge`, base layer, macOS; listed exactly in `src/checks/compiled-path-exceptions.ts` | Built with `--enable-relocatable`, the programs compare their compiled-in prefix with where they run from and rewrite each directory (locale, data, `lib`) before opening it; gnulib keeps the original string as the key. Every other string, and the same string in any other file, is still refused | A gettext that compiles in no prefix when relocatable, or a later layer that no longer ships msgfmt and msgmerge |
 | `-DXZ_SANDBOX=no` | xz, AddressSanitizer variants | CMake refuses `-fsanitize=` with xz's Landlock sandbox even when every program is off; only xz's programs use the sandbox, and none is built | An xz whose CMake checks the sandbox only for the programs it builds |
+| A patch removes `-O3` (`-O2` with MSVC), `-fno-math-errno`, `-fno-signed-zeros`, `-fomit-frame-pointer`, `-Wl,--as-needed` and `-Wl,-z,noexecstack` from `configure` | FFmpeg | The variant's flags are the only source of optimisation, frame pointers and link options; the decoders are correct under the default floating point rules, and the binary checks test the stack and hardening properties the dropped options gave | An FFmpeg `configure` that takes its optimisation and these options from the caller |
+| `--disable-debug` | FFmpeg | Leaves out FFmpeg's own `-g`; the variant's flags carry the debug information where the variant has it | None needed: it is the way to give FFmpeg no flags of its own |
+| A patch lets `configure` find zlib as `libzs.lib` | FFmpeg, Windows | zlib's MSVC build names its static library `zlibs`, which FFmpeg's `-lz` test does not find; pkg-config is tried first and still wins where it works | A zlib release whose pkg-config file FFmpeg's MSVC link test reads, or an FFmpeg that looks for zlib's MSVC name |
+| `--pkg-config-flags=--static` | FFmpeg | Its link tests and its own pkg-config files then name what static dav1d needs | None needed: the layers are static |
+| A patch removes the `-O3` (`/O2` with MSVC) that one source file, `enc_fast_lossless.cc`, gets | libjxl | The variant's flags are the only source; the file is an encoder path no Qt or KDE plugin uses to decode | A libjxl that takes the caller's flags for every file |
+| `-DLIBDEFLATE_USER_SET_RELEASE_FLAGS=ON` | libdeflate | Without it libdeflate's CMake writes `-O2` into the Release flags over the empty value the recipe gives | A libdeflate that leaves the Release flags alone |
+| `-DFETCHCONTENT_FULLY_DISCONNECTED=ON` and every `OPENEXR_FORCE_INTERNAL_*` off | OpenEXR | OpenEXR downloads a dependency its configure does not find; disconnected, it fails instead, so the build reads only the pinned sources | None needed: the build never reaches the network |
+| Four patches: static libraries named `icuuc.lib` and the rest without ICU's `s` (vcpkg's patch); the librarian the build names, with `/Brepro` and `/LTCG` in release, in place of `LIB.EXE`; `/Brepro` for the data library `pkgdata` writes; and installed headers that declare the libraries static | ICU, Windows | CMake's FindICU looks for the names without `s`; the librarian options make archives without time stamps and keep link-time code; no consumer, Qt included, defines `U_STATIC_IMPLEMENTATION`, and a static ICU is the only one the layer ships | An ICU whose MSVC build installs static libraries consumers find and link without a define |
+| automake's `compile` and `ar-lib` wrappers are added to the source | ICU, LibRaw, Windows | The autotools recipe runs MSVC through them; they are automake's own scripts, unchanged | Releases that ship both wrappers |
+| ICU's tools are built, run to build the data library, and deleted | ICU | `--disable-tools` gives an empty `libicudata`; the layer ships only the four libraries, their headers and pkg-config files | An ICU that builds its data without its installed tools |
+| `-Dnamingscheme=platform` | Meson builds, Windows | Meson names a static library `libfoo.a` with MSVC by default while its pkg-config file says `-lfoo`, which MSVC's linker reads as `foo.lib`; the platform scheme names it `foo.lib` | None needed: it is Meson's own option for MSVC's names |
+| Flags a project adds that change no optimisation level, such as Highway's and libjxl's `-fno-rtti` and `-fmath-errno`, are kept | Highway, libjxl | They are what the code is written for, not tuning; the variant's flags still set optimisation, hardening and debug information | None needed |
 
 ## Paths compiled in
 

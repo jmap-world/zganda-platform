@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+/**
+ * Checks that an FFmpeg build tree was configured to decode only: no encoder, no muxer, no
+ * protocol but local files, no GPL or non-free code, and nothing found on the build machine that
+ * the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
+ * its configuration, so the check reads the two headers `configure` writes.
+ */
+
+/** The protocols that read only local data; every other one reaches the network. */
+const LOCAL_PROTOCOLS: ReadonlySet<string> = new Set(["file"]);
+
+const CONFIGURATION = /^#define FFMPEG_CONFIGURATION "(?<options>.*)"$/mu;
+const ENABLED = /^#define CONFIG_(?<name>\w+)_(?<kind>ENCODER|MUXER|PROTOCOL) 1$/gmu;
+const ESCAPED = /\\(?<char>["\\])/gu;
+
+/**
+ * One option as `configure` records it: unquoted characters, an escaped character, or a quoted
+ * run, as often as they follow each other.
+ */
+const OPTION = /(?:[^\s'\\]+|\\.|'[^']*')+/gu;
+const UNQUOTED = /'(?<quoted>[^']*)'|\\(?<escaped>.)/gu;
+
+/**
+ * The options `configure` recorded, each as one string. `configure` puts a value with spaces or
+ * other special characters in single quotes, and writes a quote inside one as `'\''`.
+ */
+const optionsOf = (recorded: string): string[] => {
+  const options = recorded.replaceAll(ESCAPED, "$<char>").match(OPTION) ?? [];
+  return options.map((option) =>
+    option.replaceAll(UNQUOTED, (_match: string, quoted?: string, escaped?: string) =>
+      String(quoted ?? escaped),
+    ),
+  );
+};
+
+const LICENCE_OPTIONS: readonly string[] = ["--enable-gpl", "--enable-nonfree"];
+
+/** The violations of options read from `config.h`. */
+const violationsOf = (options: readonly string[]): string[] => {
+  const found = LICENCE_OPTIONS.filter((option) => options.includes(option)).map(
+    (option) => `FFmpeg is configured with ${option}: only its LGPL code is built`,
+  );
+  if (!options.includes("--disable-autodetect")) {
+    found.push(
+      "FFmpeg is configured without --disable-autodetect: it would use whatever libraries the build machine has",
+    );
+  }
+  return found;
+};
+
+/** The violations of the options `configure` recorded in `config.h`. */
+const optionViolations = (configH: string): string[] => {
+  const match = CONFIGURATION.exec(configH);
+  if (!match) {
+    return ["config.h has no FFMPEG_CONFIGURATION line: it is not FFmpeg's, or not complete"];
+  }
+  const { options = "" } = match.groups ?? {};
+  return violationsOf(optionsOf(options));
+};
+
+/** The violation of one component `config_components.h` turns on, if it is one. */
+const componentViolation = (kind: string, name: string): string[] => {
+  if (kind !== "PROTOCOL") {
+    return [`FFmpeg enables the ${name} ${kind.toLowerCase()}: the build decodes only`];
+  }
+  if (LOCAL_PROTOCOLS.has(name)) {
+    return [];
+  }
+  return [`FFmpeg enables the ${name} protocol: only local files may be read`];
+};
+
+/** The violations among the components `config_components.h` turns on. */
+const componentViolations = (configComponentsH: string): string[] => {
+  const found: string[] = [];
+  for (const { groups } of configComponentsH.matchAll(ENABLED)) {
+    const { kind = "", name = "" } = groups ?? {};
+    found.push(...componentViolation(kind, name.toLowerCase()));
+  }
+  return found;
+};
+
+/**
+ * Every way in which the configuration of an FFmpeg build tree breaks the rules of a decode-only
+ * build, given its `config.h` and `config_components.h`; none for an approved configuration.
+ */
+export const checkFfmpegConfig = (configH: string, configComponentsH: string): string[] => [
+  ...optionViolations(configH),
+  ...componentViolations(configComponentsH),
+];

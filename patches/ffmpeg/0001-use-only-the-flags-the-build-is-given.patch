@@ -1,0 +1,31 @@
+diff --git a/configure b/configure
+index 4c9e577..25080f2 100755
+--- a/configure
++++ b/configure
+@@ -6534,7 +6534,6 @@ set_default libdir
+ set_default $PATHS_LIST
+ set_default nm
+ 
+-disabled optimizations || enabled ossfuzz || echo "$CFLAGS" | grep -q -- '-fsanitize=' || check_allcflags -fomit-frame-pointer
+ 
+ enable_weak_pic() {
+     disabled pic && return
+@@ -6902,8 +6901,6 @@ fi
+ 
+ check_cc intrinsics_neon arm_neon.h "int16x8_t test = vdupq_n_s16(0)"
+ 
+-check_ldflags -Wl,--as-needed
+-check_ldflags -Wl,-z,noexecstack
+ if [ $target_os = "darwin" ]; then
+     check_ldflags -Wl,-no_warn_duplicate_libraries
+ fi
+@@ -8059,9 +8056,6 @@ check_optflags(){
+     [ -n "$lto" ] && check_ldflags "$@"
+ }
+ 
+-check_optflags $optflags
+-check_optflags -fno-math-errno
+-check_optflags -fno-signed-zeros
+ 
+ if [ -n "$lto" ]; then
+     test "$cc_type" != "$ld_type" && die "LTO requires same compiler and linker"

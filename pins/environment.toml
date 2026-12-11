@@ -52,12 +52,12 @@ component = "zstd"
 platforms = ["macos-arm64"]
 jobs = ["toolchain"]
 
-# MSYS2 on Windows, for FFmpeg's `configure` and `make` with MSVC and for gettext's and
-# libiconv's builds. Its programs are x64; on Windows arm64 they run under emulation, and only run
-# build scripts: every object is compiled by the native MSVC. The dated base archive, then each
-# package installed on it. The base holds MSYS2's gettext, which its pacman needs: its `msgfmt`
-# and `msgmerge` compile and merge message catalogues in the layers that have translations, named
-# by MSGFMT and MSGMERGE, and its version moves with the base's date.
+# MSYS2 on Windows, for FFmpeg's and ICU's `configure` and `make` with MSVC, and for gettext's,
+# libiconv's and LibRaw's builds. Its programs are x64; on Windows arm64 they run under emulation,
+# and only run build scripts: every object is compiled by the native MSVC. The dated base archive,
+# then each package installed on it. The base holds MSYS2's gettext, which its pacman needs: its
+# `msgfmt` and `msgmerge` compile and merge message catalogues in the layers that have
+# translations, named by MSGFMT and MSGMERGE, and its version moves with the base's date.
 [[tool]]
 name = "msys2"
 # renovate: datasource=custom.html-index depName=msys2-base registryUrl=https://repo.msys2.org/distrib/x86_64/ versioning=regex:^(?<major>\d{4})(?<minor>\d{2})(?<patch>\d{2})$ extractVersion=^msys2-base-x86_64-(?<version>\d{8})\.tar\.xz$
@@ -65,7 +65,7 @@ version = "20261120"
 sha256 = "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
 url = "https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-{version}.tar.xz"
 platforms = ["windows-x64", "windows-arm64"]
-jobs = ["base", "media", "qt", "kde"]
+jobs = ["base", "icu", "media", "qt", "kde"]
 
 [[tool]]
 name = "msys2-make"
@@ -74,7 +74,7 @@ version = "4.4.1-3"
 sha256 = "af0bdba17f06fe037f0194069adaa31a8fe45f1a11381501896aea1fae37bd5d"
 url = "https://repo.msys2.org/msys/x86_64/make-{version}-x86_64.pkg.tar.zst"
 platforms = ["windows-x64", "windows-arm64"]
-jobs = ["base", "media"]
+jobs = ["base", "icu", "media"]
 
 [[tool]]
 name = "msys2-diffutils"
@@ -83,7 +83,7 @@ version = "3.12-1"
 sha256 = "7902c8ce3d4dd69a0f5e98dc9d5c83c17b23314ba486169db57ef6e2835ce3b6"
 url = "https://repo.msys2.org/msys/x86_64/diffutils-{version}-x86_64.pkg.tar.zst"
 platforms = ["windows-x64", "windows-arm64"]
-jobs = ["base", "media"]
+jobs = ["base", "icu", "media"]
 
 [[tool]]
 name = "msys2-perl"

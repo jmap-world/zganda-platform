@@ -1,0 +1,462 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The image codecs of qtimageformats and KImageFormats, and FFmpeg for Qt Multimedia, decoding
+# only. Every key is described by src/components.ts, which reads this file. As in base.toml, the
+# `# renovate:` comment, `version` and `sha256` stay together, in that order.
+#
+# Components are built in the order of this file, each against those above it and the base layer,
+# so a library comes after every library it uses. Every option that builds a program, an example,
+# a test or documentation is turned off: the layer ships libraries alone.
+
+[[component]]
+name = "libwebp"
+layer = "media"
+# renovate: datasource=github-tags depName=webmproject/libwebp extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "1.6.0"
+sha256 = "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564"
+url = "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-{version}.tar.gz"
+producer = "Google"
+license = "BSD-3-Clause"
+purl = "pkg:github/webmproject/libwebp@v{version}"
+build = "cmake"
+options = [
+  "-DWEBP_BUILD_ANIM_UTILS=OFF",
+  "-DWEBP_BUILD_CWEBP=OFF",
+  "-DWEBP_BUILD_DWEBP=OFF",
+  "-DWEBP_BUILD_GIF2WEBP=OFF",
+  "-DWEBP_BUILD_IMG2WEBP=OFF",
+  "-DWEBP_BUILD_VWEBP=OFF",
+  "-DWEBP_BUILD_WEBPINFO=OFF",
+  "-DWEBP_BUILD_WEBPMUX=OFF",
+  "-DWEBP_BUILD_EXTRAS=OFF",
+  "-DWEBP_BUILD_FUZZTEST=OFF",
+  "-DWEBP_BUILD_LIBWEBPMUX=ON",
+]
+
+# The TIFF codecs of zlib, libjpeg-turbo, zstd, liblzma and libwebp; not JBIG, which is GPL, nor
+# LERC, nor libdeflate, which libtiff would take in place of zlib.
+[[component]]
+name = "libtiff"
+layer = "media"
+# renovate: datasource=gitlab-tags depName=libtiff/libtiff extractVersion=^v(?<version>.+)$
+version = "4.7.2"
+sha256 = "4996f0c4f93094719b1ca5c6279b20e588773ba8a247533e486416fb662ddb88"
+url = "https://download.osgeo.org/libtiff/tiff-{version}.tar.xz"
+producer = "The libtiff authors"
+license = "libtiff"
+purl = "pkg:gitlab/libtiff/libtiff@v{version}"
+build = "cmake"
+options = [
+  "-Dtiff-tools=OFF",
+  "-Dtiff-tests=OFF",
+  "-Dtiff-contrib=OFF",
+  "-Dtiff-docs=OFF",
+  "-Dtiff-cxx=OFF",
+  "-Dtiff-opengl=OFF",
+  "-Dzlib=ON",
+  "-Djpeg=ON",
+  "-Dzstd=ON",
+  "-Dlzma=ON",
+  "-Dwebp=ON",
+  "-Djbig=OFF",
+  "-Dlerc=OFF",
+  "-Dlibdeflate=OFF",
+  "-Djpeg12=OFF",
+]
+
+# The AV1 decoder of libavif, libheif and FFmpeg.
+[[component]]
+name = "dav1d"
+layer = "media"
+# renovate: datasource=gitlab-tags depName=videolan/dav1d registryUrl=https://code.videolan.org
+version = "1.5.5"
+sha256 = "ca96b1d0ba3f01f55de7231d775892b64994ba061aaeeaaa4f662a390b3abf9e"
+url = "https://downloads.videolan.org/pub/videolan/dav1d/{version}/dav1d-{version}.tar.xz"
+producer = "VideoLAN and dav1d authors"
+license = "BSD-2-Clause"
+purl = "pkg:generic/dav1d@{version}"
+build = "meson"
+options = [
+  "-Denable_tools=false",
+  "-Denable_examples=false",
+  "-Denable_tests=false",
+  "-Denable_docs=false",
+]
+
+[[component]]
+name = "libavif"
+layer = "media"
+# renovate: datasource=github-releases depName=AOMediaCodec/libavif extractVersion=^v(?<version>.+)$
+version = "1.4.2"
+sha256 = "2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d"
+url = "https://github.com/AOMediaCodec/libavif/archive/refs/tags/v{version}.tar.gz"
+producer = "Alliance for Open Media"
+license = "BSD-2-Clause"
+purl = "pkg:github/aomediacodec/libavif@v{version}"
+build = "cmake"
+# Decoding through dav1d alone, with none of the optional libraries the register does not name.
+options = [
+  "-DAVIF_CODEC_DAV1D=SYSTEM",
+  "-DAVIF_CODEC_AOM=OFF",
+  "-DAVIF_CODEC_LIBGAV1=OFF",
+  "-DAVIF_CODEC_RAV1E=OFF",
+  "-DAVIF_CODEC_SVT=OFF",
+  "-DAVIF_CODEC_AVM=OFF",
+  "-DAVIF_LIBYUV=OFF",
+  "-DAVIF_LIBSHARPYUV=OFF",
+  "-DAVIF_LIBXML2=OFF",
+  "-DAVIF_JPEG=OFF",
+  "-DAVIF_ZLIBPNG=OFF",
+  "-DAVIF_BUILD_APPS=OFF",
+  "-DAVIF_BUILD_TESTS=OFF",
+  "-DAVIF_BUILD_EXAMPLES=OFF",
+  "-DAVIF_BUILD_MAN_PAGES=OFF",
+]
+
+[[component]]
+name = "libde265"
+layer = "media"
+# renovate: datasource=github-releases depName=strukturag/libde265 extractVersion=^v(?<version>.+)$
+version = "1.1.3"
+sha256 = "554228bd17788c99a7e63b37ab5634722190e6e2bf60c1dcb01cef328e133905"
+url = "https://github.com/strukturag/libde265/releases/download/v{version}/libde265-{version}.tar.gz"
+producer = "struktur AG"
+license = "LGPL-3.0-or-later"
+purl = "pkg:github/strukturag/libde265@v{version}"
+build = "cmake"
+# ENABLE_DECODER and ENABLE_ENCODER build the example programs `dec265` and `enc265`, not the
+# library's decoder.
+options = ["-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF", "-DENABLE_SDL=OFF"]
+
+# Decoding only, with libde265, dav1d and libjpeg-turbo built in and no plugins loaded at run time.
+[[component]]
+name = "libheif"
+layer = "media"
+# renovate: datasource=github-releases depName=strukturag/libheif extractVersion=^v(?<version>.+)$
+version = "1.23.7"
+sha256 = "f7483e818503ea6224c8863e4a56ac02c7089021a98472c811c12aa19faf2475"
+url = "https://github.com/strukturag/libheif/releases/download/v{version}/libheif-{version}.tar.gz"
+producer = "struktur AG"
+license = "LGPL-3.0-or-later"
+purl = "pkg:github/strukturag/libheif@v{version}"
+build = "cmake"
+options = [
+  "-DENABLE_PLUGIN_LOADING=OFF",
+  "-DWITH_LIBDE265=ON",
+  "-DWITH_LIBDE265_PLUGIN=OFF",
+  "-DWITH_DAV1D=ON",
+  "-DWITH_DAV1D_PLUGIN=OFF",
+  "-DWITH_JPEG_DECODER=ON",
+  "-DWITH_JPEG_DECODER_PLUGIN=OFF",
+  "-DWITH_JPEG_ENCODER=OFF",
+  "-DWITH_X264=OFF",
+  "-DWITH_X265=OFF",
+  "-DWITH_AOM_DECODER=OFF",
+  "-DWITH_AOM_ENCODER=OFF",
+  "-DWITH_RAV1E=OFF",
+  "-DWITH_SvtEnc=OFF",
+  "-DWITH_KVAZAAR=OFF",
+  "-DWITH_UVG266=OFF",
+  "-DWITH_VVDEC=OFF",
+  "-DWITH_VVENC=OFF",
+  "-DWITH_OpenH264_DECODER=OFF",
+  "-DWITH_OpenH264_ENCODER=OFF",
+  "-DWITH_OpenJPEG_DECODER=OFF",
+  "-DWITH_OpenJPEG_ENCODER=OFF",
+  "-DWITH_OPENJPH_DECODER=OFF",
+  "-DWITH_OPENJPH_ENCODER=OFF",
+  "-DWITH_FFMPEG_DECODER=OFF",
+  "-DWITH_WEBCODECS=OFF",
+  "-DWITH_LIBSHARPYUV=OFF",
+  "-DWITH_GDK_PIXBUF=OFF",
+  "-DWITH_EXAMPLES=OFF",
+  "-DWITH_EXAMPLE_HEIF_THUMB=OFF",
+  "-DWITH_EXAMPLE_HEIF_VIEW=OFF",
+  "-DWITH_FUZZERS=OFF",
+  "-DBUILD_DOCUMENTATION=OFF",
+  "-DBUILD_TESTING=OFF",
+]
+
+# libjxl's SIMD layer.
+[[component]]
+name = "highway"
+layer = "media"
+# renovate: datasource=github-releases depName=google/highway
+version = "1.4.0"
+sha256 = "e72241ac9524bb653ae52ced768b508045d4438726a303f10181a38f764a453c"
+url = "https://github.com/google/highway/archive/refs/tags/{version}.tar.gz"
+producer = "Google"
+license = "Apache-2.0 OR BSD-3-Clause"
+purl = "pkg:github/google/highway@{version}"
+build = "cmake"
+options = [
+  "-DHWY_ENABLE_TESTS=OFF",
+  "-DHWY_ENABLE_EXAMPLES=OFF",
+  "-DHWY_ENABLE_CONTRIB=OFF",
+  "-DHWY_ENABLE_INSTALL=ON",
+  "-DHWY_FORCE_STATIC_LIBS=ON",
+  "-DBUILD_TESTING=OFF",
+]
+
+# libjxl's and LibRaw's colour management.
+[[component]]
+name = "lcms2"
+layer = "media"
+# renovate: datasource=github-releases depName=mm2/Little-CMS extractVersion=^lcms(?<version>.+)$
+version = "2.20"
+sha256 = "18ff5504fa9cc8a2b1f3591180d90ead16c8a2ea78e530523b46eab70e1ca6b9"
+url = "https://github.com/mm2/Little-CMS/releases/download/lcms{version}/lcms2-{version}.tar.gz"
+producer = "Marti Maria Saguer"
+license = "MIT"
+purl = "pkg:github/mm2/little-cms@lcms{version}"
+build = "meson"
+options = [
+  "-Dutils=false",
+  "-Dsamples=false",
+  "-Dtests=disabled",
+  "-Djpeg=disabled",
+  "-Dtiff=disabled",
+  "-Dfastfloat=false",
+  "-Dthreaded=false",
+]
+
+# Built against the layer's Highway and lcms2 and the base layer's Brotli: the release archive
+# lacks the copies upstream keeps as submodules. No skcms, which the register did not choose.
+[[component]]
+name = "libjxl"
+layer = "media"
+# renovate: datasource=github-releases depName=libjxl/libjxl extractVersion=^v(?<version>.+)$
+version = "0.13.0"
+sha256 = "24d18c9af2d1f5a17730b3f8d3f70a5c16e5ac303f5d9d5fe9dc00cf7ca82af2"
+url = "https://github.com/libjxl/libjxl/archive/refs/tags/v{version}.tar.gz"
+producer = "The JPEG XL Project Authors"
+license = "BSD-3-Clause"
+purl = "pkg:github/libjxl/libjxl@v{version}"
+build = "cmake"
+options = [
+  "-DJPEGXL_FORCE_SYSTEM_HWY=ON",
+  "-DJPEGXL_FORCE_SYSTEM_LCMS2=ON",
+  "-DJPEGXL_FORCE_SYSTEM_BROTLI=ON",
+  "-DJPEGXL_ENABLE_SKCMS=OFF",
+  "-DJPEGXL_ENABLE_TOOLS=OFF",
+  "-DJPEGXL_ENABLE_DEVTOOLS=OFF",
+  "-DJPEGXL_ENABLE_EXAMPLES=OFF",
+  "-DJPEGXL_ENABLE_BENCHMARK=OFF",
+  "-DJPEGXL_ENABLE_VIEWERS=OFF",
+  "-DJPEGXL_ENABLE_PLUGINS=OFF",
+  "-DJPEGXL_ENABLE_FUZZERS=OFF",
+  "-DJPEGXL_ENABLE_DOXYGEN=OFF",
+  "-DJPEGXL_ENABLE_MANPAGES=OFF",
+  "-DJPEGXL_ENABLE_JNI=OFF",
+  "-DJPEGXL_ENABLE_SJPEG=OFF",
+  "-DJPEGXL_ENABLE_OPENEXR=OFF",
+  "-DJPEGXL_ENABLE_TCMALLOC=OFF",
+  "-DJPEGXL_BUNDLE_LIBPNG=OFF",
+  "-DBUILD_TESTING=OFF",
+]
+# One encoder source is compiled with -O3 (/O2 with MSVC) of its own; the patch leaves it to the
+# variant's flags.
+patches = [
+  { file = "patches/libjxl/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "3be8579a37ac528b158057b97d4bc0922cbd7cc2268ab56a2f5ee7c7d1921216" },
+]
+
+# KImageFormats' JPEG 2000 plugin.
+[[component]]
+name = "openjpeg"
+layer = "media"
+# renovate: datasource=github-releases depName=uclouvain/openjpeg extractVersion=^v(?<version>.+)$
+version = "2.5.4"
+sha256 = "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a"
+url = "https://github.com/uclouvain/openjpeg/archive/refs/tags/v{version}.tar.gz"
+producer = "The OpenJPEG authors"
+license = "BSD-2-Clause"
+purl = "pkg:github/uclouvain/openjpeg@v{version}"
+build = "cmake"
+options = [
+  "-DBUILD_CODEC=OFF",
+  "-DBUILD_TESTING=OFF",
+  "-DBUILD_DOC=OFF",
+  "-DBUILD_STATIC_LIBS=ON",
+  "-DBUILD_THIRDPARTY=OFF",
+]
+
+# OpenEXR's maths types.
+[[component]]
+name = "imath"
+layer = "media"
+# renovate: datasource=github-releases depName=AcademySoftwareFoundation/Imath extractVersion=^v(?<version>.+)$
+version = "3.2.3"
+sha256 = "e10c12b3f21f45bf08e09d4215d9c7691368d747beebd840de0b6fefed2df9f8"
+url = "https://github.com/AcademySoftwareFoundation/Imath/archive/refs/tags/v{version}.tar.gz"
+producer = "Contributors to the OpenEXR Project"
+license = "BSD-3-Clause"
+purl = "pkg:github/academysoftwarefoundation/imath@v{version}"
+build = "cmake"
+options = ["-DBUILD_TESTING=OFF", "-DPYTHON=OFF", "-DBUILD_WEBSITE=OFF"]
+
+# OpenEXR's ZIP compression. Its CMake build forces -O2 into the Release flags, over the empty
+# value the recipe gives, unless told the flags are the builder's.
+[[component]]
+name = "libdeflate"
+layer = "media"
+# renovate: datasource=github-releases depName=ebiggers/libdeflate extractVersion=^v(?<version>.+)$
+version = "1.27"
+sha256 = "fd87458fadf2cbac51d66762c81f41ed7c7a2bb42047f3c4e6cb74675bae9c72"
+url = "https://github.com/ebiggers/libdeflate/releases/download/v{version}/libdeflate-{version}.tar.gz"
+producer = "Eric Biggers"
+license = "MIT"
+purl = "pkg:github/ebiggers/libdeflate@v{version}"
+build = "cmake"
+options = [
+  "-DLIBDEFLATE_BUILD_SHARED_LIB=OFF",
+  "-DLIBDEFLATE_BUILD_STATIC_LIB=ON",
+  "-DLIBDEFLATE_BUILD_GZIP=OFF",
+  "-DLIBDEFLATE_BUILD_TESTS=OFF",
+  "-DLIBDEFLATE_USER_SET_RELEASE_FLAGS=ON",
+]
+
+# OpenEXR's HTJ2K compression.
+[[component]]
+name = "openjph"
+layer = "media"
+# renovate: datasource=github-releases depName=aous72/OpenJPH
+version = "0.33.0"
+sha256 = "3437f296ff8531b35558650b0ed7fde45cad39394329eef4064a3d4900cf101f"
+url = "https://github.com/aous72/OpenJPH/archive/refs/tags/{version}.tar.gz"
+producer = "Aous Naman"
+license = "BSD-2-Clause"
+purl = "pkg:github/aous72/openjph@{version}"
+build = "cmake"
+options = [
+  "-DOJPH_BUILD_EXECUTABLES=OFF",
+  "-DOJPH_BUILD_TESTS=OFF",
+  "-DOJPH_BUILD_FUZZER=OFF",
+  "-DOJPH_BUILD_STREAM_EXPAND=OFF",
+  "-DOJPH_ENABLE_TIFF_SUPPORT=OFF",
+]
+
+# KImageFormats' EXR plugin, on the layer's Imath, libdeflate and OpenJPH and the base layer's
+# zstd. OpenEXR fetches a dependency it does not find during its configure; with FetchContent
+# disconnected it fails instead, so that the build never reaches the network.
+[[component]]
+name = "openexr"
+layer = "media"
+# renovate: datasource=github-releases depName=AcademySoftwareFoundation/openexr extractVersion=^v(?<version>.+)$
+version = "3.5.5"
+sha256 = "c31d62f76cec06f738d4521f4062b51977e3cf6fb2644a1d505de3d291d78e2d"
+url = "https://github.com/AcademySoftwareFoundation/openexr/archive/refs/tags/v{version}.tar.gz"
+producer = "Contributors to the OpenEXR Project"
+license = "BSD-3-Clause"
+purl = "pkg:github/academysoftwarefoundation/openexr@v{version}"
+build = "cmake"
+options = [
+  "-DOPENEXR_BUILD_TOOLS=OFF",
+  "-DOPENEXR_INSTALL_TOOLS=OFF",
+  "-DOPENEXR_INSTALL_DEVELOPER_TOOLS=OFF",
+  "-DOPENEXR_BUILD_EXAMPLES=OFF",
+  "-DOPENEXR_BUILD_PYTHON=OFF",
+  "-DOPENEXR_INSTALL_DOCS=OFF",
+  "-DOPENEXR_BUILD_OSS_FUZZ=OFF",
+  "-DOPENEXR_TEST_LIBRARIES=OFF",
+  "-DOPENEXR_TEST_TOOLS=OFF",
+  "-DOPENEXR_TEST_PYTHON=OFF",
+  "-DBUILD_TESTING=OFF",
+  "-DBUILD_WEBSITE=OFF",
+  "-DOPENEXR_FORCE_INTERNAL_IMATH=OFF",
+  "-DOPENEXR_FORCE_INTERNAL_DEFLATE=OFF",
+  "-DOPENEXR_FORCE_INTERNAL_OPENJPH=OFF",
+  "-DOPENEXR_FORCE_INTERNAL_ZSTD=OFF",
+  "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+]
+
+# KImageFormats' camera raw plugin, with zlib, libjpeg-turbo and lcms2; no OpenMP and no JasPer.
+# Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks.
+[[component]]
+name = "libraw"
+layer = "media"
+# renovate: datasource=github-tags depName=LibRaw/LibRaw
+version = "0.22.3"
+sha256 = "789f3c33466210a1a0907f747a97c715d21bbf4af712f257fcbbd90111b227e4"
+url = "https://www.libraw.org/data/LibRaw-{version}.tar.gz"
+producer = "LibRaw LLC"
+license = "LGPL-2.1-only OR CDDL-1.0"
+purl = "pkg:github/libraw/libraw@{version}"
+build = "autotools"
+options = [
+  "--disable-examples",
+  "--disable-openmp",
+  "--disable-jasper",
+  "--enable-jpeg",
+  "--enable-zlib",
+  "--enable-lcms",
+]
+patches = [
+  { file = "patches/libraw/0001-add-automake-ar-lib-wrapper.patch", sha256 = "7b623f3d2c386e9be97f51615eff200275b0240dbfa10aab8e1162b3ecb3ca09" },
+]
+
+# FFmpeg, static and decode-only: every decoder, demuxer, parser and bitstream filter of its LGPL
+# code, local files as the only protocol, the platform's hardware decoders and dav1d for AV1. No
+# encoder, muxer, filter, device, network protocol or program, and nothing taken from the build
+# machine that the options do not name. The media layer's hook checks the build tree's
+# configuration against these rules.
+[[component]]
+name = "ffmpeg"
+layer = "media"
+# renovate: datasource=custom.html-index depName=ffmpeg registryUrl=https://ffmpeg.org/releases/ extractVersion=^ffmpeg-(?<version>\d+\.\d+(?:\.\d+)?)\.tar\.xz$
+version = "9.0.3"
+sha256 = "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da"
+url = "https://ffmpeg.org/releases/ffmpeg-{version}.tar.xz"
+producer = "The FFmpeg developers"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/ffmpeg@{version}"
+cpe = "cpe:2.3:a:ffmpeg:ffmpeg:{version}:*:*:*:*:*:*:*"
+build = "configure"
+omitted = ["encoders", "muxers", "network protocols", "GPL components"]
+# --disable-debug leaves out FFmpeg's own -g; the variant's flags carry the debug information.
+# pkg-config is asked for static linking, so that its tests link dav1d with what dav1d needs.
+options = [
+  "--disable-everything",
+  "--disable-autodetect",
+  "--disable-network",
+  "--disable-programs",
+  "--disable-doc",
+  "--disable-encoders",
+  "--disable-muxers",
+  "--disable-avdevice",
+  "--disable-avfilter",
+  "--disable-debug",
+  "--disable-gpl",
+  "--disable-nonfree",
+  "--disable-version3",
+  "--enable-static",
+  "--disable-shared",
+  "--enable-pic",
+  "--pkg-config-flags=--static",
+  "--enable-decoders",
+  "--enable-demuxers",
+  "--enable-parsers",
+  "--enable-bsfs",
+  "--enable-protocol=file",
+  "--enable-hwaccels",
+  "--enable-zlib",
+  "--enable-bzlib",
+  "--enable-lzma",
+  "--enable-libdav1d",
+]
+options_macos = ["--enable-videotoolbox"]
+# VAAPI links the system's shared libva, libva-drm and libdrm, which every Linux program linking
+# Qt Multimedia then needs.
+options_linux = ["--enable-vaapi", "--enable-libdrm"]
+options_linux-x64 = ["--x86asmexe=nasm"]
+options_windows = ["--toolchain=msvc", "--target-os=win64", "--enable-d3d11va", "--enable-dxva2"]
+options_windows-x64 = ["--arch=x86_64", "--x86asmexe=nasm"]
+# The arm64 assembly is GNU syntax, which gas-preprocessor translates for `armasm64`.
+options_windows-arm64 = ["--arch=aarch64"]
+# configure adds -O3 and two floating point options of its own, -fomit-frame-pointer, and
+# --as-needed and -z noexecstack to the link; the patch removes them, so that the variant's flags
+# are the only source.
+patches = [
+  { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
+  { file = "patches/ffmpeg/0002-find-the-static-zlib-of-an-msvc-build.patch", sha256 = "e95bb4307b6f6f1aa9f13b10fc317511b76268f06881c50443946e5df11c920a" },
+]

@@ -4,52 +4,99 @@
 import {
   type BuildContext,
   type Compiled,
+  LIBRARIAN,
   type Step,
   compiledOf,
   isWindows,
   toolEnv,
 } from "./common";
+import { MSYS2_BASH } from "./autotools";
 import { optionsFor } from "../pins";
 
 /**
- * The archive indexer and symbol lister, named only off Windows. With `--toolchain=msvc`, FFmpeg's
- * configure takes `dumpbin.exe -symbols` as nm itself, and for a Windows target sets ranlib to
- * `:`, whatever it is given.
+ * Runs its arguments with MSVC's directory first on PATH: `configure` runs `cl.exe`, `lib.exe`
+ * and, through its `mslink` wrapper, `link.exe` by name, and MSYS2's coreutils have a `link` of
+ * their own.
  */
-const unixPrograms = ({ toolchain, variant }: Compiled): string[] => {
+const WINDOWS_SCRIPT = [
+  "set -eu",
+  'PATH="$(cygpath -u "$MSVC_BIN"):/usr/bin:$PATH"',
+  "export PATH",
+  'exec "$@"',
+].join("\n");
+
+/**
+ * The programs, named only off Windows. With `--toolchain=msvc`, FFmpeg's configure runs `cl.exe`
+ * and `link.exe` by name, takes `dumpbin.exe -symbols` as nm, and for a Windows target sets
+ * ranlib to `:`, whatever it is given; a path with spaces, as MSVC's are, would break its
+ * scripts. The librarian is named by name too, with the options the variant gives it.
+ */
+const programs = ({ toolchain, variant }: Compiled): string[] => {
   if (isWindows(variant)) {
-    return [];
+    return [`--ar=lib.exe ${LIBRARIAN[variant.kind]}`];
   }
-  return [`--ranlib=${toolchain.ranlib}`, `--nm=${toolchain.nm}`];
+  return [
+    `--cc=${toolchain.cc}`,
+    `--cxx=${toolchain.cxx}`,
+    `--ar=${toolchain.ar}`,
+    `--ranlib=${toolchain.ranlib}`,
+    `--nm=${toolchain.nm}`,
+  ];
+};
+
+/**
+ * The variables of a build: the variant's, and on Windows MSVC's directory and MSYS2 told to
+ * rewrite no argument, which would turn `cl`'s `/GS` into a file name. Every path given is a
+ * Windows path already.
+ */
+const envOf = (ctx: BuildContext, compiled: Compiled): Record<string, string> => {
+  const env = toolEnv(ctx, compiled);
+  if (!isWindows(compiled.variant)) {
+    return env;
+  }
+  return Object.assign(env, {
+    MSVC_BIN: compiled.toolchain.root,
+    MSYS2_ARG_CONV_EXCL: "*",
+  });
+};
+
+/** A command run directly on macOS and Linux, and through MSYS2's shell on Windows. */
+const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
+  if (!isWindows(compiled.variant)) {
+    return [...cmd];
+  }
+  return [MSYS2_BASH, "-c", WINDOWS_SCRIPT, "configure", ...cmd];
 };
 
 /**
  * A hand-written `configure` in FFmpeg's style, which reads its programs and flags from its
- * options rather than from the environment, then `make`.
+ * options rather than from the environment, then `make`, in the source tree. The include and
+ * library directories of the layers below come before the variant's flags: `configure` finds the
+ * libraries it tests for there.
  */
 export const configure = (ctx: BuildContext): Step[] => {
   const compiled = compiledOf(ctx, "configure");
-  const { flags, toolchain, variant } = compiled;
-  const env = toolEnv(ctx, compiled);
-  const { source } = ctx;
+  const { flags, variant } = compiled;
+  const env = envOf(ctx, compiled);
+  const { prefix, source } = ctx;
+  const include = `-I${prefix}/include`;
+  const step = (cmd: readonly string[]): Step => ({
+    cmd: commandOf(compiled, cmd),
+    cwd: source,
+    env,
+  });
   return [
-    {
-      cmd: [
-        "./configure",
-        `--prefix=${ctx.prefix}`,
-        `--cc=${toolchain.cc}`,
-        `--cxx=${toolchain.cxx}`,
-        `--ar=${toolchain.ar}`,
-        ...unixPrograms(compiled),
-        `--extra-cflags=${flags.cflags.join(" ")}`,
-        `--extra-cxxflags=${flags.cxxflags.join(" ")}`,
-        `--extra-ldflags=${flags.ldflags.join(" ")}`,
-        ...optionsFor(ctx.component, variant),
-      ],
-      cwd: source,
-      env,
-    },
-    { cmd: ["make", `-j${String(ctx.jobs)}`], cwd: source, env },
-    { cmd: ["make", "install"], cwd: source, env },
+    step([
+      "sh",
+      "./configure",
+      `--prefix=${prefix}`,
+      ...programs(compiled),
+      `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
+      `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
+      `--extra-ldflags=${[`-L${prefix}/lib`, ...flags.ldflags].join(" ")}`,
+      ...optionsFor(ctx.component, variant),
+    ]),
+    step(["make", `-j${String(ctx.jobs)}`]),
+    step(["make", "install"]),
   ];
 };

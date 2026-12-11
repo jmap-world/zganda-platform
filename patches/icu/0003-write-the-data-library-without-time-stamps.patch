@@ -1,0 +1,13 @@
+diff --git a/source/tools/pkgdata/pkgdata.cpp b/source/tools/pkgdata/pkgdata.cpp
+index f85a20b..b544893 100644
+--- a/source/tools/pkgdata/pkgdata.cpp
++++ b/source/tools/pkgdata/pkgdata.cpp
+@@ -1779,7 +1779,7 @@ static int32_t pkg_createWithoutAssemblyCode(UPKGOptions *o, const char *targetD
+ #define LINK_EXTRA_UWP_FLAGS_X86_ONLY "/SAFESEH "
+ 
+ #define LINK_EXTRA_FLAGS_MACHINE "/MACHINE:"
+-#define LIB_CMD "LIB.exe /nologo /out:"
++#define LIB_CMD "LIB.exe /nologo /Brepro /out:"
+ #define LIB_FILE "icudt.lib"
+ #define LIB_EXT UDATA_LIB_SUFFIX
+ #define DLL_EXT UDATA_SO_SUFFIX

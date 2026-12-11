@@ -21,7 +21,7 @@ const DRIVE = /^(?<letter>[A-Za-z]):(?<rest>\/.*)$/u;
  * Every spelling of the prefix a pkg-config file may hold: as given and, on Windows, with the
  * drive letter in either case and as MSYS2's `/d/...`.
  */
-const spellingsOf = (prefix: string): string[] => {
+export const spellingsOf = (prefix: string): string[] => {
   const drive = DRIVE.exec(prefix);
   if (!drive) {
     return [prefix];

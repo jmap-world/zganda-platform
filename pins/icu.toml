@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# ICU, with the full data of every locale built into its static data library. Every key is
+# described by src/components.ts, which reads this file. As in base.toml, the `# renovate:`
+# comment, `version` and `sha256` stay together, in that order.
+
+[[component]]
+name = "icu"
+layer = "icu"
+# renovate: datasource=github-releases depName=unicode-org/icu extractVersion=^release-(?<version>\d+\.\d+(?:\.\d+)?)$
+version = "79.1"
+sha256 = "06fa63ecb521048f8082f12ad988f6b678d90cbd88aafce24cbc94902b191d99"
+url = "https://github.com/unicode-org/icu/releases/download/release-{version}/icu4c-{version}-sources.tgz"
+producer = "Unicode, Inc."
+license = "Unicode-3.0"
+purl = "pkg:github/unicode-org/icu@release-{version}"
+build = "autotools"
+directory = "source"
+# The tools stay on: they build the data library from the release's prebuilt data, and are
+# deleted after installing. The data goes into the static library rather than a file read at run
+# time, so that nothing names a data directory of the build machine.
+options = [
+  "--disable-tests",
+  "--disable-samples",
+  "--disable-extras",
+  "--disable-layoutex",
+  "--with-data-packaging=static",
+]
+# With MSVC: libraries named as on the other systems, without the `s` of ICU's static names, which
+# CMake's FindICU does not look for; the librarian the build names, so that the archives are
+# written without time stamps and take link-time code; the same for the data library, which
+# `pkgdata` writes itself; headers that declare the libraries static, as nothing else tells a
+# consumer to; and automake's wrappers, through which the build runs MSVC.
+patches = [
+  { file = "patches/icu/0001-name-static-libraries-without-a-prefix.patch", sha256 = "36ea764be6b8cab920371b843259da5b334eb70821141567bc60c253520d43fd" },
+  { file = "patches/icu/0002-archive-with-the-librarian-the-build-names.patch", sha256 = "40f2a374d3c2add8937b907e5fce4b8c6532c22d265dccbb819f58190aad7a11" },
+  { file = "patches/icu/0003-write-the-data-library-without-time-stamps.patch", sha256 = "d0f8bc316c68c533c0e6556b2dee9f43b2762a116da92d38b3801f4c116842de" },
+  { file = "patches/icu/0004-declare-the-libraries-static-in-the-installed-headers.patch", sha256 = "699606907478661a4c3fa07c7ee83cba397cfe4993d883ecbd5cf14bfb4d77cd" },
+  { file = "patches/icu/0005-add-automake-compile-and-ar-lib-wrappers.patch", sha256 = "da65b9da9e94096db5ea25882dcc9c200d37509e6904dd557b40c21b29a8d263" },
+]

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { type InstallTracker, type PruneRules, missingIn, trackInstalls } from "./prune";
 import type { LayerHook, PackContext } from "./index";
-import { RefusalError, eachInOrder, isNotFound, startsWithAny } from "../lib";
-import { dirname, join } from "node:path/posix";
-import { mkdtemp, readdir, rm, rmdir } from "node:fs/promises";
-import type { BuildContext } from "../recipes";
+import { mkdtemp, rm } from "node:fs/promises";
+import { RefusalError } from "../lib";
 import { checkOpensslHidden } from "./base-openssl";
-import { relocateAll } from "./base-relocate";
+import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
-import { walkTree } from "../tree";
 import { writeFlags } from "./base-flags";
 
 /**
@@ -85,99 +83,18 @@ const UNSHIPPED: readonly string[] = [
   "share/xml/",
 ];
 
-const NONE = 0;
-
-/** What each component a build installed and the layer keeps, by component. */
-type Installed = Readonly<Map<string, readonly string[]>>;
-
-const filesIn = async (prefix: string): Promise<Set<string>> => {
-  const entries = await walkTree(prefix);
-  return new Set(entries.map((entry) => entry.path));
-};
-
-/** Whether a directory exists and holds nothing; any error but a missing directory is thrown. */
-const isEmptyDir = async (path: string): Promise<boolean> => {
-  try {
-    const left = await readdir(path);
-    return left.length === NONE;
-  } catch (error) {
-    if (isNotFound(error)) {
-      return false;
-    }
-    throw error;
-  }
-};
-
-/** Removes a directory of the prefix and those above it, as long as each is empty. */
-const removeEmptyDirs = async (prefix: string, dir: string): Promise<void> => {
-  if (dir === "." || dir === "") {
-    return;
-  }
-  if (!(await isEmptyDir(join(prefix, dir)))) {
-    return;
-  }
-  await rmdir(join(prefix, dir));
-  await removeEmptyDirs(prefix, dirname(dir));
-};
-
-/**
- * Deletes files of the prefix, and the directories they leave empty, so that a package that
- * leaves nothing behind leaves no directory either.
- */
-const deleteAll = async (prefix: string, paths: readonly string[]): Promise<void> => {
-  await Promise.all(
-    paths.map(async (path) => {
-      await rm(join(prefix, path), { force: true });
-    }),
-  );
-  const dirs = [...new Set(paths.map((path) => dirname(path)))].toSorted(
-    (first, second) => second.length - first.length,
-  );
-  await eachInOrder(
-    dirs.map((dir) => ({ dir })),
-    async ({ dir }: Readonly<{ dir: string }>) => {
-      await removeEmptyDirs(prefix, dir);
-    },
-  );
-};
-
 /**
  * The kept files a component names in full, not by the start of a path, that it did not install.
- * A component whose options leave out what it is kept for installs other files without failing.
  */
-export const missingKept = (name: string, added: readonly string[]): string[] => {
-  const { [name]: kept = [] } = KEPT;
-  return kept.filter((path) => !/[./]$/u.test(path) && !added.includes(path));
-};
+export const missingKept = (name: string, added: readonly string[]): string[] =>
+  missingIn(KEPT, name, added);
 
-/**
- * Deletes what a component installed outside its kept files, given the files of the prefix
- * before it, and returns what is left. A kept file it did not install stops the build.
- */
-const afterInstall = async (
-  ctx: BuildContext,
-  before: Readonly<Set<string>>,
-): Promise<string[]> => {
-  const now = await filesIn(ctx.prefix);
-  const added = [...now].filter((path) => !before.has(path));
-  const missing = missingKept(ctx.component.name, added);
-  if (missing.length > NONE) {
-    throw new RefusalError(
-      `${ctx.component.name} installed none of ${missing.join(", ")}, which the base layer keeps it for`,
-    );
-  }
-  const { [ctx.component.name]: kept } = KEPT;
-  const shipped = (path: string): boolean => {
-    if (kept) {
-      return startsWithAny(path, kept);
-    }
-    return !startsWithAny(path, UNSHIPPED);
-  };
-  await deleteAll(
-    ctx.prefix,
-    added.filter((path) => !shipped(path)),
-  );
-  return added.filter((path) => shipped(path));
+const RULES: PruneRules = {
+  buildOnly: BUILD_ONLY,
+  kept: KEPT,
+  layer: "base",
+  unpacked: UNPACKED,
+  unshipped: UNSHIPPED,
 };
 
 /** What a build of the base layer has: it is built per variant, so all of these. */
@@ -199,35 +116,13 @@ export const basePackOf = (ctx: PackContext): BasePack => {
   return { flags, prefix, toolchain, variant };
 };
 
-/** Whether a file a component installed is deleted before packing. */
-const isUnpacked = (name: string, path: string): boolean =>
-  BUILD_ONLY.includes(name) || startsWithAny(path, UNPACKED[name] ?? []);
-
-/**
- * Deletes the build-only packages and files, relocates what is left, and returns the components
- * built.
- */
-const pruneAndRelocate = async (prefix: string, record: Installed): Promise<string[]> => {
-  const unshipped = [...record.entries()].flatMap(
-    ([name, paths]: readonly [string, readonly string[]]) =>
-      paths.filter((path) => isUnpacked(name, path)),
-  );
-  await deleteAll(prefix, unshipped);
-  const shipped = [...record.entries()].flatMap(
-    ([name, paths]: readonly [string, readonly string[]]) =>
-      paths.filter((path) => !isUnpacked(name, path)),
-  );
-  await relocateAll(prefix, shipped);
-  return [...record.keys()];
-};
-
 /**
  * Readies the prefix for packing, writes the flags, and checks how libcups holds OpenSSL when the
  * layer built it.
  */
-const beforePack = async (pack: PackContext, installed: Installed): Promise<void> => {
+const beforePack = async (pack: PackContext, tracker: InstallTracker): Promise<void> => {
   const ctx = basePackOf(pack);
-  const built = await pruneAndRelocate(ctx.prefix, installed);
+  const built = await tracker.beforePack(ctx.prefix);
   await writeFlags(ctx);
   if (!built.includes("libcups")) {
     return;
@@ -242,17 +137,12 @@ const beforePack = async (pack: PackContext, installed: Installed): Promise<void
 
 /** The hooks of one build of the base layer, with the state that build keeps. */
 export const baseHook = (): LayerHook => {
-  let before: Readonly<Set<string>> = new Set();
-  const installed = new Map<string, readonly string[]>();
+  const tracker = trackInstalls(RULES);
   return {
-    afterComponent: async (ctx): Promise<void> => {
-      installed.set(ctx.component.name, await afterInstall(ctx, before));
-    },
-    beforeComponent: async (ctx): Promise<void> => {
-      before = await filesIn(ctx.prefix);
-    },
+    afterComponent: tracker.afterComponent,
+    beforeComponent: tracker.beforeComponent,
     beforePack: async (ctx): Promise<void> => {
-      await beforePack(ctx, installed);
+      await beforePack(ctx, tracker);
     },
   };
 };

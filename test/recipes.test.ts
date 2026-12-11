@@ -211,9 +211,15 @@ test("the meson recipe leaves the C runtime on Windows to the flags' /MT", () =>
   expect(configureArgs("meson", UNIX)).not.toContain("-Db_vscrt=none");
 });
 
-test("the configure recipe leaves ranlib and nm on Windows to FFmpeg's MSVC toolchain", () => {
+test("the meson recipe names static libraries on Windows as MSVC's linker looks for them", () => {
+  expect(configureArgs("meson", WINDOWS_VARIANT)).toContain("-Dnamingscheme=platform");
+  expect(configureArgs("meson", UNIX)).not.toContain("-Dnamingscheme=platform");
+});
+
+test("the configure recipe leaves the programs on Windows to FFmpeg's MSVC toolchain", () => {
   const args = configureArgs("configure", WINDOWS_VARIANT);
-  expect(args.filter((arg) => arg.startsWith("--ranlib=") || arg.startsWith("--nm="))).toEqual([]);
+  const named = args.filter((arg) => /^--(?:cc|cxx|ranlib|nm)=/u.test(arg));
+  expect(named).toEqual([]);
   expect(configureArgs("configure", UNIX)).toContain(`--nm=${TOOLCHAIN.nm}`);
 });
 
@@ -244,8 +250,8 @@ test("the configure recipe names the prefix, the toolchain's programs and the va
     `--cc=${TOOLCHAIN.cc}`,
     `--cxx=${TOOLCHAIN.cxx}`,
     `--ar=${TOOLCHAIN.ar}`,
-    `--extra-cflags=${flags.cflags.join(" ")}`,
-    `--extra-ldflags=${flags.ldflags.join(" ")}`,
+    `--extra-cflags=-I${PREFIX}/include ${flags.cflags.join(" ")}`,
+    `--extra-ldflags=-L${PREFIX}/lib ${flags.ldflags.join(" ")}`,
   ]) {
     expect(args).toContain(arg);
   }

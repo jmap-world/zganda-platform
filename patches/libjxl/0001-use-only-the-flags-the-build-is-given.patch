@@ -1,0 +1,23 @@
+diff --git a/lib/jxl.cmake b/lib/jxl.cmake
+index 475c64b..db79666 100644
+--- a/lib/jxl.cmake
++++ b/lib/jxl.cmake
+@@ -13,18 +13,6 @@ if (JPEGXL_ENABLE_TRANSCODE_JPEG OR JPEGXL_ENABLE_TOOLS OR JPEGXL_ENABLE_DEVTOOL
+ list(APPEND JPEGXL_INTERNAL_DEC_SOURCES ${JPEGXL_INTERNAL_DEC_JPEG_SOURCES})
+ endif()
+ 
+-if (MSVC)
+-  if (CMAKE_BUILD_TYPE IN_LIST "Release;RelWithDebInfo")
+-    set(FJXL_COMPILE_FLAGS "/O2")
+-  else()
+-    set(FJXL_COMPILE_FLAGS "")
+-  endif()
+-else()
+-  set(FJXL_COMPILE_FLAGS "-O3")
+-endif()
+-
+-set_source_files_properties(jxl/enc_fast_lossless.cc PROPERTIES COMPILE_FLAGS "${FJXL_COMPILE_FLAGS}")
+-
+ set(JPEGXL_DEC_INTERNAL_LIBS
+   hwy
+   Threads::Threads

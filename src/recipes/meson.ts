@@ -12,12 +12,17 @@ import {
 import type { Variant } from "../platform";
 import { optionsFor } from "../pins";
 
-/** Meson picks an MSVC runtime of its own unless told not to; the flags' `/MT` decides alone. */
+/**
+ * Meson picks an MSVC runtime of its own unless told not to; the flags' `/MT` decides alone. By
+ * default it names a static library `libfoo.a` with MSVC too, while the pkg-config file it writes
+ * says `-lfoo`, which MSVC's linker reads as `foo.lib`: the platform's naming scheme gives the
+ * library that name.
+ */
 const windowsOptions = (variant: Variant): string[] => {
   if (!isWindows(variant)) {
     return [];
   }
-  return ["-Db_vscrt=none"];
+  return ["-Db_vscrt=none", "-Dnamingscheme=platform"];
 };
 
 /**
