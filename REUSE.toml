@@ -129,6 +129,7 @@ path = [
   "patches/icu/0002-archive-with-the-librarian-the-build-names.patch",
   "patches/icu/0003-write-the-data-library-without-time-stamps.patch",
   "patches/icu/0004-declare-the-libraries-static-in-the-installed-headers.patch",
+  "patches/icu/0006-give-the-tools-the-build-directory-as-a-windows-path.patch",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "2016 and later Unicode, Inc. and others"

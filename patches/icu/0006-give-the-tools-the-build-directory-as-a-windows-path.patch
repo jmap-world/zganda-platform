@@ -1,0 +1,14 @@
+diff --git a/source/config/mh-msys-msvc b/source/config/mh-msys-msvc
+index 052fa8c..d4ab6cb 100644
+--- a/source/config/mh-msys-msvc
++++ b/source/config/mh-msys-msvc
+@@ -59,6 +59,9 @@ CPPFLAGS+=-D_CRT_SECURE_NO_DEPRECATE
+ DEFS+=-DWIN32 -DCYGWINMSVC
+ LDFLAGS+=-nologo
+ 
++# The directory given to ICU's tools, which are Windows programs, as a Windows path.
++CURR_FULL_DIR?=$(shell cygpath . -a -m)#M#
++
+ # Commands to compile
+ COMPILE.c=	$(CC) $(CPPFLAGS) $(DEFS) $(CFLAGS) -c
+ COMPILE.cc=	$(CXX) $(CPPFLAGS) $(DEFS) $(CXXFLAGS) -c
