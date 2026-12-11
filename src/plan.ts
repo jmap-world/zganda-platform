@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type BlockedPlatform, readBlocked } from "./blocked";
-import { type LayerName, readEnvironment, readPins } from "./pins";
-import { type LayerSpec, baselineOf, closureOf, layerKey, layerNamed } from "./layers";
+import { type Component, type LayerName, readEnvironment, readPins } from "./pins";
+import { LAYERS, type LayerSpec, baselineOf, closureOf, layerKey, layerNamed } from "./layers";
 import { PLATFORMS, VARIANTS, type Variant } from "./platform";
 import { type Probed, parseProbed } from "./probe";
 import { RefusalError, jsonText, messageOf } from "./lib";
@@ -64,7 +64,33 @@ export interface Placement {
   readonly blocked: readonly BlockedPlatform[];
   /** The image every Linux job runs in, by digest. */
   readonly container: string;
+  /** The layers the plan leaves out, which `layersLeftOut` names. */
+  readonly leftOut: readonly LayerName[];
 }
+
+/**
+ * The layers that cannot be built yet: those with no pinned component, and every layer built on
+ * one of them. A layer with nothing to install is refused by its build, and a layer above a
+ * missing one has nothing to unpack, so neither gets a job.
+ */
+export const layersLeftOut = (pins: readonly Pick<Component, "layer">[]): LayerName[] => {
+  const pinned = new Set(pins.map((entry) => entry.layer));
+  const empty = new Set(
+    LAYERS.filter((layer) => !pinned.has(layer.name)).map((layer) => layer.name),
+  );
+  return LAYERS.filter(
+    (layer) => empty.has(layer.name) || closureOf(layer.name).some((lower) => empty.has(lower)),
+  ).map((layer) => layer.name);
+};
+
+/** The layers to leave out, said on stderr so that a run shows why they have no jobs. */
+const reportLeftOut = (pins: readonly Pick<Component, "layer">[]): LayerName[] => {
+  const leftOut = layersLeftOut(pins);
+  if (leftOut.length > NONE) {
+    process.stderr.write(`plan: leaving out layers with nothing to build: ${leftOut.join(", ")}\n`);
+  }
+  return leftOut;
+};
 
 interface Context {
   readonly identities: Readonly<Map<string, string>>;
@@ -116,7 +142,7 @@ const entriesOf = (
 /**
  * The jobs of the build workflow, by layer: each layer for each key, but those of a blocked
  * platform. `published` holds `<layer>@<key>#<identity>` of each layer already published, which
- * is reused rather than built.
+ * is reused rather than built. A layer in `placement.leftOut` has an empty list.
  */
 export const plan = (
   identities: Readonly<Map<string, string>>,
@@ -125,7 +151,12 @@ export const plan = (
 ): Record<LayerName, PlanEntry[]> => {
   const blocked = new Set<string>(placement.blocked.map((entry) => entry.platform));
   const context = { container: placement.container, identities, published };
-  const of = (name: LayerName): PlanEntry[] => entriesOf(layerNamed(name), context, blocked);
+  const of = (name: LayerName): PlanEntry[] => {
+    if (placement.leftOut.includes(name)) {
+      return [];
+    }
+    return entriesOf(layerNamed(name), context, blocked);
+  };
   return {
     base: of("base"),
     dictionaries: of("dictionaries"),
@@ -167,7 +198,8 @@ const main = async (args: readonly string[]): Promise<Record<LayerName, PlanEntr
     readBlocked(),
   ]);
   const identities = await allIdentities({ env, pins, probed, repoRoot: "." });
-  return plan(identities, new Set(), { blocked, container: env.linuxContainer });
+  const leftOut = reportLeftOut(pins);
+  return plan(identities, new Set(), { blocked, container: env.linuxContainer, leftOut });
 };
 
 if (import.meta.main) {
