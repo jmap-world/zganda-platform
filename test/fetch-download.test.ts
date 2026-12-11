@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type RetryPolicy, download } from "../src/fetch";
+import { afterAll, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { RefusalError } from "../src/lib";
+import { URL } from "node:url";
+import { join } from "node:path/posix";
+import { serve } from "bun";
+import { tmpdir } from "node:os";
+
+const ONCE = 1;
+const TWICE = 2;
+const NOT_FOUND = 404;
+const SERVER_ERROR = 500;
+const QUICK: RetryPolicy = { attempts: 3, delayMs: 1 };
+
+const dir = await mkdtemp(join(tmpdir(), "download-test-"));
+const requests: string[] = [];
+
+/** The requests the server has had for one path. */
+const requestsFor = (path: string): number => requests.filter((seen) => seen === path).length;
+
+const { Response: HttpResponse } = globalThis;
+
+/**
+ * Answers `/missing...` with 404, `/down...` with 500 every time, `/flaky...` with 500 the first
+ * time only, and anything else with the archive.
+ */
+const server = serve({
+  fetch: ({ url }: { readonly url: string }) => {
+    const { pathname } = new URL(url);
+    requests.push(pathname);
+    if (pathname.startsWith("/missing")) {
+      return new HttpResponse("", { status: NOT_FOUND });
+    }
+    const failing =
+      pathname.startsWith("/down") ||
+      (pathname.startsWith("/flaky") && requestsFor(pathname) === ONCE);
+    if (failing) {
+      return new HttpResponse("", { status: SERVER_ERROR });
+    }
+    return new HttpResponse("archive bytes");
+  },
+  hostname: "127.0.0.1",
+  port: 0,
+});
+
+afterAll(async () => {
+  await server.stop(true);
+  await rm(dir, { recursive: true });
+});
+
+const urlOf = (path: string): string => `http://127.0.0.1:${String(server.port)}${path}`;
+
+/** What a promise rejects with; fails the test when it resolves. */
+const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
+  try {
+    await promise;
+  } catch (error) {
+    return error;
+  }
+  throw new Error("the promise resolved");
+};
+
+test("download tries again after a server error, and keeps the answer that succeeds", async () => {
+  const part = join(dir, "flaky.part");
+  await download(urlOf("/flaky.tar.gz"), part, QUICK);
+  expect(await readFile(part, "utf8")).toBe("archive bytes");
+  expect(requestsFor("/flaky.tar.gz")).toBe(TWICE);
+});
+
+test("download refuses a server that keeps failing, after its last attempt", async () => {
+  const error = await rejection(download(urlOf("/down.tar.gz"), join(dir, "down.part"), QUICK));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining("500"));
+  expect(requestsFor("/down.tar.gz")).toBe(QUICK.attempts);
+});
+
+test("download refuses a missing file at once, since asking again cannot help", async () => {
+  const error = await rejection(
+    download(urlOf("/missing.tar.gz"), join(dir, "missing.part"), QUICK),
+  );
+  expect(error).toHaveProperty("message", expect.stringContaining("404"));
+  expect(requestsFor("/missing.tar.gz")).toBe(ONCE);
+});

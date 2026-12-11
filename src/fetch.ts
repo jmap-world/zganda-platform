@@ -4,7 +4,7 @@
 import { type Asset, type Component, type Patch, sourceOf } from "./pins";
 import { RefusalError, run, sha256File } from "./lib";
 import { basename, dirname, join } from "node:path/posix";
-import { fetch, write } from "bun";
+import { fetch, sleep, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
@@ -40,9 +40,45 @@ const sumIfPresent = async (path: string): Promise<string> => {
   }
 };
 
-/** Downloads a file to `part`, and refuses an answer that is not a success. */
-export const download = async (url: string, part: string): Promise<void> => {
+/** How often a download is tried, and how long it waits before the second attempt. */
+export interface RetryPolicy {
+  readonly attempts: number;
+  readonly delayMs: number;
+}
+
+/**
+ * Three attempts, two and then four seconds apart: the hosts of some sources answer a server
+ * error now and then, which a moment later they do not.
+ */
+const RETRY: RetryPolicy = { attempts: 3, delayMs: 2000 };
+const SERVER_ERRORS = 500;
+const DOUBLE = 2;
+
+/** The answer to a download, tried again after a server error until the attempts run out. */
+const answerOf = async (
+  url: string,
+  { attempts, delayMs }: RetryPolicy,
+  attempt = ONE,
+): Promise<Response> => {
   const response = await fetch(url, { redirect: "follow" });
+  if (response.status < SERVER_ERRORS || attempt >= attempts) {
+    return response;
+  }
+  await sleep(delayMs * DOUBLE ** (attempt - ONE));
+  const again = await answerOf(url, { attempts, delayMs }, attempt + ONE);
+  return again;
+};
+
+/**
+ * Downloads a file to `part`, and refuses an answer that is not a success. A server error is
+ * asked again; any other failure is refused at once, since asking again cannot change it.
+ */
+export const download = async (
+  url: string,
+  part: string,
+  retry: RetryPolicy = RETRY,
+): Promise<void> => {
+  const response = await answerOf(url, retry);
   if (!response.ok) {
     throw new RefusalError(`${url} answered ${String(response.status)}; check the pinned url`);
   }
