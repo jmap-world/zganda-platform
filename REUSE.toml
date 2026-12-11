@@ -226,8 +226,10 @@ precedence = "override"
 SPDX-FileCopyrightText = "The FFmpeg developers"
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
-# The two headers FFmpeg's configure wrote for a build of the pinned release, kept byte for byte
-# as the check's fixtures.
+# The two headers FFmpeg's configure wrote, kept byte for byte as the check's fixtures: the pinned
+# release with its pinned patches, configured on macOS with Xcode's clang and the options the pin
+# gives macos-arm64-release-apple-m1, plus `--prefix`, `--cc`, `--cxx` and Homebrew's xz and dav1d
+# in place of the base and media layers, which the recipe's own flags would name.
 [[annotations]]
 path = "test/fixtures/ffmpeg/*.h"
 precedence = "override"
