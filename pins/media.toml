@@ -64,6 +64,11 @@ options = [
   "-Dlibdeflate=OFF",
   "-Djpeg12=OFF",
 ]
+# With MSVC the debug library is named tiffd.lib, while libtiff-4.pc names -ltiff; the patch
+# drops the suffix.
+patches = [
+  { file = "patches/libtiff/0001-name-the-msvc-debug-library-as-libtiff-4-pc-does.patch", sha256 = "6fbcb9eadd55c11b76ebb05936680e30e7ead2bb765b74a276a1e66a4e7a85a0" },
+]
 
 # The AV1 decoder of libavif, libheif and FFmpeg.
 [[component]]
@@ -355,6 +360,9 @@ options = [
   "-DOJPH_BUILD_FUZZER=OFF",
   "-DOJPH_BUILD_STREAM_EXPAND=OFF",
   "-DOJPH_ENABLE_TIFF_SUPPORT=OFF",
+  # An empty debug suffix: OpenJPH adds `d` (`_d` with Clang) to the debug library unless one is
+  # given, while openjph.pc names -lopenjph.
+  "-DCMAKE_DEBUG_POSTFIX=",
 ]
 # With MSVC the library is named with its version, openjph.0.33.lib, while the pkg-config file
 # names -lopenjph; the patch keeps the versioned name for the DLL only.

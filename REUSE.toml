@@ -212,6 +212,16 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2016 Eric Biggers", "2024 Google LLC"]
 SPDX-License-Identifier = "MIT"
 
+# A change to libtiff's build files, under libtiff's licence.
+[[annotations]]
+path = "patches/libtiff/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2015 Open Microscopy Environment / University of Dundee",
+  "2021 Roger Leigh",
+]
+SPDX-License-Identifier = "libtiff"
+
 # Changes to OpenJPH's build files.
 [[annotations]]
 path = "patches/openjph/**"

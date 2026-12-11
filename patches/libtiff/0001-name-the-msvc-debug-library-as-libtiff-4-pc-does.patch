@@ -1,0 +1,14 @@
+diff --git a/cmake/WindowsSupport.cmake b/cmake/WindowsSupport.cmake
+index dbda674..6613125 100644
+--- a/cmake/WindowsSupport.cmake
++++ b/cmake/WindowsSupport.cmake
+@@ -24,9 +24,6 @@
+ # OF THIS SOFTWARE.
+ 
+ if(MSVC)
+-    # Debug postfix
+-    set(CMAKE_DEBUG_POSTFIX "d")
+-
+     # disable deprecation warnings
+     add_definitions(-D_CRT_SECURE_NO_DEPRECATE -D_CRT_NONSTDC_NO_DEPRECATE)
+     # suppress deprecation warning for MSVC POSIX names
