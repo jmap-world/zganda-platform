@@ -476,8 +476,10 @@ options_windows-x64 = ["--arch=x86_64", "--x86asmexe=nasm"]
 options_windows-arm64 = ["--arch=aarch64"]
 # configure adds -O3 and two floating point options of its own, -fomit-frame-pointer, and
 # --as-needed and -z noexecstack to the link; the patch removes them, so that the variant's flags
-# are the only source.
+# are the only source. configure also gives the assembler the C flags; on Windows on Arm the
+# third patch keeps cl.exe's `/` options, which `armasm64` refuses, from it.
 patches = [
   { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
   { file = "patches/ffmpeg/0002-find-the-static-zlib-of-an-msvc-build.patch", sha256 = "e95bb4307b6f6f1aa9f13b10fc317511b76268f06881c50443946e5df11c920a" },
+  { file = "patches/ffmpeg/0003-keep-msvc-compiler-options-from-armasm.patch", sha256 = "ce18209dddf5c22ad4f306d6b25b12a79a907e620b1638a66327651e9fbac30c" },
 ]
