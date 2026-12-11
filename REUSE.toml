@@ -152,6 +152,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2008-2026 LibRaw LLC"
 SPDX-License-Identifier = "LGPL-2.1-only OR CDDL-1.0"
 
+# A change to libavif's build files.
+[[annotations]]
+path = "patches/libavif/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2019 Joe Drago and the libavif authors"
+SPDX-License-Identifier = "BSD-2-Clause"
+
 # Changes to libjxl's build files.
 [[annotations]]
 path = "patches/libjxl/**"

@@ -113,6 +113,12 @@ options = [
   "-DAVIF_BUILD_EXAMPLES=OFF",
   "-DAVIF_BUILD_MAN_PAGES=OFF",
 ]
+# libavif merges its static libraries into one. On macOS it does so with Apple's `libtool`, which
+# cannot read the bitcode of a ThinLTO build by the pinned LLVM and drops those objects; the patch
+# leaves Apple's tool to Apple's compiler, and merges with the archiver CMake was given otherwise.
+patches = [
+  { file = "patches/libavif/0001-merge-with-llvm-ar-unless-built-with-apple-clang.patch", sha256 = "298b94e499822ef02b1681647615991e6128696fbe0b087d163af0ce2bab1251" },
+]
 
 [[component]]
 name = "libde265"
