@@ -77,9 +77,17 @@ export const isWindows = (variant: Variant): boolean =>
 /** What separates the directories of a search path such as `PKG_CONFIG_PATH`. */
 const PATH_SEPARATOR: Readonly<Record<Os, string>> = { linux: ":", macos: ":", windows: ";" };
 
-/** The variables every step of a compiling recipe has: the variant's, and the fixed time. */
+/**
+ * The variables every step of a compiling recipe has: the variant's, the fixed time, and nasm's
+ * `--reproducible` through `NASMENV`, which nasm reads as options however a build runs it. Without
+ * it nasm writes the time into each Windows object file it assembles.
+ */
 export const baseEnv = (ctx: BuildContext, { flags }: Compiled): Record<string, string> =>
-  Object.fromEntries([...Object.entries(flags.env), ["SOURCE_DATE_EPOCH", String(ctx.epoch)]]);
+  Object.fromEntries([
+    ...Object.entries(flags.env),
+    ["SOURCE_DATE_EPOCH", String(ctx.epoch)],
+    ["NASMENV", "--reproducible"],
+  ]);
 
 /**
  * The variables that tools which read the environment take their programs and flags from, and
