@@ -3,7 +3,7 @@
 
 /**
  * Checks that an FFmpeg build tree was configured to decode only: no encoder, no muxer, no
- * protocol but local files, no GPL or non-free code, and nothing found on the build machine that
+ * protocol but local files, no GPL, non-free or version 3 code, and nothing found on the build machine that
  * the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
  * its configuration, so the check reads the two headers `configure` writes.
  */
@@ -60,6 +60,22 @@ const optionViolations = (configH: string): string[] => {
   return violationsOf(optionsOf(options));
 };
 
+/**
+ * `config.h`'s switches for code under other licences: GPL, non-free, and the (L)GPL version 3
+ * parts. Each is off in an LGPL 2.1 build, whatever the recorded options say.
+ */
+const LICENCE_SWITCHES = /^#define CONFIG_(?<name>GPL|NONFREE|VERSION3) 1$/gmu;
+
+/** The violations among the licence switches `config.h` turns on. */
+const licenceViolations = (configH: string): string[] => {
+  const found: string[] = [];
+  for (const { groups } of configH.matchAll(LICENCE_SWITCHES)) {
+    const { name = "" } = groups ?? {};
+    found.push(`config.h turns on CONFIG_${name}: only FFmpeg's LGPL 2.1 code is built`);
+  }
+  return found;
+};
+
 /** The violation of one component `config_components.h` turns on, if it is one. */
 const componentViolation = (kind: string, name: string): string[] => {
   if (kind !== "PROTOCOL") {
@@ -87,5 +103,6 @@ const componentViolations = (configComponentsH: string): string[] => {
  */
 export const checkFfmpegConfig = (configH: string, configComponentsH: string): string[] => [
   ...optionViolations(configH),
+  ...licenceViolations(configH),
   ...componentViolations(configComponentsH),
 ];

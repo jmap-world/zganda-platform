@@ -54,6 +54,17 @@ test("options whose values the configuration quotes are read whole", () => {
   expect(checkFfmpegConfig(quoted, COMPONENTS_H)).toEqual([]);
 });
 
+describe("a config.h that turns on code under another licence is refused, naming it", () => {
+  test.each(["GPL", "NONFREE", "VERSION3"])("CONFIG_%s", (name) => {
+    const line = `#define CONFIG_${name} 0`;
+    expect(CONFIG_H).toContain(line);
+    const changed = CONFIG_H.replace(line, `#define CONFIG_${name} 1`);
+    const violations = checkFfmpegConfig(changed, COMPONENTS_H);
+    expect(violations).toHaveLength(ONE);
+    expect(violations.join("\n")).toContain(`CONFIG_${name}`);
+  });
+});
+
 describe("a configuration that breaks a rule is refused, naming the rule", () => {
   test.each([
     ["an encoder", "AAC_ENCODER", "aac"],
