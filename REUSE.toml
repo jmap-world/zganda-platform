@@ -145,6 +145,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "1999-2026 Free Software Foundation, Inc."
 SPDX-License-Identifier = "GPL-2.0-or-later WITH Autoconf-exception-generic"
 
+# A change to LibRaw's header.
+[[annotations]]
+path = "patches/libraw/0002-declare-the-library-static.patch"
+precedence = "override"
+SPDX-FileCopyrightText = "2008-2026 LibRaw LLC"
+SPDX-License-Identifier = "LGPL-2.1-only OR CDDL-1.0"
+
 # Changes to libjxl's build files.
 [[annotations]]
 path = "patches/libjxl/**"

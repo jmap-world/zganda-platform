@@ -373,7 +373,9 @@ options = [
 ]
 
 # KImageFormats' camera raw plugin, with zlib, libjpeg-turbo and lcms2, and no OpenMP.
-# Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks.
+# Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks. With MSVC its
+# header marks the API as imported from a DLL unless LIBRAW_NODLL is defined, which no consumer
+# defines; the second patch makes the header declare the static library the layer ships.
 [[component]]
 name = "libraw"
 layer = "media"
@@ -394,6 +396,7 @@ options = [
 ]
 patches = [
   { file = "patches/libraw/0001-add-automake-ar-lib-wrapper.patch", sha256 = "7b623f3d2c386e9be97f51615eff200275b0240dbfa10aab8e1162b3ecb3ca09" },
+  { file = "patches/libraw/0002-declare-the-library-static.patch", sha256 = "6d84aa30992f7e0736adb82f93e2da509f08714a6d09ee620488961216b4922c" },
 ]
 
 # FFmpeg, static and decode-only: every decoder, demuxer, parser and bitstream filter of its LGPL

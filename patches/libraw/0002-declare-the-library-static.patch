@@ -1,0 +1,17 @@
+diff --git a/libraw/libraw.h b/libraw/libraw.h
+index b9a8f28..814443c 100644
+--- a/libraw/libraw.h
++++ b/libraw/libraw.h
+@@ -50,12 +50,6 @@ it under the terms of the one of two licenses as you choose:
+ #   define LIBRAW_WIN32_CALLS
+ #  endif
+ 
+-/* DLLs: Microsoft or Intel compiler */
+-# if defined(_MSC_VER) || defined(__INTEL_COMPILER)
+-# ifndef LIBRAW_WIN32_DLLDEFS
+-#  define LIBRAW_WIN32_DLLDEFS
+-# endif
+-#endif
+ 
+ /* wchar_t* API for std::filebuf */
+ # if (defined(_MSC_VER)  && (_MSC_VER > 1310)) || (defined(__INTEL_COMPILER) && (__INTEL_COMPILER >= 910))
