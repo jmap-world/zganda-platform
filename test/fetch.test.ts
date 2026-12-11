@@ -240,6 +240,13 @@ test("unpackSource refuses an archive with two top-level entries", async () => {
   expect(error).toBeInstanceOf(RefusalError);
 });
 
+test("unpackSource reads a gzip archive named .tgz, as ICU names its releases", async () => {
+  const archive = await archiveOf(["icu"], "icu4c-sources.tgz");
+  const dest = await tempDir();
+  const top = await unpackSource(archive, join(dest, "out"));
+  expect(top).toBe(join(dest, "out", "icu"));
+});
+
 test("unpackSource reads a .tar.zst archive", async () => {
   const gz = await archiveOf(["zst-1.0"], "z.tar.gz");
   const zst = gz.replace(/\.tar\.gz$/u, ".tar.zst");

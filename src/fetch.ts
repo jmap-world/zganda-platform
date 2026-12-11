@@ -12,7 +12,7 @@ import { URL } from "node:url";
 import nodePath from "node:path";
 import process from "node:process";
 
-const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tar.bz2", ".tar.zst"] as const;
+const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tgz", ".tar.bz2", ".tar.zst"] as const;
 const ONE = 1;
 const NO_SUM = "";
 /**
