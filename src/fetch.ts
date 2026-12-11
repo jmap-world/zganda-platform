@@ -50,7 +50,7 @@ export interface RetryPolicy {
  * Five attempts, 2, 4, 8 and then 16 seconds apart: the hosts of some sources now and then answer
  * a server error, or refuse the connection, for a while, and a little later they do not.
  */
-const RETRY: RetryPolicy = { attempts: 5, delayMs: 2000 };
+export const RETRY: RetryPolicy = { attempts: 5, delayMs: 2000 };
 const SUCCESS = 200;
 const REDIRECTS = 300;
 const SERVER_ERRORS = 500;

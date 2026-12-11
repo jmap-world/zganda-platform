@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { afterAll, expect, test } from "bun:test";
+import { fetchBeside, fetchBesideWith } from "../src/llvm-signatures";
 import { file, serve } from "bun";
 import { freshDir, removeAll } from "./release-stubs";
 import { Buffer } from "node:buffer";
 import { RefusalError } from "../src/lib";
-import { fetchBeside } from "../src/llvm-signatures";
+import type { RetryPolicy } from "../src/fetch";
 import { join } from "node:path/posix";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -30,6 +31,8 @@ const CHUNKS = 50;
 const PAUSE_MS = 2;
 const NEXT = 1;
 const NOT_FOUND = 404;
+/** One attempt, so that the attempt that breaks off is the last. */
+const ONE_TRY: RetryPolicy = { attempts: 1, delayMs: 0 };
 
 /** What a promise rejects with; fails the test when it resolves. */
 const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
@@ -105,7 +108,7 @@ const breakingServer = (): { url: string; breakOff: () => Promise<void> } => {
 test("leaves no part file when the download breaks off after megabytes", async () => {
   const archive = await archiveIn();
   const { breakOff, url } = breakingServer();
-  const download = rejection(fetchBeside(url, archive, ".sig"));
+  const download = rejection(fetchBesideWith(ONE_TRY)(url, archive, ".sig"));
   await breakOff();
   await download;
   expect(await leftBeside(archive)).toEqual([false, false]);
