@@ -4,6 +4,7 @@
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import {
   checkMsvcLibraries,
+  libSearchPath,
   refuseUnfoundLibraries,
   unfoundLibraries,
 } from "../src/checks/pkg-config-libs";
@@ -92,4 +93,42 @@ test("refuseUnfoundLibraries refuses a Windows layer's package file, and passes 
   } finally {
     await rm(prefix, { force: true, recursive: true });
   }
+});
+
+test("checkMsvcLibraries reads share/pkgconfig as well", async () => {
+  const prefix = await mkdtemp(join(tmpdir(), "pc-libs-share-"));
+  try {
+    await mkdir(join(prefix, "share", "pkgconfig"), { recursive: true });
+    await writeFile(join(prefix, "share", "pkgconfig", "proto.pc"), "Libs: -lproto\n");
+    expect(await checkMsvcLibraries(prefix)).toEqual([
+      "share/pkgconfig/proto.pc names -lproto, but the prefix has no lib/proto.lib",
+    ]);
+  } finally {
+    await rm(prefix, { force: true, recursive: true });
+  }
+});
+
+test("checkMsvcLibraries finds a system library in the linker's search path, in any case", async () => {
+  const prefix = await mkdtemp(join(tmpdir(), "pc-libs-system-"));
+  try {
+    const sdk = join(prefix, "sdk");
+    await mkdir(join(prefix, "lib", "pkgconfig"), { recursive: true });
+    await mkdir(sdk);
+    await writeFile(join(sdk, "WS2_32.Lib"), "");
+    await writeFile(join(sdk, "bcrypt.lib"), "");
+    await writeFile(join(prefix, "lib", "pkgconfig", "net.pc"), "Libs: -lws2_32 -lbcrypt -lgone\n");
+    expect(await checkMsvcLibraries(prefix, [sdk])).toEqual([
+      "lib/pkgconfig/net.pc names -lgone, but the prefix has no lib/gone.lib",
+    ]);
+  } finally {
+    await rm(prefix, { force: true, recursive: true });
+  }
+});
+
+test("libSearchPath reads the directories of MSVC's LIB variable", () => {
+  expect(libSearchPath("C:/VC/lib/x64;;C:/Kits/um/x64;")).toEqual([
+    "C:/VC/lib/x64",
+    "C:/Kits/um/x64",
+  ]);
+  expect(libSearchPath()).toEqual([]);
 });

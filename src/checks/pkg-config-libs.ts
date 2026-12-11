@@ -12,6 +12,7 @@ import { PLATFORMS, type Variant } from "../platform";
 import { RefusalError, isNotFound } from "../lib";
 import { file } from "bun";
 import { join } from "node:path/posix";
+import process from "node:process";
 import { readdir } from "node:fs/promises";
 
 const VARIABLE = /^(?<name>[\w.]+)=(?<value>.*)$/u;
@@ -20,7 +21,8 @@ const LIBS = /^Libs:(?<flags>.*)$/u;
 const LIBRARY = /^-l(?<name>.+)$/u;
 const ROUNDS = 8;
 const NEXT = 1;
-const PACKAGE_FILES = "lib/pkgconfig";
+const NONE = 0;
+const PACKAGE_DIRS: readonly string[] = ["lib/pkgconfig", "share/pkgconfig"];
 
 /** The file's variables, as `name=value` lines define them. */
 const variablesOf = (lines: readonly string[]): Readonly<Record<string, string>> =>
@@ -72,14 +74,15 @@ const librariesOf = (line: string, variables: Readonly<Record<string, string>>):
 
 /**
  * The libraries the `Libs:` line of a pkg-config file names that are not among `libraries` as
- * `name.lib`. `Libs.private` is not read: it may name the system's own libraries.
+ * `name.lib`, in any case, as Windows compares file names. `Libs.private` is not read.
  */
 export const unfoundLibraries = (pc: string, libraries: readonly string[]): string[] => {
   const lines = pc.split("\n").map((line) => line.trimEnd());
   const variables = variablesOf(lines);
+  const held = new Set(libraries.map((name) => name.toLowerCase()));
   return lines
     .flatMap((line) => librariesOf(line, variables))
-    .filter((name) => !libraries.includes(`${name}.lib`));
+    .filter((name) => !held.has(`${name}.lib`.toLowerCase()));
 };
 
 /** The names in a directory; none when the layer did not make it. */
@@ -94,31 +97,61 @@ const namesIn = async (path: string): Promise<string[]> => {
   }
 };
 
-/** Each pkg-config file in the prefix whose `Libs:` names a library the prefix does not hold. */
-export const checkMsvcLibraries = async (prefix: string): Promise<string[]> => {
-  const libraries = await namesIn(join(prefix, "lib"));
-  const listed = await namesIn(join(prefix, PACKAGE_FILES));
-  const files = listed.filter((name) => name.endsWith(".pc")).toSorted();
-  const texts = await Promise.all(
-    files.map(async (name) => {
-      const text = await file(join(prefix, PACKAGE_FILES, name)).text();
-      return [name, text] as const;
+/**
+ * The directories of MSVC's `LIB` variable, which the developer environment sets to the compiler's
+ * and the Windows SDK's libraries: where link.exe finds `ws2_32.lib` and the other system
+ * libraries a pkg-config file may name.
+ */
+export const libSearchPath = (value = ""): string[] =>
+  value.split(";").filter((dir) => dir.length > NONE);
+
+/** The pkg-config files of the prefix, each with its path below the prefix and its text. */
+const packageFilesIn = async (prefix: string): Promise<(readonly [string, string])[]> => {
+  const listed = await Promise.all(
+    PACKAGE_DIRS.map(async (dir) => {
+      const names = await namesIn(join(prefix, dir));
+      return names.filter((name) => name.endsWith(".pc")).map((name) => `${dir}/${name}`);
     }),
   );
-  return texts.flatMap(([name, text]) =>
+  return Promise.all(
+    listed
+      .flat()
+      .toSorted()
+      .map(async (path) => {
+        const text = await file(join(prefix, path)).text();
+        return [path, text] as const;
+      }),
+  );
+};
+
+/**
+ * Each pkg-config file in the prefix whose `Libs:` names a library that neither the prefix nor
+ * one of the system's library directories holds.
+ */
+export const checkMsvcLibraries = async (
+  prefix: string,
+  systemDirs: readonly string[] = [],
+): Promise<string[]> => {
+  const held = await Promise.all(
+    [join(prefix, "lib"), ...systemDirs].map(async (dir) => {
+      const names = await namesIn(dir);
+      return names;
+    }),
+  );
+  const libraries = held.flat();
+  const texts = await packageFilesIn(prefix);
+  return texts.flatMap(([path, text]) =>
     unfoundLibraries(text, libraries).map(
-      (library) =>
-        `${PACKAGE_FILES}/${name} names -l${library}, but the prefix has no lib/${library}.lib`,
+      (library) => `${path} names -l${library}, but the prefix has no lib/${library}.lib`,
     ),
   );
 };
 
-const NONE = 0;
-
 /**
- * Refuses a layer built for Windows whose prefix holds a pkg-config file that names a library the
- * prefix does not hold, the layers below included. Other systems, and layers of every platform,
- * pass: their linkers find `-lfoo` as `libfoo.a`, which every project installs.
+ * Refuses a layer built for Windows whose prefix holds a pkg-config file that names a library
+ * neither the prefix, the layers below included, nor the directories of `LIB` hold. Other
+ * systems, and layers of every platform, pass: their linkers find `-lfoo` as `libfoo.a`, which
+ * every project installs.
  */
 export const refuseUnfoundLibraries = async (
   layer: string,
@@ -128,7 +161,7 @@ export const refuseUnfoundLibraries = async (
   if (!variant || PLATFORMS[variant.platform].os !== "windows") {
     return;
   }
-  const unfound = await checkMsvcLibraries(prefix);
+  const unfound = await checkMsvcLibraries(prefix, libSearchPath(process.env["LIB"]));
   if (unfound.length > NONE) {
     throw new RefusalError(
       `the ${layer} layer's pkg-config files name libraries MSVC cannot find:\n${unfound.join("\n")}`,
