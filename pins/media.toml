@@ -400,9 +400,6 @@ options = [
   "--enable-zlib",
   "--enable-lcms",
 ]
-# libjpeg-turbo's static library is jpeg-static.lib with MSVC, which configure's `-ljpeg` link test
-# cannot find; the header test that follows still runs, and only the static library is built.
-options_windows = ["ac_cv_lib_jpeg_jpeg_mem_src=yes"]
 patches = [
   { file = "patches/libraw/0001-add-automake-ar-lib-wrapper.patch", sha256 = "7b623f3d2c386e9be97f51615eff200275b0240dbfa10aab8e1162b3ecb3ca09" },
   { file = "patches/libraw/0002-declare-the-library-static.patch", sha256 = "6d84aa30992f7e0736adb82f93e2da509f08714a6d09ee620488961216b4922c" },
@@ -477,9 +474,8 @@ options_windows-arm64 = ["--arch=aarch64"]
 # configure adds -O3 and two floating point options of its own, -fomit-frame-pointer, and
 # --as-needed and -z noexecstack to the link; the patch removes them, so that the variant's flags
 # are the only source. configure also gives the assembler the C flags; on Windows on Arm the
-# third patch keeps cl.exe's `/` options, which `armasm64` refuses, from it.
+# second patch keeps cl.exe's `/` options, which `armasm64` refuses, from it.
 patches = [
   { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
-  { file = "patches/ffmpeg/0002-find-the-static-zlib-of-an-msvc-build.patch", sha256 = "e95bb4307b6f6f1aa9f13b10fc317511b76268f06881c50443946e5df11c920a" },
-  { file = "patches/ffmpeg/0003-keep-msvc-compiler-options-from-armasm.patch", sha256 = "ce18209dddf5c22ad4f306d6b25b12a79a907e620b1638a66327651e9fbac30c" },
+  { file = "patches/ffmpeg/0002-keep-msvc-compiler-options-from-armasm.patch", sha256 = "ce18209dddf5c22ad4f306d6b25b12a79a907e620b1638a66327651e9fbac30c" },
 ]
