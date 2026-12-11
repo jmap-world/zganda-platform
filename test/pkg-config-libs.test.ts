@@ -51,3 +51,14 @@ test("checkMsvcLibraries names each package file whose library the prefix does n
     await rm(prefix, { force: true, recursive: true });
   }
 });
+
+test("checkMsvcLibraries finds nothing in a prefix without libraries or package files", async () => {
+  const prefix = await mkdtemp(join(tmpdir(), "pc-libs-empty-"));
+  try {
+    expect(await checkMsvcLibraries(prefix)).toEqual([]);
+    await mkdir(join(prefix, "lib"));
+    expect(await checkMsvcLibraries(prefix)).toEqual([]);
+  } finally {
+    await rm(prefix, { force: true, recursive: true });
+  }
+});

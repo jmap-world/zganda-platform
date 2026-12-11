@@ -9,6 +9,7 @@
  */
 
 import { file } from "bun";
+import { isNotFound } from "../lib";
 import { join } from "node:path/posix";
 import { readdir } from "node:fs/promises";
 
@@ -80,10 +81,22 @@ export const unfoundLibraries = (pc: string, libraries: readonly string[]): stri
     .filter((name) => !libraries.includes(`${name}.lib`));
 };
 
+/** The names in a directory; none when the layer did not make it. */
+const namesIn = async (path: string): Promise<string[]> => {
+  try {
+    return await readdir(path);
+  } catch (error) {
+    if (isNotFound(error)) {
+      return [];
+    }
+    throw error;
+  }
+};
+
 /** Each pkg-config file in the prefix whose `Libs:` names a library the prefix does not hold. */
 export const checkMsvcLibraries = async (prefix: string): Promise<string[]> => {
-  const libraries = await readdir(join(prefix, "lib"));
-  const listed = await readdir(join(prefix, PACKAGE_FILES));
+  const libraries = await namesIn(join(prefix, "lib"));
+  const listed = await namesIn(join(prefix, PACKAGE_FILES));
   const files = listed.filter((name) => name.endsWith(".pc")).toSorted();
   const texts = await Promise.all(
     files.map(async (name) => {
