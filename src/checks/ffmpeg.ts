@@ -6,9 +6,9 @@ import type { EnabledLists } from "../components";
 /**
  * Checks that an FFmpeg build tree was configured to decode only: no encoder, no muxer, no
  * protocol but local files, no decoder or demuxer but those the pin names and every decoder,
- * demuxer and parser it names, no GPL, non-free or
- * version 3 code, and nothing found on the build machine that the options did not ask for. With `--disable-programs` there is no `ffmpeg` program to print
- * its configuration, so the check reads the two headers `configure` writes.
+ * demuxer and parser it names, no GPL, non-free or version 3 code, and nothing found on the build
+ * machine that the options did not ask for. With `--disable-programs` there is no `ffmpeg`
+ * program to print its configuration, so the check reads the two headers `configure` writes.
  */
 
 /** The protocols that read only local data; every other one reaches the network. */
