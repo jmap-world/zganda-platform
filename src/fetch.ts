@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Asset, type Component, type Patch, sourceOf } from "./pins";
-import { RefusalError, run, sha256File } from "./lib";
+import { RefusalError, messageOf, run, sha256File } from "./lib";
 import { basename, dirname, join } from "node:path/posix";
 import { fetch, sleep, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
@@ -47,22 +47,39 @@ export interface RetryPolicy {
 }
 
 /**
- * Three attempts, two and then four seconds apart: the hosts of some sources answer a server
- * error now and then, which a moment later they do not.
+ * Five attempts, 2, 4, 8 and then 16 seconds apart: the hosts of some sources now and then answer
+ * a server error, or refuse the connection, for a while, and a little later they do not.
  */
-const RETRY: RetryPolicy = { attempts: 3, delayMs: 2000 };
+const RETRY: RetryPolicy = { attempts: 5, delayMs: 2000 };
 const SERVER_ERRORS = 500;
 const DOUBLE = 2;
 
-/** The answer to a download, tried again after a server error until the attempts run out. */
+/** The answer to one attempt, or what kept the host from giving one. */
+const attemptOf = async (url: string): Promise<Response | Error> => {
+  try {
+    return await fetch(url, { redirect: "follow" });
+  } catch (error) {
+    return new RefusalError(`${url} could not be reached: ${messageOf(error)}`);
+  }
+};
+
+/**
+ * The answer to a download, tried again after a server error or a failed connection until the
+ * attempts run out.
+ */
 const answerOf = async (
   url: string,
   { attempts, delayMs }: RetryPolicy,
   attempt = ONE,
 ): Promise<Response> => {
-  const response = await fetch(url, { redirect: "follow" });
-  if (response.status < SERVER_ERRORS || attempt >= attempts) {
-    return response;
+  const answer = await attemptOf(url);
+  const last = attempt >= attempts;
+  if (answer instanceof Error) {
+    if (last) {
+      throw answer;
+    }
+  } else if (answer.status < SERVER_ERRORS || last) {
+    return answer;
   }
   await sleep(delayMs * DOUBLE ** (attempt - ONE));
   const again = await answerOf(url, { attempts, delayMs }, attempt + ONE);
@@ -70,8 +87,9 @@ const answerOf = async (
 };
 
 /**
- * Downloads a file to `part`, and refuses an answer that is not a success. A server error is
- * asked again; any other failure is refused at once, since asking again cannot change it.
+ * Downloads a file to `part`, and refuses an answer that is not a success. A server error or a
+ * failed connection is tried again; any other answer is refused at once, since asking again
+ * cannot change it.
  */
 export const download = async (
   url: string,

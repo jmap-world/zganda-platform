@@ -4,10 +4,10 @@
 import { type RetryPolicy, download } from "../src/fetch";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { serve, sleep } from "bun";
 import { RefusalError } from "../src/lib";
 import { URL } from "node:url";
 import { join } from "node:path/posix";
-import { serve } from "bun";
 import { tmpdir } from "node:os";
 
 const ONCE = 1;
@@ -15,6 +15,7 @@ const TWICE = 2;
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
 const QUICK: RetryPolicy = { attempts: 3, delayMs: 1 };
+const LATE_MS = 100;
 
 const dir = await mkdtemp(join(tmpdir(), "download-test-"));
 const requests: string[] = [];
@@ -84,4 +85,37 @@ test("download refuses a missing file at once, since asking again cannot help", 
   );
   expect(error).toHaveProperty("message", expect.stringContaining("404"));
   expect(requestsFor("/missing.tar.gz")).toBe(ONCE);
+});
+
+/** A local port nothing listens on: one a server just let go of. */
+const freePort = async (): Promise<number> => {
+  const probe = serve({ fetch: () => new HttpResponse(""), hostname: "127.0.0.1", port: 0 });
+  const { port } = probe;
+  await probe.stop(true);
+  if (typeof port !== "number") {
+    throw new TypeError("the probe server had no port");
+  }
+  return port;
+};
+
+test("download tries again when the host refuses the connection, and gets the file once it is up", async () => {
+  const port = await freePort();
+  const part = join(dir, "late.part");
+  const policy: RetryPolicy = { attempts: 3, delayMs: 300 };
+  const downloading = download(`http://127.0.0.1:${String(port)}/late.tar.gz`, part, policy);
+  await sleep(LATE_MS);
+  const late = serve({ fetch: () => new HttpResponse("late bytes"), hostname: "127.0.0.1", port });
+  try {
+    await downloading;
+  } finally {
+    await late.stop(true);
+  }
+  expect(await readFile(part, "utf8")).toBe("late bytes");
+});
+
+test("download refuses a host that never takes the connection, naming the url", async () => {
+  const url = `http://127.0.0.1:${String(await freePort())}/gone.tar.gz`;
+  const error = await rejection(download(url, join(dir, "gone.part"), QUICK));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).toHaveProperty("message", expect.stringContaining(url));
 });
