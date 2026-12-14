@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type PruneRules, trackInstalls } from "./prune";
+import { RefusalError, mapInBatches } from "../lib";
 import type { BuildContext } from "../recipes";
 import { HOST_DIR } from "../recipes/qt";
 import type { LayerHook } from "./index";
 import { PLATFORMS } from "../platform";
-import { RefusalError } from "../lib";
+import { availableParallelism } from "node:os";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import { relocateText } from "./media";
@@ -55,20 +56,17 @@ const relocatedQt = (path: string, text: string, prefix: string): string => {
 
 const isQtTextFile = (path: string): boolean => QMAKE_FILE.test(path) || CMAKE_FILE.test(path);
 
-/** Rewrites the CMake and qmake files among `paths` that hold the prefix. */
+/** Rewrites the CMake and qmake files among `paths` that hold the prefix, a few at a time. */
 const relocateQtFiles = async (prefix: string, paths: readonly string[]): Promise<void> => {
-  await Promise.all(
-    paths
-      .filter((path) => isQtTextFile(path))
-      .map(async (path) => {
-        const target = file(join(prefix, path));
-        const text = await target.text();
-        const done = relocatedQt(path, text, prefix);
-        if (done !== text) {
-          await target.write(done);
-        }
-      }),
-  );
+  const qtFiles = paths.filter((path) => isQtTextFile(path));
+  await mapInBatches(qtFiles, availableParallelism(), async (path) => {
+    const target = file(join(prefix, path));
+    const text = await target.text();
+    const done = relocatedQt(path, text, prefix);
+    if (done !== text) {
+      await target.write(done);
+    }
+  });
 };
 
 const filesIn = async (prefix: string): Promise<Set<string>> => {

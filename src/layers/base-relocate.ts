@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { mapInBatches, startsWithAny } from "../lib";
+import { availableParallelism } from "node:os";
 import { file } from "bun";
 import { join } from "node:path/posix";
-import { startsWithAny } from "../lib";
 
 /**
  * Makes the package files of the base layer find the prefix from where the layer is unpacked:
@@ -77,12 +78,9 @@ const relocated = (path: string, text: string, prefix: string): string => {
 };
 
 export const relocateAll = async (prefix: string, paths: readonly string[]): Promise<void> => {
-  await Promise.all(
-    paths
-      .filter((path) => path.endsWith(PC) || isCmakePackage(path))
-      .map(async (path) => {
-        const target = file(join(prefix, path));
-        await target.write(relocated(path, await target.text(), prefix));
-      }),
-  );
+  const packages = paths.filter((path) => path.endsWith(PC) || isCmakePackage(path));
+  await mapInBatches(packages, availableParallelism(), async (path) => {
+    const target = file(join(prefix, path));
+    await target.write(relocated(path, await target.text(), prefix));
+  });
 };

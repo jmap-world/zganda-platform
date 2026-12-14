@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { RefusalError, sha256File } from "./lib";
+import { RefusalError, mapInBatches, sha256File } from "./lib";
 import { byCodeUnits, walkTree } from "./tree";
 import { CryptoHasher } from "bun";
+import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { readlink } from "node:fs/promises";
 
@@ -28,12 +29,15 @@ const sumOfPath = async (prefix: string, path: string, kind: string): Promise<st
 
 /**
  * Relative path → SHA-256 of every file under `prefix`. A symbolic link counts by its target, so
- * that pointing it elsewhere is a change too.
+ * that pointing it elsewhere is a change too. Files are read a few at a time: a prefix can hold
+ * far more files than a process may have open at once.
  */
 export const snapshot = async (prefix: string): Promise<Map<string, string>> => {
   const entries = await walkTree(prefix);
-  const sums = await Promise.all(
-    entries.map(async ({ kind, path }) => [path, await sumOfPath(prefix, path, kind)] as const),
+  const sums = await mapInBatches(
+    entries,
+    availableParallelism(),
+    async ({ kind, path }) => [path, await sumOfPath(prefix, path, kind)] as const,
   );
   return new Map(sums);
 };
