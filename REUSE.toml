@@ -220,7 +220,10 @@ path = [
   "patches/qtimageformats/**",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = ["2022 The Qt Company Ltd.", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
+SPDX-FileCopyrightText = [
+  "2022 The Qt Company Ltd.",
+  "2026 Aryan Ameri <github@aryan.ameri.coffee>",
+]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 # A change to a build file of qtbase and to QtCore's source, under QtCore's licence.
