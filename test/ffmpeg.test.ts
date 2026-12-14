@@ -189,6 +189,14 @@ describe("relocateText", () => {
     expect(done).not.toContain(PREFIX);
   });
 
+  test("cmake: a quoted path under the prefix starts from the same directory", () => {
+    const text = `set(__qt_initial_c_compiler "${PREFIX}/toolchain/bin/clang")\n`;
+    const done = relocateText(text, "cmake", PREFIX);
+    expect(done).toBe(
+      `set(__qt_initial_c_compiler "\${CMAKE_CURRENT_LIST_DIR}/../../../toolchain/bin/clang")\n`,
+    );
+  });
+
   test("pc: every occurrence becomes the directory two levels above the file", () => {
     const text = `prefix=${PREFIX}\nlibdir=${PREFIX}/lib\nincludedir=${PREFIX}/include\n`;
     const done = relocateText(text, "pc", PREFIX);
@@ -214,5 +222,24 @@ describe("relocateText", () => {
       "QMAKE_INCDIR_FFMPEG = $$[QT_INSTALL_PREFIX]/include\nQMAKE_LIBS_FFMPEG = $$[QT_INSTALL_PREFIX]/lib/libavcodec.a\n",
     );
     expect(done).not.toContain(PREFIX);
+  });
+});
+
+describe("relocateText for a package installed below the prefix", () => {
+  const PREFIX = "/zp/prefix";
+  const BELOW = { above: 1, prefix: PREFIX };
+
+  test("cmake: the prefix is reached one directory further up", () => {
+    const text = `set(dir "${PREFIX}/lib")\nset(top "${PREFIX}")\n`;
+    expect(relocateText(text, "cmake", BELOW)).toBe(
+      `set(dir "\${CMAKE_CURRENT_LIST_DIR}/../../../../lib")\nset(top "\${CMAKE_CURRENT_LIST_DIR}/../../../..")\n`,
+    );
+  });
+
+  test("pri: the prefix is the parent of Qt's install prefix", () => {
+    const text = `QMAKE_LIBS_ICU = -L"${PREFIX}/lib" -licuuc\n`;
+    expect(relocateText(text, "pri", BELOW)).toBe(
+      'QMAKE_LIBS_ICU = -L"$$[QT_INSTALL_PREFIX]/../lib" -licuuc\n',
+    );
   });
 });

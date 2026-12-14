@@ -55,35 +55,69 @@ const MEDIA_RULES: PruneRules = {
 export type RelocatedKind = "cmake" | "pc" | "pri";
 
 const NONE = 0;
-const CMAKE_PREFIX = `"\${CMAKE_CURRENT_LIST_DIR}/../../.."`;
-const QT_PREFIX = "$$[QT_INSTALL_PREFIX]/";
+const CMAKE_PREFIX = `\${CMAKE_CURRENT_LIST_DIR}/../../..`;
+const QT_PREFIX = "$$[QT_INSTALL_PREFIX]";
+const UP = "/..";
 
-/** What one spelling of the prefix is found as in a CMake or qmake file, and what replaces it. */
-const replacementOf = (kind: "cmake" | "pri", spelling: string): readonly [string, string] => {
+/**
+ * What one spelling of the prefix is found as in a CMake or qmake file, and what replaces it, for
+ * a file whose own prefix is `above` directories below the build's.
+ */
+const replacementsOf = (
+  kind: "cmake" | "pri",
+  spelling: string,
+  above: number,
+): (readonly [string, string])[] => {
+  const up = UP.repeat(above);
   if (kind === "cmake") {
-    return [`"${spelling}"`, CMAKE_PREFIX];
+    return [
+      [`"${spelling}"`, `"${CMAKE_PREFIX}${up}"`],
+      [`"${spelling}/`, `"${CMAKE_PREFIX}${up}/`],
+    ];
   }
-  return [`${spelling}/`, QT_PREFIX];
+  return [[`${spelling}/`, `${QT_PREFIX}${up}/`]];
+};
+
+/** The build's prefix, as seen from a package installed `above` directories below it. */
+export interface PrefixAbove {
+  readonly prefix: string;
+  readonly above: number;
+}
+
+const placeOf = (where: string | PrefixAbove): PrefixAbove => {
+  if (typeof where === "string") {
+    return { above: NONE, prefix: where };
+  }
+  return where;
 };
 
 /**
  * Text with the build's prefix replaced by a path relative to the file, so that the file finds the
  * prefix wherever the layer is unpacked. Each spelling of the prefix a tool writes is replaced:
  * on Windows the drive letter in either case and MSYS2's `/d/...`.
- * - `cmake`: the quoted prefix becomes the directory three levels above the file, which is where a
- *   package file in `lib/cmake/<package>/` finds the prefix;
+ * - `cmake`: the quoted prefix, alone or at the start of a quoted path, becomes the directory three
+ *   levels above the file, which is where a package file in `lib/cmake/<package>/` finds the
+ *   prefix;
  * - `pc`: every occurrence becomes `${pcfiledir}/../..`, which pkg-config expands;
  * - `pri`: the prefix followed by a slash becomes qmake's `$$[QT_INSTALL_PREFIX]/`, for files of a
  *   Qt built into the same prefix.
+ * A CMake or qmake file of a package installed `above` directories below the prefix, such as the
+ * host's Qt in `host/`, reaches the prefix that many directories further up.
  */
-export const relocateText = (text: string, kind: RelocatedKind, prefix: string): string => {
+export const relocateText = (
+  text: string,
+  kind: RelocatedKind,
+  where: string | PrefixAbove,
+): string => {
+  const { above, prefix } = placeOf(where);
   if (kind === "pc") {
     return relocatePc(text, prefix);
   }
   let done = text;
   for (const spelling of spellingsOf(prefix)) {
-    const [from, to] = replacementOf(kind, spelling);
-    done = done.replaceAll(from, () => to);
+    for (const [from, to] of replacementsOf(kind, spelling, above)) {
+      done = done.replaceAll(from, () => to);
+    }
   }
   return done;
 };
