@@ -216,10 +216,11 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = [
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
+  "patches/qtbase/0003-find-the-static-library-dependencies-of-cups.patch",
   "patches/qtimageformats/**",
 ]
 precedence = "override"
-SPDX-FileCopyrightText = "2022 The Qt Company Ltd."
+SPDX-FileCopyrightText = ["2022 The Qt Company Ltd.", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 # A change to a build file of qtbase and to QtCore's source, under QtCore's licence.

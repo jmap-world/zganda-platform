@@ -118,6 +118,7 @@ omitted = [
 patches = [
   { file = "patches/qtbase/0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch", sha256 = "b3d649c305025f2605f07f48052bb3638ec5cd0e66a135f18ae2220ea1b8e3af" },
   { file = "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "af61039092e365aad5bfa98be4364fc5d4cb54e683f202d3148e63b205652138" },
+  { file = "patches/qtbase/0003-find-the-static-library-dependencies-of-cups.patch", sha256 = "560cbd99e154461a0ebe628fe65b0952c9ab06907ca9c830bdf6db4b6d68b670" },
 ]
 
 [[component]]
