@@ -30,7 +30,7 @@ export const componentsOf = (
   all: readonly Component[],
 ): Component[] =>
   all.filter(
-    (entry) => entry.layer === layer && (entry.platforms ?? PLATFORM_IDS).includes(platform),
+    (entry) => entry.layers.includes(layer) && (entry.platforms ?? PLATFORM_IDS).includes(platform),
   );
 
 /**

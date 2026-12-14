@@ -120,7 +120,7 @@ test("the autotools recipe builds in the component's directory of the source, wh
   const component: Component = {
     build: "autotools",
     directory: "runtime",
-    layer: ALPHA.layer,
+    layers: ALPHA.layers,
     license: ALPHA.license,
     name: "runtime",
     options: [],

@@ -42,7 +42,7 @@ afterEach(async () => {
 const contextFor = (name: string): BuildContext => {
   const component: Component = {
     build: "autotools",
-    layer: "base",
+    layers: ["base"],
     license: ALPHA.license,
     name,
     options: [],

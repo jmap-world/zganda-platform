@@ -50,7 +50,7 @@ const contextFor = (name: string, layer: "icu" | "media"): BuildContext => {
   const component: Component = {
     build: "autotools",
     enable: LISTS[name] ?? {},
-    layer,
+    layers: [layer],
     license: ALPHA.license,
     name,
     options: [],

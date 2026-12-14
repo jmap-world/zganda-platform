@@ -62,7 +62,7 @@ const sourceAt = (path: string, sha256: string): Sourced => ({
 
 const componentWith = (patches: Component["patches"]): Component => ({
   build: "cmake",
-  layer: "base",
+  layers: ["base"],
   license: "MIT",
   name: "demo",
   options: [],

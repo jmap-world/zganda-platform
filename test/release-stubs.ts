@@ -47,12 +47,12 @@ export const cachedRelease = async (llvm: Component, cache: string): Promise<Com
       { sha256: sha256Of(text), url: `https://example.invalid/${key}.tar` },
     ]),
   );
-  const { build, layer, license, name, options, optionsBy, patches, producer, purl, version } =
+  const { build, layers, license, name, options, optionsBy, patches, producer, purl, version } =
     llvm;
   const release: Component = {
     assets,
     build,
-    layer,
+    layers,
     license,
     name,
     options,

@@ -13,7 +13,7 @@ import { byCodeUnits } from "../src/tree";
 
 const PINS = await readPins("pins", { forBuild: true });
 const ENVIRONMENT = await readEnvironment("pins");
-const BASE = PINS.filter((entry) => entry.layer === "base");
+const BASE = PINS.filter((entry) => entry.layers.includes("base"));
 const NOT_FOUND = -1;
 const LINUX: readonly PlatformId[] = ["linux-x64", "linux-arm64"];
 

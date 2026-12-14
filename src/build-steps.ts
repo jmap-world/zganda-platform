@@ -200,7 +200,7 @@ export const layerComponents = (
   built?: Variant,
 ): Component[] => {
   if (!built) {
-    return pins.filter((entry) => entry.layer === layer.name);
+    return pins.filter((entry) => entry.layers.includes(layer.name));
   }
   return componentsOf(layer.name, built.platform, pins);
 };

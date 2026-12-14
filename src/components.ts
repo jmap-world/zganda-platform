@@ -55,7 +55,8 @@ export type EnabledLists = Readonly<Partial<Record<EnabledKind, readonly string[
  */
 export interface Component extends Source {
   readonly name: string;
-  readonly layer: LayerName;
+  /** The layers it is built in: more than one for Qt's modules that the host tools need too. */
+  readonly layers: readonly LayerName[];
   readonly version: string;
   readonly producer: string;
   readonly license: string;
@@ -91,6 +92,7 @@ const scopeOf = oneOf<OptionScope>(
 );
 
 const OPTIONS_PREFIX = "options_";
+const NONE = 0;
 const COMPONENT_KEYS = [
   "name",
   "layer",
@@ -183,6 +185,22 @@ const optionalOf = (
   return Object.assign(found, platformsOf(table, where));
 };
 
+/**
+ * The `layer` key: one layer's name, or a list of the names of the layers a component is built in
+ * each, without repeats.
+ */
+const layersOf = (table: Table, where: string): LayerName[] => {
+  if (typeof table["layer"] === "string") {
+    return [layerOf(text(table, "layer", where), where)];
+  }
+  const names = texts(table, "layer", where);
+  if (names.length === NONE) {
+    return refuse(where, "`layer` must name a layer, or list one or more");
+  }
+  refuseRepeats(names, "layer", where);
+  return names.map((name) => layerOf(name, where));
+};
+
 const NAME_SHAPE = /^[a-z0-9][a-z0-9._+-]*$/u;
 
 /**
@@ -207,7 +225,7 @@ const componentOf = (table: Table, path: string, forBuild: boolean): Component =
   onlyKeys(Object.fromEntries(plainKeys.map((key) => [key, true])), COMPONENT_KEYS, where);
   return Object.assign(readSource(table, where, forBuild), optionalOf(table, where), {
     build: buildOf(text(table, "build", where), where),
-    layer: layerOf(text(table, "layer", where), where),
+    layers: layersOf(table, where),
     license: text(table, "license", where),
     name: nameOf(table, where),
     options: texts(table, "options", where),

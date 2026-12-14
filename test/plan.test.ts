@@ -142,7 +142,7 @@ test("Linux entries run in the pinned container, and the others on the runner it
 });
 
 /** A pin of a layer: only its layer is read. */
-const pinOf = (layer: LayerName): { layer: LayerName } => ({ layer });
+const pinOf = (layer: LayerName): { layers: LayerName[] } => ({ layers: [layer] });
 
 test("a layer with no pinned component is left out, and so is every layer built on it", () => {
   const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt"), pinOf("fonts")]);

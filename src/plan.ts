@@ -73,8 +73,8 @@ export interface Placement {
  * one of them. A layer with nothing to install is refused by its build, and a layer above a
  * missing one has nothing to unpack, so neither gets a job.
  */
-export const layersLeftOut = (pins: readonly Pick<Component, "layer">[]): LayerName[] => {
-  const pinned = new Set(pins.map((entry) => entry.layer));
+export const layersLeftOut = (pins: readonly Pick<Component, "layers">[]): LayerName[] => {
+  const pinned = new Set(pins.flatMap((entry) => entry.layers));
   const empty = new Set(
     LAYERS.filter((layer) => !pinned.has(layer.name)).map((layer) => layer.name),
   );
@@ -84,7 +84,7 @@ export const layersLeftOut = (pins: readonly Pick<Component, "layer">[]): LayerN
 };
 
 /** The layers to leave out, said on stderr so that a run shows why they have no jobs. */
-const reportLeftOut = (pins: readonly Pick<Component, "layer">[]): LayerName[] => {
+const reportLeftOut = (pins: readonly Pick<Component, "layers">[]): LayerName[] => {
   const leftOut = layersLeftOut(pins);
   if (leftOut.length > NONE) {
     process.stderr.write(`plan: leaving out layers with nothing to build: ${leftOut.join(", ")}\n`);

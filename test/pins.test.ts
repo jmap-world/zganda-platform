@@ -60,7 +60,7 @@ test("readPins reads every key of a component", async () => {
   expect(alpha).toEqual({
     build: "cmake",
     cpe: "cpe:2.3:a:example:alpha:1.2.3:*:*:*:*:*:*:*",
-    layer: "base",
+    layers: ["base"],
     license: "MIT",
     name: "alpha",
     omitted: ["the network back end"],
@@ -103,6 +103,9 @@ const REFUSALS: readonly (readonly [string, string, string, string])[] = [
   ["a url without {version}", "alpha-{version}.tar.xz", "alpha.tar.xz", "{version}"],
   ["an unknown placeholder", "alpha-{version}.tar.xz", "alpha-{version}-{major}.tar.xz", "{major}"],
   ["an unknown layer", 'layer = "base"', 'layer = "gui"', "gui"],
+  ["an unknown layer in a list", 'layer = "base"', 'layer = ["base", "gui"]', "gui"],
+  ["an empty list of layers", 'layer = "base"', "layer = []", "layer"],
+  ["a layer listed twice", 'layer = "base"', 'layer = ["base", "base"]', "base"],
   ["an unknown build system", 'build = "cmake"', 'build = "bazel"', "bazel"],
   ["an unknown platform in an options key", "options_macos", "options_freebsd", "freebsd"],
   ["a missing license", 'license = "MIT"\n', "", "license"],
@@ -195,6 +198,15 @@ test("componentsOf leaves out a component built on other platforms only", async 
     componentsOf("base", platform, all).map((entry) => entry.name);
   expect(names("macos-arm64")).toEqual(["alpha"]);
   expect(names("linux-x64")).toEqual(["alpha", "beta"]);
+});
+
+test("a component listed in two layers is a component of each", async () => {
+  const all = await loadPins(changed(VALID, 'layer = "base"', 'layer = ["toolchain", "base"]'));
+  expect(byName(all, "alpha").layers).toEqual(["toolchain", "base"]);
+  const names = (layer: "base" | "toolchain"): string[] =>
+    componentsOf(layer, "macos-arm64", all).map((entry) => entry.name);
+  expect(names("base")).toEqual(["alpha"]);
+  expect(names("toolchain")).toEqual(["alpha", "gamma"]);
 });
 
 test("sourceOf returns the platform's asset with the version substituted", async () => {

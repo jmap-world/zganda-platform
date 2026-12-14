@@ -9,7 +9,7 @@ import { MEDIA_KEPT } from "../src/layers/media";
 
 const PINS = await readPins("pins", { forBuild: true });
 const ENVIRONMENT = await readEnvironment("pins");
-const MEDIA = PINS.filter((entry) => entry.layer === "media");
+const MEDIA = PINS.filter((entry) => entry.layers.includes("media"));
 const NOT_FOUND = -1;
 const FIRST = 0;
 
@@ -88,9 +88,9 @@ const lacking = (name: string, wanted: readonly string[]): string[] => {
 };
 
 test("every ICU and media component has its switched-off options listed, and none is unknown", () => {
-  const names = PINS.filter((entry) => entry.layer === "icu" || entry.layer === "media").map(
-    (entry) => entry.name,
-  );
+  const names = PINS.filter(
+    (entry) => entry.layers.includes("icu") || entry.layers.includes("media"),
+  ).map((entry) => entry.name);
   expect(names.toSorted()).toEqual(Object.keys(SWITCHED_OFF).toSorted());
 });
 

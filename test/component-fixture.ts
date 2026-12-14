@@ -6,7 +6,7 @@ import { sumOf } from "./pins-support";
 
 export const ALPHA: Component = {
   build: "cmake",
-  layer: "base",
+  layers: ["base"],
   license: "MIT",
   name: "alpha",
   options: ["-DCOMMON=ON"],
@@ -37,7 +37,7 @@ export const DELTA: Component = {
     "linux-x64": { sha256: sumOf("e"), url: "https://example.org/delta-{version}-x.tar.xz" },
   },
   build: "cmake",
-  layer: "base",
+  layers: ["base"],
   license: "BSD-3-Clause",
   name: "delta",
   omitted: ["the examples"],
@@ -52,7 +52,7 @@ export const DELTA: Component = {
 
 export const QT: Component = {
   build: "qt",
-  layer: "qt",
+  layers: ["qt"],
   license: "LGPL-3.0-only",
   name: "qtbase",
   options: ["-DFEATURE_xcb=OFF"],

@@ -134,7 +134,7 @@ interface Context extends EnvironmentSources {
 /** The components of a layer: those built on the platform, or all of them for every platform. */
 const layerPins = (layer: LayerName, pins: readonly Component[], built?: Variant): Component[] => {
   if (!built) {
-    return pins.filter((entry) => entry.layer === layer);
+    return pins.filter((entry) => entry.layers.includes(layer));
   }
   return componentsOf(layer, built.platform, pins);
 };
