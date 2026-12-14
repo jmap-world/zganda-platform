@@ -8,6 +8,7 @@ import { baselineOf, layerKey, layerNamed } from "../src/layers";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { readEnvironment, readPins } from "../src/pins";
 import { run, sha256File } from "../src/lib";
+import { file } from "bun";
 import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
 import { pathToFileURL } from "node:url";
@@ -48,18 +49,36 @@ export const removeRoot = async (): Promise<void> => {
 };
 
 /** The fixture project as a release tarball, with the pin that names it. */
-const fixtureSource = async (): Promise<{ readonly url: string; readonly sha256: string }> => {
+const fixtureSource = async (): Promise<{
+  readonly url: string;
+  readonly sha256: string;
+  readonly archive: string;
+  readonly bytes: Uint8Array;
+}> => {
   const dist = join(root, "dist");
   await mkdir(dist, { recursive: true });
   const archive = join(dist, "hello-1.0.tar.gz");
   await run(["tar", "-czf", archive, "hello"], { cwd: join(REPO_ROOT, "test", "fixtures") });
   return {
+    archive,
+    bytes: await file(archive).bytes(),
     sha256: await sha256File(archive),
     url: `${pathToFileURL(dist).href}/hello-{version}.tar.gz`,
   };
 };
 
 const source = await fixtureSource();
+
+/**
+ * Writes the fixture's tarball again, byte for byte, when it is gone: every test file that builds
+ * shares the root, and the first to finish removes it.
+ */
+const keepSource = async (): Promise<void> => {
+  if (!(await file(source.archive).exists())) {
+    await mkdir(join(root, "dist"), { recursive: true });
+    await file(source.archive).write(source.bytes);
+  }
+};
 const environment = await readFile(join(REPO_ROOT, "test/fixtures/layer/environment.toml"));
 
 /**
@@ -72,6 +91,7 @@ const pinsWith = async (
   options: readonly string[],
 ): Promise<string> => {
   const dir = join(root, name, "pins");
+  await keepSource();
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, "environment.toml"), environment);
   await writeFile(

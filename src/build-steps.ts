@@ -6,13 +6,13 @@ import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipe
 import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
+import { dirname, join } from "node:path/posix";
 import { eachInOrder, run } from "./lib";
 import { mkdir, rm, statfs } from "node:fs/promises";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
 import { file } from "bun";
-import { join } from "node:path/posix";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 
@@ -180,10 +180,24 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
 const MIB = 1_048_576;
 const MS_PER_S = 1000;
 
-/** The space left on the file system that holds `path`, in MiB. */
+const isMissing = (error: unknown): boolean =>
+  error instanceof Error && "code" in error && error.code === "ENOENT";
+
+/**
+ * The space left on the file system that holds `path`, in MiB. A path not made yet is on the file
+ * system of the nearest directory above it that exists.
+ */
 const mibLeft = async (path: string): Promise<number> => {
-  const { bavail, bsize } = await statfs(path);
-  return Math.floor((bavail * bsize) / MIB);
+  try {
+    const { bavail, bsize } = await statfs(path);
+    return Math.floor((bavail * bsize) / MIB);
+  } catch (error) {
+    const above = dirname(path);
+    if (!isMissing(error) || above === path) {
+      throw error;
+    }
+    return mibLeft(above);
+  }
 };
 
 /**
