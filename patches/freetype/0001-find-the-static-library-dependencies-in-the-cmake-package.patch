@@ -1,0 +1,57 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index ba0087f..380a5f2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -752,8 +752,30 @@ if (NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
+   install(
+     EXPORT freetype-targets
+       DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/freetype
+-      FILE freetype-config.cmake
++      FILE freetype-targets.cmake
+       COMPONENT headers)
++
++  # The link interface of a static FreeType names the targets of zlib, bzip2 and libpng, so the
++  # package finds them before it defines its own.
++  set(FREETYPE_CONFIG_DEPENDENCIES "")
++  if (NOT BUILD_SHARED_LIBS)
++    foreach (dependency ZLIB BZIP2 PNG)
++      if (${dependency}_FOUND)
++        if (dependency STREQUAL "BZIP2")
++          set(dependency "BZip2")
++        endif ()
++        string(APPEND FREETYPE_CONFIG_DEPENDENCIES "find_dependency(${dependency})\n")
++      endif ()
++    endforeach ()
++  endif ()
++  file(WRITE ${PROJECT_BINARY_DIR}/freetype-config.cmake
++    "include(CMakeFindDependencyMacro)\n"
++    "${FREETYPE_CONFIG_DEPENDENCIES}"
++    "include(\"\${CMAKE_CURRENT_LIST_DIR}/freetype-targets.cmake\")\n")
++  install(
++    FILES ${PROJECT_BINARY_DIR}/freetype-config.cmake
++    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/freetype
++    COMPONENT headers)
+   install(
+     FILES ${PROJECT_BINARY_DIR}/freetype-config-version.cmake
+     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/freetype
+diff --git a/builds/cmake/FindBrotliDec.cmake b/builds/cmake/FindBrotliDec.cmake
+index 5dbed97..8ae24dd 100644
+--- a/builds/cmake/FindBrotliDec.cmake
++++ b/builds/cmake/FindBrotliDec.cmake
+@@ -39,6 +39,16 @@ find_library(BROTLIDEC_LIBRARIES
+   HINTS ${PC_BROTLIDEC_LIBDIR}
+         ${PC_BROTLIDEC_LIBRARY_DIRS})
+ 
++# A static brotlidec needs brotlicommon, which its pkg-config file names
++# only among its private libraries.
++find_library(BROTLICOMMON_LIBRARY
++  NAMES brotlicommon
++  HINTS ${PC_BROTLIDEC_LIBDIR}
++        ${PC_BROTLIDEC_LIBRARY_DIRS})
++if (BROTLIDEC_LIBRARIES AND BROTLICOMMON_LIBRARY)
++  list(APPEND BROTLIDEC_LIBRARIES ${BROTLICOMMON_LIBRARY})
++endif ()
++
+ 
+ include(FindPackageHandleStandardArgs)
+ find_package_handle_standard_args(

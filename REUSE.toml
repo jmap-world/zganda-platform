@@ -212,6 +212,13 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2016 Eric Biggers", "2024 Google LLC"]
 SPDX-License-Identifier = "MIT"
 
+# A change to FreeType's build files, under FreeType's licence.
+[[annotations]]
+path = "patches/freetype/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2013-2026 David Turner, Robert Wilhelm, and Werner Lemberg"
+SPDX-License-Identifier = "FTL OR GPL-2.0-or-later"
+
 # A change to libtiff's build files, under libtiff's licence.
 [[annotations]]
 path = "patches/libtiff/**"

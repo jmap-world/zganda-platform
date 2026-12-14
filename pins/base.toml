@@ -179,9 +179,17 @@ options = [
   "-DFT_REQUIRE_PNG=ON",
   "-DFT_REQUIRE_BROTLI=ON",
   "-DFT_DISABLE_HARFBUZZ=ON",
+  # HVF fonts need Apple's libhvf, which FreeType's CMake package would name by its path inside
+  # one version of Xcode. Qt draws Apple's system fonts through Core Text, not FreeType.
+  "-DFT_DISABLE_HVF=ON",
   # The debug library keeps the name `freetype2.pc` gives it, so that a debug build that links
   # through pkg-config finds it.
   "-DDISABLE_FORCE_DEBUG_POSTFIX=ON",
+]
+# The CMake package of the static library finds zlib, bzip2 and libpng, which its targets name,
+# and names brotlicommon beside brotlidec.
+patches = [
+  { file = "patches/freetype/0001-find-the-static-library-dependencies-in-the-cmake-package.patch", sha256 = "385754f7fb6092891157240ec883363156ce47aa8173c8b662f8bdb4d75416f1" },
 ]
 
 [[component]]
