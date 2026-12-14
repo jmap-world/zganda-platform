@@ -7,12 +7,13 @@ import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
 import { eachInOrder, run } from "./lib";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, rm, statfs } from "node:fs/promises";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
 import { file } from "bun";
 import { join } from "node:path/posix";
+import { performance } from "node:perf_hooks";
 import process from "node:process";
 
 /** What every component of one layer's build shares. */
@@ -176,6 +177,36 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
   return contextOf(build, component, { build: tree, source });
 };
 
+const MIB = 1_048_576;
+const MS_PER_S = 1000;
+
+/** The space left on the file system that holds `path`, in MiB. */
+const mibLeft = async (path: string): Promise<number> => {
+  const { bavail, bsize } = await statfs(path);
+  return Math.floor((bavail * bsize) / MIB);
+};
+
+/**
+ * Runs `work`, the build of one component, and then says how long it took and how much disk it
+ * used: its trees are largest when it ends, just before they are deleted, so this is what a
+ * runner must hold for it.
+ */
+const measured = async (
+  build: LayerBuild,
+  component: Component,
+  work: () => Promise<void>,
+): Promise<void> => {
+  const started = performance.now();
+  const leftBefore = await mibLeft(build.prefix);
+  await work();
+  const left = await mibLeft(build.prefix);
+  const seconds = Math.round((performance.now() - started) / MS_PER_S);
+  const used = Math.max(leftBefore - left, NONE);
+  process.stdout.write(
+    `built ${component.name} in ${seconds} s, using ${used} MiB of disk, with ${left} MiB left\n`,
+  );
+};
+
 /**
  * Fetches, unpacks, patches, builds and installs one component into the prefix, with the layer's
  * check of its source before it is unpacked and its hooks around the recipe, then deletes its
@@ -184,14 +215,16 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
 export const buildComponent = async (build: LayerBuild, component: Component): Promise<void> => {
   const recipe = recipeOf(component);
   const { afterComponent, beforeComponent } = build.hook;
-  const ctx = await prepare(build, component);
-  if (beforeComponent) {
-    await beforeComponent(ctx);
-  }
-  await runSteps(recipe(ctx));
-  if (afterComponent) {
-    await afterComponent(ctx);
-  }
+  await measured(build, component, async () => {
+    const ctx = await prepare(build, component);
+    if (beforeComponent) {
+      await beforeComponent(ctx);
+    }
+    await runSteps(recipe(ctx));
+    if (afterComponent) {
+      await afterComponent(ctx);
+    }
+  });
   await rm(join(build.work, component.name), { force: true, recursive: true });
 };
 
