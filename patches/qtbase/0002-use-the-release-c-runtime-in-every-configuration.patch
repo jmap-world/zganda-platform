@@ -1,0 +1,22 @@
+diff --git a/cmake/QtPublicTargetHelpers.cmake b/cmake/QtPublicTargetHelpers.cmake
+index ab7d41a..057b711 100644
+--- a/cmake/QtPublicTargetHelpers.cmake
++++ b/cmake/QtPublicTargetHelpers.cmake
+@@ -487,11 +487,13 @@ function(_qt_internal_set_up_static_runtime_library target)
+                 # This is the rules from HybridCRT.props ported to CMake. It's supported by
+                 # Microsoft, and the default linking method in the Windows App SDK.
+                 # With this enabled the binaries will not depend on the VC++ redistributable.
+-                set_property(TARGET ${target} PROPERTY
+-                    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
++                # The release runtime is used in every configuration, Debug included, so that a
++                # debug build of Qt links with libraries built /MT, whose debug builds use the
++                # same runtime as their release builds.
++                set_property(TARGET ${target} PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded")
+                 target_link_options(${target} PRIVATE
+-                    "LINKER:/DEFAULTLIB:ucrt$<$<CONFIG:Debug>:d>.lib" # include the dynamic UCRT
+-                    "LINKER:/NODEFAULTLIB:libucrt$<$<CONFIG:Debug>:d>.lib" # ignore the static UCRT
++                    "LINKER:/DEFAULTLIB:ucrt.lib" # include the dynamic UCRT
++                    "LINKER:/NODEFAULTLIB:libucrt.lib" # ignore the static UCRT
+                 )
+             else()
+                 message(FATAL_ERROR

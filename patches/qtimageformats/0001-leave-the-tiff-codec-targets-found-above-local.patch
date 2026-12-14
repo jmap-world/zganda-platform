@@ -1,0 +1,19 @@
+diff --git a/src/imageformats/configure.cmake b/src/imageformats/configure.cmake
+index 341a93e..a4d82ed 100644
+--- a/src/imageformats/configure.cmake
++++ b/src/imageformats/configure.cmake
+@@ -22,6 +22,14 @@ qt_find_package(WrapJasper PROVIDED_TARGETS WrapJasper::WrapJasper MODULE_NAME i
+     VCPKG_PORT jasper
+     VCPKG_ADD_TO_FEATURE jasper
+ )
++# A static libtiff's package finds the codec libraries its target links. Those that QtCore and
++# QtGui already found in a top-level directory must not be promoted to global from this one, which
++# CMake refuses as a 'global promotion of a target in a different subdirectory'.
++foreach(tiff_dependency IN ITEMS JPEG::JPEG ZLIB::ZLIB zstd::libzstd_static zstd::libzstd_shared)
++    if(TARGET ${tiff_dependency})
++        qt_internal_disable_find_package_global_promotion(${tiff_dependency})
++    endif()
++endforeach()
+ qt_find_package(TIFF PROVIDED_TARGETS TIFF::TIFF MODULE_NAME imageformats QMAKE_LIB tiff
+     VCPKG_PORT tiff
+     VCPKG_ADD_TO_FEATURE tiff

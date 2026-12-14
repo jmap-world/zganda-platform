@@ -87,10 +87,10 @@ test(
 );
 
 test("a component whose build system has no recipe is refused, naming it", async () => {
-  const request = await requestIn("no-recipe", { build: "qt" });
+  const request = await requestIn("no-recipe", { build: "data" });
   const error = await rejection(buildLayer(request));
   expect(error).toBeInstanceOf(RefusalError);
-  expect(String(error)).toContain("`qt`");
+  expect(String(error)).toContain("`data`");
 });
 
 /** A component option that installs one of the binary fixtures of this machine's format. */

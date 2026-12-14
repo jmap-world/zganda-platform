@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type Component, componentsOf, optionsFor, readPins } from "../src/pins";
+import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "../src/platform";
+import { QT_MODULES, QT_TOOLS_MODULES, qtOptions } from "../src/recipes/qt";
+import { describe, expect, test } from "bun:test";
+
+const PINS = await readPins("pins", { forBuild: true });
+
+const named = (name: string): Component => {
+  const found = PINS.find((entry) => entry.name === name);
+  if (!found) {
+    throw new Error(`no component ${name}`);
+  }
+  return found;
+};
+
+const osOf = (variant: Variant): string => PLATFORMS[variant.platform].os;
+const onLinux = VARIANTS.filter((variant) => osOf(variant) === "linux");
+const onWindows = VARIANTS.filter((variant) => osOf(variant) === "windows");
+const notLinux = VARIANTS.filter((variant) => osOf(variant) !== "linux");
+const PLATFORM_IDS: readonly PlatformId[] = [
+  ...new Set(VARIANTS.map((variant) => variant.platform)),
+];
+const cases = (variants: readonly Variant[]): (readonly [string, Variant])[] =>
+  variants.map((variant) => [variant.id, variant] as const);
+const namesIn = (layer: "qt" | "qt-tools", platform: PlatformId): string[] =>
+  componentsOf(layer, platform, PINS).map((entry) => entry.name);
+
+/** The options of a Qt module for a variant, as its build is given them. */
+const optionsOf = (name: string, variant: Variant): string[] => optionsFor(named(name), variant);
+
+const expectAll = (options: readonly string[], wanted: readonly string[]): void => {
+  for (const option of wanted) {
+    expect(options).toContain(option);
+  }
+};
+
+describe.each(cases(VARIANTS))("%s: the core modules", (_id, variant) => {
+  test("qtbase is static, without X11, with accessibility, and builds no examples or tests", () => {
+    expectAll(optionsOf("qtbase", variant), [
+      "-DBUILD_SHARED_LIBS=OFF",
+      "-DFEATURE_xcb=OFF",
+      "-DFEATURE_xlib=OFF",
+      "-DFEATURE_accessibility=ON",
+      "-DQT_BUILD_EXAMPLES=OFF",
+      "-DQT_BUILD_TESTS=OFF",
+    ]);
+  });
+
+  test("qtbase finds its prefix where it runs, not where it was built", () => {
+    expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_relocatable=ON");
+  });
+
+  test("QML has no network access", () => {
+    expect(optionsOf("qtdeclarative", variant)).toContain("-DFEATURE_qml_network=OFF");
+  });
+
+  test("the host tools are named last, after the module's options", () => {
+    expect(qtOptions(named("qtbase"), variant, "/p/host")).toEqual([
+      ...optionsOf("qtbase", variant),
+      "-DQT_HOST_PATH=/p/host",
+    ]);
+  });
+});
+
+describe.each(cases(VARIANTS))("%s: the other modules", (_id, variant) => {
+  test("Qt Multimedia plays through the platform's FFmpeg, found in the prefix", () => {
+    expectAll(optionsOf("qtmultimedia", variant), [
+      "-DFEATURE_ffmpeg=ON",
+      "-DQT_DEPLOY_FFMPEG=OFF",
+    ]);
+    expect(qtOptions(named("qtmultimedia"), variant, "/p/host")).toContain("-DFFMPEG_DIR=/p");
+    expect(qtOptions(named("qtbase"), variant, "/p/host")).not.toContain("-DFFMPEG_DIR=/p");
+  });
+
+  test("Qt's image formats decode WebP and TIFF with the platform's libraries", () => {
+    expectAll(optionsOf("qtimageformats", variant), [
+      "-DFEATURE_system_webp=ON",
+      "-DFEATURE_system_tiff=ON",
+    ]);
+  });
+
+  test("Qt's catalogues are compiled with the host's Linguist, the only Linguist built", () => {
+    expect(qtOptions(named("qttranslations"), variant, "/p/host")).toContain(
+      "-DQt6Linguist_DIR=/p/host/lib/cmake/Qt6Linguist",
+    );
+  });
+
+  test("Qt TextToSpeech leaves out flite", () => {
+    expect(optionsOf("qtspeech", variant)).toContain("-DFEATURE_flite=OFF");
+  });
+
+  test("no Qt module forces assertions on: the variant's flags are their one place", () => {
+    for (const entry of componentsOf("qt", variant.platform, PINS)) {
+      for (const option of optionsFor(entry, variant)) {
+        expect(option.toLowerCase()).not.toContain("force_asserts");
+      }
+    }
+  });
+});
+
+describe("TLS", () => {
+  test.each(cases(notLinux))("%s has no OpenSSL", (_id, variant) => {
+    expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_openssl=OFF");
+  });
+
+  test.each(cases(onLinux))("%s loads OpenSSL at run time", (_id, variant) => {
+    expectAll(optionsOf("qtbase", variant), [
+      "-DFEATURE_openssl=ON",
+      "-DFEATURE_openssl_runtime=ON",
+    ]);
+  });
+});
+
+describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
+  test("qtbase integrates with the Linux desktops through Wayland, D-Bus, CUPS and GLib", () => {
+    const options = optionsOf("qtbase", variant);
+    expectAll(options, [
+      "-DFEATURE_wayland=ON",
+      "-DFEATURE_xkbcommon=ON",
+      "-DFEATURE_dbus=ON",
+      "-DFEATURE_dbus_linked=ON",
+      "-DFEATURE_cups=ON",
+      "-DFEATURE_glib=ON",
+      "-DFEATURE_gtk3=OFF",
+    ]);
+    // The xdg-desktop-portal theme has no feature of its own: qtbase builds it wherever D-Bus,
+    // MIME types and regular expressions are on, so none of them may be turned off.
+    for (const needed of ["dbus", "mimetype", "regularexpression"]) {
+      expect(options).not.toContain(`-DFEATURE_${needed}=OFF`);
+    }
+  });
+
+  test("qtwayland is a client with both decoration plugins, and no compositor", () => {
+    const options = optionsOf("qtwayland", variant);
+    expectAll(options, ["-DFEATURE_wayland_decoration_adwaita=ON", "-DFEATURE_wayland_server=OFF"]);
+    // The bradient decoration has no feature of its own: it is built with the Wayland client.
+    expect(options).not.toContain("-DFEATURE_wayland_client=OFF");
+    expect(optionsOf("qtbase", variant)).not.toContain("-DFEATURE_wayland_client=OFF");
+  });
+
+  test("Qt Multimedia plays sound through PipeWire, loaded at run time, and decodes with VAAPI", () => {
+    expectAll(optionsOf("qtmultimedia", variant), [
+      "-DFEATURE_gstreamer=OFF",
+      "-DFEATURE_pipewire=ON",
+      "-DINPUT_pipewire=yes",
+      "-DFEATURE_pulseaudio=OFF",
+      "-DFEATURE_vaapi=ON",
+    ]);
+  });
+
+  test("Qt TextToSpeech speaks through speech-dispatcher", () => {
+    expect(optionsOf("qtspeech", variant)).toContain("-DFEATURE_speechd=ON");
+  });
+});
+
+describe("Windows", () => {
+  test.each(cases(onWindows))(
+    "%s links the compiler's runtime statically and the Universal CRT dynamically",
+    (_id, variant) => {
+      expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_static_compiler_runtime=ON");
+    },
+  );
+});
+
+describe("modules", () => {
+  test("the qt layer builds Qt's modules in order, qtwayland on Linux only", () => {
+    expect(QT_MODULES).toEqual([
+      "qtbase",
+      "qtshadertools",
+      "qtdeclarative",
+      "qtsvg",
+      "qtimageformats",
+      "qtwayland",
+      "qtmultimedia",
+      "qtspeech",
+      "qttranslations",
+    ]);
+    for (const platform of PLATFORM_IDS) {
+      const expected = QT_MODULES.filter(
+        (name) => name !== "qtwayland" || PLATFORMS[platform].os === "linux",
+      );
+      expect(namesIn("qt", platform)).toEqual(expected);
+    }
+  });
+
+  test("the qt-tools layer builds the host's Qt and its translation tools, lconvert among them", () => {
+    expect(QT_TOOLS_MODULES).toEqual(["qtbase", "qtshadertools", "qtdeclarative", "qttools"]);
+    for (const platform of PLATFORM_IDS) {
+      expect(namesIn("qt-tools", platform)).toEqual([...QT_TOOLS_MODULES]);
+    }
+    for (const variant of VARIANTS) {
+      expect(optionsOf("qttools", variant)).toContain("-DFEATURE_linguist=ON");
+    }
+  });
+});

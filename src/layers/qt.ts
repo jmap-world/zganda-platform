@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { type PruneRules, trackInstalls } from "./prune";
+import type { BuildContext } from "../recipes";
+import { HOST_DIR } from "../recipes/qt";
+import type { LayerHook } from "./index";
+import { PLATFORMS } from "../platform";
+import { RefusalError } from "../lib";
+import { file } from "bun";
+import { join } from "node:path/posix";
+import { relocateText } from "./media";
+import { walkTree } from "../tree";
+
+/**
+ * The two Qt layers' work around their recipes. Qt writes the prefix it was built in into its
+ * CMake and qmake files: the prefix itself, FFmpeg's directory, the compilers, the host's Qt.
+ * After each module those files are made to find the prefix from where the layer is unpacked,
+ * and the path of qtbase's deleted source tree is dropped. The programs that only the build or
+ * Qt's own developers use are not packed.
+ */
+
+const HOST = `${HOST_DIR}/`;
+const NONE = 0;
+const ONE_UP = 1;
+
+/** The qmake files, whose paths qmake reads relative to the Qt it belongs to. */
+const QMAKE_FILE = /\.(?:pri|prl)$/u;
+/** The CMake package files, each in a directory of its own under `lib/cmake/`. */
+const CMAKE_FILE = /^(?:host\/)?lib\/cmake\/[^/]+\/[^/]+\.cmake$/u;
+/**
+ * The path of qtbase's source tree, which the build deletes. Qt reads it only if the directory
+ * exists, so an empty path is what a later build would find in any case.
+ */
+const SOURCE_TREE = /^set\(QT_SOURCE_TREE "[^"\n]*"/mu;
+const NO_SOURCE_TREE = 'set(QT_SOURCE_TREE ""';
+
+/**
+ * A Qt CMake or qmake file made to find the prefix from where the layer is unpacked. A file of the
+ * host's Qt, in `host/`, finds `host/` as its own prefix, and the prefix of the layers below one
+ * directory further up.
+ */
+const relocatedQt = (path: string, text: string, prefix: string): string => {
+  let kind: "cmake" | "pri" = "cmake";
+  if (QMAKE_FILE.test(path)) {
+    kind = "pri";
+  }
+  const tree = text.replace(SOURCE_TREE, NO_SOURCE_TREE);
+  if (!path.startsWith(HOST)) {
+    return relocateText(tree, kind, prefix);
+  }
+  const host = relocateText(tree, kind, `${prefix}/${HOST_DIR}`);
+  return relocateText(host, kind, { above: ONE_UP, prefix });
+};
+
+const isQtTextFile = (path: string): boolean => QMAKE_FILE.test(path) || CMAKE_FILE.test(path);
+
+/** Rewrites the CMake and qmake files among `paths` that hold the prefix. */
+const relocateQtFiles = async (prefix: string, paths: readonly string[]): Promise<void> => {
+  await Promise.all(
+    paths
+      .filter((path) => isQtTextFile(path))
+      .map(async (path) => {
+        const target = file(join(prefix, path));
+        const text = await target.text();
+        const done = relocatedQt(path, text, prefix);
+        if (done !== text) {
+          await target.write(done);
+        }
+      }),
+  );
+};
+
+const filesIn = async (prefix: string): Promise<Set<string>> => {
+  const entries = await walkTree(prefix);
+  return new Set(entries.map((entry) => entry.path));
+};
+
+/** The rules of the variant's Qt: qttranslations must install Qt's catalogues. */
+const QT_RULES: PruneRules = {
+  buildOnly: [],
+  kept: { qttranslations: ["translations/qtbase_de.qm", "translations/"] },
+  layer: "qt",
+  unpacked: {},
+  /**
+   * The programs a module builds for its own developers, such as `qml`, the wrappers of Qt's
+   * CMake, which name the prefix they were installed in, and the documentation's configuration.
+   */
+  unshipped: ["bin/", "doc/", "libexec/"],
+};
+
+/** The rules of the host's Qt: the Linguist program is built with its tools but not needed. */
+const QT_TOOLS_RULES: PruneRules = {
+  buildOnly: [],
+  kept: {},
+  layer: "qt-tools",
+  unpacked: {},
+  unshipped: [
+    `${HOST}bin/linguist`,
+    `${HOST}bin/Linguist.app/`,
+    `${HOST}doc/`,
+    `${HOST}lib/pkgconfig/`,
+  ],
+};
+
+/** The translation tools of qttools; ECM needs lconvert for KDE's Qt catalogues. */
+const TRANSLATION_TOOLS: readonly string[] = ["lconvert", "lrelease", "lupdate"];
+
+/** Refuses a qttools build that installed one of the translation tools not. */
+const checkTranslationTools = async (ctx: BuildContext): Promise<void> => {
+  if (ctx.component.name !== "qttools") {
+    return;
+  }
+  let suffix = "";
+  if (ctx.variant && PLATFORMS[ctx.variant.platform].os === "windows") {
+    suffix = ".exe";
+  }
+  const paths = TRANSLATION_TOOLS.map((name) => `${HOST}bin/${name}${suffix}`);
+  const found = await Promise.all(
+    paths.map(async (path) => {
+      const exists = await file(join(ctx.prefix, path)).exists();
+      return exists;
+    }),
+  );
+  const missing = paths.filter((_path, index) => found[index] !== true);
+  if (missing.length > NONE) {
+    throw new RefusalError(`qttools installed none of ${missing.join(", ")}`);
+  }
+};
+
+/** The hooks of a Qt layer's build with `rules`, with the state that build keeps. */
+const hookOf = (rules: PruneRules): LayerHook => {
+  const tracker = trackInstalls(rules);
+  let before: Readonly<Set<string>> = new Set();
+  return {
+    afterComponent: async (ctx): Promise<void> => {
+      await tracker.afterComponent(ctx);
+      await checkTranslationTools(ctx);
+      const now = await filesIn(ctx.prefix);
+      await relocateQtFiles(
+        ctx.prefix,
+        [...now].filter((path) => !before.has(path)),
+      );
+    },
+    beforeComponent: async (ctx): Promise<void> => {
+      await tracker.beforeComponent(ctx);
+      before = await filesIn(ctx.prefix);
+    },
+    beforePack: async (ctx): Promise<void> => {
+      await tracker.beforePack(ctx.prefix);
+    },
+  };
+};
+
+/** The hooks of one build of the `qt` layer. */
+export const qtHook = (): LayerHook => hookOf(QT_RULES);
+
+/** The hooks of one build of the `qt-tools` layer. */
+export const qtToolsHook = (): LayerHook => hookOf(QT_TOOLS_RULES);

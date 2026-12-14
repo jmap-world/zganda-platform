@@ -3,6 +3,7 @@
 
 import type { BuildContext, FlagsView } from "../recipes";
 import type { Component, LayerName } from "../pins";
+import { qtHook, qtToolsHook } from "./qt";
 import { TOOLCHAIN_HOOK } from "./toolchain";
 import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
@@ -51,5 +52,7 @@ export const HOOKS: Readonly<Partial<Record<LayerName, () => LayerHook>>> = {
   base: baseHook,
   icu: icuHook,
   media: mediaHook,
+  qt: qtHook,
+  "qt-tools": qtToolsHook,
   toolchain: () => TOOLCHAIN_HOOK,
 };

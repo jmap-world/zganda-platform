@@ -59,6 +59,11 @@
       "groupName": "LLVM"
     },
     {
+      "description": "Qt's modules move together, in one pull request: they are released together, and each module builds only against the qtbase of its own version.",
+      "matchDepNames": ["/^qt\\/qt[a-z0-9]+$/"],
+      "groupName": "Qt"
+    },
+    {
       "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves. Its digest is written in pins/environment.toml and in the workflows' container lines (a test checks they are equal), so every copy moves in one pull request.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["ubuntu"],

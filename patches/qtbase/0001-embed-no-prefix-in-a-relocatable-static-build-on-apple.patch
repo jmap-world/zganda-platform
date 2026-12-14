@@ -1,0 +1,32 @@
+diff --git a/cmake/QtQmakeHelpers.cmake b/cmake/QtQmakeHelpers.cmake
+index 01645a1..6156c04 100644
+--- a/cmake/QtQmakeHelpers.cmake
++++ b/cmake/QtQmakeHelpers.cmake
+@@ -55,10 +55,9 @@ function(qt_generate_qconfig_cpp in_file out_file)
+             "${lib_location_absolute_path}" "${QT_BUILD_INTERNALS_RELOCATABLE_INSTALL_PREFIX}")
+         set(QT_CONFIGURE_LIBLOCATION_TO_PREFIX_PATH "${from_lib_location_to_prefix}")
+     endif()
+-    if(QT_FEATURE_relocatable AND (NOT APPLE OR BUILD_SHARED_LIBS))
+-        # A relocatable Qt does not need a hardcoded prefix path. Unless
+-        # we're on an Apple static Qt build, in which case we need the
+-        # prefix as a fallback for non-sandboxed application.
++    if(QT_FEATURE_relocatable)
++        # A relocatable Qt does not need a hardcoded prefix path, a static one on Apple platforms
++        # included: the prefix of the build machine means nothing where the application runs.
+         # This makes reproducible builds a closer reality, because we don't embed a CI path
+         # into the binaries.
+         set(QT_CONFIGURE_PREFIX_PATH_STR "")
+diff --git a/src/corelib/global/qlibraryinfo.cpp b/src/corelib/global/qlibraryinfo.cpp
+index ba97425..d03b755 100644
+--- a/src/corelib/global/qlibraryinfo.cpp
++++ b/src/corelib/global/qlibraryinfo.cpp
+@@ -524,7 +524,8 @@ static QString relocatablePrefixFromQt()
+     // those that shipped non-sandboxed apps with static Qt relying
+     // on the previous behavior, we fall back to the Qt configure
+     // prefix for non-sandboxed apps.
+-    if (!qt_apple_isSandboxed())
++    // A relocatable build embeds no prefix to fall back to.
++    if (!qt_apple_isSandboxed() && *QT_CONFIGURE_PREFIX_PATH != '\0')
+         return QString::fromLocal8Bit(QT_CONFIGURE_PREFIX_PATH);
+ # endif
+     prefixPath = QLibraryPrefixes::appPrefix();

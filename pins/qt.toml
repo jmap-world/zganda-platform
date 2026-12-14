@@ -1,0 +1,363 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Qt's modules, each configured by its own top-level CMake project and installed into the prefix,
+# in the order below. qtbase, qtshadertools and qtdeclarative are built twice: in the `qt-tools`
+# layer, for the build machine, into `host/`, and in the `qt` layer for the variant, which finds
+# the tools through `QT_HOST_PATH`. The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
+#
+# Every module turns off its examples, tests, benchmarks and SBOM, and keeps CMake's per-build-type
+# flags as the variant sets them (empty), instead of Qt's own -O2 or -O3. A release build is
+# optimised across modules: Qt's `ltcg` feature holds only when CMake's interprocedural
+# optimisation is on.
+
+[[component]]
+name = "qtbase"
+layer = ["qt-tools", "qt"]
+# renovate: datasource=github-tags depName=qt/qtbase extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtbase-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtbase@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DBUILD_SHARED_LIBS=OFF",
+  # syncqt, a build tool, is otherwise compiled with Qt's full optimisation flags in place of the
+  # variant's.
+  "-DQT_INTERNAL_AVOID_OVERRIDING_SYNCQT_CONFIG=ON",
+  # Qt finds its prefix from where it runs, and embeds none: a static build otherwise compiles
+  # the build machine's prefix into QtCore, where its tools and every program would look.
+  "-DFEATURE_relocatable=ON",
+  # Qt's own hardening flags: the variant's flags already carry what the platform takes, and
+  # Qt's would add a second _FORTIFY_SOURCE, a stricter libc++ hardening mode in a debug build,
+  # and Intel CET on Arm.
+  "-DFEATURE_glibc_fortify_source=OFF",
+  "-DFEATURE_trivial_auto_var_init_pattern=OFF",
+  "-DFEATURE_stack_protector=OFF",
+  "-DFEATURE_stack_clash_protection=OFF",
+  "-DFEATURE_libstdcpp_assertions=OFF",
+  "-DFEATURE_libcpp_hardening=OFF",
+  "-DFEATURE_relro_now_linker=OFF",
+  "-DFEATURE_intelcet=OFF",
+  "-DFEATURE_xcb=OFF",
+  "-DFEATURE_xlib=OFF",
+  "-DFEATURE_gtk3=OFF",
+  "-DFEATURE_accessibility=ON",
+  "-DFEATURE_sql=OFF",
+  "-DFEATURE_vulkan=OFF",
+  "-DFEATURE_libproxy=OFF",
+  "-DFEATURE_gssapi=OFF",
+  "-DFEATURE_libudev=OFF",
+  "-DFEATURE_journald=OFF",
+  # The libraries of the layers below, in place of Qt's bundled copies.
+  "-DFEATURE_system_zlib=ON",
+  "-DFEATURE_system_png=ON",
+  "-DFEATURE_system_jpeg=ON",
+  "-DFEATURE_freetype=ON",
+  "-DFEATURE_system_freetype=ON",
+  "-DFEATURE_system_harfbuzz=ON",
+  "-DFEATURE_system_pcre2=ON",
+  "-DFEATURE_zstd=ON",
+  "-DFEATURE_brotli=ON",
+  "-DFEATURE_icu=ON",
+  # Qt's bundled copies of these stay, whatever the build machine has installed.
+  "-DFEATURE_system_doubleconversion=OFF",
+  "-DFEATURE_system_libb2=OFF",
+  "-DFEATURE_system_textmarkdownreader=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON", "-DFEATURE_ltcg=ON"]
+# KIO needs Qt's TLS classes, which on Linux only the OpenSSL backend gives; Qt loads libssl at
+# run time. D-Bus and CUPS are the base layer's static libraries; GLib is the system's.
+options_linux = [
+  "-DFEATURE_openssl=ON",
+  "-DFEATURE_openssl_runtime=ON",
+  "-DFEATURE_wayland=ON",
+  "-DFEATURE_wayland_server=OFF",
+  "-DFEATURE_xkbcommon=ON",
+  "-DFEATURE_fontconfig=ON",
+  "-DFEATURE_dbus=ON",
+  "-DFEATURE_dbus_linked=ON",
+  "-DFEATURE_cups=ON",
+  "-DFEATURE_glib=ON",
+]
+options_macos = ["-DFEATURE_openssl=OFF"]
+# Qt's hybrid C runtime: the compiler's runtime static (/MT), the Universal CRT dynamic, as the
+# variant's flags link it.
+options_windows = ["-DFEATURE_openssl=OFF", "-DFEATURE_static_compiler_runtime=ON"]
+omitted = [
+  "X11",
+  "SQL",
+  "Vulkan",
+  "GTK",
+  "libproxy",
+  "GSSAPI",
+  "libudev",
+  "journald",
+  "OpenSSL on macOS and Windows",
+  "examples",
+  "tests",
+]
+# The first patch keeps a relocatable static Qt on macOS from embedding the build's prefix, as it
+# does on the other systems; QtCore then finds its prefix from the application's directory. The
+# second makes Qt's hybrid C runtime use the release runtime in a debug build too, as /MT does
+# for every other library of a debug variant.
+patches = [
+  { file = "patches/qtbase/0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch", sha256 = "b3d649c305025f2605f07f48052bb3638ec5cd0e66a135f18ae2220ea1b8e3af" },
+  { file = "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "af61039092e365aad5bfa98be4364fc5d4cb54e683f202d3148e63b205652138" },
+]
+
+[[component]]
+name = "qtshadertools"
+layer = ["qt-tools", "qt"]
+# renovate: datasource=github-tags depName=qt/qtshadertools extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtshadertools-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtshadertools@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["examples", "tests"]
+
+[[component]]
+name = "qtdeclarative"
+layer = ["qt-tools", "qt"]
+# renovate: datasource=github-tags depName=qt/qtdeclarative extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtdeclarative-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtdeclarative@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+# The QML engine has no network access and no debugging service.
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_qml_network=OFF",
+  "-DFEATURE_qml_debug=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["QML network access", "the QML debugging service", "examples", "tests"]
+
+# Only the translation tools, which build qttranslations and KDE's catalogues: lrelease, lupdate
+# and lconvert.
+[[component]]
+name = "qttools"
+layer = "qt-tools"
+# renovate: datasource=github-tags depName=qt/qttools extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qttools-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "GPL-3.0-only WITH Qt-GPL-exception-1.0"
+purl = "pkg:generic/qt/qttools@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_linguist=ON",
+  "-DFEATURE_assistant=OFF",
+  "-DFEATURE_designer=OFF",
+  "-DFEATURE_qdoc=OFF",
+  "-DFEATURE_clang=OFF",
+  "-DFEATURE_pixeltool=OFF",
+  "-DFEATURE_distancefieldgenerator=OFF",
+  "-DFEATURE_kmap2qmap=OFF",
+  "-DFEATURE_qdbus=OFF",
+  "-DFEATURE_qev=OFF",
+  "-DFEATURE_qtattributionsscanner=OFF",
+  "-DFEATURE_qtdiag=OFF",
+  "-DFEATURE_qtplugininfo=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["every tool but the translation tools", "lupdate's Clang parser", "examples", "tests"]
+
+[[component]]
+name = "qtsvg"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qtsvg extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtsvg-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtsvg@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["examples", "tests"]
+
+[[component]]
+name = "qtimageformats"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qtimageformats extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtimageformats-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtimageformats@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+# WebP and TIFF through the media layer's libraries. JPEG 2000 and MNG are left to KImageFormats.
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_system_webp=ON",
+  "-DFEATURE_system_tiff=ON",
+  "-DFEATURE_jasper=OFF",
+  "-DFEATURE_mng=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["the JasPer and MNG plugins", "examples", "tests"]
+# The static libtiff's package finds the JPEG, zlib and zstd targets that QtGui and QtCore found
+# first; the patch keeps CMake from promoting them to global a second time, which it refuses.
+patches = [
+  { file = "patches/qtimageformats/0001-leave-the-tiff-codec-targets-found-above-local.patch", sha256 = "b2cf16dd29e1e24f097cdce1fb9e27b73ebf93c0401fb265eadf71ed86337ec3" },
+]
+
+# qtbase holds the Wayland platform plugin and the bradient decoration; this module adds the
+# adwaita decoration and the shell integrations, and no compositor.
+[[component]]
+name = "qtwayland"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qtwayland extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "226cafcfd3b8c009f178d157d0772f902f6ee693ee39d219aba50eef0473c143"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtwayland-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtwayland@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_wayland_server=OFF",
+  "-DFEATURE_wayland_decoration_adwaita=ON",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+platforms = ["linux-x64", "linux-arm64"]
+omitted = ["the compositor", "examples", "tests"]
+
+[[component]]
+name = "qtmultimedia"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qtmultimedia extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtmultimedia-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtmultimedia@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+# The FFmpeg back end, against the media layer's static FFmpeg, which is not copied anywhere.
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_ffmpeg=ON",
+  "-DQT_DEPLOY_FFMPEG=OFF",
+  "-DFEATURE_spatialaudio=OFF",
+  "-DFEATURE_spatialaudio_quick3d=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+# Sound through PipeWire, which Qt loads at run time; hardware decoding through VAAPI, which
+# FFmpeg links.
+options_linux = [
+  "-DFEATURE_gstreamer=OFF",
+  "-DINPUT_pipewire=yes",
+  "-DFEATURE_pipewire=ON",
+  "-DFEATURE_pulseaudio=OFF",
+  "-DFEATURE_vaapi=ON",
+]
+omitted = ["spatial audio", "GStreamer", "PulseAudio", "examples", "tests"]
+
+[[component]]
+name = "qtspeech"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qtspeech extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "9df7bab664597abf09d5f3a012a487545125e2a2f8b585681ccfd184d9eacdbd"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtspeech-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qtspeech@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_flite=OFF",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+# The desktop's speech settings apply through speech-dispatcher, the base layer's client library.
+options_linux = ["-DFEATURE_speechd=ON"]
+omitted = ["flite", "examples", "tests"]
+
+[[component]]
+name = "qttranslations"
+layer = "qt"
+# renovate: datasource=github-tags depName=qt/qttranslations extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.12.1"
+sha256 = "5d537a0b849df9a0586fb20435ce232bc3e21e95025134f6ea8f5cc19622158a"
+url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qttranslations-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+purl = "pkg:generic/qt/qttranslations@{version}"
+cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+]
+options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
+omitted = ["examples", "tests"]
