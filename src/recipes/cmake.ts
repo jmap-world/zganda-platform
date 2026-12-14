@@ -63,14 +63,17 @@ const windowsDefinitions = ({ variant }: Compiled): string[] => {
  * is static: only then does it look for the names zlib gives a static library with MSVC
  * (`libzs.lib`, and `libzsd.lib` in a debug build).
  */
-const definitions = (ctx: BuildContext, compiled: Compiled): string[] => {
+const definitions = (
+  places: Omit<CmakeProject, "optionsOf" | "recipe">,
+  compiled: Compiled,
+): string[] => {
   const { flags, toolchain, variant } = compiled;
   const ldflags = flags.ldflags.join(" ");
   return [
     `-DCMAKE_BUILD_TYPE=${BUILD_TYPE[variant.kind]}`,
     ...NO_CONFIG_FLAGS,
-    `-DCMAKE_INSTALL_PREFIX=${ctx.prefix}`,
-    `-DCMAKE_PREFIX_PATH=${ctx.prefix}`,
+    `-DCMAKE_INSTALL_PREFIX=${places.install}`,
+    `-DCMAKE_PREFIX_PATH=${places.search.join(";")}`,
     "-DCMAKE_INSTALL_LIBDIR=lib",
     "-DBUILD_SHARED_LIBS=OFF",
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
@@ -86,9 +89,21 @@ const definitions = (ctx: BuildContext, compiled: Compiled): string[] => {
   ];
 };
 
-/** Configures for Ninja, with the component's options last so that they override, then builds. */
-export const cmake = (ctx: BuildContext): Step[] => {
-  const compiled = compiledOf(ctx, "cmake");
+/**
+ * How a recipe builds a CMake project: where it installs, the prefixes it searches for packages,
+ * in order, and its options. `recipe` names the recipe in the refusal of a layer built for every
+ * platform.
+ */
+export interface CmakeProject {
+  readonly recipe: string;
+  readonly install: string;
+  readonly search: readonly string[];
+  readonly optionsOf: (compiled: Compiled) => readonly string[];
+}
+
+/** Configures for Ninja, with the options last so that they override, then builds and installs. */
+export const cmakeSteps = (ctx: BuildContext, project: CmakeProject): Step[] => {
+  const compiled = compiledOf(ctx, project.recipe);
   const env = baseEnv(ctx, compiled);
   const { build, source } = ctx;
   return [
@@ -101,8 +116,8 @@ export const cmake = (ctx: BuildContext): Step[] => {
         build,
         "-G",
         "Ninja",
-        ...definitions(ctx, compiled),
-        ...optionsFor(ctx.component, compiled.variant),
+        ...definitions(project, compiled),
+        ...project.optionsOf(compiled),
       ],
       cwd: build,
       env,
@@ -111,3 +126,12 @@ export const cmake = (ctx: BuildContext): Step[] => {
     { cmd: ["cmake", "--install", build], cwd: build, env },
   ];
 };
+
+/** Builds a CMake project into the prefix, with the component's options. */
+export const cmake = (ctx: BuildContext): Step[] =>
+  cmakeSteps(ctx, {
+    install: ctx.prefix,
+    optionsOf: (compiled) => optionsFor(ctx.component, compiled.variant),
+    recipe: "cmake",
+    search: [ctx.prefix],
+  });

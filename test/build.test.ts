@@ -259,6 +259,7 @@ const stoppingBuild = (
     },
   },
   jobs: 1,
+  layer: request.layer.name,
   prefix: request.deps,
   repoRoot: REPO_ROOT,
   work,

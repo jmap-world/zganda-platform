@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type AssetKey, type Component, componentsOf } from "./pins";
+import { type AssetKey, type Component, type LayerName, componentsOf } from "./pins";
 import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
 import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
@@ -17,6 +17,7 @@ import process from "node:process";
 
 /** What every component of one layer's build shares. */
 export interface LayerBuild {
+  readonly layer: LayerName;
   /** The variant the layer is built as; absent for a layer of every platform. */
   readonly built?: Variant;
   readonly flags?: FlagsView;
@@ -93,6 +94,7 @@ const contextOf = (
     component,
     epoch: build.epoch,
     jobs: build.jobs,
+    layer: build.layer,
     prefix: build.prefix,
     repoRoot: build.repoRoot,
     source: dirs.source,

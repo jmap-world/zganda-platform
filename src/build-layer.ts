@@ -185,6 +185,7 @@ const layerBuildOf = async (
     epoch: env.sourceDateEpoch,
     hook: hooksOf(request.layer.name),
     jobs: availableParallelism(),
+    layer: request.layer.name,
     prefix: request.deps,
     repoRoot: request.repoRoot,
     work: request.work,

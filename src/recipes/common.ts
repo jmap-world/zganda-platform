@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { Component, LayerName } from "../pins";
 import type { Flags, Toolchain } from "../flags";
 import { type Kind, type Os, PLATFORMS, type Variant } from "../platform";
-import type { Component } from "../pins";
 import { RefusalError } from "../lib";
 
 /** `Flags`, as a build reads it: nothing may change the variant's flags on the way. */
@@ -15,6 +15,8 @@ export type FlagsView = { readonly [Key in keyof Flags]: Readonly<Flags[Key]> };
  * paths into the toolchain layer in `prefix`; hooks find the compilers there.
  */
 export interface BuildContext {
+  /** The layer being built, which decides where some components install. */
+  readonly layer: LayerName;
   readonly variant?: Variant;
   readonly component: Component;
   /** The unpacked and patched source tree. */

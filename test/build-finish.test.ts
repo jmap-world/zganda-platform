@@ -60,6 +60,7 @@ const buildInstalling = async (fixture: string, path = `bin/${fixture}`): Promis
     epoch: EPOCH,
     hook,
     jobs: JOBS,
+    layer: "base",
     prefix,
     repoRoot: dir,
     toolchain,

@@ -57,6 +57,7 @@ describe.skipIf(process.platform === "win32")("the toolchain layer's check of th
       epoch: EPOCH,
       hook: TOOLCHAIN_HOOK,
       jobs: JOBS,
+      layer: "toolchain" as const,
       prefix: join(root, "prefix"),
       repoRoot: ".",
       work: join(root, "work"),

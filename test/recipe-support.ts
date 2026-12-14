@@ -31,6 +31,7 @@ export const BARE: BuildContext = {
   component: ALPHA,
   epoch: EPOCH,
   jobs: JOBS,
+  layer: "base",
   prefix: PREFIX,
   repoRoot: "/repo",
   source: "/work/alpha/source",
@@ -39,6 +40,7 @@ export const BARE: BuildContext = {
 /** The context of a component, by default `alpha`, built for a variant. */
 export const contextOf = (variant: Variant, component: Component = ALPHA): BuildContext => {
   const { build, cache, epoch, jobs, prefix, repoRoot, source } = BARE;
+  const [layer = "base"] = component.layers;
   const flags = flagsOf(variant);
   return {
     build,
@@ -47,6 +49,7 @@ export const contextOf = (variant: Variant, component: Component = ALPHA): Build
     epoch,
     flags,
     jobs,
+    layer,
     prefix,
     repoRoot,
     source,
