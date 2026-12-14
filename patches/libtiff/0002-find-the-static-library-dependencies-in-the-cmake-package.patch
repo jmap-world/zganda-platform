@@ -1,0 +1,54 @@
+diff --git a/cmake/tiff-config.cmake.in b/cmake/tiff-config.cmake.in
+index 789f977..b01b6c7 100644
+--- a/cmake/tiff-config.cmake.in
++++ b/cmake/tiff-config.cmake.in
+@@ -1,5 +1,30 @@
+ if(NOT "@BUILD_SHARED_LIBS@")
+-    # TODO: import dependencies
++    # The link interface of a static libtiff names the targets of the codec libraries it was
++    # built with, so each is found here, by the name the build gave it.
++    include(CMakeFindDependencyMacro)
++    if("@ZIP_SUPPORT@")
++        find_dependency(ZLIB)
++    endif()
++    if("@JPEG_SUPPORT@")
++        find_dependency(JPEG)
++    endif()
++    if("@LZMA_SUPPORT@")
++        find_dependency(liblzma CONFIG)
++    endif()
++    if("@ZSTD_SUPPORT@")
++        find_dependency(zstd CONFIG)
++        if(NOT TARGET ZSTD::ZSTD)
++            add_library(ZSTD::ZSTD INTERFACE IMPORTED)
++            if(TARGET zstd::libzstd_static)
++                target_link_libraries(ZSTD::ZSTD INTERFACE zstd::libzstd_static)
++            else()
++                target_link_libraries(ZSTD::ZSTD INTERFACE zstd::libzstd_shared)
++            endif()
++        endif()
++    endif()
++    if("@WEBP_SUPPORT@")
++        find_dependency(WebP CONFIG)
++    endif()
+ endif()
+ 
+ function(set_variable_from_rel_or_absolute_path var root rel_or_abs_path)
+diff --git a/libtiff/CMakeLists.txt b/libtiff/CMakeLists.txt
+index ebaf072..7982601 100755
+--- a/libtiff/CMakeLists.txt
++++ b/libtiff/CMakeLists.txt
+@@ -182,9 +182,11 @@ if(WEBP_SUPPORT)
+   target_link_libraries(tiff PRIVATE WebP::webp)
+   string(APPEND tiff_requires_private " libwebp")
+ endif()
++# The math library by name, not by the path it was found at, which is the build machine's and,
++# on macOS, inside one version of Xcode.
+ if(CMath_LIBRARY)
+-  target_link_libraries(tiff PRIVATE ${CMath_LIBRARIES})
+-  list(APPEND tiff_libs_private_list "${CMath_LIBRARIES}")
++  target_link_libraries(tiff PRIVATE m)
++  list(APPEND tiff_libs_private_list m)
+ endif()
+ 
+ set(tiff_libs_private_list "${tiff_libs_private_list}" PARENT_SCOPE)
