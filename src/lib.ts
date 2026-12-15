@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { CryptoHasher, env, file, spawn } from "bun";
+import { CryptoHasher, env, spawn } from "bun";
+import { open } from "node:fs/promises";
 import process from "node:process";
 
 const SUCCESS = 0;
+/** How much of a file is hashed at a time. */
+const HASH_CHUNK = 1_048_576;
+const NO_OFFSET = 0;
 
 /** A refusal the user can act on. The message names the fix. */
 export class RefusalError extends Error {
@@ -74,12 +78,26 @@ export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promis
 /**
  * The SHA-256 of a file's bytes, as lowercase hexadecimal. Chunks are hashed as they arrive: a
  * release archive of over a gigabyte must not be held in memory, and one read of more than 2 GB
- * fails.
+ * fails. The file is closed before the sum is returned, not when its stream is collected, so
+ * that a caller hashing a few files at a time holds no more open than that.
  */
 export const sha256File = async (path: string): Promise<string> => {
   const hasher = new CryptoHasher("sha256");
-  for await (const chunk of file(path).stream()) {
-    hasher.update(chunk);
+  const handle = await open(path);
+  const buffer = new Uint8Array(HASH_CHUNK);
+  /** Hashes what is left of the file, one buffer at a time. */
+  const hashRest = async (): Promise<void> => {
+    const { bytesRead } = await handle.read(buffer, NO_OFFSET, HASH_CHUNK);
+    if (bytesRead === NO_OFFSET) {
+      return;
+    }
+    hasher.update(buffer.subarray(NO_OFFSET, bytesRead));
+    await hashRest();
+  };
+  try {
+    await hashRest();
+  } finally {
+    await handle.close();
   }
   return hasher.digest("hex");
 };
