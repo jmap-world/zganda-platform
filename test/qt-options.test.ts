@@ -163,6 +163,10 @@ describe("Windows", () => {
       expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_static_compiler_runtime=ON");
     },
   );
+
+  test.each(cases(onWindows))("%s builds Qt without precompiled headers", (_id, variant) => {
+    expect(optionsOf("qtbase", variant)).toContain("-DBUILD_WITH_PCH=OFF");
+  });
 });
 
 describe("modules", () => {

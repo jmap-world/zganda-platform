@@ -94,8 +94,14 @@ options_linux = [
 ]
 options_macos = ["-DFEATURE_openssl=OFF"]
 # Qt's hybrid C runtime: the compiler's runtime static (/MT), the Universal CRT dynamic, as the
-# variant's flags link it.
-options_windows = ["-DFEATURE_openssl=OFF", "-DFEATURE_static_compiler_runtime=ON"]
+# variant's flags link it. No precompiled headers: MSVC 14.52's code generator cannot open a
+# precompiled header that CMake names with forward slashes when the code is compiled with /GL
+# (C1083). The setting is passed on to every later module through qtbase's build internals.
+options_windows = [
+  "-DFEATURE_openssl=OFF",
+  "-DFEATURE_static_compiler_runtime=ON",
+  "-DBUILD_WITH_PCH=OFF",
+]
 omitted = [
   "X11",
   "SQL",

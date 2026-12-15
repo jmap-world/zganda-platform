@@ -10,7 +10,6 @@ import {
   MSVC_PROJECT_DEFINES,
   MSVC_RUST_LINK_KIND,
   UCRT_FROM_SYSTEM,
-  pathMapOf,
 } from "./msvc-flags";
 import { RefusalError } from "./lib";
 
@@ -257,7 +256,7 @@ const windowsFlags = (input: Input): Flags => {
     "/MT",
     // `cl` ignores `/pathmap:` without it, with warning D9007.
     "/experimental:deterministic",
-    pathMapOf(ctx.buildRoot),
+    `/pathmap:${ctx.buildRoot}=.`,
     ...MSVC_PROJECT_DEFINES,
   ];
   const finalLink = [
