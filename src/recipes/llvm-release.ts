@@ -3,6 +3,7 @@
 
 import { type BuildContext, type Step, baseEnv, compiledOf } from "./common";
 import { type Os, PLATFORMS, type PlatformId } from "../platform";
+import { RUNTIME_OPTIONS, compilerRtPlace } from "./llvm-runtimes";
 import { RefusalError, run } from "../lib";
 import { basename, dirname, join } from "node:path/posix";
 import { cp, lstat, mkdir, readlink, rm, symlink } from "node:fs/promises";
@@ -213,25 +214,17 @@ const CONFIGS = ["RELEASE", "RELWITHDEBINFO", "DEBUG", "MINSIZEREL"] as const;
 const LANGUAGES = ["C", "CXX", "ASM"] as const;
 const LINKS = ["EXE", "SHARED", "MODULE"] as const;
 
-/** The runtimes' own options: static archives only, fast hardening, no tests or modules. */
-const RUNTIME_OPTIONS = [
-  "-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi;libunwind",
-  "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON",
-  "-DLLVM_INCLUDE_TESTS=OFF",
-  "-DLLVM_INCLUDE_DOCS=OFF",
-  "-DLIBCXX_ENABLE_SHARED=OFF",
-  "-DLIBCXXABI_ENABLE_SHARED=OFF",
-  "-DLIBUNWIND_ENABLE_SHARED=OFF",
-  "-DLIBCXX_HARDENING_MODE=fast",
-  "-DLIBCXX_USE_COMPILER_RT=ON",
-  "-DLIBCXXABI_USE_COMPILER_RT=ON",
-  "-DLIBUNWIND_USE_COMPILER_RT=ON",
-  "-DLIBCXXABI_USE_LLVM_UNWINDER=ON",
-  "-DLIBCXX_INCLUDE_TESTS=OFF",
-  "-DLIBCXX_INCLUDE_BENCHMARKS=OFF",
-  "-DLIBCXXABI_INCLUDE_TESTS=OFF",
-  "-DLIBUNWIND_INCLUDE_TESTS=OFF",
-  "-DLIBCXX_INSTALL_MODULES=OFF",
+/**
+ * CMake's flags for every language: the given compile flags, none per configuration, the
+ * compilers taken as working, and lld for every link.
+ */
+const flagOptions = (compile: string): string[] => [
+  ...CONFIGS.flatMap((config) =>
+    LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS_${config}=`),
+  ),
+  ...LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS=${compile}`),
+  ...LANGUAGES.map((language) => `-DCMAKE_${language}_COMPILER_WORKS=ON`),
+  ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=-fuse-ld=lld`),
 ];
 
 /**
@@ -241,12 +234,12 @@ const RUNTIME_OPTIONS = [
 const EXPERIMENTAL_ARCHIVE = "libc++experimental.a";
 
 /**
- * Builds and installs the C++ runtime on Linux, from the llvm-project source the hooks unpacked,
- * with the toolchain's clang, into the toolchain's directory. CMake's per-configuration flags,
- * such as `-O3` for Release, are set empty. The compilers are taken as working without CMake's
- * test link, as LLVM's own build of its runtimes does: before libc++ exists, a C++ program
- * cannot link. libc++'s experimental archive is deleted once installed. On macOS and Windows
- * the layer holds the release's files alone.
+ * Builds and installs the C++ runtime and compiler-rt's builtins on Linux, from the llvm-project
+ * source the hooks unpacked, with the toolchain's clang, into the toolchain's directory. CMake's
+ * per-configuration flags, such as `-O3` for Release, are set empty. The compilers are taken as
+ * working without CMake's test link, as LLVM's own build of its runtimes does: before libc++
+ * exists, a C++ program cannot link. libc++'s experimental archive is deleted once installed.
+ * On macOS and Windows the layer holds the release's files alone.
  */
 export const llvmRelease = (ctx: BuildContext): Step[] => {
   const compiled = compiledOf(ctx, "llvm-release");
@@ -255,8 +248,8 @@ export const llvmRelease = (ctx: BuildContext): Step[] => {
     return [];
   }
   const env = baseEnv(ctx, compiled);
-  const compile = runtimeFlags(flags.cflags).join(" ");
   const { build } = ctx;
+  const toolchainDir = join(ctx.prefix, TOOLCHAIN_DIR);
   const configure = [
     "cmake",
     "-S",
@@ -266,19 +259,15 @@ export const llvmRelease = (ctx: BuildContext): Step[] => {
     "-G",
     "Ninja",
     "-DCMAKE_BUILD_TYPE=Release",
-    ...CONFIGS.flatMap((config) =>
-      LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS_${config}=`),
-    ),
-    ...LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS=${compile}`),
-    ...LANGUAGES.map((language) => `-DCMAKE_${language}_COMPILER_WORKS=ON`),
-    ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=-fuse-ld=lld`),
-    `-DCMAKE_INSTALL_PREFIX=${join(ctx.prefix, TOOLCHAIN_DIR)}`,
+    ...flagOptions(runtimeFlags(flags.cflags).join(" ")),
+    `-DCMAKE_INSTALL_PREFIX=${toolchainDir}`,
     `-DCMAKE_C_COMPILER=${toolchain.cc}`,
     `-DCMAKE_CXX_COMPILER=${toolchain.cxx}`,
     `-DCMAKE_AR=${toolchain.ar}`,
     `-DCMAKE_RANLIB=${toolchain.ranlib}`,
     "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
     `-DLLVM_DEFAULT_TARGET_TRIPLE=${tripleOf(variant.platform)}`,
+    ...compilerRtPlace(tripleOf(variant.platform), toolchainDir, ctx.component.version),
     ...RUNTIME_OPTIONS,
   ];
   return [

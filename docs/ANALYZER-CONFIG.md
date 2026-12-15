@@ -64,9 +64,11 @@ A grant lives in a tool's configuration with its reason, and here.
 
   Everything else is checked in every layer, including the same paths in other layers and every
   toolchain file the list does not name. That covers the libc++, libc++abi and libunwind
-  archives, the C start objects the toolchain layer compiles itself, and libLTO. The marks and
-  the stack protector of the archives and start objects are also checked member by member by
-  `checkMarks` in `src/checks/llvm.ts`. The developer decided on 2026-12-10 that the check
+  archives, compiler-rt's builtins and C start objects, which the toolchain layer builds itself,
+  and libLTO. The marks of the archives, builtins and start objects, and the stack protector of
+  the C++ runtime's archives, are also checked member by member by `checkMarks` in
+  `src/checks/llvm.ts`; the release's own builtins carry no x64 control-flow marks, so every
+  program that linked one of them lost its own. The developer decided on 2026-12-10 that the check
   covers binaries that can ship in an application, and that the list names exact files.
   Revisit if the toolchain is ever built from source with the platform's flags.
 - The relocation check (`src/checks/compiled-paths.ts`) refuses every string of an executable or

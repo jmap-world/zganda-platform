@@ -6,10 +6,12 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { file, write } from "bun";
 import { installRelease, llvmRelease, runtimeFlags } from "../src/recipes/llvm-release";
 import { lstat, mkdir, mkdtemp, readlink, rm, symlink } from "node:fs/promises";
+import { RefusalError } from "../src/lib";
 import { contextOf } from "./recipe-support";
 import { join } from "node:path/posix";
 import { msvcRecord } from "../src/recipes/msvc";
 import process from "node:process";
+import { resourceDirOf } from "../src/recipes/llvm-runtimes";
 import { tmpdir } from "node:os";
 import { toolchainOf } from "../src/toolchain";
 import { variantById } from "../src/platform";
@@ -54,7 +56,7 @@ describe("the llvm-release recipe", () => {
     for (const arg of [
       "-S",
       "/work/alpha/project/llvm-project-23.1.5.src/runtimes",
-      "-DLLVM_ENABLE_RUNTIMES=libcxx;libcxxabi;libunwind",
+      "-DLLVM_ENABLE_RUNTIMES=compiler-rt;libcxx;libcxxabi;libunwind",
       "-DLIBCXX_HARDENING_MODE=fast",
       "-DLIBCXX_ENABLE_SHARED=OFF",
       "-DCMAKE_CXX_COMPILER_WORKS=ON",
@@ -91,6 +93,25 @@ describe("the llvm-release recipe", () => {
     const macos = variantById("macos-arm64-release-apple-m1");
     expect(llvmRelease(contextOf(macos, LLVM))).toEqual([]);
   });
+});
+
+test("builds compiler-rt's builtins alone, into clang's resource directory", () => {
+  const ctx = contextOf(variantById("linux-x64-release-x86-64-v2"), LLVM);
+  const [configure = []] = commandsOf(llvmRelease(ctx));
+  for (const arg of [
+    "-DCOMPILER_RT_BUILD_BUILTINS=ON",
+    "-DCOMPILER_RT_BUILD_SANITIZERS=OFF",
+    "-DCOMPILER_RT_BUILD_CRT=OFF",
+    "-DCOMPILER_RT_INSTALL_PATH=/deps/toolchain/lib/clang/23",
+    "-DCMAKE_C_COMPILER_TARGET=x86_64-unknown-linux-gnu",
+  ]) {
+    expect(configure).toContain(arg);
+  }
+});
+
+test("clang's resource directory is named by the major version", () => {
+  expect(resourceDirOf("23.1.5")).toBe("lib/clang/23");
+  expect(() => resourceDirOf("main")).toThrow(RefusalError);
 });
 
 test("toolchainOf names the programs in the prefix's toolchain directory", () => {

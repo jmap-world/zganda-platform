@@ -10,7 +10,7 @@ import {
   tripleOf,
 } from "../recipes/llvm-release";
 import { PLATFORMS, type PlatformId, type Variant } from "../platform";
-import { RefusalError, jsonText } from "../lib";
+import { RefusalError, jsonText, run } from "../lib";
 import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
 import { buildCrtObjects, replaceCrtObjects } from "../crt";
 import { dirname, join } from "node:path/posix";
@@ -29,8 +29,9 @@ import { write } from "bun";
  * and clang's resource directory are copied into the layer, and on Linux the llvm-project source
  * is unpacked for the C++ runtime the recipe builds. After it, on Linux:
  * compiler-rt's C start and end objects are built again with the platform's flags, and every
- * object of the runtime archives and of the start objects is checked for the control-flow marks
- * and the stack protector. Last, on every platform, `toolchain/toolchain.json` is written.
+ * object of the runtime archives, of the builtins and of the start objects is checked for the
+ * control-flow marks, and the C++ runtime's archives for the stack protector. Last, on every
+ * platform, `toolchain/toolchain.json` is written.
  */
 
 /** The GNU property features every hardened object carries on each Linux architecture. */
@@ -40,11 +41,11 @@ const MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
 };
 
 /**
- * The marks checked on the start objects. On arm64 they are compiled with
+ * The marks checked on the start objects and the builtins. On arm64 they are compiled with
  * `-mbranch-protection=standard` like everything else, but no program carries BTI and PAC while
  * glibc's own start files lack them, so only x64's are checked.
  */
-const START_MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
+const OBJECT_MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
   arm64: [],
   x64: MARKS.x64,
 };
@@ -74,10 +75,18 @@ const beforeLlvm = async (ctx: BuildContext): Promise<void> => {
   }
 };
 
+/** The builtins archive clang links into every program, as clang itself names it. */
+const builtinsOf = async (cc: string): Promise<string> => {
+  const printed = await run([cc, "--rtlib=compiler-rt", "-print-libgcc-file-name"]);
+  return printed.trim();
+};
+
 /**
  * Builds compiler-rt's start and end objects with the variant's flags into the resource
- * directory, then refuses the layer unless the runtime archives and those objects carry the
- * platform's marks and the archives call the stack protector.
+ * directory, then refuses the layer unless the runtime archives, the builtins and those objects
+ * carry the platform's marks and the C++ runtime's archives call the stack protector. The
+ * builtins are checked for the marks alone: most of them have no buffer for the stack protector
+ * to guard.
  */
 const hardenLinux = async (ctx: BuildContext, compiled: Compiled): Promise<void> => {
   const { flags, toolchain, variant } = compiled;
@@ -94,9 +103,9 @@ const hardenLinux = async (ctx: BuildContext, compiled: Compiled): Promise<void>
   await checkMarks(
     {
       archives: RUNTIME_ARCHIVES.map((name) => join(libDir, name)),
-      objects: starts,
+      objects: [...starts, await builtinsOf(toolchain.cc)],
     },
-    { archives: MARKS[arch], objects: START_MARKS[arch] },
+    { archives: MARKS[arch], objects: OBJECT_MARKS[arch] },
     toolchain,
   );
 };
