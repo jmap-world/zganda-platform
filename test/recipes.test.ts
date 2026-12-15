@@ -93,6 +93,15 @@ const CMAKE_CASES: readonly CmakeCase[] = [
     what: "passes the variant's flags",
   },
   {
+    wanted: (variant, flags): string[] => {
+      if (isWindows(variant)) {
+        return ["-DCMAKE_ASM_FLAGS_RELEASE="];
+      }
+      return [`-DCMAKE_ASM_FLAGS=${flags.cflags.join(" ")}`, "-DCMAKE_ASM_FLAGS_RELEASE="];
+    },
+    what: "assembles with the variant's C flags, which clang's assembler takes, off Windows",
+  },
+  {
     wanted: () => [
       `-DCMAKE_C_COMPILER=${TOOLCHAIN.cc}`,
       `-DCMAKE_CXX_COMPILER=${TOOLCHAIN.cxx}`,

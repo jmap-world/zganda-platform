@@ -25,6 +25,7 @@ const LINKS = ["EXE", "SHARED", "MODULE"] as const;
 const PER_CONFIG = [
   "C_FLAGS",
   "CXX_FLAGS",
+  "ASM_FLAGS",
   ...LINKS.map((link) => `${link}_LINKER_FLAGS`),
   "STATIC_LINKER_FLAGS",
 ];
@@ -58,6 +59,21 @@ const windowsDefinitions = ({ variant }: Compiled): string[] => {
 };
 
 /**
+ * The flags of a project's assembly sources (`.S`, preprocessed and assembled by clang), which
+ * CMake does not take from the C flags. Without them an object of assembly lacks what the
+ * variant's flags give the code around it: on x64 Linux the control-flow marks that
+ * `-fcf-protection` turns on through `<cet.h>`, without which no program linking the object
+ * carries them, and on macOS the deployment target. With MSVC the C flags are `cl`'s, which
+ * assembles nothing; MASM and armasm are languages of their own.
+ */
+const asmDefinitions = ({ flags, variant }: Compiled): string[] => {
+  if (isWindows(variant)) {
+    return [];
+  }
+  return [`-DCMAKE_ASM_FLAGS=${flags.cflags.join(" ")}`];
+};
+
+/**
  * The archiver is the toolchain's `llvm-ar`, so that the archives of ThinLTO bitcode get a symbol
  * index. Libraries go to `lib` on every system, as Meson's do. CMake's FindZLIB is told that zlib
  * is static: only then does it look for the names zlib gives a static library with MSVC
@@ -80,6 +96,7 @@ const definitions = (
     "-DZLIB_USE_STATIC_LIBS=ON",
     `-DCMAKE_C_FLAGS=${flags.cflags.join(" ")}`,
     `-DCMAKE_CXX_FLAGS=${flags.cxxflags.join(" ")}`,
+    ...asmDefinitions(compiled),
     ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=${ldflags}`),
     `-DCMAKE_C_COMPILER=${toolchain.cc}`,
     `-DCMAKE_CXX_COMPILER=${toolchain.cxx}`,
