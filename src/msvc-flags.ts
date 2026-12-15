@@ -57,3 +57,10 @@ export const MSVC_ARCH_LINK: Readonly<Record<Platform["arch"], readonly string[]
  * the shared one.
  */
 export const UCRT_FROM_SYSTEM = ["/NODEFAULTLIB:libucrt.lib", "/DEFAULTLIB:ucrt.lib"];
+
+/**
+ * `cl`'s path map, with backslashes only: `cl` maps a path back through it to reopen what it
+ * wrote, and MSVC 14.52's code generator, compiling with /GL, cannot open a path that holds a
+ * forward slash (C1083).
+ */
+export const pathMapOf = (root: string): string => `/pathmap:${root.replaceAll("/", "\\")}=.`;

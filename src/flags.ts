@@ -10,6 +10,7 @@ import {
   MSVC_PROJECT_DEFINES,
   MSVC_RUST_LINK_KIND,
   UCRT_FROM_SYSTEM,
+  pathMapOf,
 } from "./msvc-flags";
 import { RefusalError } from "./lib";
 
@@ -256,10 +257,7 @@ const windowsFlags = (input: Input): Flags => {
     "/MT",
     // `cl` ignores `/pathmap:` without it, with warning D9007.
     "/experimental:deterministic",
-    // With backslashes only: `cl` maps a path back through this directory to reopen what it
-    // wrote, and MSVC 14.52's code generator, compiling with /GL, cannot open a path that holds
-    // a forward slash (C1083).
-    `/pathmap:${ctx.buildRoot.replaceAll("/", "\\")}=.`,
+    pathMapOf(ctx.buildRoot),
     ...MSVC_PROJECT_DEFINES,
   ];
   const finalLink = [

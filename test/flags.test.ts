@@ -172,7 +172,7 @@ test("cl's path map names the build root with backslashes alone", () => {
     buildRoot: "D:/zp/work",
     epoch: EPOCH,
   });
-  expect(flags.cflags).toContain("/pathmap:D:\\zp\\work=.");
+  expect(flags.cflags).toContain(String.raw`/pathmap:D:\zp\work=.`);
   expect(flags.cflags.join(" ")).not.toContain("D:/zp");
 });
 
@@ -187,7 +187,7 @@ test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime",
     "/Brepro",
     "/MT",
     "/experimental:deterministic",
-    "/pathmap:\\work\\build=.",
+    String.raw`/pathmap:\work\build=.`,
     "/DWIN32",
     "/D_WINDOWS",
   ]);
