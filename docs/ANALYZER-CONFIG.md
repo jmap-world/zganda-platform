@@ -84,6 +84,15 @@ A grant lives in a tool's configuration with its reason, and here.
   other string, is refused. libintl's locale directory reaches every program that links
   libintl: a later layer that ships one adds its exact files to the entry. Granted by the
   developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix.
+- The relocation check searches the strings of every section but DWARF's and ELF's symbol table,
+  `.symtab` and `.strtab`. The symbol table is never loaded at run time, so a path in it cannot
+  reach a user's machine as behaviour. NASM names each object's source file there by the path it
+  was given, and libjpeg-turbo's CMake gives it absolute paths, so every program that links
+  libjpeg-turbo's x86-64 code holds them; no released NASM has a prefix map (`--debug-prefix-map`
+  is on its main branch only). Every build runs in the same fixed work directory, so the paths
+  left there keep the builds reproducible. The dynamic symbols, `.dynsym` and `.dynstr`, and
+  every other section are still searched; Mach-O's and PE's symbol tables are in no section, so
+  were never searched. Chosen by the developer on 2026-12-16.
 - The archive marks check (`src/checks/archive-marks.ts`) reads every ELF object of every archive
   a layer adds on x64 Linux, the toolchain layer apart, and refuses one without IBT and SHSTK: a
   program carries the marks only when every object it links does, and the binary check sees

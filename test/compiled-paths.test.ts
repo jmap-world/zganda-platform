@@ -44,10 +44,12 @@ const commandsFor = (source: string, object: string, program: string): string[][
  * A prefix holding the program, compiled with debug information from a source in the prefix, so
  * that on ELF and Mach-O the debug information names the prefix whatever the strings hold.
  */
-const programIn = async (body: string): Promise<string> => {
+const programIn = async (body: string, declarations = ""): Promise<string> => {
   const prefix = await mkdtemp(join(root, "prefix-"));
   const source = join(prefix, "demo.c");
-  await file(source).write(`#include <stdio.h>\nint main(void) {\n${body}\n  return 0;\n}\n`);
+  await file(source).write(
+    `#include <stdio.h>\n${declarations}\nint main(void) {\n${body}\n  return 0;\n}\n`,
+  );
   await mkdir(join(prefix, "bin"));
   const [compile = [], link = []] = commandsFor(
     source,
@@ -58,6 +60,18 @@ const programIn = async (body: string): Promise<string> => {
   await run(link, { cwd: prefix });
   return prefix;
 };
+
+test("the sections searched leave out ELF's symbol table, but not its dynamic symbols", () => {
+  const printed = [
+    "    Name: .dynstr (17)",
+    "    Name: .rodata (27)",
+    "    Name: .comment (40)",
+    "    Name: .symtab (49)",
+    "    Name: .strtab (57)",
+    "    Name: .strtab.extra (65)",
+  ].join("\n");
+  expect(sectionsToSearch(printed)).toEqual([".dynstr", ".rodata", ".comment", ".strtab.extra"]);
+});
 
 test("the sections searched leave out DWARF's, on ELF and on Mach-O", () => {
   const printed = [
@@ -89,6 +103,28 @@ test(
       readobj: READOBJ,
     });
     expect(found).toEqual([{ file: PROGRAM, needle: `${planted}/share/locale` }]);
+  },
+  COMPILE_TIMEOUT,
+);
+
+// MSVC has no inline assembly for x64 or arm64, and a PE program has no symbol table section.
+test.skipIf(WINDOWS)(
+  "a path in the symbol table passes, while a path in loaded data is refused",
+  async () => {
+    const planted = root.replaceAll("\\", "/");
+    const loaded = `${planted}/share/locale`;
+    const symbol = `${planted}/symbol-only`;
+    // A label of its own in the code section, which the linker keeps as a local symbol.
+    const prefix = await programIn(
+      `  puts("${loaded}");`,
+      `__asm__(".text\\n\\"${symbol}\\":\\n");`,
+    );
+    expect(await file(join(prefix, PROGRAM)).text()).toContain(symbol);
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: [planted],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([{ file: PROGRAM, needle: loaded }]);
   },
   COMPILE_TIMEOUT,
 );
