@@ -1,0 +1,14 @@
+diff --git a/src/meson.build b/src/meson.build
+index 0e49e9a..27933f5 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -1155,6 +1155,9 @@ else
+   relative_to = find_program('relative_to.py')
+   cmake_package_prefix_dir = run_command(relative_to, get_option('prefix'), get_option('prefix') / cmake_config_dir, check: true).stdout().strip()
+ endif
++# CMake reads a backslash in a quoted string as an escape, so a path relative_to() gives on
++# Windows must use forward slashes.
++cmake_package_prefix_dir = cmake_package_prefix_dir.replace('\\', '/')
+ 
+ # Make all the relevant paths relative to our prefix, so we can later append
+ # them onto ${PACKAGE_PREFIX_DIR} to get the correct paths.

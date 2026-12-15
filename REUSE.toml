@@ -56,6 +56,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 Jean-loup Gailly and Mark Adler"
 SPDX-License-Identifier = "Zlib"
 
+# A change to HarfBuzz's build files, under HarfBuzz's licence.
+[[annotations]]
+path = "patches/harfbuzz/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2010-2026 The HarfBuzz authors"
+SPDX-License-Identifier = "MIT-Modern-Variant"
+
 # An option of libxkbcommon's build files, under their licence.
 [[annotations]]
 path = "patches/libxkbcommon/**"

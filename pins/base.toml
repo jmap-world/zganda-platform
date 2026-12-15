@@ -233,6 +233,9 @@ options = [
   "-Dutilities=disabled",
   "-Dbenchmark=disabled",
 ]
+patches = [
+  { file = "patches/harfbuzz/0001-write-the-cmake-package-prefix-with-forward-slashes.patch", sha256 = "f2af2e998e8b7fb766ca1ddc84d84dc4e0d102307dd6de3ea87fc73399130aab" },
+]
 
 [[component]]
 name = "pcre2"
