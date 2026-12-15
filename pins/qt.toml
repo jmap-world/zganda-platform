@@ -36,6 +36,9 @@ options = [
   # Qt finds its prefix from where it runs, and embeds none: a static build otherwise compiles
   # the build machine's prefix into QtCore, where its tools and every program would look.
   "-DFEATURE_relocatable=ON",
+  # Qt's toolchain file names no compiler: it would name MSVC's directory on the build machine,
+  # and a consumer takes its compilers from the variant's flags.
+  "-DQT_EMBED_TOOLCHAIN_COMPILER=OFF",
   # Qt's own hardening flags: the variant's flags already carry what the platform takes, and
   # Qt's would add a second _FORTIFY_SOURCE, a stricter libc++ hardening mode in a debug build,
   # and Intel CET on Arm.
