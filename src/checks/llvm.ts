@@ -66,7 +66,7 @@ const propertyFeatures = (node: ReadNode): string[] =>
     .flatMap((entry) => entry.value.split(WORDS));
 
 /** An object of an archive, or a single object, and the GNU property features it carries. */
-interface Marked {
+export interface Marked {
   readonly member: string;
   readonly features: readonly string[];
 }
@@ -75,7 +75,7 @@ interface Marked {
  * The features of each object `llvm-readobj --notes` printed: for an archive, one `File:` line
  * per member, each followed by that member's notes.
  */
-const featuresByObject = (tree: ReadNode): Marked[] => {
+const featuresOf = (tree: ReadNode): Marked[] => {
   const { children } = tree;
   const files = children.flatMap((child, index) => {
     if (child.name !== "File") {
@@ -95,6 +95,13 @@ const featuresByObject = (tree: ReadNode): Marked[] => {
   }));
 };
 
+/**
+ * The features of each ELF object of an archive or object file, from what
+ * `llvm-readobj --notes` printed for it. A member of LLVM bitcode is not an object yet and is
+ * left out: its marks are given when it is compiled at link time.
+ */
+export const featuresByObject = (printed: string): Marked[] => featuresOf(parseReadobj(printed));
+
 /** What the marks check reads with. */
 export interface MarkTools {
   readonly readobj: string;
@@ -112,7 +119,7 @@ export const missingFromNotes = (
   wanted: readonly string[],
   file = "the file",
 ): string[] => {
-  const objects = featuresByObject(parseReadobj(printed));
+  const objects = featuresByObject(printed);
   if (objects.length === SAME) {
     return [`${file}: llvm-readobj read no object`];
   }

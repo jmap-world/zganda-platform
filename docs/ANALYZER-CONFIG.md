@@ -84,3 +84,12 @@ A grant lives in a tool's configuration with its reason, and here.
   other string, is refused. libintl's locale directory reaches every program that links
   libintl: a later layer that ships one adds its exact files to the entry. Granted by the
   developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix.
+- The archive marks check (`src/checks/archive-marks.ts`) reads every ELF object of every archive
+  a layer adds on x64 Linux, the toolchain layer apart, and refuses one without IBT and SHSTK: a
+  program carries the marks only when every object it links does, and the binary check sees
+  only the program. Members of LLVM bitcode are passed over, since they are compiled, with their
+  marks, at link time. `MARK_EXCEPTIONS` in `src/checks/mark-exceptions.ts` lets the NASM objects
+  of FFmpeg's `libavcodec.a`, `libavutil.a`, `libswresample.a` and `libswscale.a`, and of
+  `libdav1d.a`, in the media layer, lack IBT alone; SHSTK is still required of them, and an entry
+  whose archive lacks the feature no more is refused. Granted by the developer on 2026-12-15; the
+  reason and what would end it are in `docs/REGISTER.md`.
