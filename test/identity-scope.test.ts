@@ -26,7 +26,7 @@ import { runtimePackages } from "../src/runtime-packages";
 
 afterAll(removeRepos);
 
-const IDENTITY_COUNT = 102;
+const IDENTITY_COUNT = 107;
 const NONE = 0;
 const LAST = -1;
 const ONE = 1;

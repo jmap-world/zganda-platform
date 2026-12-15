@@ -21,14 +21,15 @@ afterAll(removeRepos);
 
 const V3 = "linux-x64-release-x86-64-v3";
 
-test("LAYERS holds the ten layers in build order, with their scope and direct edges", () => {
+test("LAYERS holds the eleven layers in build order, with their scope and direct edges", () => {
   expect(LAYERS.map((layer) => [layer.name, layer.scope, layer.below])).toEqual([
     ["toolchain", "platform", []],
     ["base", "variant", ["toolchain"]],
     ["icu", "variant", ["base"]],
     ["media", "variant", ["base"]],
-    ["qt-tools", "platform", ["toolchain", "base", "icu"]],
-    ["qt", "variant", ["icu", "media", "qt-tools"]],
+    ["qt-tools-base", "platform", ["toolchain", "base", "icu"]],
+    ["qt-tools-rest", "platform", ["qt-tools-base"]],
+    ["qt", "variant", ["icu", "media", "qt-tools-rest"]],
     ["qtpdf", "variant", ["qt"]],
     ["kde", "variant", ["qt"]],
     ["fonts", "all", []],
@@ -37,11 +38,12 @@ test("LAYERS holds the ten layers in build order, with their scope and direct ed
   expect(LAYERS.map((layer) => layer.name)).toEqual([...LAYER_NAMES]);
 });
 
-test("qt-tools is keyed by platform and gathered from the baseline release variant", async () => {
-  expect(layerKey(layerNamed("qt-tools"), variantById(V3))).toBe("linux-x64");
+test("the host's Qt is keyed by platform and gathered from the baseline release variant", async () => {
+  expect(layerKey(layerNamed("qt-tools-base"), variantById(V3))).toBe("linux-x64");
+  expect(layerKey(layerNamed("qt-tools-rest"), variantById(V3))).toBe("linux-x64");
   const [fromV3, fromBaseline] = await Promise.all([
-    inputsIn(BASE_WORLD, "qt-tools", V3),
-    inputsIn(BASE_WORLD, "qt-tools", "linux-x64-release-x86-64-v2"),
+    inputsIn(BASE_WORLD, "qt-tools-base", V3),
+    inputsIn(BASE_WORLD, "qt-tools-base", "linux-x64-release-x86-64-v2"),
   ]);
   expect(fromV3.environment["variant"]).toBe("linux-x64-release-x86-64-v2");
   expect(Object.keys(fromV3.below)).toContain("base@linux-x64-release-x86-64-v2");
@@ -59,7 +61,15 @@ test("a layer built per variant refuses to be keyed without one", () => {
 });
 
 test("closureOf gives every layer beneath, in build order", () => {
-  expect(closureOf("kde")).toEqual(["toolchain", "base", "icu", "media", "qt-tools", "qt"]);
+  expect(closureOf("kde")).toEqual([
+    "toolchain",
+    "base",
+    "icu",
+    "media",
+    "qt-tools-base",
+    "qt-tools-rest",
+    "qt",
+  ]);
   expect(closureOf("toolchain")).toEqual([]);
 });
 
@@ -73,7 +83,8 @@ test("a variant holds the fonts, and the dictionaries on Linux only", () => {
     "base@linux-x64-debug",
     "icu@linux-x64-debug",
     "media@linux-x64-debug",
-    "qt-tools@linux-x64",
+    "qt-tools-base@linux-x64",
+    "qt-tools-rest@linux-x64",
     "qt@linux-x64-debug",
     "qtpdf@linux-x64-debug",
     "kde@linux-x64-debug",
@@ -104,7 +115,7 @@ test("gatherInputs refuses identities below that are not the direct edges", asyn
     Object.assign(sources, { below }),
     variantById(V3),
   );
-  await expectRefusal(gathered, ["qt-tools@linux-x64"]);
+  await expectRefusal(gathered, ["qt-tools-rest@linux-x64"]);
 });
 
 test("gatherInputs refuses a variant for a layer of every platform", async () => {

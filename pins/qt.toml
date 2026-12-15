@@ -2,9 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # Qt's modules, each configured by its own top-level CMake project and installed into the prefix,
-# in the order below. qtbase, qtshadertools and qtdeclarative are built twice: in the `qt-tools`
-# layer, for the build machine, into `host/`, and in the `qt` layer for the variant, which finds
-# the tools through `QT_HOST_PATH`. The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
+# in the order below. qtbase, qtshadertools and qtdeclarative are built twice: for the build
+# machine, into `host/`, in the `qt-tools-base` layer (qtbase, qtshadertools) and the
+# `qt-tools-rest` layer (qtdeclarative, qttools), and in the `qt` layer for the variant, which
+# finds the tools through `QT_HOST_PATH`. The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
 #
 # Every module turns off its examples, tests, benchmarks and SBOM, and keeps CMake's per-build-type
 # flags as the variant sets them (empty), instead of Qt's own -O2 or -O3. A release build is
@@ -13,7 +14,7 @@
 
 [[component]]
 name = "qtbase"
-layer = ["qt-tools", "qt"]
+layer = ["qt-tools-base", "qt"]
 # renovate: datasource=github-tags depName=qt/qtbase extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
@@ -126,7 +127,7 @@ patches = [
 
 [[component]]
 name = "qtshadertools"
-layer = ["qt-tools", "qt"]
+layer = ["qt-tools-base", "qt"]
 # renovate: datasource=github-tags depName=qt/qtshadertools extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
@@ -148,7 +149,7 @@ omitted = ["examples", "tests"]
 
 [[component]]
 name = "qtdeclarative"
-layer = ["qt-tools", "qt"]
+layer = ["qt-tools-rest", "qt"]
 # renovate: datasource=github-tags depName=qt/qtdeclarative extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"
@@ -175,7 +176,7 @@ omitted = ["QML network access", "the QML debugging service", "examples", "tests
 # and lconvert.
 [[component]]
 name = "qttools"
-layer = "qt-tools"
+layer = "qt-tools-rest"
 # renovate: datasource=github-tags depName=qt/qttools extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640"

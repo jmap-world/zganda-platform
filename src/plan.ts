@@ -165,7 +165,8 @@ export const plan = (
     kde: of("kde"),
     media: of("media"),
     qt: of("qt"),
-    "qt-tools": of("qt-tools"),
+    "qt-tools-base": of("qt-tools-base"),
+    "qt-tools-rest": of("qt-tools-rest"),
     qtpdf: of("qtpdf"),
     toolchain: of("toolchain"),
   };

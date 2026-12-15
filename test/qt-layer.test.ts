@@ -5,7 +5,7 @@ import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path/posix";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { qtHook, qtToolsHook } from "../src/layers/qt";
+import { qtHook, qtToolsBaseHook, qtToolsRestHook } from "../src/layers/qt";
 import type { BuildContext } from "../src/recipes";
 import type { LayerHook } from "../src/layers/index";
 import type { LayerName } from "../src/pins";
@@ -151,9 +151,9 @@ describe("the qt layer", () => {
   });
 });
 
-describe("the qt-tools layer", () => {
+describe("the qt-tools-base layer", () => {
   test("the host's files find the host's Qt and the prefix where the layer is unpacked", async () => {
-    await build(qtToolsHook(), contextFor("qtbase", "qt-tools"), {
+    await build(qtToolsBaseHook(), contextFor("qtbase", "qt-tools-base"), {
       [`host/${EXTRA}`]: buildInternals(`${prefix}/host`, "/zp/work/qtbase/source"),
       "host/lib/QtCore.prl": `QMAKE_PRL_LIBS = -L"${prefix}/lib" -licuuc\n`,
       "host/lib/cmake/Qt6/qt.toolchain.cmake": `set(__qt_initial_c_compiler "${prefix}/toolchain/bin/clang")\n`,
@@ -173,9 +173,24 @@ describe("the qt-tools layer", () => {
     );
   });
 
+  test("qtbase's documentation and pkg-config files are not packed", async () => {
+    const hook = qtToolsBaseHook();
+    await build(hook, contextFor("qtbase", "qt-tools-base"), {
+      "host/bin/moc": "",
+      "host/doc/global/config.qdocconf": "",
+      "host/lib/pkgconfig/Qt6Core.pc": "",
+    });
+    await packed(hook);
+    expect(await exists("host/bin/moc")).toBe(true);
+    expect(await exists("host/doc/global/config.qdocconf")).toBe(false);
+    expect(await exists("host/lib/pkgconfig/Qt6Core.pc")).toBe(false);
+  });
+});
+
+describe("the qt-tools-rest layer", () => {
   test("lconvert is packed, and the Linguist program, documentation and pkg-config files are not", async () => {
-    const hook = qtToolsHook();
-    await build(hook, contextFor("qttools", "qt-tools"), {
+    const hook = qtToolsRestHook();
+    await build(hook, contextFor("qttools", "qt-tools-rest"), {
       "host/bin/lconvert": "",
       "host/bin/linguist": "",
       "host/bin/lrelease": "",
@@ -193,7 +208,7 @@ describe("the qt-tools layer", () => {
 
   test("qttools that installs no lconvert is refused", async () => {
     await expectRefusal(
-      build(qtToolsHook(), contextFor("qttools", "qt-tools"), { "host/bin/lrelease": "" }),
+      build(qtToolsRestHook(), contextFor("qttools", "qt-tools-rest"), { "host/bin/lrelease": "" }),
       ["qttools", "lconvert"],
     );
   });

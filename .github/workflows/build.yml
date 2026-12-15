@@ -169,7 +169,8 @@ jobs:
       base: ${{ steps.plan.outputs.base }}
       icu: ${{ steps.plan.outputs.icu }}
       media: ${{ steps.plan.outputs.media }}
-      qt-tools: ${{ steps.plan.outputs.qt-tools }}
+      qt-tools-base: ${{ steps.plan.outputs.qt-tools-base }}
+      qt-tools-rest: ${{ steps.plan.outputs.qt-tools-rest }}
       qt: ${{ steps.plan.outputs.qt }}
       qtpdf: ${{ steps.plan.outputs.qtpdf }}
       kde: ${{ steps.plan.outputs.kde }}
@@ -345,14 +346,35 @@ jobs:
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
 
-  qt-tools:
+  qt-tools-base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, toolchain, base, icu]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools != '[]' }}
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools-base != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.qt-tools) }}
+        include: ${{ fromJSON(needs.plan.outputs.qt-tools-base) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+
+  qt-tools-rest:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, toolchain, base, icu, qt-tools-base]
+    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools-rest != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qt-tools-rest) }}
     permissions:
       contents: read
     uses: ./.github/workflows/layer.yml
@@ -368,7 +390,7 @@ jobs:
 
   qt:
     name: ${{ matrix.layer }}@${{ matrix.key }}
-    needs: [plan, icu, media, qt-tools]
+    needs: [plan, icu, media, qt-tools-rest]
     if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt != '[]' }}
     strategy:
       fail-fast: false

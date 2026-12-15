@@ -87,18 +87,25 @@ const QT_RULES: PruneRules = {
   unshipped: ["bin/", "doc/", "libexec/"],
 };
 
-/** The rules of the host's Qt: the Linguist program is built with its tools but not needed. */
-const QT_TOOLS_RULES: PruneRules = {
+/** What no layer of the host's Qt ships: its documentation and its pkg-config files. */
+const HOST_UNSHIPPED: readonly string[] = [`${HOST}doc/`, `${HOST}lib/pkgconfig/`];
+
+/** The rules of the first layer of the host's Qt. */
+const QT_TOOLS_BASE_RULES: PruneRules = {
   buildOnly: [],
   kept: {},
-  layer: "qt-tools",
+  layer: "qt-tools-base",
   unpacked: {},
-  unshipped: [
-    `${HOST}bin/linguist`,
-    `${HOST}bin/Linguist.app/`,
-    `${HOST}doc/`,
-    `${HOST}lib/pkgconfig/`,
-  ],
+  unshipped: HOST_UNSHIPPED,
+};
+
+/** The rules of the second: the Linguist program is built with the tools but not needed. */
+const QT_TOOLS_REST_RULES: PruneRules = {
+  buildOnly: [],
+  kept: {},
+  layer: "qt-tools-rest",
+  unpacked: {},
+  unshipped: [`${HOST}bin/linguist`, `${HOST}bin/Linguist.app/`, ...HOST_UNSHIPPED],
 };
 
 /** The translation tools of qttools; ECM needs lconvert for KDE's Qt catalogues. */
@@ -153,5 +160,8 @@ const hookOf = (rules: PruneRules): LayerHook => {
 /** The hooks of one build of the `qt` layer. */
 export const qtHook = (): LayerHook => hookOf(QT_RULES);
 
-/** The hooks of one build of the `qt-tools` layer. */
-export const qtToolsHook = (): LayerHook => hookOf(QT_TOOLS_RULES);
+/** The hooks of one build of the `qt-tools-base` layer. */
+export const qtToolsBaseHook = (): LayerHook => hookOf(QT_TOOLS_BASE_RULES);
+
+/** The hooks of one build of the `qt-tools-rest` layer. */
+export const qtToolsRestHook = (): LayerHook => hookOf(QT_TOOLS_REST_RULES);

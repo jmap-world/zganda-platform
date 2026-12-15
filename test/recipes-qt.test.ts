@@ -49,7 +49,8 @@ const valueOf = (args: readonly string[], name: string): string => {
 };
 
 describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))("%s", (_id, variant) => {
-  const qtbase = moduleNamed("qtbase", ["qt-tools", "qt"]);
+  const qtbase = moduleNamed("qtbase", ["qt-tools-base", "qt"]);
+  const qtdeclarative = moduleNamed("qtdeclarative", ["qt-tools-rest", "qt"]);
 
   test("the qt layer installs into the prefix, finds only the prefix, and names the host tools", () => {
     const args = configureOf(contextIn("qt", qtbase, variant));
@@ -59,14 +60,20 @@ describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))("%s", (
     expect(args.slice(-options.length)).toEqual(options);
   });
 
-  test("the qt-tools layer installs under host/, finds its own Qt first, and names no host tools", () => {
-    const args = configureOf(contextIn("qt-tools", qtbase, variant));
-    expect(valueOf(args, "CMAKE_INSTALL_PREFIX")).toBe(HOST);
-    expect(valueOf(args, "CMAKE_PREFIX_PATH")).toBe(`${HOST};${PREFIX}`);
-    expect(args.some((arg) => isDefinitionOf(arg, "QT_HOST_PATH"))).toBe(false);
-    const options = optionsFor(qtbase, variant);
-    expect(args.slice(-options.length)).toEqual(options);
-  });
+  test.each([
+    ["qt-tools-base", qtbase],
+    ["qt-tools-rest", qtdeclarative],
+  ] as const)(
+    "the %s layer installs under host/, finds its own Qt first, and names no host tools",
+    (layer, module) => {
+      const args = configureOf(contextIn(layer, module, variant));
+      expect(valueOf(args, "CMAKE_INSTALL_PREFIX")).toBe(HOST);
+      expect(valueOf(args, "CMAKE_PREFIX_PATH")).toBe(`${HOST};${PREFIX}`);
+      expect(args.some((arg) => isDefinitionOf(arg, "QT_HOST_PATH"))).toBe(false);
+      const options = optionsFor(module, variant);
+      expect(args.slice(-options.length)).toEqual(options);
+    },
+  );
 
   test("a module is configured with the variant's static build, then built and installed", () => {
     const [, ...rest]: Step[] = qtRecipe()(contextIn("qt", qtbase, variant));
@@ -90,7 +97,9 @@ describe("refusals", () => {
   }
 
   test.each([
-    ["qt-tools", "qtsvg"],
+    ["qt-tools-base", "qtsvg"],
+    ["qt-tools-base", "qtdeclarative"],
+    ["qt-tools-rest", "qtbase"],
     ["qt", "qttools"],
     ["qt", "qtwebengine"],
   ] as const)("the %s layer refuses %s, which is not one of its modules", (layer, name) => {

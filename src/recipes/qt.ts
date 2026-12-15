@@ -25,10 +25,14 @@ export const QT_MODULES = [
 ] as const;
 
 /**
- * The modules of the host's Qt: what Qt's build tools and the translation tools are built from.
- * They run on the build machine, and only while building.
+ * The modules of the host's Qt, by layer: what Qt's build tools and the translation tools are
+ * built from. They run on the build machine, and only while building. The second layer finds
+ * the first's modules in `host/`, where both install.
  */
-export const QT_TOOLS_MODULES = ["qtbase", "qtshadertools", "qtdeclarative", "qttools"] as const;
+export const QT_TOOLS_MODULES = {
+  "qt-tools-base": ["qtbase", "qtshadertools"],
+  "qt-tools-rest": ["qtdeclarative", "qttools"],
+} as const;
 
 /** The directory of the prefix the host's Qt installs into, apart from the variant's Qt. */
 export const HOST_DIR = "host";
@@ -60,14 +64,14 @@ const refuseUnlisted = (ctx: BuildContext, modules: readonly string[]): void => 
 };
 
 /**
- * Builds one Qt module. In the `qt-tools` layer it installs into `<prefix>/host` and finds the
- * host's Qt there before the layers below; in the `qt` layer it installs into the prefix, which
+ * Builds one Qt module. In the layers of the host's Qt it installs into `<prefix>/host` and finds
+ * the host's Qt there before the layers below; in the `qt` layer it installs into the prefix, which
  * holds no other Qt, and runs the host's tools.
  */
 export const qt = (ctx: BuildContext): Step[] => {
   const host = `${ctx.prefix}/${HOST_DIR}`;
-  if (ctx.layer === "qt-tools") {
-    refuseUnlisted(ctx, QT_TOOLS_MODULES);
+  if (ctx.layer === "qt-tools-base" || ctx.layer === "qt-tools-rest") {
+    refuseUnlisted(ctx, QT_TOOLS_MODULES[ctx.layer]);
     return cmakeSteps(ctx, {
       install: host,
       optionsOf: (compiled) => optionsFor(ctx.component, compiled.variant),
@@ -85,6 +89,6 @@ export const qt = (ctx: BuildContext): Step[] => {
     });
   }
   throw new RefusalError(
-    `\`${ctx.component.name}\` is built with Qt's recipe, which serves the qt-tools and qt layers, not ${ctx.layer}`,
+    `\`${ctx.component.name}\` is built with Qt's recipe, which serves the qt-tools-base, qt-tools-rest and qt layers, not ${ctx.layer}`,
   );
 };

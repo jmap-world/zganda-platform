@@ -85,13 +85,14 @@ test("below holds every layer the build unpacks, keyed for the entry's variant, 
     "base@linux-x64-debug",
     "icu@linux-x64-debug",
     "media@linux-x64-debug",
-    "qt-tools@linux-x64",
+    "qt-tools-base@linux-x64",
+    "qt-tools-rest@linux-x64",
     "qt@linux-x64-debug",
   ]);
   for (const below of kde.below) {
     expect(below.identity).toBe(fakeIdentity(`${below.layer}@${below.key}`));
   }
-  const tools = entryOf(planned["qt-tools"], "linux-x64");
+  const tools = entryOf(planned["qt-tools-base"], "linux-x64");
   expect(tools.variant).toBe("linux-x64-release-x86-64-v2");
   expect(tools.below.map((below) => below.key)).toEqual([
     "linux-x64",
@@ -108,6 +109,18 @@ test("fonts and dictionaries run once, on Linux arm64, with nothing below and no
     expect(entries[NONE]).not.toHaveProperty("variant");
     expect(entries[NONE]).not.toHaveProperty("container");
   }
+});
+
+test("qt-tools-rest is built on qt-tools-base and what it is built on", () => {
+  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
+  const rest = entryOf(planned["qt-tools-rest"], "linux-x64");
+  expect(rest.variant).toBe("linux-x64-release-x86-64-v2");
+  expect(rest.below.map((below) => `${below.layer}@${below.key}`)).toEqual([
+    "toolchain@linux-x64",
+    "base@linux-x64-release-x86-64-v2",
+    "icu@linux-x64-release-x86-64-v2",
+    "qt-tools-base@linux-x64",
+  ]);
 });
 
 test("the entries of a blocked platform are absent", () => {
@@ -146,7 +159,16 @@ const pinOf = (layer: LayerName): { layers: LayerName[] } => ({ layers: [layer] 
 
 test("a layer with no pinned component is left out, and so is every layer built on it", () => {
   const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt"), pinOf("fonts")]);
-  expect(out).toEqual(["icu", "media", "qt-tools", "qt", "qtpdf", "kde", "dictionaries"]);
+  expect(out).toEqual([
+    "icu",
+    "media",
+    "qt-tools-base",
+    "qt-tools-rest",
+    "qt",
+    "qtpdf",
+    "kde",
+    "dictionaries",
+  ]);
 });
 
 test("toolchain and base stay in while they have pins, and nothing is left out when all do", () => {

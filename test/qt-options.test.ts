@@ -25,7 +25,7 @@ const PLATFORM_IDS: readonly PlatformId[] = [
 ];
 const cases = (variants: readonly Variant[]): (readonly [string, Variant])[] =>
   variants.map((variant) => [variant.id, variant] as const);
-const namesIn = (layer: "qt" | "qt-tools", platform: PlatformId): string[] =>
+const namesIn = (layer: "qt" | "qt-tools-base" | "qt-tools-rest", platform: PlatformId): string[] =>
   componentsOf(layer, platform, PINS).map((entry) => entry.name);
 
 /** The options of a Qt module for a variant, as its build is given them. */
@@ -190,10 +190,12 @@ describe("modules", () => {
     }
   });
 
-  test("the qt-tools layer builds the host's Qt and its translation tools, lconvert among them", () => {
-    expect(QT_TOOLS_MODULES).toEqual(["qtbase", "qtshadertools", "qtdeclarative", "qttools"]);
+  test("the host's Qt is built in two layers, the translation tools in the second", () => {
     for (const platform of PLATFORM_IDS) {
-      expect(namesIn("qt-tools", platform)).toEqual([...QT_TOOLS_MODULES]);
+      expect(namesIn("qt-tools-base", platform)).toEqual(["qtbase", "qtshadertools"]);
+      expect(namesIn("qt-tools-rest", platform)).toEqual(["qtdeclarative", "qttools"]);
+      expect(namesIn("qt-tools-base", platform)).toEqual([...QT_TOOLS_MODULES["qt-tools-base"]]);
+      expect(namesIn("qt-tools-rest", platform)).toEqual([...QT_TOOLS_MODULES["qt-tools-rest"]]);
     }
     for (const variant of VARIANTS) {
       expect(optionsOf("qttools", variant)).toContain("-DFEATURE_linguist=ON");

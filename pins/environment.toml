@@ -30,7 +30,7 @@ version = "3.0.11"
 sha256 = "d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4"
 url = "https://distfiles.ariadne.space/pkgconf/pkgconf-{version}.tar.xz"
 platforms = ["macos-arm64", "windows-x64", "windows-arm64"]
-jobs = ["base", "media", "qt-tools", "qt", "qtpdf", "kde"]
+jobs = ["base", "media", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde"]
 
 # The assembler of the x86 code in libjpeg-turbo, dav1d and FFmpeg, on Windows x64: the official
 # archive. Linux x64 takes apt's `nasm`.
@@ -113,25 +113,80 @@ jobs = ["media"]
 # Downloads, `.tar.xz` sources, packing and unpacking.
 [[apt]]
 name = "ca-certificates"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "curl"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "xz-utils"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "tar"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # The checkout, the list of files the identities hash (`git ls-files`) and the patches
 # (`git apply`).
 [[apt]]
 name = "git"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # LLVM's archives.
 [[apt]]
@@ -147,20 +202,53 @@ jobs = ["verify-llvm"]
 # and the kernel headers: every job compiles or links.
 [[apt]]
 name = "libc6-dev"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "libgcc-13-dev"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "linux-libc-dev"
-jobs = ["toolchain", "base", "icu", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "toolchain",
+  "base",
+  "icu",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # The patch sets.
 [[apt]]
 name = "patch"
-jobs = ["base", "qt-tools", "qt", "qtpdf", "kde"]
+jobs = ["base", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde"]
 
 # Autotools, ICU and FFmpeg builds.
 [[apt]]
@@ -170,7 +258,7 @@ jobs = ["base", "icu", "media"]
 # Package lookups, in builds and in the smoke program's CMake probe.
 [[apt]]
 name = "pkg-config"
-jobs = ["base", "media", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["base", "media", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 # x86 assembly of libjpeg-turbo, dav1d and FFmpeg.
 [[apt]]
@@ -201,34 +289,34 @@ jobs = ["base", "qt", "kde"]
 # Headers of the OpenSSL that Qt loads at run time; qtbase is built in both layers.
 [[apt]]
 name = "libssl-dev"
-jobs = ["qt-tools", "qt"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt"]
 
 # The system's shared GLib, which the speech-dispatcher client, qtbase and QtPdf link.
 [[apt]]
 name = "libglib2.0-dev"
-jobs = ["base", "qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["base", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 # The shared graphics libraries, which the static Qt6Gui names in its link interface.
 [[apt]]
 name = "libegl-dev"
-jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 [[apt]]
 name = "libgl-dev"
-jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 [[apt]]
 name = "libgles-dev"
-jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 # The shared Wayland libraries and `wayland-scanner`.
 [[apt]]
 name = "libwayland-dev"
-jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 [[apt]]
 name = "libwayland-bin"
-jobs = ["qt-tools", "qt", "qtpdf", "kde", "smoke"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
 
 # The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI.
 [[apt]]
