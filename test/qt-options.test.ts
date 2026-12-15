@@ -49,6 +49,19 @@ describe.each(cases(VARIANTS))("%s: the core modules", (_id, variant) => {
     ]);
   });
 
+  test("Qt's own hardening is off, since the variant's flags carry the platform's", () => {
+    expectAll(optionsOf("qtbase", variant), [
+      "-DFEATURE_glibc_fortify_source=OFF",
+      "-DFEATURE_trivial_auto_var_init_pattern=OFF",
+      "-DFEATURE_stack_protector=OFF",
+      "-DFEATURE_stack_clash_protection=OFF",
+      "-DFEATURE_libstdcpp_assertions=OFF",
+      "-DFEATURE_libcpp_hardening=OFF",
+      "-DFEATURE_relro_now_linker=OFF",
+      "-DFEATURE_intelcet=OFF",
+    ]);
+  });
+
   test("qtbase finds its prefix where it runs, not where it was built", () => {
     expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_relocatable=ON");
   });
@@ -166,6 +179,27 @@ describe("Windows", () => {
 
   test.each(cases(onWindows))("%s builds Qt without precompiled headers", (_id, variant) => {
     expect(optionsOf("qtbase", variant)).toContain("-DBUILD_WITH_PCH=OFF");
+  });
+});
+
+const releases = VARIANTS.filter((variant) => variant.kind === "release");
+const notReleases = VARIANTS.filter((variant) => variant.kind !== "release");
+
+describe("optimisation across modules", () => {
+  test.each(cases(releases))(
+    "%s builds Qt with ltcg and every module with interprocedural optimisation",
+    (_id, variant) => {
+      expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_ltcg=ON");
+      for (const name of QT_MODULES) {
+        expect(optionsOf(name, variant)).toContain(
+          "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON",
+        );
+      }
+    },
+  );
+
+  test.each(cases(notReleases))("%s builds Qt without ltcg", (_id, variant) => {
+    expect(optionsOf("qtbase", variant)).not.toContain("-DFEATURE_ltcg=ON");
   });
 });
 
