@@ -92,37 +92,40 @@ describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))("%s", (
 
 /** The value of the last `-D<name>=` definition, the one CMake keeps. */
 const lastValueOf = (args: readonly string[], name: string): string => {
-  const found = args.findLast((arg) => isDefinitionOf(arg, name));
-  if (typeof found !== "string") {
+  const found = args.findLast((arg) => isDefinitionOf(arg, name)) ?? "";
+  if (found === "") {
     throw new Error(`-D${name} is not given`);
   }
   return found.slice(`-D${name}=`.length);
 };
 
+/** The flags a variant's Qt is expected to keep: with MSVC, the path map in backslashes. */
+const expectedFlags = (given: readonly string[], variant: Variant): string[] =>
+  given.map((flag) => {
+    if (PLATFORMS[variant.platform].os === "windows" && flag.startsWith("/pathmap:")) {
+      return String.raw`/pathmap:\work=.`;
+    }
+    return flag;
+  });
+
 describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))(
   "%s: cl's path map",
   (_id, variant) => {
-    const windows = PLATFORMS[variant.platform].os === "windows";
     test.each(["qt-tools-base", "qt"] as const)(
       "a module of the %s layer is compiled with the variant's flags, the path map in backslashes with MSVC",
       (layer) => {
-        const qtbase = moduleNamed("qtbase", [layer]);
-        const args = configureOf(contextIn(layer, qtbase, variant));
-        const { flags } = contextIn(layer, qtbase, variant);
-        for (const [name, given] of [
-          ["CMAKE_C_FLAGS", flags?.cflags ?? []],
-          ["CMAKE_CXX_FLAGS", flags?.cxxflags ?? []],
-        ] as const) {
-          const kept = lastValueOf(args, name).split(" ");
-          expect(kept).toHaveLength(given.length);
-          const expected = given.map((flag) => {
-            if (windows && flag.startsWith("/pathmap:")) {
-              return String.raw`/pathmap:\work=.`;
-            }
-            return flag;
-          });
-          expect(kept).toEqual(expected);
+        const ctx = contextIn(layer, moduleNamed("qtbase", [layer]), variant);
+        const args = configureOf(ctx);
+        const { flags } = ctx;
+        if (!flags) {
+          throw new Error("the context has no flags");
         }
+        expect(lastValueOf(args, "CMAKE_C_FLAGS").split(" ")).toEqual(
+          expectedFlags(flags.cflags, variant),
+        );
+        expect(lastValueOf(args, "CMAKE_CXX_FLAGS").split(" ")).toEqual(
+          expectedFlags(flags.cxxflags, variant),
+        );
       },
     );
   },
