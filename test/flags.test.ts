@@ -167,6 +167,15 @@ test("a macOS variant compiles and links against the SDK it is given, and refuse
   ).toThrow("macOS SDK");
 });
 
+test("cl's path map names the build root with backslashes alone", () => {
+  const flags = flagsFor(variantById("windows-arm64-release-armv8.2-a"), TOOLCHAIN, {
+    buildRoot: "D:/zp/work",
+    epoch: EPOCH,
+  });
+  expect(flags.cflags).toContain("/pathmap:D:\\zp\\work=.");
+  expect(flags.cflags.join(" ")).not.toContain("D:/zp");
+});
+
 test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime", () => {
   const flags = flagsOf("windows-x64-release-x86-64-v3");
   expectAll(flags.cflags, [
@@ -178,7 +187,7 @@ test("windows-x64-release-x86-64-v3 uses MSVC's flags and the hybrid C runtime",
     "/Brepro",
     "/MT",
     "/experimental:deterministic",
-    `/pathmap:${BUILD_ROOT}=.`,
+    "/pathmap:\\work\\build=.",
     "/DWIN32",
     "/D_WINDOWS",
   ]);
