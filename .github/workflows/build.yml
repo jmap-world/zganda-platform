@@ -257,11 +257,12 @@ jobs:
 
   # Each layer is a job of its own, with one matrix entry per key, rather than one job building
   # a whole variant: no job may run for more than six hours, and Qt alone takes up to two. A
-  # layer's jobs start once every job of the layers directly below has finished; an empty
-  # matrix, where every key is blocked, skips the job without failing the run. One failed key
-  # therefore skips every later layer on every platform, not only on its own: a platform that
-  # cannot build a component for a while is listed in blocked.toml, which takes its keys out of
-  # the plan, so that the others still build.
+  # layer's jobs start once every job of the layers directly below has finished, whether it
+  # passed or failed; an empty matrix, where every key is blocked, skips the job without failing
+  # the run. A key whose layer below did not build refuses at once, for want of that layer's
+  # archive, so one failed key stops only the keys built on it and the other platforms go on. A
+  # platform that cannot build a component for a while is listed in blocked.toml, which takes its
+  # keys out of the plan.
   toolchain:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, verify-llvm]

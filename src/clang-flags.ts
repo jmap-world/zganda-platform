@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import type { Kind, Level, Platform } from "./platform";
+
+// The flags of clang and rustc that `flagsFor` builds a macOS or Linux variant's flags from.
+
+/**
+ * The oldest CPU a level runs on, and the CPU its code is scheduled for. The Armv8.2-A level adds
+ * RCpc, whose load-acquire instruction the acquire loads of C++ and Rust atomics compile to:
+ * every Armv8.2-A core of a Linux or Windows machine has it but a few, which `docs/CONSUMING.md`
+ * names. It is tuned for the Neoverse N1, the core of the Arm servers and boards it mostly runs
+ * on. macOS runs on the M1 and later and is tuned for the newest Apple core LLVM knows. Tuning
+ * changes no instruction a CPU must support.
+ */
+export const C_LEVEL: Readonly<Record<Level, readonly string[]>> = {
+  "apple-m1": ["-mcpu=apple-m1", "-mtune=apple-m5"],
+  "armv8-a": ["-march=armv8-a"],
+  "armv8.2-a": ["-march=armv8.2-a+rcpc", "-mtune=neoverse-n1"],
+  "x86-64-v2": ["-march=x86-64-v2"],
+  "x86-64-v3": ["-march=x86-64-v3"],
+};
+
+export const CONTROL_FLOW: Readonly<Record<Platform["arch"], string>> = {
+  arm64: "-mbranch-protection=standard",
+  x64: "-fcf-protection=full",
+};
+
+const THIN_LTO = "-flto=thin";
+const SANITIZE = "-fsanitize=address,undefined";
+const SANITIZERS = [SANITIZE, "-fno-omit-frame-pointer", "-O1", "-g"];
+const FORTIFY = "-D_FORTIFY_SOURCE=3";
+const FRAME_POINTERS = ["-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer"];
+
+/**
+ * Compile flags by kind on macOS and Linux.
+ * - Debug is for daily work: lightly optimised, with assertions, and with frame pointers in every
+ *   function, leaf functions too, so that a profiler can walk the stack without debug information.
+ * - ASan is for sanitizer test runs and fuzzing. The ASan variants leave out `_FORTIFY_SOURCE`:
+ *   fortified calls go to glibc's checked functions, which AddressSanitizer does not intercept.
+ *   Every library carries the coverage instrumentation a fuzzer learns from, which links without
+ *   libFuzzer: the sanitizer runtime defines its callbacks as weak functions that do nothing.
+ *   Without sibling-call optimisation every frame appears in a report. UBSan reports and goes on;
+ *   a fuzzer stops at the first report with `UBSAN_OPTIONS=halt_on_error=1`.
+ * - Release is for shipping. `NDEBUG` turns C's `assert` off, which nothing else does: the
+ *   builds add no flags of their own for a build type.
+ */
+export const UNIX_KIND: Readonly<Record<Kind, readonly string[]>> = {
+  asan: [
+    ...SANITIZERS,
+    "-fsanitize=fuzzer-no-link",
+    "-fno-optimize-sibling-calls",
+    "-DQT_FORCE_ASSERTS",
+  ],
+  debug: ["-Og", "-g", ...FRAME_POINTERS, "-DQT_FORCE_ASSERTS", FORTIFY],
+  release: ["-O2", THIN_LTO, "-DNDEBUG", FORTIFY, "-ffunction-sections", "-fdata-sections"],
+};
+
+export const UNIX_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
+  asan: SANITIZERS,
+  debug: [],
+  release: [THIN_LTO],
+};
+
+/**
+ * The checks of libc++ by kind. Release has the fast mode, the checks that cost almost nothing
+ * and stop out-of-bounds access. Debug adds the cheap checks of the extensive mode. ASan has the
+ * debug mode, whose checks may be slow and which prints the failed check before it stops, where
+ * the other modes only trap.
+ */
+export const LIBCXX_HARDENING: Readonly<Record<Kind, string>> = {
+  asan: "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG",
+  debug: "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
+  release: "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST",
+};
+
+/**
+ * In release, the C inside Rust crates and the platform's C are optimised together. Rust links
+ * with `-nodefaultlibs`, and clang adds the sanitizer runtimes only when `-fsanitize=` is on the
+ * link line, so the ASan variants pass it to the link; without it the instrumented libraries
+ * leave `__asan_*` and `__ubsan_*` undefined. Debug Rust keeps frame pointers, as debug C does.
+ */
+export const UNIX_RUST_KIND: Readonly<Record<Kind, readonly string[]>> = {
+  asan: [`-Clink-arg=${SANITIZE}`],
+  debug: ["-Cforce-frame-pointers=yes"],
+  release: ["-Clinker-plugin-lto"],
+};
+
+export const NO_KIND_FLAGS: Readonly<Record<Kind, readonly string[]>> = {
+  asan: [],
+  debug: [],
+  release: [],
+};

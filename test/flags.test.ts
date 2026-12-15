@@ -1,48 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Flags, type Toolchain, flagsFor } from "../src/flags";
+import {
+  BUILD_ROOT,
+  EPOCH,
+  NO_VARIANTS,
+  SDK,
+  TOOLCHAIN,
+  everyList,
+  expectAll,
+  expectNone,
+  flagsOf,
+} from "./flags-support";
 import { VARIANTS, variantById } from "../src/platform";
 import { expect, test } from "bun:test";
-
-const TOOLCHAIN: Toolchain = {
-  ar: "/opt/toolchain/bin/llvm-ar",
-  cc: "/opt/toolchain/bin/clang",
-  cxx: "/opt/toolchain/bin/clang++",
-  nm: "/opt/toolchain/bin/llvm-nm",
-  ranlib: "/opt/toolchain/bin/llvm-ranlib",
-  readobj: "/opt/toolchain/bin/llvm-readobj",
-  root: "/opt/toolchain",
-};
-const BUILD_ROOT = "/work/build";
-const SDK = "/Applications/Xcode.app/MacOSX.sdk";
-const EPOCH = 1_765_324_800;
-const NO_VARIANTS = 0;
-
-const flagsOf = (id: string): Flags =>
-  flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
-
-const expectAll = (list: readonly string[], wanted: readonly string[]): void => {
-  for (const flag of wanted) {
-    expect(list).toContain(flag);
-  }
-};
-
-const expectNone = (list: readonly string[], unwanted: readonly string[]): void => {
-  for (const flag of unwanted) {
-    expect(list).not.toContain(flag);
-  }
-};
-
-type Lists = Readonly<Record<"cflags" | "cxxflags" | "ldflags" | "rustflags", readonly string[]>>;
-
-/** Every list a compiler or linker reads, for checks that a flag appears nowhere. */
-const everyList = (flags: Lists): string[] => [
-  ...flags.cflags,
-  ...flags.cxxflags,
-  ...flags.ldflags,
-  ...flags.rustflags,
-];
+import { flagsFor } from "../src/flags";
 
 test("linux-x64-release-x86-64-v3 is optimised, hardened and links libc++ statically", () => {
   const flags = flagsOf("linux-x64-release-x86-64-v3");
@@ -112,11 +84,43 @@ test("linux-arm64-release-armv8-a uses branch protection, not x64's CET", () => 
 
 test("linux-arm64-release-armv8.2-a gives Rust the Armv8.2-A features by their stable names", () => {
   const flags = flagsOf("linux-arm64-release-armv8.2-a");
-  expectAll(flags.cflags, ["-march=armv8.2-a"]);
   expectAll(flags.rustflags, [
     "-Ctarget-cpu=generic",
-    "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb",
+    "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb,+rcpc",
   ]);
+});
+
+test("Linux armv8.2-a adds RCpc in C and Rust and tunes for Neoverse N1", () => {
+  const flags = flagsOf("linux-arm64-release-armv8.2-a");
+  expectAll(flags.cflags, ["-march=armv8.2-a+rcpc", "-mtune=neoverse-n1"]);
+  expect(flags.rustflags.some((flag) => /^-Ctarget-feature=.*\+rcpc\b/u.test(flag))).toBe(true);
+});
+
+test("Windows armv8.2-a adds RCpc to MSVC's architecture", () => {
+  const flags = flagsOf("windows-arm64-release-armv8.2-a");
+  expectAll(flags.cflags, ["/arch:armv8.2+rcpc"]);
+  expectNone(flags.cflags, ["/arch:armv8.2"]);
+});
+
+test("armv8-a names RCpc nowhere", () => {
+  for (const id of ["linux-arm64-release-armv8-a", "linux-arm64-debug", "linux-arm64-asan"]) {
+    const flags = flagsOf(id);
+    expect(everyList(flags).filter((flag) => flag.includes("rcpc"))).toEqual([]);
+    expectAll(flags.cflags, ["-march=armv8-a"]);
+  }
+});
+
+test("macOS keeps the M1 as its oldest CPU and tunes for the M5", () => {
+  for (const id of ["macos-arm64-release-apple-m1", "macos-arm64-debug"]) {
+    expectAll(flagsOf(id).cflags, ["-mcpu=apple-m1", "-mtune=apple-m5"]);
+  }
+});
+
+test("no Rust flag uses rustc's unstable CPU tuning", () => {
+  for (const variant of VARIANTS) {
+    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
+    expect(flags.rustflags.filter((flag) => flag.includes("tune-cpu"))).toEqual([]);
+  }
 });
 
 test("linux-arm64-debug is lightly optimised, asserts, and has no LTO", () => {
@@ -216,7 +220,7 @@ test("windows-x64-release-x86-64-v2 maps x86-64-v2 to MSVC's public /arch:SSE4.2
 
 test("windows-arm64-release-armv8.2-a has control-flow guard but no CET", () => {
   const flags = flagsOf("windows-arm64-release-armv8.2-a");
-  expectAll(flags.cflags, ["/arch:armv8.2", "/guard:cf", "/O2", "/GL", "/MT"]);
+  expectAll(flags.cflags, ["/arch:armv8.2+rcpc", "/guard:cf", "/O2", "/GL", "/MT"]);
   expectAll(flags.rustflags, ["-Ctarget-feature=+crt-static"]);
   expectNone(everyList(flags), ["/CETCOMPAT", "-Clink-arg=/CETCOMPAT"]);
 });

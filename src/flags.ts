@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import {
+  CONTROL_FLOW,
+  C_LEVEL,
+  LIBCXX_HARDENING,
+  NO_KIND_FLAGS,
+  UNIX_KIND,
+  UNIX_LINK_KIND,
+  UNIX_RUST_KIND,
+} from "./clang-flags";
 import { type Kind, type Level, PLATFORMS, type Platform, type Variant } from "./platform";
 import {
   MSVC_ARCH_LINK,
@@ -55,67 +64,30 @@ interface Input {
 
 const OLDEST_MACOS = "15.0";
 
-const C_LEVEL: Readonly<Record<Level, string>> = {
-  "apple-m1": "-mcpu=apple-m1",
-  "armv8-a": "-march=armv8-a",
-  "armv8.2-a": "-march=armv8.2-a",
-  "x86-64-v2": "-march=x86-64-v2",
-  "x86-64-v3": "-march=x86-64-v3",
-};
-
 /**
  * Rust's compiler takes CPU names, not architecture levels, and its `v8.2a` feature is unstable.
  * An Arm level is therefore the generic CPU plus the features Armv8.2-A makes mandatory that
- * rustc names stably.
+ * rustc names stably, and RCpc as in C. Its only option to tune for a CPU, `-Ztune-cpu`, is
+ * unstable, so Rust code is scheduled for the oldest CPU of the level.
  */
 const RUST_LEVEL: Readonly<Record<Level, readonly string[]>> = {
   "apple-m1": ["-Ctarget-cpu=apple-m1"],
   "armv8-a": ["-Ctarget-cpu=generic"],
-  "armv8.2-a": ["-Ctarget-cpu=generic", "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb"],
+  "armv8.2-a": [
+    "-Ctarget-cpu=generic",
+    "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb,+rcpc",
+  ],
   "x86-64-v2": ["-Ctarget-cpu=x86-64-v2"],
   "x86-64-v3": ["-Ctarget-cpu=x86-64-v3"],
-};
-
-const CONTROL_FLOW: Readonly<Record<Platform["arch"], string>> = {
-  arm64: "-mbranch-protection=standard",
-  x64: "-fcf-protection=full",
-};
-
-const THIN_LTO = "-flto=thin";
-const SANITIZERS = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-O1", "-g"];
-const FORTIFY = "-D_FORTIFY_SOURCE=3";
-
-/**
- * Compile flags by kind on macOS and Linux. The ASan variants leave out `_FORTIFY_SOURCE`:
- * fortified calls go to glibc's checked functions, which AddressSanitizer does not intercept.
- */
-const UNIX_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  asan: SANITIZERS,
-  debug: ["-Og", "-g", "-DQT_FORCE_ASSERTS", FORTIFY],
-  release: ["-O2", THIN_LTO, FORTIFY],
-};
-
-const UNIX_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  asan: SANITIZERS,
-  debug: [],
-  release: [THIN_LTO],
-};
-
-/**
- * In release, the C inside Rust crates and the platform's C are optimised together. Rust links
- * with `-nodefaultlibs`, and clang adds the sanitizer runtimes only when `-fsanitize=` is on the
- * link line, so the ASan variants pass it to the link; without it the instrumented libraries
- * leave `__asan_*` and `__ubsan_*` undefined.
- */
-const UNIX_RUST_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  asan: ["-Clink-arg=-fsanitize=address,undefined"],
-  debug: [],
-  release: ["-Clinker-plugin-lto"],
 };
 
 /** What one of macOS and Linux adds to the flags every variant of both has. */
 interface UnixSystem {
   readonly compile: readonly string[];
+  /** The compile flags the system adds for each kind. */
+  readonly compileKind: Readonly<Record<Kind, readonly string[]>>;
+  /** The link flags the system adds for each kind. */
+  readonly linkKind: Readonly<Record<Kind, readonly string[]>>;
   readonly cxx: readonly string[];
   readonly link: (tc: Toolchain) => readonly string[];
   readonly rustLink: (tc: Toolchain) => readonly string[];
@@ -133,13 +105,16 @@ const MACOS_DEPLOYMENT = `-mmacosx-version-min=${OLDEST_MACOS}`;
 /**
  * Clang ignores `-fstack-clash-protection` on Mach-O, so macOS goes without it. The system's
  * libc++ is found without `-stdlib`. With `ZERO_AR_DATE`, Apple's ld64 and libtool write no
- * timestamps.
+ * timestamps. For Darwin, clang already describes every type in debug information and takes
+ * math functions as not setting `errno`.
  */
 const MACOS: UnixSystem = {
   compile: [MACOS_DEPLOYMENT],
+  compileKind: NO_KIND_FLAGS,
   cxx: [],
   env: { MACOSX_DEPLOYMENT_TARGET: OLDEST_MACOS, ZERO_AR_DATE: "1" },
   link: (tc) => [MACOS_DEPLOYMENT, ltoLibrary(tc)],
+  linkKind: NO_KIND_FLAGS,
   rustLink: (tc) => [`-Clink-arg=${ltoLibrary(tc)}`],
 };
 
@@ -157,12 +132,29 @@ const LINUX_LINK = [...ELF_HARDENING, ...STATIC_LIBCXX, ...STATIC_RUNTIME, ...ST
 /**
  * Rust links with `-nodefaultlibs`, so the driver adds no C++ library, and the Rust link names
  * the libc++ archives itself. An empty `CXXSTDLIB` stops the cc crate from adding `-lstdc++`.
+ *
+ * Debug information in a debug variant is compressed with zstd, which lld, gdb and lldb read,
+ * and describes every type a file uses, as on macOS: clang otherwise leaves out the types
+ * another file describes, such as those of libc++, which the toolchain builds without debug
+ * information. Release math functions do not set `errno`, so that clang can inline them. The
+ * release link folds functions whose code is the same and whose address nothing compares, stores
+ * relative relocations packed, and merges strings that end another.
  */
 const LINUX: UnixSystem = {
   compile: ["-fstack-clash-protection"],
+  compileKind: {
+    asan: [],
+    debug: ["-gz=zstd", "-fstandalone-debug"],
+    release: ["-fno-math-errno"],
+  },
   cxx: ["-stdlib=libc++"],
   env: { CXXSTDLIB: "" },
   link: () => LINUX_LINK,
+  linkKind: {
+    asan: [],
+    debug: [],
+    release: ["-Wl,--icf=safe", "-Wl,-z,pack-relative-relocs", "-Wl,-O2"],
+  },
   rustLink: () => [
     "-Clink-arg=-fuse-ld=lld",
     "-Clink-arg=-stdlib=libc++",
@@ -215,20 +207,26 @@ const unixFlags = (input: Input, system: UnixSystem): Flags => {
   const { variant, platform, tc, ctx } = input;
   const sdk = sdkFlags(input);
   const cflags = [
-    C_LEVEL[variant.level],
+    ...C_LEVEL[variant.level],
     ...UNIX_KIND[variant.kind],
     "-fstack-protector-strong",
     CONTROL_FLOW[platform.arch],
     "-fPIE",
     `-ffile-prefix-map=${ctx.buildRoot}=.`,
     ...system.compile,
+    ...system.compileKind[variant.kind],
     ...sdk.options,
   ];
   return {
     cflags,
-    cxxflags: [...cflags, "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST", ...system.cxx],
+    cxxflags: [...cflags, LIBCXX_HARDENING[variant.kind], ...system.cxx],
     env: Object.assign(toolEnv(input), system.env, sdk.env),
-    ldflags: [...system.link(tc), ...sdk.options, ...UNIX_LINK_KIND[variant.kind]],
+    ldflags: [
+      ...system.link(tc),
+      ...sdk.options,
+      ...UNIX_LINK_KIND[variant.kind],
+      ...system.linkKind[variant.kind],
+    ],
     rustflags: [
       ...RUST_LEVEL[variant.level],
       ...UNIX_RUST_KIND[variant.kind],

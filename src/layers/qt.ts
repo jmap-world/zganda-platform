@@ -112,19 +112,43 @@ const QT_TOOLS_REST_RULES: PruneRules = {
   unshipped: [`${HOST}bin/linguist`, `${HOST}bin/Linguist.app/`, ...HOST_UNSHIPPED],
 };
 
-/** The translation tools of qttools; ECM needs lconvert for KDE's Qt catalogues. */
-const TRANSLATION_TOOLS: readonly string[] = ["lconvert", "lrelease", "lupdate"];
+/**
+ * The programs a module of the `qt-tools-rest` layer must install, by where Qt puts them: the
+ * translation tools of qttools, since ECM needs lconvert for KDE's Qt catalogues, and the QML
+ * compilers of qtdeclarative, with which an application compiles its QML ahead of time:
+ * qmlcachegen, which writes C++ for the bindings and functions it can type, and qmltc, which
+ * writes a C++ class for a QML type.
+ */
+const HOST_TOOLS: Readonly<Record<string, Readonly<Record<"bin" | "libexec", readonly string[]>>>> =
+  {
+    qtdeclarative: { bin: [], libexec: ["qmlcachegen", "qmltc"] },
+    qttools: { bin: ["lconvert", "lrelease", "lupdate"], libexec: [] },
+  };
 
-/** Refuses a qttools build that installed one of the translation tools not. */
-const checkTranslationTools = async (ctx: BuildContext): Promise<void> => {
-  if (ctx.component.name !== "qttools") {
-    return;
+/**
+ * The paths of the programs a module must install, in the host's Qt. On Windows Qt puts its helper
+ * programs in `bin` too, and every program has the `.exe` suffix.
+ */
+const hostToolPaths = (ctx: BuildContext): string[] => {
+  const tools = HOST_TOOLS[ctx.component.name];
+  if (!tools) {
+    return [];
   }
   let suffix = "";
+  let libexec = "libexec";
   if (ctx.variant && PLATFORMS[ctx.variant.platform].os === "windows") {
     suffix = ".exe";
+    libexec = "bin";
   }
-  const paths = TRANSLATION_TOOLS.map((name) => `${HOST}bin/${name}${suffix}`);
+  return [
+    ...tools.bin.map((name) => `${HOST}bin/${name}${suffix}`),
+    ...tools.libexec.map((name) => `${HOST}${libexec}/${name}${suffix}`),
+  ];
+};
+
+/** Refuses a module of the `qt-tools-rest` layer that did not install one of its programs. */
+const checkHostTools = async (ctx: BuildContext): Promise<void> => {
+  const paths = hostToolPaths(ctx);
   const found = await Promise.all(
     paths.map(async (path) => {
       const exists = await file(join(ctx.prefix, path)).exists();
@@ -133,7 +157,7 @@ const checkTranslationTools = async (ctx: BuildContext): Promise<void> => {
   );
   const missing = paths.filter((_path, index) => found[index] !== true);
   if (missing.length > NONE) {
-    throw new RefusalError(`qttools installed none of ${missing.join(", ")}`);
+    throw new RefusalError(`${ctx.component.name} did not install ${missing.join(", ")}`);
   }
 };
 
@@ -144,7 +168,9 @@ const hookOf = (rules: PruneRules): LayerHook => {
   return {
     afterComponent: async (ctx): Promise<void> => {
       await tracker.afterComponent(ctx);
-      await checkTranslationTools(ctx);
+      if (rules.layer === "qt-tools-rest") {
+        await checkHostTools(ctx);
+      }
       const now = await filesIn(ctx.prefix);
       await relocateQtFiles(
         ctx.prefix,

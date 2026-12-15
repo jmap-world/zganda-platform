@@ -7,10 +7,11 @@ import type { Kind, Level, Platform } from "./platform";
 
 /**
  * MSVC names x64 levels by their instruction set extension; `/arch:SSE4.2` enables SSE4.2, the
- * extension that x86-64-v2 adds to the SSE2 default.
+ * extension that x86-64-v2 adds to the SSE2 default. `/arch:armv8.2` turns RCpc on only when it
+ * is named, as in clang's flags of the same level.
  */
 export const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
-  "armv8.2-a": "/arch:armv8.2",
+  "armv8.2-a": "/arch:armv8.2+rcpc",
   "x86-64-v2": "/arch:SSE4.2",
   "x86-64-v3": "/arch:AVX2",
 };
@@ -25,15 +26,26 @@ export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
  * Debug information goes into each object (`/Z7`), so that a static library carries it. With
  * `/Zi` an object names a PDB that the prefix does not ship, and objects built in different
  * directories name the same relative `vc140.pdb`, which link.exe then reads as corrupt.
+ *
+ * Release turns C's `assert` off with `NDEBUG`, which nothing else does: the builds add no flags
+ * of their own for a build type. It puts each function (`/Gy`) and each global (`/Gw`) in a
+ * section of its own, which the link removes when nothing uses it and folds when it equals
+ * another.
  */
 export const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
   debug: ["/O1", "/Z7", "/DQT_FORCE_ASSERTS"],
-  release: ["/O2", "/GL"],
+  release: ["/O2", "/GL", "/DNDEBUG", "/Gy", "/Gw"],
 };
+
+/**
+ * The linker removes unused sections and folds equal ones by default, but not when `/DEBUG` is
+ * given, as rustc does whenever it emits debug information; release names both.
+ */
+const OPTIMISE_LINK = "/OPT:REF,ICF";
 
 export const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
   debug: ["/DEBUG"],
-  release: ["/LTCG"],
+  release: ["/LTCG", OPTIMISE_LINK],
 };
 
 /**
@@ -42,7 +54,7 @@ export const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly str
  */
 export const MSVC_RUST_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
   debug: [],
-  release: ["/LTCG"],
+  release: ["/LTCG", OPTIMISE_LINK],
 };
 
 /** CET shadow stacks exist on x64 only. */

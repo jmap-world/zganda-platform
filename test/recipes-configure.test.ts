@@ -9,6 +9,7 @@ import { LIBRARIAN } from "../src/recipes/common";
 import { MSYS2_BASH } from "../src/recipes/autotools";
 
 const FIRST = 0;
+const NONE = 0;
 const COMMAND_WORDS = 2;
 
 const WINDOWS = VARIANTS.filter((variant) => PLATFORMS[variant.platform].os === "windows");
@@ -65,5 +66,17 @@ test.each(UNIX.map((variant) => [variant.id, variant] as const))(
     ]) {
       expect(configure.cmd).toContain(arg);
     }
+  },
+);
+
+test.each(VARIANTS.map((variant) => [variant.id, variant] as const))(
+  "the configure recipe tells configure of %s about ThinLTO exactly when the variant's flags use it",
+  (_id, variant) => {
+    const [configure = { cmd: [] }] = stepsOf(variant);
+    const thin = flagsOf(variant).cflags.includes("-flto=thin");
+    expect(thin).toBe(variant.kind === "release" && PLATFORMS[variant.platform].os !== "windows");
+    const lto = configure.cmd.filter((arg) => arg.startsWith("--enable-lto"));
+    expect(lto.length > NONE).toBe(thin);
+    expect(lto.filter((arg) => arg !== "--enable-lto=thin")).toEqual([]);
   },
 );

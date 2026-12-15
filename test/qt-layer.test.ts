@@ -36,9 +36,18 @@ afterEach(async () => {
   await rm(root, { force: true, recursive: true });
 });
 
-const contextFor = (name: string, layer: LayerName): BuildContext => {
+const windowsVariant = (): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "windows");
+  if (!found) {
+    throw new Error("VARIANTS has no Windows variant");
+  }
+  return found;
+};
+const WINDOWS = windowsVariant();
+
+const contextFor = (name: string, layer: LayerName, variant: Variant = LINUX): BuildContext => {
   const component = Object.assign(globalThis.structuredClone(QT), { layers: [layer], name });
-  return Object.assign(contextOf(LINUX, component), { layer, prefix });
+  return Object.assign(contextOf(variant, component), { layer, prefix });
 };
 
 /** Runs a module through the hooks, with `install` holding each file its install writes. */
@@ -211,5 +220,51 @@ describe("the qt-tools-rest layer", () => {
       build(qtToolsRestHook(), contextFor("qttools", "qt-tools-rest"), { "host/bin/lrelease": "" }),
       ["qttools", "lconvert"],
     );
+  });
+});
+
+describe("the qt-tools-rest layer's QML compilers", () => {
+  test("the QML compilers of qtdeclarative are packed", async () => {
+    const hook = qtToolsRestHook();
+    await build(hook, contextFor("qtdeclarative", "qt-tools-rest"), {
+      "host/libexec/qmlcachegen": "",
+      "host/libexec/qmltc": "",
+    });
+    await packed(hook);
+    expect(await exists("host/libexec/qmlcachegen")).toBe(true);
+    expect(await exists("host/libexec/qmltc")).toBe(true);
+  });
+
+  test("qtdeclarative that installs no qmltc is refused", async () => {
+    await expectRefusal(
+      build(qtToolsRestHook(), contextFor("qtdeclarative", "qt-tools-rest"), {
+        "host/libexec/qmlcachegen": "",
+      }),
+      ["qtdeclarative", "qmltc"],
+    );
+  });
+
+  test("on Windows the QML compilers are found where Qt puts helper programs there", async () => {
+    await build(qtToolsRestHook(), contextFor("qtdeclarative", "qt-tools-rest", WINDOWS), {
+      "host/bin/qmlcachegen.exe": "",
+      "host/bin/qmltc.exe": "",
+    });
+    expect(await exists("host/bin/qmltc.exe")).toBe(true);
+  });
+
+  test("on Windows qtdeclarative that installs no qmlcachegen is refused", async () => {
+    await expectRefusal(
+      build(qtToolsRestHook(), contextFor("qtdeclarative", "qt-tools-rest", WINDOWS), {
+        "host/bin/qmltc.exe": "",
+      }),
+      ["qtdeclarative", "qmlcachegen"],
+    );
+  });
+
+  test("the variant's qtdeclarative, which builds no tools, is not asked for them", async () => {
+    await build(qtHook("qt-declarative"), contextFor("qtdeclarative", "qt-declarative"), {
+      "lib/libQt6Qml.a": "",
+    });
+    expect(await exists("lib/libQt6Qml.a")).toBe(true);
   });
 });

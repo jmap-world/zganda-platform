@@ -177,6 +177,23 @@ are the platform's own, under its GPL-3.0-only. Approved 2026-12-10.
 | Noto Color Emoji | `v2026-09-24-unicode18_0` | <https://github.com/googlefonts/noto-emoji> | OFL-1.1 | fonts | As above, for emoji | all | Approved 2026-12-10 |
 | LibreOffice's Hunspell dictionaries | `libreoffice-26.8.2.2` (26.8.3.1 is a release candidate) | <https://git.libreoffice.org/dictionaries> | Each dictionary's own (MPL, LGPL, GPL, BSD and others), recorded per dictionary | dictionaries | Sonnet's Hunspell back end on Linux (§5.4) | Linux | Approved 2026-12-10 |
 
+## Processors the variants need
+
+The `armv8.2-a` variants of Linux arm64 and Windows arm64 need RCpc (`FEAT_LRCPC`) beyond the
+Armv8.2-A level itself. Every Armv8.2-A processor of a Linux or Windows machine has it except
+these, which run the `armv8-a` variant on Linux and are not Windows 11 processors:
+
+| Processor | Core | Seen in |
+| --- | --- | --- |
+| NVIDIA Jetson Xavier | Carmel | Embedded Linux boards |
+| HiSilicon Kunpeng 920 | TSV110 | Arm servers |
+| Samsung Exynos M4 | Exynos M4 (Exynos 9820) | Phones |
+| Fujitsu A64FX | A64FX | Supercomputers |
+
+The source is LLVM 23's processor definitions (`AArch64Processors.td`), which give none of these
+`FeatureRCPC`. Decided 2026-12-15. [`CONSUMING.md`](CONSUMING.md) says what the variants' flags
+are.
+
 ## Shared system libraries
 
 These stay shared, as spec §5.3 allows. On Linux their development files come from apt in the

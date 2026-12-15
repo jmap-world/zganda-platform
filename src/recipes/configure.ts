@@ -79,6 +79,17 @@ const libraryDir = ({ variant }: Compiled, prefix: string): string => {
   return `-L${prefix}/lib`;
 };
 
+/**
+ * The option that tells configure the variant's flags use link-time optimisation, as
+ * `--enable-lto=thin` for `-flto=thin`. The flags already carry it; configure needs to know so
+ * that FFmpeg's inline assembly stops naming C symbols directly, which link-time optimisation may
+ * rename or remove.
+ */
+const ltoOption = ({ flags }: Compiled): string[] =>
+  flags.cflags
+    .filter((flag) => flag.startsWith("-flto"))
+    .map((flag) => flag.replace(/^-f/u, "--enable-"));
+
 /** A command run directly on macOS and Linux, and through MSYS2's shell on Windows. */
 const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
   if (!isWindows(compiled.variant)) {
@@ -114,6 +125,7 @@ export const configure = (ctx: BuildContext): Step[] => {
         `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
         `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
         `--extra-ldflags=${[libraryDir(compiled, prefix), ...flags.ldflags].join(" ")}`,
+        ...ltoOption(compiled),
         ...optionsFor(ctx.component, variant),
       ]),
       { log: `${source}/ffbuild/config.log` },

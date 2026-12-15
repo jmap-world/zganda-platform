@@ -245,3 +245,24 @@ describe("modules", () => {
     }
   });
 });
+
+describe("QML", () => {
+  test("no Qt option turns the QML JIT off, so it stays on wherever Qt supports it", () => {
+    for (const variant of VARIANTS) {
+      for (const entry of PINS.filter((component) => component.build === "qt")) {
+        for (const option of optionsFor(entry, variant)) {
+          expect(option.toLowerCase()).not.toMatch(/qml_jit=(?:off|no|false|0)\b/u);
+        }
+      }
+    }
+  });
+
+  test("the host's Qt keeps the features that qmlcachegen and qmltc are built with", () => {
+    for (const variant of VARIANTS) {
+      const options = [...optionsOf("qtbase", variant), ...optionsOf("qtdeclarative", variant)];
+      for (const needed of ["commandlineparser", "xmlstreamwriter"]) {
+        expect(options).not.toContain(`-DFEATURE_${needed}=OFF`);
+      }
+    }
+  });
+});
