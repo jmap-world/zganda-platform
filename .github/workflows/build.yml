@@ -3,7 +3,9 @@
 
 # Builds every layer for every key. The probe jobs read what the runners provide that the
 # identities depend on and is not pinned; the plan computes every identity from it and lists the
-# jobs; then each layer is built, after the layers below it, by layer.yml.
+# jobs; then each layer is built, after the layers below it, by layer.yml. A layer's jobs run
+# whatever became of other platforms' jobs: each leg finds the layers below it among the run's
+# artifacts, and refuses at once, naming them, when one is missing.
 name: build
 
 on:
@@ -286,7 +288,7 @@ jobs:
   base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, toolchain]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.base != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.base != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -307,7 +309,7 @@ jobs:
   icu:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, base]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.icu != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.icu != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -328,7 +330,7 @@ jobs:
   media:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, base]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.media != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.media != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -349,7 +351,7 @@ jobs:
   qt-tools-base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, toolchain, base, icu]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools-base != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt-tools-base != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -370,7 +372,7 @@ jobs:
   qt-tools-rest:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, toolchain, base, icu, qt-tools-base]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt-tools-rest != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt-tools-rest != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -391,7 +393,7 @@ jobs:
   qt:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, icu, media, qt-tools-rest]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qt != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -412,7 +414,7 @@ jobs:
   qtpdf:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, qt]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.qtpdf != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qtpdf != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -433,7 +435,7 @@ jobs:
   kde:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan, qt]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.kde != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kde != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -454,7 +456,7 @@ jobs:
   fonts:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.fonts != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.fonts != '[]' }}
     strategy:
       fail-fast: false
       matrix:
@@ -475,7 +477,7 @@ jobs:
   dictionaries:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan]
-    if: ${{ !cancelled() && !failure() && needs.plan.outputs.dictionaries != '[]' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.dictionaries != '[]' }}
     strategy:
       fail-fast: false
       matrix:
