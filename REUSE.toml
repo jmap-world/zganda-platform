@@ -56,6 +56,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 Jean-loup Gailly and Mark Adler"
 SPDX-License-Identifier = "Zlib"
 
+# An option of libxkbcommon's build files, under their licence.
+[[annotations]]
+path = "patches/libxkbcommon/**"
+precedence = "override"
+SPDX-FileCopyrightText = "The xkbcommon authors"
+SPDX-License-Identifier = "MIT"
+
 # zstd's static library named plainly with MSVC, under zstd's licence.
 [[annotations]]
 path = "patches/zstd/**"

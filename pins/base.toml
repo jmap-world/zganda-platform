@@ -331,8 +331,12 @@ options = [
   "-Denable-docs=false",
   "-Denable-bash-completion=false",
   "-Dxkb-config-root=/usr/share/X11/xkb",
+  "-Dxkb-legacy-root=/usr/share/X11/xkb",
   "-Dxkb-config-extra-path=/etc/xkb",
   "-Dx-locale-root=/usr/share/X11/locale",
+]
+patches = [
+  { file = "patches/libxkbcommon/0001-let-the-legacy-xkb-root-be-set.patch", sha256 = "7a7972e0e64b227e3670a06794db32d4f9ef5743069f57388a85645eb2059dde" },
 ]
 platforms = ["linux-x64", "linux-arm64"]
 
