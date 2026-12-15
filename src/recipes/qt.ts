@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BuildContext, type Compiled, type Step, isWindows } from "./common";
+import type { BuildContext, Step } from "./common";
 import { type Component, optionsFor } from "../pins";
 import { RefusalError } from "../lib";
 import type { Variant } from "../platform";
@@ -63,34 +63,6 @@ const refuseUnlisted = (ctx: BuildContext, modules: readonly string[]): void => 
   }
 };
 
-const PATH_MAP = "/pathmap:";
-
-/** A flag, with the directory of `cl`'s path map spelled with backslashes. */
-const backslashed = (flag: string): string => {
-  if (!flag.startsWith(PATH_MAP)) {
-    return flag;
-  }
-  return `${PATH_MAP}${flag.slice(PATH_MAP.length).replaceAll("/", "\\")}`;
-};
-
-/**
- * With MSVC, the C and C++ flags again, with `cl`'s path map spelled with backslashes, so that
- * they replace the ones given before. `cl` maps a path back through that directory to reopen
- * what it wrote, and MSVC 14.52's code generator, compiling with /GL, cannot open a path that
- * holds a forward slash (C1083): Qt's precompiled headers came back as `D:/zp/work\…\.pch`.
- * Qt passes its flags on as they are, while other projects, such as libpng, read them as CMake
- * strings, in which a backslash is an escape, so only Qt gets this spelling.
- */
-const windowsFlags = ({ flags, variant }: Compiled): string[] => {
-  if (!isWindows(variant)) {
-    return [];
-  }
-  return [
-    `-DCMAKE_C_FLAGS=${flags.cflags.map((flag) => backslashed(flag)).join(" ")}`,
-    `-DCMAKE_CXX_FLAGS=${flags.cxxflags.map((flag) => backslashed(flag)).join(" ")}`,
-  ];
-};
-
 /**
  * Builds one Qt module. In the layers of the host's Qt it installs into `<prefix>/host` and finds
  * the host's Qt there before the layers below; in the `qt` layer it installs into the prefix, which
@@ -102,10 +74,7 @@ export const qt = (ctx: BuildContext): Step[] => {
     refuseUnlisted(ctx, QT_TOOLS_MODULES[ctx.layer]);
     return cmakeSteps(ctx, {
       install: host,
-      optionsOf: (compiled) => [
-        ...windowsFlags(compiled),
-        ...optionsFor(ctx.component, compiled.variant),
-      ],
+      optionsOf: (compiled) => optionsFor(ctx.component, compiled.variant),
       recipe: "qt",
       search: [host, ctx.prefix],
     });
@@ -114,10 +83,7 @@ export const qt = (ctx: BuildContext): Step[] => {
     refuseUnlisted(ctx, QT_MODULES);
     return cmakeSteps(ctx, {
       install: ctx.prefix,
-      optionsOf: (compiled) => [
-        ...windowsFlags(compiled),
-        ...qtOptions(ctx.component, compiled.variant, host),
-      ],
+      optionsOf: (compiled) => qtOptions(ctx.component, compiled.variant, host),
       recipe: "qt",
       search: [ctx.prefix],
     });

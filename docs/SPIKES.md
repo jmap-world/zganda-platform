@@ -906,8 +906,9 @@ are still the build's.
 | ubuntu-26.04 (x64) | 51 min | 710 s, 4,522 MiB | 138 s, 244 MiB | 1,501 s, 8,287 MiB | 417 s, 933 MiB | 76,678 MiB |
 | ubuntu-26.04-arm | 40 min | 542 s, 4,472 MiB | 89 s, 242 MiB | 1,185 s, 8,145 MiB | 268 s, 930 MiB | 96,037 MiB |
 
-Windows builds Qt without precompiled headers (`docs/REGISTER.md`), which explains most of its
-lead: qtdeclarative alone takes two hours on windows-2025 and uses 45 GB. The windows-2025 job
+Windows is far behind: qtdeclarative alone takes two hours on windows-2025 and uses 45 GB. Windows
+builds Qt with `/GL` and `/LTCG` and without precompiled headers (`docs/REGISTER.md`); how much of
+the gap each accounts for has not been measured. The windows-2025 job
 passed 200 minutes, 60% of the 330-minute job limit, so the host Qt is now two layers:
 `qt-tools-base` (qtbase, qtshadertools) and `qt-tools-rest` (qtdeclarative, qttools), the second
 built on the first.
@@ -933,7 +934,6 @@ macos-26, 5 on Linux):
     each layer job runs only `if: !failure()`. In build run 49665666608 the refusal of
     toolchain@windows-x64 skipped every layer after the toolchain.
 - The variant's `qt` layer, on every platform. No run has reached it.
-- Qt on Windows with precompiled headers and the path map in backslashes.
 
-The combined run that follows the rollout measures all three. The proposal to split `qt` into
+The combined run that follows the rollout measures both. The proposal to split `qt` into
 `qt-base` and `qt-rest`, if a job passes 200 minutes, stands.
