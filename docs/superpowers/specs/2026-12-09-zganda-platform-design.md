@@ -151,9 +151,10 @@ platform build by digest and links it.
   the builds use and, on Linux, libc++). zganda compiles and links with it, so the compiler and
   the libraries always match.
 - **On Linux, libc++, libc++abi and libunwind are built from `llvm-project`'s source** of the
-  same release, with the platform's hardening flags and libc++'s fast hardening mode. The ones in
-  LLVM's release archive carry no control-flow protection marks and no stack protector, and a
-  binary that links them loses its IBT/SHSTK or BTI/PAC marking.
+  same release, with the platform's hardening flags and libc++'s fast hardening mode, and so are
+  compiler-rt's builtins and its C start and end objects. The ones in LLVM's release archive
+  carry no control-flow protection marks and no stack protector, and a binary that links any of
+  their objects loses its IBT/SHSTK or BTI/PAC marking.
 - **On Windows, MSVC and the Windows SDK are the runner image's own, unpinned,** because the
   newest toolset cannot be pinned (§3). Each Windows job records the toolset, the SDK and the
   compiler's full version (`_MSC_FULL_VER`) it found. They are part of every Windows layer's
@@ -180,31 +181,56 @@ Fifteen variants per build:
 | Platform | Release levels | Debug | ASan+UBSan |
 | --- | --- | --- | --- |
 | Linux x64 | `x86-64-v2`, `x86-64-v3` | at v2 | at v2 |
-| Linux arm64 | `armv8-a`, `armv8.2-a` | at armv8.0 | at armv8.0 |
+| Linux arm64 | `armv8-a`, `armv8.2-a` with RCpc | at armv8.0 | at armv8.0 |
 | Windows x64 | `x86-64-v2`, `x86-64-v3` | at v2 | — |
-| Windows arm64 | `armv8.2-a` only (Windows 11 24H2 needs ARMv8.1; every supported Windows ARM CPU is 8.2+) | at armv8.2 | — |
+| Windows arm64 | `armv8.2-a` with RCpc only (Windows 11 24H2 needs ARMv8.1; every supported Windows ARM CPU is 8.2+) | at armv8.2 | — |
 | macOS arm64 | `apple-m1` | at apple-m1 | — |
 
 - **CPU levels.** The levels CI cannot run were dropped by the developer: `x86-64-v4` (AVX-512
   only on some x64 runners), Armv9.2-A and apple-m4 (no runner has those CPUs). The tools Qt runs
-  during its build (moc, rcc, qmlcachegen, qsb, lrelease) are built once per platform at the
-  baseline level and shared by every variant of it. This lets any level build on any runner of
-  its platform.
+  during its build (moc, rcc, qmlcachegen, qmltc, qsb, lrelease) are built once per platform at
+  the baseline level and shared by every variant of it. This lets any level build on any runner
+  of its platform.
+- **`armv8.2-a` includes RCpc** (`+rcpc` in C, C++ and Rust; `/arch:armv8.2+rcpc` on Windows),
+  which makes acquire loads cheaper. It excludes the few Armv8.2 CPUs without it: NVIDIA Jetson
+  Xavier, HiSilicon Kunpeng 920, Samsung Exynos M4 and Fujitsu A64FX; they run the `armv8-a`
+  variant. Linux `armv8.2-a` is tuned for Neoverse N1, and macOS keeps `apple-m1` as its
+  instruction set and is tuned for apple-m5.
+- **Each kind has one purpose:**
+  - **Release** ships, and is **performance first**.
+  - **Debug** is for daily development.
+  - **ASan+UBSan** is for fuzzing and the sanitizer test runs.
 - **Release:**
   - `-O2`; ThinLTO inside the C and C++ libraries, which ship as bitcode archives; cross-language
     ThinLTO with Rust on macOS and Linux. QtPdf on macOS is the one exception (§5.1).
   - On Windows, `/O2 /GL` with `/LTCG` at zganda's link.
-  - No `-O3`. Profile-guided optimisation comes later (§10).
+  - `NDEBUG`, so C assertions are compiled out as in every upstream release build.
+  - Unused sections and identical code are dropped at the link (function and data sections,
+    safe identical code folding, packed relative relocations on Linux).
+  - No `-O3` in the libraries: under ThinLTO the final link's optimisation level decides the code
+    generated. Profile-guided optimisation, if used, happens at the application's final link,
+    not in the platform.
+  - Release keeps only the hardening that costs about 1% or less AND that Chrome, Firefox, Apple
+    and the major Linux distributions ship in their release builds. Release keeps no hardening
+    beyond that: no automatic variable initialisation, no Spectre mitigations, no sanitizers and
+    no assertions. Flags are chosen from what those projects are known to ship, not by measuring
+    each one.
 - **Debug:**
   - "Checked, lightly optimised": `-Og` (on Windows, light optimisation with `/Z7`) and full debug
-    information.
+    information, with frame pointers kept for profilers and stack traces.
   - Qt's and KDE's internal assertions are on (`QT_FORCE_ASSERTS`), so misuse of Qt from the shim
-    or a bridge stops at the faulty call.
+    or a bridge stops at the faulty call, and libc++ takes its extensive hardening mode.
   - The release C runtime is used on Windows (`/MT`, as in Release).
 - **ASan+UBSan:**
   - Both Linux platforms only, where the fuzzers and the slow tests run.
   - Qt, KDE and the C libraries are instrumented, so a memory error inside Qt reached from a
-    test or fuzz target is reported.
+    test or fuzz target is reported. They carry fuzzing coverage (`-fsanitize=fuzzer-no-link`),
+    so a fuzz target sees inside them; a program that links no fuzzer still links.
+  - Assertions are on (`QT_FORCE_ASSERTS`, libc++'s debug hardening mode). UBSan stays
+    recoverable; fuzzers make it stop at the first report with `UBSAN_OPTIONS=halt_on_error=1`.
+- **QML ahead of time.** `qmlcachegen` with its C++ generation and `qmltc` ship for every
+  platform, so an application can compile its QML to C++ wherever Qt allows. The QML JIT stays
+  at Qt's default, on where Qt supports it.
 - **Hardening, in every variant:**
   - The standard set:
     - Linux and macOS: `_FORTIFY_SOURCE=3`, `-fstack-protector-strong`,
@@ -220,6 +246,11 @@ Fifteen variants per build:
   - Every published binary is checked for these before publishing (ELF, Mach-O and PE checks, in
     the spirit of divbast's `check-elf.sh`). `/GS` alone is checked in the flags, not in the
     binary: the static C runtime brings its own security cookie, so `/GS-` leaves no mark.
+  - On Linux x64, every object of every static archive a layer builds is checked for IBT and
+    SHSTK, so the layer that dropped a mark is the one refused. An exception names exact
+    features in exact archives of one component, with its reason, and is refused once it
+    excuses nothing. The one exception: FFmpeg's and dav1d's assembly lacks IBT (upstream's
+    `x86inc.asm` marks SHSTK only), which Linux does not enforce in user space.
     The check covers binaries that can ship in an application. The toolchain layer's prebuilt
     LLVM tools and sanitizer runtimes run only at build or test time. They are named on an
     explicit list instead, and the release's OpenPGP and Sigstore signatures are their guarantee.
@@ -415,12 +446,16 @@ level), roughly:
 2. base libraries
 3. ICU
 4. codecs and FFmpeg
-5. Qt's build tools at the baseline level
-6. Qt
-7. QtPdf
-8. KDE
-9. fonts, built once for all platforms
-10. dictionaries, built once and part of the Linux variants only
+5. Qt's build tools at the baseline level, part one: qtbase and qtshadertools
+6. Qt's build tools, part two: qtdeclarative and qttools' translation tools
+7. Qt
+8. QtPdf
+9. KDE
+10. fonts, built once for all platforms
+11. dictionaries, built once and part of the Linux variants only
+
+The toolchain and both parts of Qt's build tools are built once per platform, the fonts and the
+dictionaries once, and the other six per variant: 107 layer builds in a cold run.
 
 A layer's **identity** is a hash of:
 
@@ -438,9 +473,10 @@ The runner image's own version is left out, because it changes weekly; anything 
 matters is pinned, or read and recorded (MSVC on Windows, apt packages on Linux), and so part
 of the identity. Every layer is
 planned to finish well under the 6-hour limit on its slowest runner, with a job timeout set below
-it. The slowest runner is Windows x64, two to four times slower than the others on Qt; there the
-measured Qt modules suggest about 110 minutes for the whole Qt layer, so Qt stays one layer. Any
-layer measured over budget is split further, Qt after `qtdeclarative`. Sources come as release
+it. The slowest runner is Windows x64, two to four times slower than the others on Qt. There Qt's
+build tools took 235 minutes as one layer, so they are two; the variant's Qt is estimated at
+about 110 minutes and stays one layer. Any layer over 200 minutes is split further, Qt after
+`qtdeclarative`. Sources come as release
 tarballs rather than git checkouts, and build directories are removed between steps. On Windows
 the builds run on `D:`, because the static `qtdeclarative` build needs about 40 GB and Windows
 x64 has less than that free on `C:`.
@@ -479,6 +515,13 @@ zganda's Renovate then opens the bump pull request.
 - sorted tar files with fixed times, modes and owners, gzipped at level 9 with no time and an
   unknown operating system in the gzip header;
 - the network off during the build steps wherever the platform allows it.
+
+**Paths of the build machine** are refused in every text file of a layer and in the data its
+programs and shared libraries load; static archives are covered by the smoke test, built against
+the layers unpacked at another path. Debug sections and symbol tables (ELF's `.symtab` and `.strtab`,
+Mach-O's debug sections) are not searched: they never reach memory, and assemblers write their
+input paths there. An exception names one component and one exact string, with why it is
+harmless, as for gettext's relocatable prefix.
 
 ### 5.7 Publishing and provenance
 
@@ -560,6 +603,11 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
     plugins through a CMake project read by CMake's file API, KDE's Qt plugins named with
     `Q_IMPORT_PLUGIN`, libc++ named on the Rust link line on Linux, and on Windows the C runtime
     flags `WINDOWS_CRT` names.
+  - Follow the platform's consumer guidance (`docs/CONSUMING.md`): no per-library `-O3`; the
+    system allocator, tuned (glibc's `M_ARENA_MAX` and `malloc_trim`, the Windows Segment Heap),
+    with mimalloc v3 in secure mode as the fallback and the system allocator under ASan;
+    profile-guided optimisation at zganda's final link, MSVC PGO first, then AutoFDO or BOLT on
+    Linux, once a training workload exists.
   - Remove Homebrew's Qt, llvm and gettext, the aqtinstall steps, `kde/` and `tools/kde.ts`.
   - Rewrite `ARCHITECTURE.md` §13 (its statement that "Qt is not built from source" changes) and
     `docs/PLATFORMS.md`.
@@ -629,8 +677,8 @@ follows from it.
    the platform builds it from the same release's source (§5.1).
 5. **Open:** input methods under Wayland text-input with our own Qt, on each desktop in §5.5.
    Checked live in the adoption stage (§5.10).
-6. Time and disk: the slowest runner is Windows x64, not macOS; every layer fits well under the
-   job limit, and the Windows builds need `D:` (§5.6).
+6. Time and disk: the slowest runner is Windows x64, not macOS; with Qt's build tools in two
+   layers every layer fits under the job limit, and the Windows builds need `D:` (§5.6).
 7. **Open:** what breaks the first weekly bit-for-bit comparison.
 8. The ASan runtime that rustc's nightly links into a fuzz target accepts C++ instrumented by the
    platform's LLVM, so the ASan variants use the platform's LLVM. Should a nightly on a newer
@@ -640,8 +688,5 @@ follows from it.
 
 ## 10. Later
 
-- Profile-guided optimisation and BOLT, once zganda has a real training workload (the
-  million-message read path of the JMAP stages). The layer identities already allow a "profile"
-  input.
 - `x86-64-v4`, Armv9.2-A and apple-m4 builds, once runners with those CPUs exist.
 - Merging the platform's SBOM into zganda's release SBOM, at packaging (stage 67).

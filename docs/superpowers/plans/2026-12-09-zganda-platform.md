@@ -8,7 +8,7 @@
 native dependency of zganda from pinned source on five native runners, in fifteen variants, and
 publish each nightly set as attested OCI artefacts on GHCR with CycloneDX and SPDX SBOMs.
 
-**Architecture:** A Bun/TypeScript driver reads one pin table (`pins/*.toml`) and builds it in ten
+**Architecture:** A Bun/TypeScript driver reads one pin table (`pins/*.toml`) and builds it in eleven
 layers. Each layer runs as its own job per variant or per platform and has a content-hash identity.
 A layer whose identity is already published and attested is reused. Otherwise it is built,
 checked, packed deterministically and handed to the next layer. A nightly publishes the whole set
@@ -78,13 +78,17 @@ carries those entries into `REGISTER.md`.
   `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`, Rust's `-Ctarget-feature=+crt-static`, and
   `/NODEFAULTLIB:libucrt.lib /DEFAULTLIB:ucrt.lib` at a program's final link, so the program
   links the VC runtime statically and takes the Universal CRT from the system.
-- Release: `-O2`, ThinLTO; the C and C++ libraries ship as bitcode archives on macOS and Linux.
-  On Windows, `/O2 /GL`. No `-O3`.
-- Debug: `-Og` with full debug information and `QT_FORCE_ASSERTS`. On Windows, `/O1 /Z7` and the
-  release C runtime.
-- ASan+UBSan: Linux only, at the baseline level, without `_FORTIFY_SOURCE`.
+- Release, for shipping, performance first: `-O2`, ThinLTO, `NDEBUG`; the C and C++ libraries
+  ship as bitcode archives on macOS and Linux. On Windows, `/O2 /GL`. No `-O3`.
+- Debug, for daily development: `-Og` with full debug information, frame pointers and
+  `QT_FORCE_ASSERTS`. On Windows, `/O1 /Z7` and the release C runtime.
+- ASan+UBSan, for fuzzing and sanitizer test runs: Linux only, at the baseline level, without
+  `_FORTIFY_SOURCE`.
 - Hardening in every variant: spec §5.2's standard set, control-flow protection, and the C++
-  library's fast hardening mode.
+  library's fast hardening mode. Release keeps only the hardening that costs about 1% or less
+  AND that Chrome, Firefox, Apple and the major Linux distributions ship in their release
+  builds. Release keeps no hardening beyond that (Task 16b). Flags are chosen from research and
+  what those projects ship, never by measuring.
 - Static linking unless shown not to work. The exceptions allowed to stay shared are the ones in
   spec §5.3 and those `docs/DEPENDENCIES.md` lists under "Shared, and why". On Linux these are
   the system's GLib (libglib, libgobject, libgio, libgthread, used by qtbase, QtPdf and the
@@ -512,14 +516,15 @@ export function flagsFor(v: Variant, tc: Toolchain, ctx: { buildRoot: string; ep
 
 ```ts
 export type LayerName =
-  "toolchain" | "base" | "icu" | "media" | "qt-tools" | "qt" | "qtpdf" | "kde" | "fonts" | "dictionaries";
+  "toolchain" | "base" | "icu" | "media" | "qt-tools-base" | "qt-tools-rest" | "qt" | "qtpdf" | "kde"
+  | "fonts" | "dictionaries";
 export type BuildSystem = "llvm-release" | "msvc" | "cmake" | "meson" | "autotools" | "configure" | "qt" | "data";
 export interface Patch { file: string; sha256: string }
 export interface Asset { url: string; sha256: string }
 // Exactly one of `url` with `sha256`, or `assets`, is set.
 export interface Source { url?: string; sha256?: string; assets?: Partial<Record<PlatformId | "source", Asset>> }
 export interface Component extends Source {
-  name: string; layer: LayerName; version: string;
+  name: string; layers: LayerName[]; version: string;
   producer: string; license: string; purl: string; cpe?: string;
   build: BuildSystem; options: string[];
   optionsBy: Partial<Record<Os | Kind | PlatformId, string[]>>;
@@ -546,7 +551,8 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
   `[[schema]]`'s. It never changes a value already set.
 
   In TOML, each `[[component]]` uses these keys:
-  - `name`, `layer`, `version` (under a `# renovate:` comment), `url` (with `{version}`, and
+  - `name`, `layer` (one layer's name, or a list for a component built in more than one, as
+    qtbase is in `qt-tools-base` and `qt`), `version` (under a `# renovate:` comment), `url` (with `{version}`, and
     optionally `{minor}`, the version's first two parts: Qt's, Qt WebEngine's and KDE's download
     paths name both), `sha256`;
   - `producer`, `license`, `purl`;
@@ -565,8 +571,8 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     jobs install it;
   - `[[apt]]`: a package installed with apt in the Linux container, for building or for tests,
     with `name` and `jobs`, the layers (or `"smoke"`) whose jobs install it, each named: only
-    the layers built in the container (`toolchain`, `base`, `icu`, `media`, `qt-tools`, `qt`,
-    `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
+    the layers built in the container (`toolchain`, `base`, `icu`, `media`, `qt-tools-base`,
+    `qt-tools-rest`, `qt`, `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
     have no apt probe, and never a word such as `all`. It has no version,
     by the developer's decision: apt installs what the pinned image's archive offers. The
     versions actually installed, of the package and of everything apt pulls in with it, are
@@ -772,23 +778,27 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
   | `base` | variant | `toolchain` |
   | `icu` | variant | `base` |
   | `media` | variant | `base` |
-  | `qt-tools` | platform | `toolchain`, `base`, `icu` (built from the platform's release-at-baseline variant) |
-  | `qt` | variant | `icu`, `media`, `qt-tools` |
+  | `qt-tools-base` | platform | `toolchain`, `base`, `icu` (built from the platform's release-at-baseline variant) |
+  | `qt-tools-rest` | platform | `qt-tools-base` (likewise) |
+  | `qt` | variant | `icu`, `media`, `qt-tools-rest` |
   | `qtpdf` | variant | `qt` |
   | `kde` | variant | `qt` |
   | `fonts` | all | (none) |
   | `dictionaries` | all | (none) |
 
-  Task 2 found that `qt` needs no split (`docs/SPIKES.md`, item 6). Task 16 splits it into
-  `qt-base` and `qt-rest` only if a `qt` job passes 200 minutes; then this table and its test
-  change together.
+  The host's Qt is two layers because one took 235 minutes on `windows-2025` (Task 16):
+  `qt-tools-base` holds qtbase and qtshadertools, `qt-tools-rest` holds qtdeclarative and qttools,
+  both installed under `host/`. Task 2 found that `qt` needs no split (`docs/SPIKES.md`, item 6).
+  Task 16 splits it into `qt-base` and `qt-rest` only if a `qt` job passes 200 minutes; then this
+  table and its test change together.
 
   `layerKey` returns the platform id for platform scope, the variant id for variant scope, and
   `"all"` for `fonts` and `dictionaries`, which take no variant.
 
   A layer is unpacked onto every layer of `closureOf`, each keyed for the same variant: `kde` for
   `linux-x64-debug` needs `toolchain@linux-x64`, `base@linux-x64-debug`, `icu@linux-x64-debug`,
-  `media@linux-x64-debug`, `qt-tools@linux-x64` and `qt@linux-x64-debug`. The identities still
+  `media@linux-x64-debug`, `qt-tools-base@linux-x64`, `qt-tools-rest@linux-x64` and
+  `qt@linux-x64-debug`. The identities still
   chain through the direct edges in `below`.
 
   `BUILD_CODE` lists the files that affect the bytes a layer produces: every file git tracks
@@ -876,15 +886,17 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
     new version of a development package changes none. `package.json`'s only run-time
     dependency is tar-stream.
   - Changing `actionlint`'s version in `mise.toml` leaves every identity unchanged.
-  - `layerKey(qt-tools, linux-x64-release-x86-64-v3)` is `linux-x64`, and the `qt-tools` input
-    is gathered with the baseline level.
+  - `layerKey(qt-tools-base, linux-x64-release-x86-64-v3)` is `linux-x64`, and the inputs of
+    `qt-tools-base` and `qt-tools-rest` are gathered with the baseline level.
   - `layerKey(fonts)` with no variant is `"all"`, and `gatherInputs` for `fonts` accepts no
     variant and refuses one. `layerKey(kde)` with no variant throws a `RefusalError`.
-  - `closureOf("kde")` equals `["toolchain", "base", "icu", "media", "qt-tools", "qt"]`.
+  - `closureOf("kde")` equals `["toolchain", "base", "icu", "media", "qt-tools-base",
+    "qt-tools-rest", "qt"]`.
   - `layersOfVariant(linux-x64-debug)` contains `fonts@all` and `dictionaries@all`;
     `layersOfVariant(macos-arm64-debug)` contains `fonts@all` and not `dictionaries@all`.
-  - `allIdentities` returns 102 keys: 15 for each of the six variant-scope layers, 5 for each of
-    the two platform-scope layers, `fonts@all` and `dictionaries@all`.
+  - `allIdentities` returns 107 keys: 15 for each of the six variant-scope layers, 5 for each of
+    the three platform-scope layers (`toolchain`, `qt-tools-base`, `qt-tools-rest`), `fonts@all`
+    and `dictionaries@all`.
 - [ ] **Step 2: Run the four test files.** Expected: FAIL.
 - [ ] **Step 3: Implement the modules of the Files list.** For canonical JSON, sort keys
   recursively and keep array order.
@@ -1390,8 +1402,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     and its dependants still list it in `below`. The same layer with a different identity in
     `published` keeps `build: true`.
   - `kde@linux-x64-debug`'s `below` holds `toolchain@linux-x64`, `base@linux-x64-debug`,
-    `icu@linux-x64-debug`, `media@linux-x64-debug`, `qt-tools@linux-x64` and
-    `qt@linux-x64-debug`, in that order.
+    `icu@linux-x64-debug`, `media@linux-x64-debug`, `qt-tools-base@linux-x64`,
+    `qt-tools-rest@linux-x64` and `qt@linux-x64-debug`, in that order.
   - Entries of a platform in `blocked` are absent.
   - Every `container` on Linux equals the pinned digest, and the other platforms have none.
   - The CLI refuses a `--probed` value whose `msvc` lacks `windows-x64` or `windows-arm64`, or
@@ -1567,33 +1579,69 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
   `findBuildPaths` runs, so the relocation check passes.
 - [ ] **Step 5: Commit.** Commit `media: build ICU, the image codecs and a decode-only FFmpeg`.
 
-### Task 16: The Qt build-tools layer and the Qt layer
+### Task 16: The Qt build-tools layers and the Qt layer
 
 **Files:**
-- Create: `pins/qt.toml`
-- Create: `src/recipes/qt.ts`, `src/layers/qt.ts`
-- Create: `test/qt-options.test.ts`
+- Create: `pins/qt.toml`, and the patches its components and the base and media components name
+  (FreeType's and libtiff's CMake packages for a static build, HarfBuzz's package prefix with
+  forward slashes, libxkbcommon's legacy keymap root, qtbase's `FindWrapCups` for a static
+  libcups, the release C runtime in every Windows configuration, Qt's prefix in a relocatable
+  static build on Apple)
+- Create: `src/recipes/qt.ts`, `src/layers/qt.ts`, `src/recipes/llvm-runtimes.ts`
+- Create: `src/checks/archive-marks.ts`, `src/checks/mark-exceptions.ts`
+- Modify: `src/checks/compiled-paths.ts`, `src/recipes/cmake.ts`, `src/recipes/llvm-release.ts`,
+  `src/layers/toolchain.ts`, `src/build-steps.ts`, `src/build-finish.ts`
+- Create: `test/qt-options.test.ts`, `test/qt-layer.test.ts`, `test/recipes-qt.test.ts`,
+  `test/archive-marks.test.ts`, `test/build-measure.test.ts`; Modify:
+  `test/compiled-paths.test.ts`, `test/layers.test.ts`, `test/plan.test.ts`
+- Modify: `docs/REGISTER.md`, `docs/ANALYZER-CONFIG.md`, `docs/SPIKES.md`
 
 **Interfaces:**
 - Consumes: the `icu`, `media` and `base` layers; `Component`, `optionsFor`, `readPins`
   (Task 6); `relocateText` (Task 15).
 - Produces:
-  - a `qt-tools` layer per platform: host Qt (qtbase, qtdeclarative, qtshadertools, and
-    qttools' `lrelease`, `lupdate` and `lconvert`) built from the platform's baseline release
-    variant, holding `moc`, `rcc`, `uic`, `qmlcachegen`, `qmltyperegistrar`, `qsb`, `lrelease`,
-    `lconvert` and the rest. It installs under its own top directory, `host/`, so that its
-    qtbase never shares a path with the target Qt's in the one prefix.
-  - a `qt` layer per variant: the modules of spec §5.4, static, configured with
-    `-DQT_HOST_PATH=<prefix>/host`. Task 2 estimated the whole layer at about 110 minutes on
-    `windows-2025`, the slowest runner (`docs/SPIKES.md`, item 6), so it stays one layer. If a
-    `qt` job passes 200 minutes, the layer splits after qtdeclarative into `qt-base` (qtbase,
-    qtshadertools, qtdeclarative) and `qt-rest` (the other modules), and the identity table in
-    Task 8 changes with them.
+  - the host's Qt in two layers per platform, built from the platform's baseline release
+    variant and installed under their own top directory, `host/`, so that the host qtbase never
+    shares a path with the target Qt's in the one prefix. One layer took 235 minutes on
+    `windows-2025`, so it is split in two:
+    - `qt-tools-base`: qtbase and qtshadertools (`moc`, `rcc`, `uic`, `qsb` and the rest);
+    - `qt-tools-rest`, built on `qt-tools-base`: qtdeclarative (`qmlcachegen`, with its C++
+      generation, `qmltc`, `qmltyperegistrar`, `qmlimportscanner`) and qttools' `lrelease`,
+      `lupdate` and `lconvert`.
+
+    `QT_TOOLS_MODULES` (`src/recipes/qt.ts`) names the modules of each. A component may name
+    more than one layer in its pin (`layer = ["qt-tools-base", "qt"]`).
+  - a `qt` layer per variant, built on `qt-tools-rest`: the modules of spec §5.4, static,
+    configured with `-DQT_HOST_PATH=<prefix>/host`. Task 2 estimated it at about 110 minutes on
+    `windows-2025` (`docs/SPIKES.md`, item 6), so it stays one layer. If a `qt` job passes 200
+    minutes, the layer splits after qtdeclarative into `qt-base` (qtbase, qtshadertools,
+    qtdeclarative) and `qt-rest` (the other modules), and the identity table in Task 8 changes
+    with them.
   - Qt's configure options live in `pins/qt.toml`, in each module's `options` and
     `options_<os|kind|platform>`, like every other component's (spec §5.6).
   - `qtOptions(c: Component, v: Variant, hostPrefix: string): string[]` (`src/recipes/qt.ts`):
     `optionsFor(c, v)` plus what is computed, `-DQT_HOST_PATH=<hostPrefix>`. `QT_MODULES`, the
     module order below, is the recipe's other computed part.
+  - In the toolchain layer on Linux, compiler-rt's builtins are built from the release's source
+    with the platform's flags, as libc++ is, over the release's `libclang_rt.builtins.a`: lld
+    gives a program the CET or BTI marks only when every object it links has them. The toolchain
+    layer checks the archive clang names for the marks.
+  - The CMake recipe passes `CMAKE_ASM_FLAGS` from the variant's cflags, so a project's `.S`
+    files carry the control-flow marks.
+  - The archive marks check (`src/checks/archive-marks.ts`), run on every layer on x64 Linux:
+    every object of every archive the layer adds carries IBT and SHSTK, so the layer that built
+    an unmarked object is the one refused, not a program much later. `MARK_EXCEPTIONS`
+    (`src/checks/mark-exceptions.ts`) excuses exact features in exact archives of one layer,
+    component and platform, each with its reason; an exception that excuses nothing in a build
+    holding its component is refused as stale. Its one entry today lets FFmpeg's four archives
+    and `libdav1d.a` lack IBT alone (their NASM objects take SHSTK only from `x86inc.asm`), with
+    a row in `docs/REGISTER.md` that links
+    [issue #3](https://github.com/jmap-world/zganda-platform/issues/3).
+  - The compiled-paths check searches only data a program loads: debug sections and ELF's symbol
+    table (`.symtab`, with its names in `.strtab`) are left out, as Mach-O's already are. NASM
+    writes its input path into the symbol table, which never reaches memory.
+  - Every component's build prints `built <name> in <s> s, using <MiB> MiB of disk, with <MiB>
+    MiB left`, so each job's log gives the time and disk of each module.
 
 - [ ] **Step 1: Write the failing tests** in `test/qt-options.test.ts`. They read the real
   `pins/qt.toml` with `readPins` and assert through `optionsFor(c, v)`, as Task 18's test does.
@@ -1619,7 +1667,9 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     - `-DFEATURE_glib=ON`, against the system's shared GLib (`libglib2.0-dev`, an `[[apt]]`
       entry), by the developer's decision; the speech client links the same GLib.
   - Windows qtbase has `-DFEATURE_static_compiler_runtime=ON`, Qt 6.12's hybrid C runtime
-    option, the name the spike built with (`docs/SPIKES.md`, item 1).
+    option, the name the spike built with (`docs/SPIKES.md`, item 1), and `-DBUILD_WITH_PCH=OFF`
+    (MSVC's `/GL` precompiled header bug, a `docs/REGISTER.md` row tracked in
+    [issue #2](https://github.com/jmap-world/zganda-platform/issues/2)).
   - qtmultimedia has `-DFEATURE_ffmpeg=ON`, `-DQT_DEPLOY_FFMPEG=OFF`, and on Linux
     `-DFEATURE_gstreamer=OFF`, `-DFEATURE_pipewire=ON` (`INPUT_pipewire=yes`, so that
     `pipewire_symbolloader` loads libpipewire at run time), `-DFEATURE_pulseaudio=OFF` and
@@ -1628,9 +1678,11 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     `media` layer's libwebp and libtiff.
   - qtspeech has the speech-dispatcher plugin on Linux and flite off.
   - No variant has a Qt option for forced assertions: debug variants get `QT_FORCE_ASSERTS` as a
-    define from `Flags` (Task 5), its one place.
+    define from `Flags` (Task 5), its one place. Qt's own hardening features are off, since the
+    variant's flags carry the platform's.
   - Release variants have `-DFEATURE_ltcg=ON`.
-  - The `qt-tools` build includes `lconvert`, which ECM needs for KDE's Qt catalogues.
+  - `qt-tools-rest` builds `lconvert`, which ECM needs for KDE's Qt catalogues, and
+    `qmlcachegen` and `qmltc`.
   - `QT_MODULES` is exactly, in order:
     1. qtbase
     2. qtshadertools
@@ -1641,12 +1693,23 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     7. qtmultimedia
     8. qtspeech
     9. qttranslations
-- [ ] **Step 2: Run `bun test test/qt-options.test.ts`.** Expected: FAIL.
-- [ ] **Step 3: Write the Qt pins and implement the recipe.**
+
+  And, in their own files:
+  - `LAYERS` holds `qt-tools-base` and `qt-tools-rest` as above, and `allIdentities` gives 107
+    keys (Task 8).
+  - `unmarkedIn` on captured `llvm-readobj --notes` output names each object lacking IBT or
+    SHSTK; `refuseUnmarked` refuses an unexcused object, tolerates and prints an excused one, and
+    refuses an exception that excuses nothing in a build holding its component.
+  - The compiled-paths check finds the prefix in a loaded section of an ELF program and not in
+    its `.symtab` or `.strtab`.
+  - A component's build prints its time and disk line, also when its prefix did not exist
+    before it.
+- [ ] **Step 2: Run the tests.** Expected: FAIL.
+- [ ] **Step 3: Write the Qt pins and implement the recipe and checks.**
   - Qt is built with its top-level CMake per module, in the order above, into the shared prefix;
-    `qt-tools` into `<prefix>/host`. On Linux the host qtbase takes the same qtbase options as
-    the `qt` layer, glib on included, so the `qt-tools` job installs the same development
-    packages: the `[[apt]]` entries whose `jobs` hold `qt-tools`.
+    the host's Qt into `<prefix>/host`. On Linux the host qtbase takes the same qtbase options as
+    the `qt` layer, glib on included, so both host jobs install the same development packages:
+    the `[[apt]]` entries whose `jobs` hold `qt-tools-base` and `qt-tools-rest`.
   - Qt Multimedia is built against the `media` layer's FFmpeg in the same prefix. On Linux it
     needs PipeWire's headers (`libpipewire-0.3-dev`, an `[[apt]]` entry with `jobs = ["qt"]`)
     before it accepts FFmpeg; Qt loads libpipewire at run time, so it is no needed library of
@@ -1659,11 +1722,113 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     build path. Any path `findBuildPaths` still finds fails the build; if the `qtpdf` or `kde`
     layer cannot configure against the rewritten `QtBuildInternalsExtra.cmake`, stop and ask the
     developer rather than exempt the file.
-- [ ] **Step 4: Run the tests again.** Expected: PASS. Then build `qt-tools` on all five
-  platforms and `qt` on all fifteen variants. Each job must finish within 330 minutes; record
-  every job's time and peak disk in a dated section at the end of `docs/SPIKES.md`, and split the
-  layer as above if one passes 200 minutes.
+- [ ] **Step 4: Run the tests again.** Expected: PASS. Then one `build.yml` run is green for
+  toolchain, base, icu, media, `qt-tools-base` and `qt-tools-rest` on all five platforms, and
+  `qt` on all fifteen variants, and `checks.yml` is green. Each job finishes within 330 minutes.
+  From the per-component lines and each job's duration and peak disk, write a dated section at
+  the end of `docs/SPIKES.md` with every Qt job's time and disk; split `qt` as above if one passes
+  200 minutes.
 - [ ] **Step 5: Commit.** Commit `qt: build Qt's tools once per platform and Qt per variant`.
+
+### Task 16b: Variant flags
+
+Each kind of variant is tuned for its purpose: debug for daily development, ASan for fuzzing and
+sanitizer test runs, and release for shipping, performance first. The task changes every
+identity, so every layer rebuilds once. It keeps the number 16b so that the later tasks keep
+theirs.
+
+**Release is performance-first.** Release keeps only the hardening that costs about 1% or less
+AND that Chrome, Firefox, Apple and the major Linux distributions ship in their release builds.
+Release keeps no hardening beyond that. That is: stack protector strong, `_FORTIFY_SOURCE`,
+stack-clash protection, the CET, BTI and PAC marks, CFG, PIE, RELRO with bind-now, libc++'s fast
+hardening mode and MSVC's STL hardening. Release takes no `-ftrivial-auto-var-init`, no Spectre
+mitigations, no sanitizers and no assertions. The rule is applied from what those projects are
+known to ship; no flag is measured.
+
+**Files:**
+- Modify: `src/flags.ts`, `src/msvc-flags.ts`, `test/flags.test.ts`
+- Modify: `src/recipes/configure.ts` or `pins/media.toml`, for FFmpeg's `--enable-lto=thin`
+- Modify: `test/qt-options.test.ts`, for the QML compilers
+- Create: `docs/CONSUMING.md`, with its variants section; Task 25 completes the rest
+- Modify: `docs/REGISTER.md` for any tolerance, `docs/DEPENDENCIES.md` for the CPUs RCpc
+  excludes
+
+**Interfaces:**
+- Consumes: `flagsFor(variant, tc, ctx)` (Task 5) and every recipe that reads `Flags`.
+- Produces: `flagsFor` with these changes. Confirm each flag against the pinned LLVM 23 and MSVC
+  before using it (rule 8).
+  - Debug (macOS, Linux): `-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer` and Rust's
+    `-Cforce-frame-pointers=yes`; `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE`;
+    on Linux `-gz=zstd` (lld, gdb and lldb read it) and `-fstandalone-debug`. It keeps `-Og -g
+    -DQT_FORCE_ASSERTS -D_FORTIFY_SOURCE=3`. Windows debug keeps `/D_MSVC_STL_HARDENING=1`, and
+    takes no `_ITERATOR_DEBUG_LEVEL=2`, which needs `/MTd`.
+  - ASan (Linux): adds `-DQT_FORCE_ASSERTS`, `-fno-optimize-sibling-calls`,
+    `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_DEBUG` and, to compile flags,
+    `-fsanitize=fuzzer-no-link`, so every ASan layer carries fuzzing coverage. UBSan stays
+    recoverable (no `-fno-sanitize-recover`). It keeps full `-g` and `-O1`, and no
+    `_FORTIFY_SOURCE`.
+  - Release: `-DNDEBUG` (`/DNDEBUG` on MSVC), through `Flags`, its one place. The CMake recipe
+    blanks the per-configuration flags and Meson builds `plain`, so without it C `assert()`
+    stays live in release. Debug and ASan keep assertions.
+  - Release on macOS and Linux: `-ffunction-sections -fdata-sections`. Linux links:
+    `-Wl,--icf=safe`, `-Wl,-z,pack-relative-relocs`, `-Wl,-O2`; Linux cflags `-fno-math-errno`
+    (macOS has it by default). Windows: `/Gw`, with `/Gy` and `/OPT:REF,ICF` set.
+  - FFmpeg: `--enable-lto=thin` in macOS and Linux release, so its configure handles inline
+    assembly under LTO.
+  - CPU tuning: Linux `armv8.2-a` becomes `-march=armv8.2-a+rcpc -mtune=neoverse-n1`, with
+    `+rcpc` added to Rust's feature list; Windows `armv8.2-a` becomes `/arch:armv8.2+rcpc`;
+    macOS keeps `-mcpu=apple-m1` and adds `-mtune=apple-m5`. Rust gets the matching tuning only
+    where rustc has a stable spelling (`-Ztune-cpu` is unstable); otherwise Rust stays untuned
+    and `docs/CONSUMING.md` says so. `armv8-a` and the x64 levels are unchanged.
+  - The QML compilers: `qt-tools-rest` ships `qmlcachegen`, with its C++ generation (the
+    ahead-of-time compiler), and `qmltc` on every platform, so an application can compile its
+    QML ahead of time wherever Qt allows. The QML JIT stays at Qt's default, which is on where
+    Qt supports it.
+
+- [ ] **Step 1: Write the failing tests** in `test/flags.test.ts`, through `flagsFor`'s public
+  result, not a copy of the flag list:
+  - each kind's defining flags are present: frame pointers and extensive libc++ hardening in
+    debug; `-fsanitize=fuzzer-no-link`, sibling-call optimisation off and `QT_FORCE_ASSERTS` in
+    ASan; `-DNDEBUG` in release;
+  - release has no sanitizer flag, no `QT_FORCE_ASSERTS`, no `-ftrivial-auto-var-init`, no
+    Spectre mitigation and libc++'s fast mode; debug and ASan have no `-DNDEBUG`;
+  - ASan has no `_FORTIFY_SOURCE` and no `-fno-sanitize-recover`;
+  - Linux `armv8.2-a` names `+rcpc` in C and Rust, Windows `armv8.2-a` names
+    `/arch:armv8.2+rcpc`, and `armv8-a` names neither.
+
+  In `test/qt-options.test.ts`, no Qt option turns the QML JIT off, and `qt-tools-rest` builds
+  `qmlcachegen` and `qmltc`.
+- [ ] **Step 2: Run the tests.** Expected: FAIL.
+- [ ] **Step 3: Implement the flags.** Check that autotools and configure-style components get
+  `NDEBUG` too, and that Qt still defines `QT_NO_DEBUG` in release. A build test links a small
+  C++ program with the ASan variant's flags and no libFuzzer (the sanitizer runtime's weak
+  stubs answer); Task 20 shows a Rust link with cargo-fuzz's coverage flags.
+- [ ] **Step 4: Write the variants section of `docs/CONSUMING.md`**, current thinking only:
+  - each kind's purpose, and its flags by reference to `src/flags.ts`;
+  - the release rule above, word for word;
+  - the `armv8.2-a` CPUs that RCpc excludes: Jetson Xavier, Kunpeng 920, Exynos M4 and A64FX
+    (also in `docs/DEPENDENCIES.md`);
+  - the platforms on which Qt's QML JIT is on;
+  - that fuzzers set `UBSAN_OPTIONS=halt_on_error=1`, and a macOS ASan build, if one ever
+    exists, sets `ASAN_OPTIONS=detect_stack_use_after_return=1`;
+  - the consumer guidance:
+    - no per-library `-O3`: under ThinLTO the final link's optimisation level decides code
+      generation, so a consumer linking with rustc at opt-level 3 gets O3 there;
+    - the platform ships no allocator: the application keeps the system's, tuned (glibc's
+      `M_ARENA_MAX` and `malloc_trim` on Linux, the Segment Heap manifest entry on Windows);
+      mimalloc v3 in secure mode is the fallback should that prove insufficient; ASan builds
+      always use the system allocator;
+    - profile-guided optimisation is not in the platform; it happens at the application's
+      final link, MSVC PGO first, then AutoFDO or BOLT on Linux;
+  - what is not done now, and why: per-library `-O3`, another allocator, PGO and BOLT (the
+    application's final link decides); whole-program vtables and virtual function elimination
+    (stable Rust cannot join a split LTO unit); `-fPIE` in place of `-fPIC` for the CMake
+    archives; and what is never done: `-ffast-math`, `-march=native`, `--icf=all`, `/Qspectre`,
+    and removing hardening.
+- [ ] **Step 5: Run the tests again.** Expected: PASS. Then one `build.yml` run is green for
+  every planned layer on every variant, and `checks.yml` is green. On one built release archive,
+  a known `__assert_fail` (or `_assert` on Windows) reference is gone.
+- [ ] **Step 6: Commit.** Commit `flags: tune debug, ASan and release for their purposes`.
 
 ### Task 17: The QtPdf layer
 
@@ -1726,6 +1891,8 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
   - Qt WebEngine is configured as one more Qt module against the prefix, with the options above
     and `webengine_jumbo_build` left on (its default). No Node.js, `html5lib`, gperf, bison or
     flex is installed for it; it needs Python 3.8 or later, Ninja and, on Linux, pkg-config.
+    It configures against the `qt` layer's rewritten `QtBuildInternalsExtra.cmake` (Task 16); if
+    it cannot, stop and ask the developer rather than exempt the file.
   - macOS: the recipe builds with `qtPdfBuild`'s compilers and flags. LLVM's `include/c++` is
     never on the include path. The layer record names the AppleClang version.
   - Linux: in `beforeComponent`, the hook writes `clangConfig(ctx.flags)` as `clang++.cfg` and
@@ -1859,7 +2026,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     `KWindowInfo`).
   - KDE's i18n macros require `msgfmt` and `msgmerge` on `PATH` in every job that finds
     KF6I18n's package: apt's `gettext` on Linux, the `base` layer's gettext on macOS, and
-    MSYS2's gettext on Windows (`MSGFMT` and `MSGMERGE` name them).
+    MSYS2's gettext on Windows (`MSGFMT` and `MSGMERGE` name them). KDE's FindGettext reads
+    neither variable and MSYS2 is not on `PATH`, so the recipe passes both to CMake explicitly
+    (`GETTEXT_MSGFMT_EXECUTABLE`, `GETTEXT_MSGMERGE_EXECUTABLE`).
   - On Linux, KWindowSystem needs wayland-protocols 1.46 or later (Ubuntu 24.04 has 1.34): the
     base layer's wayland-protocols must be at least that. The KIO chain needs flex, bison and
     gperf, and the development files of the system's shared libmount, which KCoreAddons and KIO
@@ -1869,6 +2038,16 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     otherwise unpack that archive with Git's tar under `MSYS=winsymlinks:nativestrict`.
   - On Windows, every project that finds KF6Archive's package needs `ZLIB_LIBRARY` and
     `ZLIB_INCLUDE_DIR` pointing at the base layer's static zlib, whatever its file name.
+  - Every KDE project configures against the `qt` layer's rewritten
+    `QtBuildInternalsExtra.cmake` (Task 16); if one cannot, stop and ask the developer.
+  - KIO builds on macOS and Windows, where Qt has no OpenSSL. If it needs Qt's TLS classes there,
+    stop and ask the developer.
+  - A program the layer ships that links libintl holds gettext's relocatable locale directory as
+    a string: add its exact file to the gettext entry of the compiled-path exceptions
+    (`src/checks/compiled-path-exceptions.ts`), as for `msgfmt`, and nothing broader.
+  - Each patch carries its upstream's licence in `REUSE.toml`: MIT for the vcpkg-derived ones,
+    the patched file's licence for the others. The same correction goes to the `docs/spikes/**`
+    entry, which marks the archived spike patches GPL-3.0-only.
 - [ ] **Step 4: Run the test again.** Expected: PASS. Then build all fifteen variants.
 - [ ] **Step 5: Commit.** Commit `kde: build the KDE libraries and desktop integration statically`.
 
@@ -1906,7 +2085,7 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 
 **Files:**
 - Create: `smoke/Cargo.toml`, `smoke/Cargo.lock`, `smoke/build.rs`, `smoke/src/main.rs`,
-  `smoke/src/checks.rs`, `smoke/cpp/app.cpp`, `smoke/qml/Main.qml`
+  `smoke/src/checks.rs`, `smoke/cpp/app.cpp`, `smoke/qml/Main.qml`, `smoke/qml/Compiled.qml`
 - Create: `smoke/probe/CMakeLists.txt` and `smoke/probe/imports/imports.qml`: the CMake project
   whose link line the program uses
 - Create: `smoke/fixtures/fileapi/`: a CMake file-API reply captured from the probe, for
@@ -1954,6 +2133,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     - `qml-network`: an `Image { source: "http://127.0.0.1:9/x.png" }` ends in
       `Image.Error`, and the engine has no network access manager factory;
     - `translations`: a KDE catalogue and Qt's own `qtbase` catalogue load for `de`;
+    - `qml-aot`: `smoke/qml/Compiled.qml`, compiled ahead of time to C++ with typed bindings by
+      `qmlcachegen` from `qt-tools-rest` (Task 16b), loads, and a typed binding of it evaluates
+      to its expected value from the compiled code, on every variant;
     - `plugins`: the statically linked plugin list contains every key spec §5.5 names, and
       `QPluginLoader::staticInstances()` holds KDE's Qt plugins. These are:
       - Linux: `wayland`, `offscreen`, `xdgdesktopportal`, `kde` (the plasma-integration theme),
@@ -1971,7 +2153,12 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
        output;
     4. runs `checkLlvm` (Task 12) on the smoke program's rustc against the toolchain layer's
        LLVM, on macOS and Linux;
-    5. runs `smoke all`, under the sanitizers for ASan variants.
+    5. runs `smoke all`, under the sanitizers for ASan variants;
+    6. on ASan variants, also links the program with cargo-fuzz's coverage flags, as cargo-fuzz
+       sets them, against the layers' `-fsanitize=fuzzer-no-link` objects (Task 16b).
+
+    On `windows-arm64`, the `media` check runs FFmpeg's arm64 assembly under CFG; its pass is the
+    run-time evidence the `docs/REGISTER.md` row on that assembly waits for, and the row says so.
 
 - [ ] **Step 1: Write the failing tests** in `test/smoke.test.ts`, for the pure parts of
   `src/smoke.ts`:
@@ -1988,7 +2175,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   - `smoke/probe/` finds Qt and the KDE packages (on Linux through
     `cmake/find-installed.cmake`), links one target, `linkset`, to them, and imports the plugins
     through `qt_add_executable`'s finaliser (`qt_import_plugins`, `qt_import_qml_plugins`), with
-    `imports/imports.qml` naming the style's own QML imports for qmlimportscanner.
+    `imports/imports.qml` naming the style's own QML imports for qmlimportscanner. It adds
+    `Compiled.qml` to a QML module with `qt_add_qml_module`, so qmlcachegen generates C++ for
+    it, and those sources reach the link line through the file API like the others.
   - `build.rs` reads the platform's qmake (`QMAKE` set by `src/smoke.ts`), configures the probe
     with the platform's CMake, and reads `linkset` through CMake's file API (`codemodel-v2`). In
     CMake's order it emits as `cargo::rustc-link-arg` every link fragment and every object source
@@ -2117,7 +2306,7 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 
 ```ts
 export interface SbomComponent {
-  ref: string;  // "<layer>/<name>@<version>": qtbase is in both `qt-tools` and `qt`
+  ref: string;  // "<layer>/<name>@<version>": qtbase is in both `qt-tools-base` and `qt`
   name: string; version: string; producer: string; license: string; purl: string;
   cpe?: string; sha256: string; kind: "library" | "data" | "tool"; layer: LayerName;
   patches: Patch[]; options: string[]; omitted: string[];
@@ -2150,7 +2339,7 @@ export function disagreements(cdx: object, spdx: object): string[];
 - [ ] **Step 1: Write the failing tests.** Use a fixture of two layer records and their pins.
   - `modelFrom` gives one component per pin used. Its `timestamp` is the one given, and the
     toolchain and Qt tools appear as `kind: "tool"`. qtbase appears twice, as
-    `qt-tools/qtbase@6.12.1` and `qt/qtbase@6.12.1`, and every `ref` is unique.
+    `qt-tools-base/qtbase@6.12.1` and `qt/qtbase@6.12.1`, and every `ref` is unique.
   - `toCycloneDx` has:
     - `specVersion: "1.7"`;
     - per component `pedigree.patches`, each with `diff.url` naming the patch file and a
@@ -2161,7 +2350,10 @@ export function disagreements(cdx: object, spdx: object): string[];
       `msvc_full_version`, the keys of `MSVC_KEYS`, Task 8), and for a Linux record every
       `apt:` entry of its `environment` as a `pkg:deb` purl with its installed version;
     - for FFmpeg, `vulnerabilities` entries of VEX state `not_affected` with justification
-      `code_not_present`, one per `omitted` entry.
+      `code_not_present`, one per `omitted` entry;
+    - for FFmpeg, the decoders, demuxers and parsers its options enable, read from the `media`
+      layer record, as a property, in SPDX too: `QMediaFormat` lists nothing with a decode-only
+      FFmpeg, so consumers read this list (spec §5.4).
   - `toSpdx` has the same component names, versions, hashes, licences and purls.
     `disagreements(cdx, spdx)` is `[]`.
   - `cisaGaps` is `[]` for both documents. Removing a component's hash from either makes it name
@@ -2211,8 +2403,8 @@ export function publishedIdentities(deps?: { verify?: (ref: string) => Promise<v
 export function verifyAttestation(ref: string): Promise<void>; // gh attestation verify --signer-workflow
 ```
 
-  A variant index lists every layer of `layersOfVariant`: `toolchain`, `qt-tools`, `fonts`, and on
-  Linux `dictionaries`, included.
+  A variant index lists every layer of `layersOfVariant`: `toolchain`, `qt-tools-base`, `qt-tools-rest`,
+  `fonts`, and on Linux `dictionaries`, included.
 
   Each variant index carries these annotations:
   - `org.opencontainers.image.created`;
@@ -2225,6 +2417,11 @@ export function verifyAttestation(ref: string): Promise<void>; // gh attestation
   - `<variant>-<YYYYMMDD>-<run id>`, which is never moved.
 
   SBOMs and the record are attached as referrers with `oras attach`. Nothing is ever deleted.
+
+  `pushLayer` publishes only a layer built by a planned run that passed its host checks
+  (`--identity`, Task 14): its `LayerRecord` carries a marker saying so, which `pushLayer`
+  requires, or it accepts only archives from a `build.yml` run's artifacts. A hand-built layer is
+  never published.
 
 - [ ] **Step 1: Write the failing tests.**
   - `layerTag("qt", "linux-x64-release-x86-64-v3", "ab"*32)` equals
@@ -2343,7 +2540,9 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   - It pushes `repro-status` as `hold` (with the differing paths) or `clear`.
   - The job summary lists the differences.
   - A hold blocks the nightly until a later cold run is clear (spec §5.6). The first run answers
-    spec §9 item 7; record what broke in `docs/SPIKES.md`.
+    spec §9 item 7; record what broke in `docs/SPIKES.md`. `docs/REGISTER.md` already records one
+    expected difference, the time stamps of armasm64's objects in the `windows-arm64` media
+    layer; bring how it is handled to the developer.
 - [ ] **Step 8: Write `stall.yml`.** In the manner of zganda's `stall.yml`, it fails and writes a
   summary when:
   - `nightly-status` is older than 36 hours, or is `held` (the `<variant>` tags do not move on a
@@ -2376,7 +2575,8 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   as zganda's `renovate.json` does.
 - Modify: `pins/environment.toml`: markers for the pins Task 6 left without one, as the
   developer answers.
-- Modify: `README.md`; create `docs/ARCHITECTURE.md` and `docs/CONSUMING.md`.
+- Modify: `README.md`; create `docs/ARCHITECTURE.md`; complete `docs/CONSUMING.md`, whose
+  variants section Task 16b wrote.
 
 **Interfaces:**
 - Produces: `docs/CONSUMING.md`, the contract zganda's adoption stage builds on. It covers:
@@ -2384,7 +2584,17 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   - the tag and digest scheme;
   - the `gh attestation verify` command;
   - the prefix layout after unpacking;
-  - `toolchain/toolchain.json`'s fields, and `share/zganda-platform/flags.json`'s (Task 13);
+  - `toolchain/toolchain.json`'s fields, and `share/zganda-platform/flags.json`'s (Task 13),
+    with the placeholders their recorded flags use (`{prefix}`, `{build}`, `{sdk}`) and what
+    each stands for;
+  - the variants section of Task 16b, checked still true: each kind's purpose, the release
+    rule, the CPUs RCpc excludes, the platforms with Qt's QML JIT, how an application compiles
+    its QML ahead of time as the smoke program does, `UBSAN_OPTIONS=halt_on_error=1` for
+    fuzzers, and the consumer guidance (no per-library `-O3`, since the ThinLTO final link
+    decides; the system allocator, tuned with glibc's `M_ARENA_MAX` and `malloc_trim` and the
+    Windows Segment Heap, with mimalloc v3 in secure mode as the fallback and the system
+    allocator under ASan; PGO at the application's final link, MSVC PGO first, then AutoFDO or
+    BOLT);
   - how a program links, as the smoke program does (Task 20): the CMake probe read through the
     file API, the `Q_IMPORT_PLUGIN` list with the exported targets and class names of KDE's Qt
     plugins, `KIconTheme::initTheme()`, libc++ on the Rust link line on Linux, and on Windows
@@ -2419,6 +2629,10 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
 - [ ] **Step 3: Write the documentation.** It states the current design and cites `pins/` and
   `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says that the Linux build
   step keeps the network, because the container refuses `unshare` (`docs/SPIKES.md`, Task 14).
+  It names the open tolerances that wait on upstream and are checked again when their pin or
+  the probed MSVC moves: Qt built without precompiled headers on Windows
+  ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)), and FFmpeg's and dav1d's
+  x64 assembly without IBT ([issue #3](https://github.com/jmap-world/zganda-platform/issues/3)).
 - [ ] **Step 4: Run `mise exec -- just ci`.** Expected: PASS.
 - [ ] **Step 5: Commit.** Commit `docs: describe the platform and how zganda consumes it`.
 - [ ] **Step 6: Open pull request 4.** Ask for review, and do not merge it. Once the developer
@@ -2435,3 +2649,38 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   When every variant is published, tell the developer that the adoption stage (spec §5.10) can be
   specified. Its SPEC and PLAN are written in the zganda repository, when the stage in progress
   there has closed.
+
+---
+
+## After Milestone 4
+
+### Task 26: The Renovate rehearsal
+
+Once pull request 4 has merged and Renovate runs from `main`, every pin is moved through Renovate
+once, on purpose, so that each manager, datasource and post-upgrade step is seen working before
+the platform depends on it.
+
+**Files:**
+- Modify: `pins/*.toml`, `mise.toml`, the workflows' action commits and container digest,
+  `smoke/Cargo.lock`: each pin one version back, in one pull request
+- Modify: `renovate.json`, `pins/`, `src/pin-sums.ts` and whatever else a teething issue needs
+
+- [ ] **Step 1: Move every pin one version back.** In one pull request for the developer to
+  approve: every pin in `pins/`, every tool in `mise.toml`, every action commit, the container
+  digest (in `pins/` and the workflows together) and the smoke program's crates. Checksums move
+  with their versions. Commit `pins: move every pin back one version for a Renovate rehearsal`.
+- [ ] **Step 2: Watch Renovate bring each one back.** Dispatch `renovate.yml`. For each pin,
+  Renovate opens a pull request, `pin-sums` fills its checksum, and `build.yml` builds and
+  smoke-tests the layers it changes. Fix every issue found, at its source: managers,
+  datasources, the post-upgrade task, checksums, builds. Look in particular at:
+  - expat, whose download address on SourceForge may lag its GitHub release;
+  - the `github-release-numbers` custom datasource, whose use of the token is unverified;
+  - the pins with no release date, which skip the three-day wait (`docs/DEPENDENCIES.md`).
+- [ ] **Step 3: Check the open tolerances.** Where a moved pin touches one, test the
+  `docs/REGISTER.md` row again: the MSVC precompiled header bug
+  ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)) when the probed MSVC
+  moves, and the IBT exception for FFmpeg and dav1d
+  ([issue #3](https://github.com/jmap-world/zganda-platform/issues/3)) when either moves; the
+  archive marks check refuses a stale exception by itself.
+- [ ] **Step 4: Done** when every pin is back at its latest version through Renovate's own pull
+  requests, and the next nightly publishes.
