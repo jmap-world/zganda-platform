@@ -886,3 +886,54 @@ make 4.4.1, diffutils 3.12 and perl 5.44.0 unpack with Windows' own `tar.exe`, a
 from the next step. The runner image's Strawberry Perl puts a broken `pkg-config.bat` on PATH;
 the tools' directories go before it through `$GITHUB_PATH`. On the Mac host, pkgconf and zstd
 1.6.0 build the same way into `build/tools`.
+
+## Qt layers in CI: time and disk (2026-12-15)
+
+**Question.** How long do the host Qt and the variant Qt take in the build workflow on each runner,
+and how much disk do they use? Each module's figures come from the build's own line,
+`built <module> in N s, using N MiB of disk, with N MiB left`. The job time runs from the job's
+start to its end and includes unpacking the layers below, the checks and packing.
+
+**The host Qt as one layer** (`qt-tools`, build run 49505079797, commit e6cab8f). The linux-x64 job
+built every module and was then refused by the compiled-paths check, which 569d966 fixed; its times
+are still the build's.
+
+| Runner | Job | qtbase | qtshadertools | qtdeclarative | qttools | Least disk left |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| windows-2025 (x64) | 235 min | 3,353 s, 20,732 MiB | 417 s, 1,007 MiB | 7,139 s, 45,935 MiB | 1,438 s, 1,596 MiB | 94,965 MiB |
+| windows-11-arm | 171 min | 2,373 s, 20,636 MiB | 312 s, 1,005 MiB | 5,049 s, 42,915 MiB | 1,033 s, 1,590 MiB | 172,715 MiB |
+| macos-26 | 57 min | 652 s, 2,807 MiB | 83 s, 174 MiB | 1,672 s, 8,421 MiB | 446 s, 639 MiB | 86,396 MiB |
+| ubuntu-26.04 (x64) | 51 min | 710 s, 4,522 MiB | 138 s, 244 MiB | 1,501 s, 8,287 MiB | 417 s, 933 MiB | 76,678 MiB |
+| ubuntu-26.04-arm | 40 min | 542 s, 4,472 MiB | 89 s, 242 MiB | 1,185 s, 8,145 MiB | 268 s, 930 MiB | 96,037 MiB |
+
+Windows builds Qt without precompiled headers (`docs/REGISTER.md`), which explains most of its
+lead: qtdeclarative alone takes two hours on windows-2025 and uses 45 GB. The windows-2025 job
+passed 200 minutes, 60% of the 330-minute job limit, so the host Qt is now two layers:
+`qt-tools-base` (qtbase, qtshadertools) and `qt-tools-rest` (qtdeclarative, qttools), the second
+built on the first.
+
+**The two layers, estimated** from the modules' times above plus each job's own overhead (the
+single job's time less its modules': 29 minutes on windows-2025, 25 on windows-11-arm, 9 on
+macos-26, 5 on Linux):
+
+| Runner | `qt-tools-base` | `qt-tools-rest` |
+| --- | ---: | ---: |
+| windows-2025 | about 92 min | about 172 min |
+| windows-11-arm | about 70 min | about 126 min |
+| macos-26 | about 21 min | about 44 min |
+| ubuntu-26.04 | about 19 min | about 37 min |
+| ubuntu-26.04-arm | about 16 min | about 30 min |
+
+**Not measured yet.**
+
+- The two host Qt layers themselves. Every later run since the split stopped before them:
+  - The Windows runners were mixed between MSVC 19.52.37029 and 37032 while a new image rolled out.
+  - A run probes MSVC once, and a job on the other version is refused.
+  - A failure in one job of a layer's matrix skips every later layer, on every platform, because
+    each layer job runs only `if: !failure()`. In build run 49665666608 the refusal of
+    toolchain@windows-x64 skipped every layer after the toolchain.
+- The variant's `qt` layer, on every platform. No run has reached it.
+- Qt on Windows with precompiled headers and the path map in backslashes.
+
+The combined run that follows the rollout measures all three. The proposal to split `qt` into
+`qt-base` and `qt-rest`, if a job passes 200 minutes, stands.
