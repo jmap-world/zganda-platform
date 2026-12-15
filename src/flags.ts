@@ -138,7 +138,8 @@ const LINUX_LINK = [...ELF_HARDENING, ...STATIC_LIBCXX, ...STATIC_RUNTIME, ...ST
  * another file describes, such as those of libc++, which the toolchain builds without debug
  * information. Release math functions do not set `errno`, so that clang can inline them. The
  * release link folds functions whose code is the same and whose address nothing compares, stores
- * relative relocations packed, and merges strings that end another.
+ * relative relocations packed, and merges strings that end another. rustc's link takes these
+ * options too, since the application's final link is rustc's.
  */
 const LINUX: UnixSystem = {
   compile: ["-fstack-clash-protection"],
@@ -231,6 +232,7 @@ const unixFlags = (input: Input, system: UnixSystem): Flags => {
       ...RUST_LEVEL[variant.level],
       ...UNIX_RUST_KIND[variant.kind],
       ...system.rustLink(tc),
+      ...system.linkKind[variant.kind].map((arg) => `-Clink-arg=${arg}`),
       remapRust(input),
     ],
   };

@@ -147,3 +147,16 @@ test("Windows release packages functions and data for the linker, which removes 
   }
   expectNone(everyList(flagsOf("windows-x64-debug")), ["/Gw", "/OPT:REF,ICF"]);
 });
+
+test("Linux release passes its link options to rustc's link too, and no other kind does", () => {
+  const link = ["-Wl,--icf=safe", "-Wl,-z,pack-relative-relocs", "-Wl,-O2"].map(
+    (arg) => `-Clink-arg=${arg}`,
+  );
+  for (const id of unixVariantsOf("release").filter((name) => name.startsWith("linux-"))) {
+    expectAll(flagsOf(id).rustflags, link);
+  }
+  for (const id of [...variantsOf("debug"), ...variantsOf("asan")]) {
+    expectNone(flagsOf(id).rustflags, link);
+  }
+  expectNone(flagsOf("macos-arm64-release-apple-m1").rustflags, link);
+});
