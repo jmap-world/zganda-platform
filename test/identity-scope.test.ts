@@ -26,7 +26,7 @@ import { runtimePackages } from "../src/runtime-packages";
 
 afterAll(removeRepos);
 
-const IDENTITY_COUNT = 107;
+const IDENTITY_COUNT = 137;
 const NONE = 0;
 const LAST = -1;
 const ONE = 1;
@@ -46,18 +46,18 @@ test("allIdentities returns one distinct identity for every layer and key", asyn
 
 test("an apt package changes only the layers whose jobs install it, and those above", async () => {
   const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libdbus-1-dev", "1.14.10-5"));
-  expect(keys).toContain("qt@linux-x64-debug");
+  expect(keys).toContain("qt-base@linux-x64-debug");
   expect(keys).toContain("kde@linux-x64-release-x86-64-v3");
   for (const key of keys) {
-    expect(key).toMatch(/^(?:qt|qtpdf|kde)@linux-x64-/u);
+    expect(key).toMatch(/^(?:qt-base|qt-declarative|qt-rest|qtpdf|kde)@linux-x64-/u);
   }
 });
 
 test("a dependency changes only the layers whose apt closure holds it, and those above", async () => {
   const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libsystemd0", "255.4-1ubuntu8.7"));
-  expect(keys).toContain("qt@linux-x64-debug");
+  expect(keys).toContain("qt-base@linux-x64-debug");
   for (const key of keys) {
-    expect(key).toMatch(/^(?:qt|qtpdf|kde)@linux-x64-/u);
+    expect(key).toMatch(/^(?:qt-base|qt-declarative|qt-rest|qtpdf|kde)@linux-x64-/u);
   }
 });
 

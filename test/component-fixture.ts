@@ -52,7 +52,7 @@ export const DELTA: Component = {
 
 export const QT: Component = {
   build: "qt",
-  layers: ["qt"],
+  layers: ["qt-base"],
   license: "LGPL-3.0-only",
   name: "qtbase",
   options: ["-DFEATURE_xcb=OFF"],

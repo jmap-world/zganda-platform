@@ -9,20 +9,15 @@ import { cmakeSteps } from "./cmake";
 import { dirname } from "node:path/posix";
 
 /**
- * Qt's modules, each a CMake project of its own, built into the prefix in this order: each finds
- * the modules before it there. qtwayland is built on Linux only.
+ * The modules of the variant's Qt, by layer, each a CMake project of its own, built into the
+ * prefix in this order: each finds the modules before it there, in its own layer or a layer
+ * below. qtwayland is built on Linux only.
  */
-export const QT_MODULES = [
-  "qtbase",
-  "qtshadertools",
-  "qtdeclarative",
-  "qtsvg",
-  "qtimageformats",
-  "qtwayland",
-  "qtmultimedia",
-  "qtspeech",
-  "qttranslations",
-] as const;
+export const QT_MODULES = {
+  "qt-base": ["qtbase", "qtshadertools"],
+  "qt-declarative": ["qtdeclarative"],
+  "qt-rest": ["qtsvg", "qtimageformats", "qtwayland", "qtmultimedia", "qtspeech", "qttranslations"],
+} as const;
 
 /**
  * The modules of the host's Qt, by layer: what Qt's build tools and the translation tools are
@@ -65,8 +60,8 @@ const refuseUnlisted = (ctx: BuildContext, modules: readonly string[]): void => 
 
 /**
  * Builds one Qt module. In the layers of the host's Qt it installs into `<prefix>/host` and finds
- * the host's Qt there before the layers below; in the `qt` layer it installs into the prefix, which
- * holds no other Qt, and runs the host's tools.
+ * the host's Qt there before the layers below; in the layers of the variant's Qt it installs into
+ * the prefix, which holds no other Qt, and runs the host's tools.
  */
 export const qt = (ctx: BuildContext): Step[] => {
   const host = `${ctx.prefix}/${HOST_DIR}`;
@@ -79,8 +74,8 @@ export const qt = (ctx: BuildContext): Step[] => {
       search: [host, ctx.prefix],
     });
   }
-  if (ctx.layer === "qt") {
-    refuseUnlisted(ctx, QT_MODULES);
+  if (ctx.layer === "qt-base" || ctx.layer === "qt-declarative" || ctx.layer === "qt-rest") {
+    refuseUnlisted(ctx, QT_MODULES[ctx.layer]);
     return cmakeSteps(ctx, {
       install: ctx.prefix,
       optionsOf: (compiled) => qtOptions(ctx.component, compiled.variant, host),
@@ -89,6 +84,6 @@ export const qt = (ctx: BuildContext): Step[] => {
     });
   }
   throw new RefusalError(
-    `\`${ctx.component.name}\` is built with Qt's recipe, which serves the qt-tools-base, qt-tools-rest and qt layers, not ${ctx.layer}`,
+    `\`${ctx.component.name}\` is built with Qt's recipe, which serves the layers of the host's and the variant's Qt, not ${ctx.layer}`,
   );
 };

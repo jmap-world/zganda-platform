@@ -22,8 +22,8 @@ export const ALL_KEY = "all";
  * The layers, in build order. `below` holds the direct edges only; `closureOf` follows them.
  * The host's Qt, `qt-tools-base` and `qt-tools-rest`, is built once per platform, from the
  * platform's release variant at its baseline level, since the tools it holds run on the build
- * machine and not in the product. It is two layers so that each fits a job's time limit on the
- * slowest runner.
+ * machine and not in the product. It is two layers, and the variant's Qt three, `qt-base`,
+ * `qt-declarative` and `qt-rest`, so that each fits a job's time limit on the slowest runner.
  */
 export const LAYERS: readonly LayerSpec[] = [
   { below: [], name: "toolchain", scope: "platform" },
@@ -32,9 +32,11 @@ export const LAYERS: readonly LayerSpec[] = [
   { below: ["base"], name: "media", scope: "variant" },
   { below: ["toolchain", "base", "icu"], name: "qt-tools-base", scope: "platform" },
   { below: ["qt-tools-base"], name: "qt-tools-rest", scope: "platform" },
-  { below: ["icu", "media", "qt-tools-rest"], name: "qt", scope: "variant" },
-  { below: ["qt"], name: "qtpdf", scope: "variant" },
-  { below: ["qt"], name: "kde", scope: "variant" },
+  { below: ["icu", "qt-tools-rest"], name: "qt-base", scope: "variant" },
+  { below: ["qt-base"], name: "qt-declarative", scope: "variant" },
+  { below: ["media", "qt-declarative"], name: "qt-rest", scope: "variant" },
+  { below: ["qt-rest"], name: "qtpdf", scope: "variant" },
+  { below: ["qt-rest"], name: "kde", scope: "variant" },
   { below: [], name: "fonts", scope: "all" },
   { below: [], name: "dictionaries", scope: "all" },
 ];

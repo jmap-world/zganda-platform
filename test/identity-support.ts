@@ -66,7 +66,7 @@ export const LOCK = `{
 const BASE_ENV: Environment = {
   apt: [
     { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
-    { jobs: ["qt"], name: "libdbus-1-dev" },
+    { jobs: ["qt-base"], name: "libdbus-1-dev" },
   ],
   linuxContainer:
     "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",

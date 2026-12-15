@@ -49,16 +49,22 @@ const valueOf = (args: readonly string[], name: string): string => {
 };
 
 describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))("%s", (_id, variant) => {
-  const qtbase = moduleNamed("qtbase", ["qt-tools-base", "qt"]);
-  const qtdeclarative = moduleNamed("qtdeclarative", ["qt-tools-rest", "qt"]);
+  const qtbase = moduleNamed("qtbase", ["qt-tools-base", "qt-base"]);
+  const qtdeclarative = moduleNamed("qtdeclarative", ["qt-tools-rest", "qt-declarative"]);
 
-  test("the qt layer installs into the prefix, finds only the prefix, and names the host tools", () => {
-    const args = configureOf(contextIn("qt", qtbase, variant));
-    expect(valueOf(args, "CMAKE_INSTALL_PREFIX")).toBe(PREFIX);
-    expect(valueOf(args, "CMAKE_PREFIX_PATH")).toBe(PREFIX);
-    const options = qtOptions(qtbase, variant, HOST);
-    expect(args.slice(-options.length)).toEqual(options);
-  });
+  test.each([
+    ["qt-base", qtbase],
+    ["qt-declarative", qtdeclarative],
+  ] as const)(
+    "the %s layer installs into the prefix, finds only the prefix, and names the host tools",
+    (layer, module) => {
+      const args = configureOf(contextIn(layer, module, variant));
+      expect(valueOf(args, "CMAKE_INSTALL_PREFIX")).toBe(PREFIX);
+      expect(valueOf(args, "CMAKE_PREFIX_PATH")).toBe(PREFIX);
+      const options = qtOptions(module, variant, HOST);
+      expect(args.slice(-options.length)).toEqual(options);
+    },
+  );
 
   test.each([
     ["qt-tools-base", qtbase],
@@ -76,8 +82,8 @@ describe.each(VARIANTS.map((variant) => [variant.id, variant] as const))("%s", (
   );
 
   test("a module is configured with the variant's static build, then built and installed", () => {
-    const [, ...rest]: Step[] = qtRecipe()(contextIn("qt", qtbase, variant));
-    const configure = configureOf(contextIn("qt", qtbase, variant));
+    const [, ...rest]: Step[] = qtRecipe()(contextIn("qt-base", qtbase, variant));
+    const configure = configureOf(contextIn("qt-base", qtbase, variant));
     expect(configure).toContain("-DBUILD_SHARED_LIBS=OFF");
     expect(configure[configure.indexOf("-G") + NEXT]).toBe("Ninja");
     expect(rest.map(({ cmd: [program, action] }) => [program, action])).toEqual([
@@ -100,8 +106,11 @@ describe("refusals", () => {
     ["qt-tools-base", "qtsvg"],
     ["qt-tools-base", "qtdeclarative"],
     ["qt-tools-rest", "qtbase"],
-    ["qt", "qttools"],
-    ["qt", "qtwebengine"],
+    ["qt-base", "qtdeclarative"],
+    ["qt-declarative", "qtsvg"],
+    ["qt-rest", "qtbase"],
+    ["qt-rest", "qttools"],
+    ["qt-rest", "qtwebengine"],
   ] as const)("the %s layer refuses %s, which is not one of its modules", (layer, name) => {
     const ctx = contextIn(layer, moduleNamed(name, [layer]), variant);
     expect(() => qtRecipe()(ctx)).toThrow(RefusalError);
@@ -114,8 +123,8 @@ describe("refusals", () => {
 
   test("a module is refused without a variant's flags and toolchain", () => {
     const ctx: BuildContext = Object.assign(globalThis.structuredClone(BARE), {
-      component: moduleNamed("qtbase", ["qt"]),
-      layer: "qt" as const,
+      component: moduleNamed("qtbase", ["qt-base"]),
+      layer: "qt-base" as const,
     });
     expect(() => qtRecipe()(ctx)).toThrow(RefusalError);
   });

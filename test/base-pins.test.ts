@@ -215,7 +215,7 @@ test("Windows takes msgfmt and msgmerge from the pinned MSYS2, in every layer th
     throw new Error("pins/environment.toml has no msys2 tool");
   }
   expect(msys2.platforms).toEqual(WINDOWS_ONLY);
-  for (const job of ["base", "qt", "kde"] as const) {
+  for (const job of ["base", "qt-rest", "kde"] as const) {
     expect(msys2.jobs).toContain(job);
   }
 });

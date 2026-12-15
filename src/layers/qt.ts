@@ -74,18 +74,22 @@ const filesIn = async (prefix: string): Promise<Set<string>> => {
   return new Set(entries.map((entry) => entry.path));
 };
 
-/** The rules of the variant's Qt: qttranslations must install Qt's catalogues. */
-const QT_RULES: PruneRules = {
+/** The layers of the variant's Qt. */
+export type VariantQtLayer = "qt-base" | "qt-declarative" | "qt-rest";
+
+/**
+ * The rules of a layer of the variant's Qt: qttranslations must install Qt's catalogues. Not
+ * shipped are the programs a module builds for its own developers, such as `qml`, the wrappers
+ * of Qt's CMake, which name the prefix they were installed in, and the documentation's
+ * configuration.
+ */
+const qtRulesOf = (layer: VariantQtLayer): PruneRules => ({
   buildOnly: [],
   kept: { qttranslations: ["translations/qtbase_de.qm", "translations/"] },
-  layer: "qt",
+  layer,
   unpacked: {},
-  /**
-   * The programs a module builds for its own developers, such as `qml`, the wrappers of Qt's
-   * CMake, which name the prefix they were installed in, and the documentation's configuration.
-   */
   unshipped: ["bin/", "doc/", "libexec/"],
-};
+});
 
 /** What no layer of the host's Qt ships: its documentation and its pkg-config files. */
 const HOST_UNSHIPPED: readonly string[] = [`${HOST}doc/`, `${HOST}lib/pkgconfig/`];
@@ -157,8 +161,8 @@ const hookOf = (rules: PruneRules): LayerHook => {
   };
 };
 
-/** The hooks of one build of the `qt` layer. */
-export const qtHook = (): LayerHook => hookOf(QT_RULES);
+/** The hooks of one build of a layer of the variant's Qt. */
+export const qtHook = (layer: VariantQtLayer): LayerHook => hookOf(qtRulesOf(layer));
 
 /** The hooks of one build of the `qt-tools-base` layer. */
 export const qtToolsBaseHook = (): LayerHook => hookOf(QT_TOOLS_BASE_RULES);

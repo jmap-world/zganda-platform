@@ -94,9 +94,9 @@ const buildInternals = (qtPrefix: string, sources: string): string =>
     "",
   ].join("\n");
 
-describe("the qt layer's qtbase", () => {
+describe("the qt-base layer's qtbase", () => {
   test("its build internals find the prefix where the layer is unpacked, and no source tree", async () => {
-    await build(qtHook(), contextFor("qtbase", "qt"), {
+    await build(qtHook("qt-base"), contextFor("qtbase", "qt-base"), {
       [EXTRA]: buildInternals(prefix, "/zp/work/qtbase/source"),
       "lib/cmake/Qt6/Qt6Dependencies.cmake": `set(__qt_platform_initial_qt_host_path "${prefix}/host")\n`,
       "mkspecs/modules/qt_lib_core_private.pri": `QMAKE_LIBS_ICU = -L"${prefix}/lib" -licuuc\n`,
@@ -114,9 +114,9 @@ describe("the qt layer's qtbase", () => {
   });
 });
 
-describe("the qt layer", () => {
+describe("the qt-declarative and qt-rest layers", () => {
   test("Qt Multimedia's files name the prefix's FFmpeg relative to where they are", async () => {
-    await build(qtHook(), contextFor("qtmultimedia", "qt"), {
+    await build(qtHook("qt-rest"), contextFor("qtmultimedia", "qt-rest"), {
       [FFMPEG_CMAKE]: `set(__qt_initially_configured_ffmpeg_dir "${prefix}")\n`,
       [FFMPEG_PRI]: `QMAKE_INCDIR_FFMPEG = ${prefix}/include\n`,
     });
@@ -127,8 +127,8 @@ describe("the qt layer", () => {
   });
 
   test("the programs and documentation a module installs are not packed", async () => {
-    const hook = qtHook();
-    await build(hook, contextFor("qtdeclarative", "qt"), {
+    const hook = qtHook("qt-declarative");
+    await build(hook, contextFor("qtdeclarative", "qt-declarative"), {
       "bin/qml": "",
       "doc/config/exampleurl-qtdeclarative.qdocconf": "",
       "lib/libQt6Qml.a": "",
@@ -144,7 +144,7 @@ describe("the qt layer", () => {
   });
 
   test("qttranslations that installs no catalogue is refused", async () => {
-    await expectRefusal(build(qtHook(), contextFor("qttranslations", "qt"), {}), [
+    await expectRefusal(build(qtHook("qt-rest"), contextFor("qttranslations", "qt-rest"), {}), [
       "qttranslations",
       "translations/qtbase_de.qm",
     ]);

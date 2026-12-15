@@ -30,7 +30,17 @@ version = "3.0.11"
 sha256 = "d0cd841bc8e55b9da888106c00dc256d05b7d1d8e5a46f4be4eb4c5125bd2dc4"
 url = "https://distfiles.ariadne.space/pkgconf/pkgconf-{version}.tar.xz"
 platforms = ["macos-arm64", "windows-x64", "windows-arm64"]
-jobs = ["base", "media", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde"]
+jobs = [
+  "base",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+]
 
 # The assembler of the x86 code in libjpeg-turbo, dav1d and FFmpeg, on Windows x64: the official
 # archive. Linux x64 takes apt's `nasm`.
@@ -65,7 +75,7 @@ version = "20261120"
 sha256 = "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
 url = "https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-{version}.tar.xz"
 platforms = ["windows-x64", "windows-arm64"]
-jobs = ["base", "icu", "media", "qt", "kde"]
+jobs = ["base", "icu", "media", "qt-base", "qt-declarative", "qt-rest", "kde"]
 
 [[tool]]
 name = "msys2-make"
@@ -120,7 +130,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -135,7 +147,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -150,7 +164,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -165,7 +181,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -182,7 +200,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -209,7 +229,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -224,7 +246,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -239,7 +263,9 @@ jobs = [
   "media",
   "qt-tools-base",
   "qt-tools-rest",
-  "qt",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
   "qtpdf",
   "kde",
   "smoke",
@@ -248,7 +274,16 @@ jobs = [
 # The patch sets.
 [[apt]]
 name = "patch"
-jobs = ["base", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde"]
+jobs = [
+  "base",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+]
 
 # Autotools, ICU and FFmpeg builds.
 [[apt]]
@@ -258,7 +293,18 @@ jobs = ["base", "icu", "media"]
 # Package lookups, in builds and in the smoke program's CMake probe.
 [[apt]]
 name = "pkg-config"
-jobs = ["base", "media", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "base",
+  "media",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # x86 assembly of libjpeg-turbo, dav1d and FFmpeg.
 [[apt]]
@@ -284,53 +330,108 @@ jobs = ["kde"]
 # requires even with its translations off.
 [[apt]]
 name = "gettext"
-jobs = ["base", "qt", "kde"]
+jobs = ["base", "qt-base", "qt-declarative", "qt-rest", "kde"]
 
-# Headers of the OpenSSL that Qt loads at run time; qtbase is built in both layers.
+# Headers of the OpenSSL that Qt loads at run time; qtbase is built for the host and the variant.
 [[apt]]
 name = "libssl-dev"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt"]
+jobs = ["qt-tools-base", "qt-tools-rest", "qt-base", "qt-declarative", "qt-rest"]
 
 # The system's shared GLib, which the speech-dispatcher client, qtbase and QtPdf link.
 [[apt]]
 name = "libglib2.0-dev"
-jobs = ["base", "qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "base",
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # The shared graphics libraries, which the static Qt6Gui names in its link interface.
 [[apt]]
 name = "libegl-dev"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "libgl-dev"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "libgles-dev"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # The shared Wayland libraries and `wayland-scanner`.
 [[apt]]
 name = "libwayland-dev"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 [[apt]]
 name = "libwayland-bin"
-jobs = ["qt-tools-base", "qt-tools-rest", "qt", "qtpdf", "kde", "smoke"]
+jobs = [
+  "qt-tools-base",
+  "qt-tools-rest",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+  "smoke",
+]
 
 # The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI.
 [[apt]]
 name = "libdrm-dev"
-jobs = ["media", "qt", "smoke"]
+jobs = ["media", "qt-rest", "smoke"]
 
 [[apt]]
 name = "libva-dev"
-jobs = ["media", "qt", "smoke"]
+jobs = ["media", "qt-rest", "smoke"]
 
 # Headers only: Qt loads PipeWire at run time.
 [[apt]]
 name = "libpipewire-0.3-dev"
-jobs = ["qt"]
+jobs = ["qt-rest"]
 
 # The shared libpulse, which libcanberra's PulseAudio driver links.
 [[apt]]

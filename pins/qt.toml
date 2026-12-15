@@ -4,8 +4,9 @@
 # Qt's modules, each configured by its own top-level CMake project and installed into the prefix,
 # in the order below. qtbase, qtshadertools and qtdeclarative are built twice: for the build
 # machine, into `host/`, in the `qt-tools-base` layer (qtbase, qtshadertools) and the
-# `qt-tools-rest` layer (qtdeclarative, qttools), and in the `qt` layer for the variant, which
-# finds the tools through `QT_HOST_PATH`. The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
+# `qt-tools-rest` layer (qtdeclarative, qttools), and for the variant, which finds the tools
+# through `QT_HOST_PATH`, in the `qt-base` layer (qtbase, qtshadertools), the `qt-declarative`
+# layer (qtdeclarative) and the `qt-rest` layer (the other modules). The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
 #
 # Every module turns off its examples, tests, benchmarks and SBOM, and keeps CMake's per-build-type
 # flags as the variant sets them (empty), instead of Qt's own -O2 or -O3. A release build is
@@ -14,7 +15,7 @@
 
 [[component]]
 name = "qtbase"
-layer = ["qt-tools-base", "qt"]
+layer = ["qt-tools-base", "qt-base"]
 # renovate: datasource=github-tags depName=qt/qtbase extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"
@@ -127,7 +128,7 @@ patches = [
 
 [[component]]
 name = "qtshadertools"
-layer = ["qt-tools-base", "qt"]
+layer = ["qt-tools-base", "qt-base"]
 # renovate: datasource=github-tags depName=qt/qtshadertools extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"
@@ -149,7 +150,7 @@ omitted = ["examples", "tests"]
 
 [[component]]
 name = "qtdeclarative"
-layer = ["qt-tools-rest", "qt"]
+layer = ["qt-tools-rest", "qt-declarative"]
 # renovate: datasource=github-tags depName=qt/qtdeclarative extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"
@@ -211,7 +212,7 @@ omitted = ["every tool but the translation tools", "lupdate's Clang parser", "ex
 
 [[component]]
 name = "qtsvg"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qtsvg extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1"
@@ -233,7 +234,7 @@ omitted = ["examples", "tests"]
 
 [[component]]
 name = "qtimageformats"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qtimageformats extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608"
@@ -267,7 +268,7 @@ patches = [
 # adwaita decoration and the shell integrations, and no compositor.
 [[component]]
 name = "qtwayland"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qtwayland extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "226cafcfd3b8c009f178d157d0772f902f6ee693ee39d219aba50eef0473c143"
@@ -292,7 +293,7 @@ omitted = ["the compositor", "examples", "tests"]
 
 [[component]]
 name = "qtmultimedia"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qtmultimedia extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "5a125bc2bede8c6512296e0f3204a9922741fd144fcae7d4a66b3c007bb125e3"
@@ -328,7 +329,7 @@ omitted = ["spatial audio", "GStreamer", "PulseAudio", "examples", "tests"]
 
 [[component]]
 name = "qtspeech"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qtspeech extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "9df7bab664597abf09d5f3a012a487545125e2a2f8b585681ccfd184d9eacdbd"
@@ -353,7 +354,7 @@ omitted = ["flite", "examples", "tests"]
 
 [[component]]
 name = "qttranslations"
-layer = "qt"
+layer = "qt-rest"
 # renovate: datasource=github-tags depName=qt/qttranslations extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.12.1"
 sha256 = "5d537a0b849df9a0586fb20435ce232bc3e21e95025134f6ea8f5cc19622158a"

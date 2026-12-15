@@ -925,15 +925,39 @@ macos-26, 5 on Linux):
 | ubuntu-26.04 | about 19 min | about 37 min |
 | ubuntu-26.04-arm | about 16 min | about 30 min |
 
+**The variant's Qt, in three layers.** The variant's Qt was one layer, `qt`, built on the host's.
+It holds the same qtbase, qtshadertools and qtdeclarative, and on the numbers above it would pass
+the limit on windows-2025 by itself, so it is three layers: `qt-base` (qtbase, qtshadertools),
+`qt-declarative` (qtdeclarative) and `qt-rest` (qtsvg, qtimageformats, qtwayland on Linux,
+qtmultimedia, qtspeech, qttranslations), each built on the one before. These are estimates, not
+measurements:
+
+- `qt-base` and `qt-declarative` take the host's figures for the same modules, plus the same
+  overhead per job.
+- `qt-rest` has no CI figures. The earlier spike above measured qtsvg, qtwayland and Qt
+  Multimedia in Release without `/GL` or LTO, and allowed 15 minutes on Windows and 10 elsewhere
+  for qtimageformats, qtspeech and qttranslations. The host's qtbase and qtdeclarative took about
+  twice that spike's times, so the estimate is that spike's figures and allowance doubled, plus
+  the overhead per job.
+- A debug or sanitizer variant may take longer than the release builds these come from.
+
+| Runner | `qt-base` | `qt-declarative` | `qt-rest` |
+| --- | ---: | ---: | ---: |
+| windows-2025 | about 92 min | about 148 min | about 67 min |
+| windows-11-arm | about 70 min | about 109 min | about 63 min |
+| macos-26 | about 21 min | about 37 min | about 32 min |
+| ubuntu-26.04 | about 19 min | about 30 min | about 30 min |
+| ubuntu-26.04-arm | about 16 min | about 25 min | about 30 min |
+
 **Not measured yet.**
 
 - The two host Qt layers themselves. Every later run since the split stopped before them:
   - The Windows runners were mixed between MSVC 19.52.37029 and 37032 while a new image rolled out.
   - A run probes MSVC once, and a job on the other version is refused.
-  - A failure in one job of a layer's matrix skips every later layer, on every platform, because
-    each layer job runs only `if: !failure()`. In build run 49665666608 the refusal of
-    toolchain@windows-x64 skipped every layer after the toolchain.
-- The variant's `qt` layer, on every platform. No run has reached it.
+  - A failure in one job of a layer's matrix skipped every later layer, on every platform, because
+    each layer job ran only `if: !failure()`. In build run 49665666608 the refusal of
+    toolchain@windows-x64 skipped every layer after the toolchain. The layer jobs no longer wait on
+    other platforms' jobs: a leg whose layer below is missing refuses, naming it.
+- The variant's three Qt layers, on every platform. No run has reached them.
 
-The combined run that follows the rollout measures both. The proposal to split `qt` into
-`qt-base` and `qt-rest`, if a job passes 200 minutes, stands.
+The combined run that follows the rollout measures them.

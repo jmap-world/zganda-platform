@@ -173,7 +173,9 @@ jobs:
       media: ${{ steps.plan.outputs.media }}
       qt-tools-base: ${{ steps.plan.outputs.qt-tools-base }}
       qt-tools-rest: ${{ steps.plan.outputs.qt-tools-rest }}
-      qt: ${{ steps.plan.outputs.qt }}
+      qt-base: ${{ steps.plan.outputs.qt-base }}
+      qt-declarative: ${{ steps.plan.outputs.qt-declarative }}
+      qt-rest: ${{ steps.plan.outputs.qt-rest }}
       qtpdf: ${{ steps.plan.outputs.qtpdf }}
       kde: ${{ steps.plan.outputs.kde }}
       fonts: ${{ steps.plan.outputs.fonts }}
@@ -390,14 +392,56 @@ jobs:
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
 
-  qt:
+  qt-base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
-    needs: [plan, icu, media, qt-tools-rest]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt != '[]' }}
+    needs: [plan, icu, qt-tools-rest]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt-base != '[]' }}
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.qt) }}
+        include: ${{ fromJSON(needs.plan.outputs.qt-base) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+
+  qt-declarative:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, qt-base]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt-declarative != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qt-declarative) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/layer.yml
+    with:
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+
+  qt-rest:
+    name: ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [plan, media, qt-declarative]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qt-rest != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.qt-rest) }}
     permissions:
       contents: read
     uses: ./.github/workflows/layer.yml
@@ -413,7 +457,7 @@ jobs:
 
   qtpdf:
     name: ${{ matrix.layer }}@${{ matrix.key }}
-    needs: [plan, qt]
+    needs: [plan, qt-rest]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.qtpdf != '[]' }}
     strategy:
       fail-fast: false
@@ -434,7 +478,7 @@ jobs:
 
   kde:
     name: ${{ matrix.layer }}@${{ matrix.key }}
-    needs: [plan, qt]
+    needs: [plan, qt-rest]
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.kde != '[]' }}
     strategy:
       fail-fast: false

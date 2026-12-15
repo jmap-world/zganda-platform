@@ -8,7 +8,7 @@
 native dependency of zganda from pinned source on five native runners, in fifteen variants, and
 publish each nightly set as attested OCI artefacts on GHCR with CycloneDX and SPDX SBOMs.
 
-**Architecture:** A Bun/TypeScript driver reads one pin table (`pins/*.toml`) and builds it in eleven
+**Architecture:** A Bun/TypeScript driver reads one pin table (`pins/*.toml`) and builds it in thirteen
 layers. Each layer runs as its own job per variant or per platform and has a content-hash identity.
 A layer whose identity is already published and attested is reused. Otherwise it is built,
 checked, packed deterministically and handed to the next layer. A nightly publishes the whole set
@@ -516,8 +516,8 @@ export function flagsFor(v: Variant, tc: Toolchain, ctx: { buildRoot: string; ep
 
 ```ts
 export type LayerName =
-  "toolchain" | "base" | "icu" | "media" | "qt-tools-base" | "qt-tools-rest" | "qt" | "qtpdf" | "kde"
-  | "fonts" | "dictionaries";
+  "toolchain" | "base" | "icu" | "media" | "qt-tools-base" | "qt-tools-rest" | "qt-base"
+  | "qt-declarative" | "qt-rest" | "qtpdf" | "kde" | "fonts" | "dictionaries";
 export type BuildSystem = "llvm-release" | "msvc" | "cmake" | "meson" | "autotools" | "configure" | "qt" | "data";
 export interface Patch { file: string; sha256: string }
 export interface Asset { url: string; sha256: string }
@@ -552,7 +552,7 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
 
   In TOML, each `[[component]]` uses these keys:
   - `name`, `layer` (one layer's name, or a list for a component built in more than one, as
-    qtbase is in `qt-tools-base` and `qt`), `version` (under a `# renovate:` comment), `url` (with `{version}`, and
+    qtbase is in `qt-tools-base` and `qt-base`), `version` (under a `# renovate:` comment), `url` (with `{version}`, and
     optionally `{minor}`, the version's first two parts: Qt's, Qt WebEngine's and KDE's download
     paths name both), `sha256`;
   - `producer`, `license`, `purl`;
@@ -572,7 +572,7 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
   - `[[apt]]`: a package installed with apt in the Linux container, for building or for tests,
     with `name` and `jobs`, the layers (or `"smoke"`) whose jobs install it, each named: only
     the layers built in the container (`toolchain`, `base`, `icu`, `media`, `qt-tools-base`,
-    `qt-tools-rest`, `qt`, `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
+    `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`) and `"smoke"`, never `fonts` or `dictionaries`, which run outside it and
     have no apt probe, and never a word such as `all`. It has no version,
     by the developer's decision: apt installs what the pinned image's archive offers. The
     versions actually installed, of the package and of everything apt pulls in with it, are
@@ -780,25 +780,28 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
   | `media` | variant | `base` |
   | `qt-tools-base` | platform | `toolchain`, `base`, `icu` (built from the platform's release-at-baseline variant) |
   | `qt-tools-rest` | platform | `qt-tools-base` (likewise) |
-  | `qt` | variant | `icu`, `media`, `qt-tools-rest` |
-  | `qtpdf` | variant | `qt` |
-  | `kde` | variant | `qt` |
+  | `qt-base` | variant | `icu`, `qt-tools-rest` |
+  | `qt-declarative` | variant | `qt-base` |
+  | `qt-rest` | variant | `media`, `qt-declarative` |
+  | `qtpdf` | variant | `qt-rest` |
+  | `kde` | variant | `qt-rest` |
   | `fonts` | all | (none) |
   | `dictionaries` | all | (none) |
 
   The host's Qt is two layers because one took 235 minutes on `windows-2025` (Task 16):
   `qt-tools-base` holds qtbase and qtshadertools, `qt-tools-rest` holds qtdeclarative and qttools,
-  both installed under `host/`. Task 2 found that `qt` needs no split (`docs/SPIKES.md`, item 6).
-  Task 16 splits it into `qt-base` and `qt-rest` only if a `qt` job passes 200 minutes; then this
-  table and its test change together.
+  both installed under `host/`. The variant's Qt holds the same modules and more, so it is three
+  layers (Task 16): `qt-base` holds qtbase and qtshadertools, `qt-declarative` holds
+  qtdeclarative, and `qt-rest` holds the other modules of spec §5.4, with the `media` layer below
+  it for Qt Multimedia's FFmpeg and Qt Image Formats' libraries.
 
   `layerKey` returns the platform id for platform scope, the variant id for variant scope, and
   `"all"` for `fonts` and `dictionaries`, which take no variant.
 
   A layer is unpacked onto every layer of `closureOf`, each keyed for the same variant: `kde` for
   `linux-x64-debug` needs `toolchain@linux-x64`, `base@linux-x64-debug`, `icu@linux-x64-debug`,
-  `media@linux-x64-debug`, `qt-tools-base@linux-x64`, `qt-tools-rest@linux-x64` and
-  `qt@linux-x64-debug`. The identities still
+  `media@linux-x64-debug`, `qt-tools-base@linux-x64`, `qt-tools-rest@linux-x64`,
+  `qt-base@linux-x64-debug`, `qt-declarative@linux-x64-debug` and `qt-rest@linux-x64-debug`. The identities still
   chain through the direct edges in `below`.
 
   `BUILD_CODE` lists the files that affect the bytes a layer produces: every file git tracks
@@ -891,7 +894,7 @@ export function allIdentities(sources: IdentitySources): Promise<Map<string, str
   - `layerKey(fonts)` with no variant is `"all"`, and `gatherInputs` for `fonts` accepts no
     variant and refuses one. `layerKey(kde)` with no variant throws a `RefusalError`.
   - `closureOf("kde")` equals `["toolchain", "base", "icu", "media", "qt-tools-base",
-    "qt-tools-rest", "qt"]`.
+    "qt-tools-rest", "qt-base", "qt-declarative", "qt-rest"]`.
   - `layersOfVariant(linux-x64-debug)` contains `fonts@all` and `dictionaries@all`;
     `layersOfVariant(macos-arm64-debug)` contains `fonts@all` and not `dictionaries@all`.
   - `allIdentities` returns 107 keys: 15 for each of the six variant-scope layers, 5 for each of
@@ -1403,7 +1406,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     `published` keeps `build: true`.
   - `kde@linux-x64-debug`'s `below` holds `toolchain@linux-x64`, `base@linux-x64-debug`,
     `icu@linux-x64-debug`, `media@linux-x64-debug`, `qt-tools-base@linux-x64`,
-    `qt-tools-rest@linux-x64` and `qt@linux-x64-debug`, in that order.
+    `qt-tools-rest@linux-x64`, `qt-base@linux-x64-debug`, `qt-declarative@linux-x64-debug` and
+    `qt-rest@linux-x64-debug`, in that order.
   - Entries of a platform in `blocked` are absent.
   - Every `container` on Linux equals the pinned digest, and the other platforms have none.
   - The CLI refuses a `--probed` value whose `msvc` lacks `windows-x64` or `windows-arm64`, or
@@ -1610,18 +1614,21 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
       `lupdate` and `lconvert`.
 
     `QT_TOOLS_MODULES` (`src/recipes/qt.ts`) names the modules of each. A component may name
-    more than one layer in its pin (`layer = ["qt-tools-base", "qt"]`).
-  - a `qt` layer per variant, built on `qt-tools-rest`: the modules of spec §5.4, static,
-    configured with `-DQT_HOST_PATH=<prefix>/host`. Task 2 estimated it at about 110 minutes on
-    `windows-2025` (`docs/SPIKES.md`, item 6), so it stays one layer. If a `qt` job passes 200
-    minutes, the layer splits after qtdeclarative into `qt-base` (qtbase, qtshadertools,
-    qtdeclarative) and `qt-rest` (the other modules), and the identity table in Task 8 changes
-    with them.
+    more than one layer in its pin (`layer = ["qt-tools-base", "qt-base"]`).
+  - the variant's Qt per variant, built on `qt-tools-rest`: the modules of spec §5.4, static,
+    configured with `-DQT_HOST_PATH=<prefix>/host`. It holds the host's modules and more, so it
+    is three layers, each built on the one before:
+    - `qt-base`: qtbase and qtshadertools;
+    - `qt-declarative`: qtdeclarative;
+    - `qt-rest`: qtsvg, qtimageformats, qtwayland (Linux only), qtmultimedia, qtspeech and
+      qttranslations, with the `media` layer below it.
+
+    `QT_MODULES` (`src/recipes/qt.ts`) names the modules of each.
   - Qt's configure options live in `pins/qt.toml`, in each module's `options` and
     `options_<os|kind|platform>`, like every other component's (spec §5.6).
   - `qtOptions(c: Component, v: Variant, hostPrefix: string): string[]` (`src/recipes/qt.ts`):
     `optionsFor(c, v)` plus what is computed, `-DQT_HOST_PATH=<hostPrefix>`. `QT_MODULES`, the
-    module order below, is the recipe's other computed part.
+    modules of each layer in order, is the recipe's other computed part.
   - In the toolchain layer on Linux, compiler-rt's builtins are built from the release's source
     with the platform's flags, as libc++ is, over the release's `libclang_rt.builtins.a`: lld
     gives a program the CET or BTI marks only when every object it links has them. The toolchain
@@ -1708,13 +1715,13 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
 - [ ] **Step 3: Write the Qt pins and implement the recipe and checks.**
   - Qt is built with its top-level CMake per module, in the order above, into the shared prefix;
     the host's Qt into `<prefix>/host`. On Linux the host qtbase takes the same qtbase options as
-    the `qt` layer, glib on included, so both host jobs install the same development packages:
-    the `[[apt]]` entries whose `jobs` hold `qt-tools-base` and `qt-tools-rest`.
+    `qt-base` layer, glib on included, so the host and variant Qt jobs install the same
+    development packages: the `[[apt]]` entries whose `jobs` hold every Qt layer.
   - Qt Multimedia is built against the `media` layer's FFmpeg in the same prefix. On Linux it
-    needs PipeWire's headers (`libpipewire-0.3-dev`, an `[[apt]]` entry with `jobs = ["qt"]`)
+    needs PipeWire's headers (`libpipewire-0.3-dev`, an `[[apt]]` entry with `jobs = ["qt-rest"]`)
     before it accepts FFmpeg; Qt loads libpipewire at run time, so it is no needed library of
     the binary. `libva-dev` and `libdrm-dev` serve its `vaapi` feature.
-  - The `qt` layer's `afterComponent` hook (`src/layers/qt.ts`) rewrites, with `relocateText`,
+  - The variant Qt layers' `afterComponent` hook (`src/layers/qt.ts`) rewrites, with `relocateText`,
     `lib/cmake/Qt6FFmpegMediaPluginImplPrivate/Qt6FFmpegMediaPluginImplPrivateDependencies.cmake`
     (`cmake`) and `mkspecs/modules/qt_lib_multimedia_private.pri` (`pri`) after qtmultimedia,
     and `qtbi_orig_prefix` in `lib/cmake/Qt6BuildInternals/QtBuildInternalsExtra.cmake`
@@ -1724,10 +1731,10 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
     developer rather than exempt the file.
 - [ ] **Step 4: Run the tests again.** Expected: PASS. Then one `build.yml` run is green for
   toolchain, base, icu, media, `qt-tools-base` and `qt-tools-rest` on all five platforms, and
-  `qt` on all fifteen variants, and `checks.yml` is green. Each job finishes within 330 minutes.
-  From the per-component lines and each job's duration and peak disk, write a dated section at
-  the end of `docs/SPIKES.md` with every Qt job's time and disk; split `qt` as above if one passes
-  200 minutes.
+  `qt-base`, `qt-declarative` and `qt-rest` on all fifteen variants, and `checks.yml` is green.
+  Each job finishes within 330 minutes. From the per-component lines and each job's duration and
+  peak disk, write a dated section at the end of `docs/SPIKES.md` with every Qt job's time and
+  disk, and an estimate per runner for each Qt layer until it is measured.
 - [ ] **Step 5: Commit.** Commit `qt: build Qt's tools once per platform and Qt per variant`.
 
 ### Task 16b: Variant flags
@@ -1891,7 +1898,7 @@ source with WebEngine off. Task 2 built it on all five runners (`docs/SPIKES.md`
   - Qt WebEngine is configured as one more Qt module against the prefix, with the options above
     and `webengine_jumbo_build` left on (its default). No Node.js, `html5lib`, gperf, bison or
     flex is installed for it; it needs Python 3.8 or later, Ninja and, on Linux, pkg-config.
-    It configures against the `qt` layer's rewritten `QtBuildInternalsExtra.cmake` (Task 16); if
+    It configures against the `qt-base` layer's rewritten `QtBuildInternalsExtra.cmake` (Task 16); if
     it cannot, stop and ask the developer rather than exempt the file.
   - macOS: the recipe builds with `qtPdfBuild`'s compilers and flags. LLVM's `include/c++` is
     never on the include path. The layer record names the AppleClang version.
@@ -2038,7 +2045,7 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     otherwise unpack that archive with Git's tar under `MSYS=winsymlinks:nativestrict`.
   - On Windows, every project that finds KF6Archive's package needs `ZLIB_LIBRARY` and
     `ZLIB_INCLUDE_DIR` pointing at the base layer's static zlib, whatever its file name.
-  - Every KDE project configures against the `qt` layer's rewritten
+  - Every KDE project configures against the `qt-base` layer's rewritten
     `QtBuildInternalsExtra.cmake` (Task 16); if one cannot, stop and ask the developer.
   - KIO builds on macOS and Windows, where Qt has no OpenSSL. If it needs Qt's TLS classes there,
     stop and ask the developer.
@@ -2306,7 +2313,7 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 
 ```ts
 export interface SbomComponent {
-  ref: string;  // "<layer>/<name>@<version>": qtbase is in both `qt-tools-base` and `qt`
+  ref: string;  // "<layer>/<name>@<version>": qtbase is in both `qt-tools-base` and `qt-base`
   name: string; version: string; producer: string; license: string; purl: string;
   cpe?: string; sha256: string; kind: "library" | "data" | "tool"; layer: LayerName;
   patches: Patch[]; options: string[]; omitted: string[];
@@ -2424,8 +2431,8 @@ export function verifyAttestation(ref: string): Promise<void>; // gh attestation
   never published.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `layerTag("qt", "linux-x64-release-x86-64-v3", "ab"*32)` equals
-    `layer-qt-linux-x64-release-x86-64-v3-abababab…` (32 hex characters).
+  - `layerTag("qt-base", "linux-x64-release-x86-64-v3", "ab"*32)` equals
+    `layer-qt-base-linux-x64-release-x86-64-v3-abababab…` (32 hex characters).
   - `variantIndex` gives `schemaVersion: 2` and `mediaType:
     "application/vnd.oci.image.index.v1+json"`, with `artifactType` equal to
     `MEDIA.variantIndex`, the manifests in layer build order, and the four annotations.

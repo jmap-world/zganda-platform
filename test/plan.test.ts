@@ -87,7 +87,9 @@ test("below holds every layer the build unpacks, keyed for the entry's variant, 
     "media@linux-x64-debug",
     "qt-tools-base@linux-x64",
     "qt-tools-rest@linux-x64",
-    "qt@linux-x64-debug",
+    "qt-base@linux-x64-debug",
+    "qt-declarative@linux-x64-debug",
+    "qt-rest@linux-x64-debug",
   ]);
   for (const below of kde.below) {
     expect(below.identity).toBe(fakeIdentity(`${below.layer}@${below.key}`));
@@ -158,13 +160,15 @@ test("Linux entries run in the pinned container, and the others on the runner it
 const pinOf = (layer: LayerName): { layers: LayerName[] } => ({ layers: [layer] });
 
 test("a layer with no pinned component is left out, and so is every layer built on it", () => {
-  const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt"), pinOf("fonts")]);
+  const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt-base"), pinOf("fonts")]);
   expect(out).toEqual([
     "icu",
     "media",
     "qt-tools-base",
     "qt-tools-rest",
-    "qt",
+    "qt-base",
+    "qt-declarative",
+    "qt-rest",
     "qtpdf",
     "kde",
     "dictionaries",

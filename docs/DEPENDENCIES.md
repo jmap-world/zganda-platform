@@ -29,7 +29,7 @@ version.
   licence files. The pin's `license` records the expression for the exact tarball; an entry
   whose files carry several licences names the main ones.
 - **Layer** is one of the layers of the design's §5.6: `toolchain`, `base`, `icu`, `media`,
-  `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `fonts`, `dictionaries`.
+  `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `fonts`, `dictionaries`.
 - **Platforms**: `all` is the five platforms; `Linux`, `macOS` and `Windows` name both
   processors of a system; `Windows x64` and the like name one.
 - **Status** is one of:
@@ -125,15 +125,15 @@ under its own licence).
 
 | Component | Layer | Why | Platforms | Alternatives; status |
 | --- | --- | --- | --- | --- |
-| qtbase | qt-tools-base, qt | Core, GUI, Widgets, Network, D-Bus (linked against the static libdbus), Print Support (against the static libcups), Concurrent, Xml; the platform plugins (Wayland through qtwayland, cocoa, windows, offscreen). Without X11/xcb, SQL, Vulkan, GTK, libproxy, GSSAPI, libudev, journald; OpenSSL loaded at run time on Linux only. Its bundled double-conversion, md4c, BLAKE2, TinyCBOR and forkfd stay bundled | all | **Decided 2026-12-10:** GLib on (`-DFEATURE_glib=ON`) on Linux, against the system's shared GLib. Lost: GLib off; a static GLib |
-| qtshadertools | qt-tools-base, qt | `qsb`, the shader compiler Qt Quick's build runs; its bundled glslang and SPIRV-Cross | all | Approved 2026-12-10 |
-| qtdeclarative | qt-tools-rest, qt | QML, Qt Quick, Quick Controls, Quick Test, the QML tools; `qml_network` and `qml_debug` off | all | Approved 2026-12-10 |
-| qtsvg | qt | SVG icons (Breeze) and images | all | Approved 2026-12-10 |
-| qtimageformats | qt | WebP and TIFF plugins against the platform's libraries; ICNS, TGA and WBMP | all | Approved 2026-12-10 |
-| qtwayland | qt | The Wayland platform plugin, shell integrations, `text-input-v3`, `xdg-activation`, the `adwaita` and `bradient` decorations (§5.5); no compositor | Linux | Approved 2026-12-10 |
-| qtmultimedia | qt | Playback and camera through FFmpeg (§5.4); spatial audio and Quick 3D off; GStreamer off; VAAPI on, with FFmpeg | all | **Decided 2026-12-10:** on Linux, PipeWire loaded at run time (`pipewire_symbolloader`), PulseAudio off. Lost: PulseAudio linked; both |
-| qtspeech | qt | Qt TextToSpeech: speech-dispatcher on Linux, AVSpeechSynthesizer on macOS, WinRT on Windows; flite off | all | Approved 2026-12-10 |
-| qttranslations | qt | Qt's own catalogues in every language (§5.4) | all | Approved 2026-12-10 |
+| qtbase | qt-tools-base, qt-base | Core, GUI, Widgets, Network, D-Bus (linked against the static libdbus), Print Support (against the static libcups), Concurrent, Xml; the platform plugins (Wayland through qtwayland, cocoa, windows, offscreen). Without X11/xcb, SQL, Vulkan, GTK, libproxy, GSSAPI, libudev, journald; OpenSSL loaded at run time on Linux only. Its bundled double-conversion, md4c, BLAKE2, TinyCBOR and forkfd stay bundled | all | **Decided 2026-12-10:** GLib on (`-DFEATURE_glib=ON`) on Linux, against the system's shared GLib. Lost: GLib off; a static GLib |
+| qtshadertools | qt-tools-base, qt-base | `qsb`, the shader compiler Qt Quick's build runs; its bundled glslang and SPIRV-Cross | all | Approved 2026-12-10 |
+| qtdeclarative | qt-tools-rest, qt-declarative | QML, Qt Quick, Quick Controls, Quick Test, the QML tools; `qml_network` and `qml_debug` off | all | Approved 2026-12-10 |
+| qtsvg | qt-rest | SVG icons (Breeze) and images | all | Approved 2026-12-10 |
+| qtimageformats | qt-rest | WebP and TIFF plugins against the platform's libraries; ICNS, TGA and WBMP | all | Approved 2026-12-10 |
+| qtwayland | qt-rest | The Wayland platform plugin, shell integrations, `text-input-v3`, `xdg-activation`, the `adwaita` and `bradient` decorations (§5.5); no compositor | Linux | Approved 2026-12-10 |
+| qtmultimedia | qt-rest | Playback and camera through FFmpeg (§5.4); spatial audio and Quick 3D off; GStreamer off; VAAPI on, with FFmpeg | all | **Decided 2026-12-10:** on Linux, PipeWire loaded at run time (`pipewire_symbolloader`), PulseAudio off. Lost: PulseAudio linked; both |
+| qtspeech | qt-rest | Qt TextToSpeech: speech-dispatcher on Linux, AVSpeechSynthesizer on macOS, WinRT on Windows; flite off | all | Approved 2026-12-10 |
+| qttranslations | qt-rest | Qt's own catalogues in every language (§5.4) | all | Approved 2026-12-10 |
 | qttools, the translation tools only (`lrelease`, `lupdate`, `lconvert`) | qt-tools-rest | Build tools: qttranslations and KDE's catalogues. Designer, Assistant, qdoc and lupdate's Clang parser are off. Licence of the tools: GPL-3.0-only WITH Qt-GPL-exception-1.0 | all | Approved 2026-12-10 |
 | QtPdf, from Qt WebEngine's source | qtpdf | PDF attachments (`Qt6::Pdf`, `Qt6::PdfQuick`). Qt WebEngine 6.140.0 (Chromium 140), its own version line, from <https://download.qt.io/official_releases/qtwebengine/6.140/6.140.0/src/>; WebEngine itself and the PDF widgets off. Licence: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only, with PDFium's and Chromium's third-party code (BSD-3-Clause, Apache-2.0 and others) | all | **Decided 2026-12-10:** Chromium's bundled third-party libraries on every platform (every `webengine_system_*` feature off), except the system's GLib on Linux, which Chromium does not bundle. Lost: the platform's libraries where QtPdf accepts them |
 
@@ -260,33 +260,36 @@ Renovate has nothing to move for these entries.
 
 | Package | Jobs | Why |
 | --- | --- | --- |
-| `ca-certificates`, `curl`, `xz-utils`, `tar` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | Downloads, `.tar.xz` sources, packing and unpacking |
-| `git` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | The checkout, the list of files the identities hash (`git ls-files`) and the patches (`git apply`) |
+| `ca-certificates`, `curl`, `xz-utils`, `tar` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | Downloads, `.tar.xz` sources, packing and unpacking |
+| `git` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The checkout, the list of files the identities hash (`git ls-files`) and the patches (`git apply`) |
 | `zstd` | `toolchain` | LLVM's archives |
 | `gpgv` | `verify-llvm` | LLVM's signatures, checked once for every toolchain job |
-| `libc6-dev`, `libgcc-13-dev`, `linux-libc-dev` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | glibc's headers and start files, the start files clang finds through the GCC installation, and the kernel headers (V4L2 for the camera, DRM formats): every job compiles or links |
-| `patch` | `base`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde` | The patch sets |
+| `libc6-dev`, `libgcc-13-dev`, `linux-libc-dev` | `toolchain`, `base`, `icu`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | glibc's headers and start files, the start files clang finds through the GCC installation, and the kernel headers (V4L2 for the camera, DRM formats): every job compiles or links |
+| `patch` | `base`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde` | The patch sets |
 | `make` | `base`, `icu`, `media` | Autotools, ICU and FFmpeg builds |
-| `pkg-config` | `base`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | Package lookups, in builds and in the smoke program's CMake probe |
+| `pkg-config` | `base`, `media`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | Package lookups, in builds and in the smoke program's CMake probe |
 | `nasm` | `base`, `media` (x64) | x86 assembly |
 | `gperf` | `base`, `kde` | fontconfig, KCodecs |
 | `bison` | `base`, `kde` | libxkbcommon, Solid |
 | `flex` | `kde` | Solid |
-| `gettext` | `base`, `qt`, `kde` | `msgfmt`, `msgmerge`; speech-dispatcher's `configure` requires `msgfmt` even with its translations off |
-| `libssl-dev` | `qt-tools-base`, `qt-tools-rest`, `qt` | Headers for OpenSSL loaded at run time; qtbase is built in the host and variant layers |
-| `libglib2.0-dev` | `base`, `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | The shared GLib: the speech-dispatcher client and qtbase link it, and every later CMake project that finds the static Qt6Core runs its `find_dependency(GLIB2)` |
-| `libegl-dev`, `libgl-dev`, `libgles-dev` | `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | The shared graphics libraries, which the static Qt6Gui names in its link interface |
-| `libwayland-dev`, `libwayland-bin` | `qt-tools-base`, `qt-tools-rest`, `qt`, `qtpdf`, `kde`, `smoke` | The shared Wayland libraries and `wayland-scanner`, for qtbase, qtwayland, KGuiAddons and KWindowSystem and for the programs that link them |
-| `libdrm-dev`, `libva-dev` | `media`, `qt`, `smoke` | The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI and which every program linking Qt Multimedia links in turn |
-| `libpipewire-0.3-dev` | `qt` | Headers only; Qt loads the library at run time |
+| `gettext` | `base`, `qt-base`, `qt-declarative`, `qt-rest`, `kde` | `msgfmt`, `msgmerge`; speech-dispatcher's `configure` requires `msgfmt` even with its translations off |
+| `libssl-dev` | `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest` | Headers for OpenSSL loaded at run time; qtbase is built in the host and variant layers |
+| `libglib2.0-dev` | `base`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The shared GLib: the speech-dispatcher client and qtbase link it, and every later CMake project that finds the static Qt6Core runs its `find_dependency(GLIB2)` |
+| `libegl-dev`, `libgl-dev`, `libgles-dev` | `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The shared graphics libraries, which the static Qt6Gui names in its link interface |
+| `libwayland-dev`, `libwayland-bin` | `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The shared Wayland libraries and `wayland-scanner`, for qtbase, qtwayland, KGuiAddons and KWindowSystem and for the programs that link them |
+| `libdrm-dev`, `libva-dev` | `media`, `qt-rest`, `smoke` | The shared libva, libva-drm and libdrm, which FFmpeg links for VAAPI and which every program linking Qt Multimedia links in turn |
+| `libpipewire-0.3-dev` | `qt-rest` | Headers only; Qt loads the library at run time |
 | `libpulse-dev` | `base`, `kde`, `smoke` | The shared libpulse: libcanberra's PulseAudio driver links it, and `libcanberra.pc` names it for KNotifications and the programs that link it |
 | `libmount-dev` | `kde`, `smoke` | The shared libmount and libblkid, which KCoreAddons and KIO link |
 
-The host's Qt is two layers, so that each job fits the time limit on Windows x64: `qt-tools-base`
-(qtbase, qtshadertools) and `qt-tools-rest` (qtdeclarative, qttools). `qt-tools-base` builds the
-host qtbase from the same Linux qtbase options as the `qt` layer, glib on included, so it takes
-the same development packages as qtbase does in `qt`; `qt-tools-rest` takes them too, since
-qtdeclarative and qttools find that static qtbase and the libraries its CMake package names. `fonts` and
+The host's Qt is two layers and the variant's Qt three, so that each job fits the time limit on
+Windows x64: `qt-tools-base` (qtbase, qtshadertools) and `qt-tools-rest` (qtdeclarative, qttools)
+for the host; `qt-base` (qtbase, qtshadertools), `qt-declarative` (qtdeclarative) and `qt-rest`
+(the other modules) for the variant. `qt-tools-base` builds the host qtbase from the same Linux
+qtbase options as `qt-base`, glib on included, so it takes the same development packages. Each
+later Qt layer takes them too, since its modules find that static qtbase and the libraries its
+CMake package names; only `qt-rest` takes FFmpeg's VAAPI libraries and PipeWire's headers, for Qt
+Multimedia. `fonts` and
 `dictionaries` run outside the container: they install nothing with apt and have no apt probe.
 
 Further packages installed by the `smoke` job only, to run the program and its tests:

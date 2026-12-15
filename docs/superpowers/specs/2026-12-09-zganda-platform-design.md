@@ -448,14 +448,16 @@ level), roughly:
 4. codecs and FFmpeg
 5. Qt's build tools at the baseline level, part one: qtbase and qtshadertools
 6. Qt's build tools, part two: qtdeclarative and qttools' translation tools
-7. Qt
-8. QtPdf
-9. KDE
-10. fonts, built once for all platforms
-11. dictionaries, built once and part of the Linux variants only
+7. Qt, part one: qtbase and qtshadertools
+8. Qt, part two: qtdeclarative
+9. Qt, part three: the other modules
+10. QtPdf
+11. KDE
+12. fonts, built once for all platforms
+13. dictionaries, built once and part of the Linux variants only
 
 The toolchain and both parts of Qt's build tools are built once per platform, the fonts and the
-dictionaries once, and the other six per variant: 107 layer builds in a cold run.
+dictionaries once, and the other eight per variant: 137 layer builds in a cold run.
 
 A layer's **identity** is a hash of:
 
@@ -474,9 +476,9 @@ matters is pinned, or read and recorded (MSVC on Windows, apt packages on Linux)
 of the identity. Every layer is
 planned to finish well under the 6-hour limit on its slowest runner, with a job timeout set below
 it. The slowest runner is Windows x64, two to four times slower than the others on Qt. There Qt's
-build tools took 235 minutes as one layer, so they are two; the variant's Qt is estimated at
-about 110 minutes and stays one layer. Any layer over 200 minutes is split further, Qt after
-`qtdeclarative`. Sources come as release
+build tools took 235 minutes as one layer, so they are two. The variant's Qt holds the same
+modules and more, so it is three: qtdeclarative alone took about two hours there. Any layer over
+200 minutes is split further. Sources come as release
 tarballs rather than git checkouts, and build directories are removed between steps. On Windows
 the builds run on `D:`, because the static `qtdeclarative` build needs about 40 GB and Windows
 x64 has less than that free on `C:`.

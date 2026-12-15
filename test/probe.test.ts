@@ -53,7 +53,7 @@ test("readProbe refuses a banner with no version", () => {
 });
 
 const LIBC6_DEV = { jobs: ["toolchain" as const], name: "libc6-dev" };
-const LIBDBUS_DEV = { jobs: ["qt" as const], name: "libdbus-1-dev" };
+const LIBDBUS_DEV = { jobs: ["qt-base" as const], name: "libdbus-1-dev" };
 
 test("readAptProbe follows Depends and Pre-Depends to every installed package", () => {
   const probe = readAptProbe(DPKG, [LIBC6_DEV]);
@@ -88,13 +88,15 @@ test("readAptProbe refuses a dependency that nothing installed satisfies", () =>
 });
 
 test("readAptProbe refuses a wanted package the output lacks, naming it", () => {
-  const wanted = [{ jobs: ["qt" as const], name: "libxkbcommon-dev" }];
+  const wanted = [{ jobs: ["qt-base" as const], name: "libxkbcommon-dev" }];
   expect(() => readAptProbe(DPKG, wanted)).toThrow(RefusalError);
   expect(() => readAptProbe(DPKG, wanted)).toThrow("libxkbcommon-dev");
 });
 
 test("readAptProbe refuses a package dpkg knows but has not installed", () => {
-  expect(() => readAptProbe(DPKG, [{ jobs: ["qt"], name: "libssl3t64" }])).toThrow("libssl3t64");
+  expect(() => readAptProbe(DPKG, [{ jobs: ["qt-base"], name: "libssl3t64" }])).toThrow(
+    "libssl3t64",
+  );
 });
 
 test("readAptProbe refuses output in another format", () => {

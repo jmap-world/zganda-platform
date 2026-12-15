@@ -21,7 +21,7 @@ afterAll(removeRepos);
 
 const V3 = "linux-x64-release-x86-64-v3";
 
-test("LAYERS holds the eleven layers in build order, with their scope and direct edges", () => {
+test("LAYERS holds the thirteen layers in build order, with their scope and direct edges", () => {
   expect(LAYERS.map((layer) => [layer.name, layer.scope, layer.below])).toEqual([
     ["toolchain", "platform", []],
     ["base", "variant", ["toolchain"]],
@@ -29,9 +29,11 @@ test("LAYERS holds the eleven layers in build order, with their scope and direct
     ["media", "variant", ["base"]],
     ["qt-tools-base", "platform", ["toolchain", "base", "icu"]],
     ["qt-tools-rest", "platform", ["qt-tools-base"]],
-    ["qt", "variant", ["icu", "media", "qt-tools-rest"]],
-    ["qtpdf", "variant", ["qt"]],
-    ["kde", "variant", ["qt"]],
+    ["qt-base", "variant", ["icu", "qt-tools-rest"]],
+    ["qt-declarative", "variant", ["qt-base"]],
+    ["qt-rest", "variant", ["media", "qt-declarative"]],
+    ["qtpdf", "variant", ["qt-rest"]],
+    ["kde", "variant", ["qt-rest"]],
     ["fonts", "all", []],
     ["dictionaries", "all", []],
   ]);
@@ -68,7 +70,9 @@ test("closureOf gives every layer beneath, in build order", () => {
     "media",
     "qt-tools-base",
     "qt-tools-rest",
-    "qt",
+    "qt-base",
+    "qt-declarative",
+    "qt-rest",
   ]);
   expect(closureOf("toolchain")).toEqual([]);
 });
@@ -85,7 +89,9 @@ test("a variant holds the fonts, and the dictionaries on Linux only", () => {
     "media@linux-x64-debug",
     "qt-tools-base@linux-x64",
     "qt-tools-rest@linux-x64",
-    "qt@linux-x64-debug",
+    "qt-base@linux-x64-debug",
+    "qt-declarative@linux-x64-debug",
+    "qt-rest@linux-x64-debug",
     "qtpdf@linux-x64-debug",
     "kde@linux-x64-debug",
     "fonts@all",
@@ -111,7 +117,7 @@ test("gatherInputs refuses identities below that are not the direct edges", asyn
   const sources = await sourcesOf(BASE_WORLD);
   const below = { [`icu@${V3}`]: "1", [`media@${V3}`]: "2" };
   const gathered = gatherInputs(
-    layerNamed("qt"),
+    layerNamed("qt-base"),
     Object.assign(sources, { below }),
     variantById(V3),
   );

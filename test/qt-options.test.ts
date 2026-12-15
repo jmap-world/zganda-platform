@@ -25,8 +25,12 @@ const PLATFORM_IDS: readonly PlatformId[] = [
 ];
 const cases = (variants: readonly Variant[]): (readonly [string, Variant])[] =>
   variants.map((variant) => [variant.id, variant] as const);
-const namesIn = (layer: "qt" | "qt-tools-base" | "qt-tools-rest", platform: PlatformId): string[] =>
+type QtLayer = "qt-base" | "qt-declarative" | "qt-rest" | "qt-tools-base" | "qt-tools-rest";
+const VARIANT_QT_LAYERS = ["qt-base", "qt-declarative", "qt-rest"] as const;
+const namesIn = (layer: QtLayer, platform: PlatformId): string[] =>
   componentsOf(layer, platform, PINS).map((entry) => entry.name);
+/** Every module of the variant's Qt, in build order. */
+const ALL_QT_MODULES: readonly string[] = VARIANT_QT_LAYERS.flatMap((layer) => QT_MODULES[layer]);
 
 /** The options of a Qt module for a variant, as its build is given them. */
 const optionsOf = (name: string, variant: Variant): string[] => optionsFor(named(name), variant);
@@ -106,7 +110,9 @@ describe.each(cases(VARIANTS))("%s: the other modules", (_id, variant) => {
   });
 
   test("no Qt module forces assertions on: the variant's flags are their one place", () => {
-    for (const entry of componentsOf("qt", variant.platform, PINS)) {
+    for (const entry of VARIANT_QT_LAYERS.flatMap((layer) =>
+      componentsOf(layer, variant.platform, PINS),
+    )) {
       for (const option of optionsFor(entry, variant)) {
         expect(option.toLowerCase()).not.toContain("force_asserts");
       }
@@ -190,7 +196,7 @@ describe("optimisation across modules", () => {
     "%s builds Qt with ltcg and every module with interprocedural optimisation",
     (_id, variant) => {
       expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_ltcg=ON");
-      for (const name of QT_MODULES) {
+      for (const name of ALL_QT_MODULES) {
         expect(optionsOf(name, variant)).toContain(
           "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON",
         );
@@ -204,23 +210,26 @@ describe("optimisation across modules", () => {
 });
 
 describe("modules", () => {
-  test("the qt layer builds Qt's modules in order, qtwayland on Linux only", () => {
-    expect(QT_MODULES).toEqual([
-      "qtbase",
-      "qtshadertools",
-      "qtdeclarative",
+  test("the variant's Qt is built in three layers, in order, qtwayland on Linux only", () => {
+    const rest = [
       "qtsvg",
       "qtimageformats",
       "qtwayland",
       "qtmultimedia",
       "qtspeech",
       "qttranslations",
-    ]);
+    ];
     for (const platform of PLATFORM_IDS) {
-      const expected = QT_MODULES.filter(
-        (name) => name !== "qtwayland" || PLATFORMS[platform].os === "linux",
+      expect(namesIn("qt-base", platform)).toEqual(["qtbase", "qtshadertools"]);
+      expect(namesIn("qt-declarative", platform)).toEqual(["qtdeclarative"]);
+      expect(namesIn("qt-rest", platform)).toEqual(
+        rest.filter((name) => name !== "qtwayland" || PLATFORMS[platform].os === "linux"),
       );
-      expect(namesIn("qt", platform)).toEqual(expected);
+      for (const layer of VARIANT_QT_LAYERS) {
+        const pinned = namesIn(layer, platform);
+        const listed: readonly string[] = QT_MODULES[layer];
+        expect(listed.filter((name) => pinned.includes(name))).toEqual(pinned);
+      }
     }
   });
 
