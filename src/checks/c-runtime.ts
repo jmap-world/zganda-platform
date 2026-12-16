@@ -11,32 +11,56 @@ import { open } from "node:fs/promises";
  * variant is built with the static release runtime (`/MT`); a project that chooses its runtime
  * itself, such as Chromium's code in QtPdf, can give objects that no program of the variant can
  * link.
+ *
+ * The compiler writes the runtime into each object as linker directives, which `dumpbin
+ * /directives` prints: `/DEFAULTLIB:` names the C runtime's library in every object, C and C++,
+ * and the C++ headers add `/FAILIFMISMATCH:"RuntimeLibrary=…"`. Both are read, and each library
+ * named is taken as the runtime it belongs to.
  */
 
 const NONE = 0;
 
-/** The C runtime a directive of an MSVC object asks the linker to check, in full. */
-const RUNTIME = /RuntimeLibrary=(?<name>[A-Za-z_]+)"/gu;
+/**
+ * A directive of an MSVC object that names its C runtime: the runtime the C++ headers ask the
+ * linker to check, in full, or the C runtime's library that every object names.
+ */
+const RUNTIME =
+  /RuntimeLibrary=(?<name>[A-Za-z_]+)"|\/DEFAULTLIB:"?(?<library>LIBCMTD?|MSVCRTD?)(?:\.lib)?"?(?![\w.])/giu;
+
+/** The runtime each C runtime library belongs to, by its name in upper case. */
+const RUNTIME_OF_LIBRARY: Readonly<Record<string, string>> = {
+  LIBCMT: "MT_StaticRelease",
+  LIBCMTD: "MTd_StaticDebug",
+  MSVCRT: "MD_DynamicRelease",
+  MSVCRTD: "MDd_DynamicDebug",
+};
+
 /** How much of one read is searched again with the next, longer than any directive. */
 const OVERLAP = 64;
 const CHUNK = 1_048_576;
 const START = 0;
+
+/** The runtime one directive names, given the groups its match captured. */
+const runtimeOf = (groups: Readonly<Partial<Record<string, string>>>): string => {
+  const { library = "", name = "" } = groups;
+  if (library === "") {
+    return name;
+  }
+  return RUNTIME_OF_LIBRARY[library.toUpperCase()] ?? library;
+};
 
 /** The runtimes the directives in a text name, in order. */
 const runtimesIn = (text: string): string[] => {
   const search = new RegExp(RUNTIME.source, RUNTIME.flags);
   const found: string[] = [];
   for (let match = search.exec(text); match; match = search.exec(text)) {
-    const { name = "" } = match.groups ?? {};
-    found.push(name);
+    found.push(runtimeOf(match.groups ?? {}));
   }
   return found;
 };
 
 /**
- * The C runtimes the objects of an MSVC library ask for, in the order first found: the values of
- * the `/FAILIFMISMATCH:"RuntimeLibrary=…"` directives the compiler writes into each object, which
- * `dumpbin /directives` prints. The library is read a part at a time, since a debug library holds
+ * The C runtimes the objects of an MSVC library ask for, in the order first found. The library is read a part at a time, since a debug library holds
  * its debug information and can be larger than a string; each part is searched with the end of
  * the one before, so that a directive split between two parts is found.
  */
@@ -78,7 +102,7 @@ const isStaticRelease = ({ runtimes }: Named): boolean =>
 
 const describe = ({ path, runtimes }: Named): string => {
   if (runtimes.length === NONE) {
-    return `${path} (no RuntimeLibrary directive)`;
+    return `${path} (no directive names a C runtime)`;
   }
   return `${path} (${runtimes.join(", ")})`;
 };

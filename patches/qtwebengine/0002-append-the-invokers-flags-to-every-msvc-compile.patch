@@ -1,0 +1,42 @@
+diff --git a/src/3rdparty/chromium/build/toolchain/win/toolchain.gni b/src/3rdparty/chromium/build/toolchain/win/toolchain.gni
+index 8c97d0b..74c7f7b 100644
+--- a/src/3rdparty/chromium/build/toolchain/win/toolchain.gni
++++ b/src/3rdparty/chromium/build/toolchain/win/toolchain.gni
+@@ -142,6 +142,19 @@ template("msvc_toolchain") {
+       sys_include_flags = ""
+     }
+ 
++    # Flags the invoker gives every C and every C++ compile. They come after
++    # the targets' own flags, so that where both set one thing, they win.
++    if (defined(invoker.extra_cflags) && invoker.extra_cflags != "") {
++      extra_cflags = " " + invoker.extra_cflags
++    } else {
++      extra_cflags = ""
++    }
++    if (defined(invoker.extra_cxxflags) && invoker.extra_cxxflags != "") {
++      extra_cxxflags = " " + invoker.extra_cxxflags
++    } else {
++      extra_cxxflags = ""
++    }
++
+     if (host_os != "win" || (use_lld && defined(invoker.sys_lib_flags))) {
+       linker_wrapper = ""
+       sys_lib_flags = "${invoker.sys_lib_flags}"
+@@ -229,7 +242,7 @@ template("msvc_toolchain") {
+ 
+       # Note that the code coverage wrapper scripts assumes that {{source}}
+       # comes immediately after /c.
+-      command = "$coverage_wrapper$env_wrapper$cl /c {{source}} /nologo $show_includes $sys_include_flags{{defines}} {{include_dirs}} {{cflags}} {{cflags_c}} /Fo{{output}} /Fd\"$pdbname\""
++      command = "$coverage_wrapper$env_wrapper$cl /c {{source}} /nologo $show_includes $sys_include_flags{{defines}} {{include_dirs}} {{cflags}} {{cflags_c}}${extra_cflags} /Fo{{output}} /Fd\"$pdbname\""
+     }
+ 
+     tool("cxx_module") {
+@@ -253,7 +266,7 @@ template("msvc_toolchain") {
+ 
+       # Note that the code coverage wrapper scripts assumes that {{source}}
+       # comes immediately after /c.
+-      command = "$coverage_wrapper$env_wrapper$cl /c {{source}} /Fo{{output}} /nologo $show_includes $sys_include_flags{{defines}} {{include_dirs}} {{cflags}} /TP {{cflags_cc}} {{module_deps_no_self}} /Fd\"$pdbname\""
++      command = "$coverage_wrapper$env_wrapper$cl /c {{source}} /Fo{{output}} /nologo $show_includes $sys_include_flags{{defines}} {{include_dirs}} {{cflags}} /TP {{cflags_cc}}${extra_cxxflags} {{module_deps_no_self}} /Fd\"$pdbname\""
+     }
+ 
+     tool("rc") {

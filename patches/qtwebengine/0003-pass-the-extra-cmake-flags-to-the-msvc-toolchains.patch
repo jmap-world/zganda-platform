@@ -1,0 +1,85 @@
+diff --git a/src/host/BUILD.msvc.toolchain.gn.in b/src/host/BUILD.msvc.toolchain.gn.in
+index 5f270db..cb6349f 100644
+--- a/src/host/BUILD.msvc.toolchain.gn.in
++++ b/src/host/BUILD.msvc.toolchain.gn.in
+@@ -3,6 +3,8 @@ import("//build/toolchain/win/toolchain.gni")
+ 
+ msvc_toolchain("x64") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.x64"
+   toolchain_args = {
+     current_os = "win"
+@@ -14,6 +16,8 @@ msvc_toolchain("x64") {
+ 
+ msvc_toolchain("x86") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.x86"
+   toolchain_args = {
+     current_os = "win"
+@@ -25,6 +29,8 @@ msvc_toolchain("x86") {
+ 
+ msvc_toolchain("arm64") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.arm64"
+   toolchain_args = {
+     current_os = "win"
+@@ -37,6 +43,8 @@ msvc_toolchain("arm64") {
+ #TODO: drop it after clean up breakpad, remove upload symbols exacutable
+ msvc_system_allocator_toolchain("x64_host_with_system_allocator") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.x64"
+   toolchain_args = {
+     current_cpu = "x64"
+@@ -48,6 +56,8 @@ msvc_system_allocator_toolchain("x64_host_with_system_allocator") {
+ 
+ msvc_system_allocator_toolchain("arm64_host_with_system_allocator") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.arm64"
+   toolchain_args = {
+     current_cpu = "arm64"
+@@ -59,6 +69,8 @@ msvc_system_allocator_toolchain("arm64_host_with_system_allocator") {
+ 
+ msvc_system_allocator_toolchain("x64_with_system_allocator") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.x64"
+   toolchain_args = {
+     current_cpu = "x64"
+@@ -70,6 +82,8 @@ msvc_system_allocator_toolchain("x64_with_system_allocator") {
+ 
+ msvc_system_allocator_toolchain("arm64_with_system_allocator") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.arm64"
+   toolchain_args = {
+     current_cpu = "arm64"
+@@ -81,6 +95,8 @@ msvc_system_allocator_toolchain("arm64_with_system_allocator") {
+ 
+ msvc_rust_host_build_tools_toolchain("x64_for_rust_host_build_tools") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.x64"
+   toolchain_args = {
+     current_cpu = "x64"
+@@ -92,6 +108,8 @@ msvc_rust_host_build_tools_toolchain("x64_for_rust_host_build_tools") {
+ 
+ msvc_rust_host_build_tools_toolchain("arm64_for_rust_host_build_tools") {
+   cl = "cl.exe"
++  extra_cflags = "@GN_EXTRA_C_FLAGS@"
++  extra_cxxflags = "@GN_EXTRA_CXX_FLAGS@"
+   environment = "environment.arm64"
+   toolchain_args = {
+     current_cpu = "arm64"

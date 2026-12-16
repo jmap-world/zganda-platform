@@ -17,6 +17,7 @@ import { variantById } from "../src/platform";
 
 const MAC = variantById("macos-arm64-release-apple-m1");
 const LINUX = variantById("linux-x64-release-x86-64-v3");
+const LINUX_ASAN = variantById("linux-x64-asan");
 const WINDOWS = variantById("windows-x64-release-x86-64-v3");
 
 const XCODE_BIN =
@@ -103,13 +104,16 @@ describe("clangConfig", () => {
     }
   });
 
-  test("gives every compile the variant's flags, its control-flow protection among them", () => {
-    const flags = flagsOf(LINUX);
-    const inside = insidePair(clangConfig(flags));
-    for (const flag of flags.cxxflags) {
-      expect(inside).toContain(flag);
+  test("leaves the variant's compile flags to Chromium's compile lines", () => {
+    const words = clangConfig(flagsOf(LINUX)).split(/\s+/u);
+    for (const flag of ["-march=x86-64-v3", "-fcf-protection=full", "-O2", "-D_FORTIFY_SOURCE=3"]) {
+      expect(words).not.toContain(flag);
     }
-    expect(inside).toContain("-fcf-protection=full");
+  });
+
+  test("in an ASan variant, gives every link the sanitizer runtimes", () => {
+    const text = clangConfig(flagsOf(LINUX_ASAN));
+    expect(insidePair(text)).toContain("-fsanitize=address,undefined");
   });
 
   test("refuses flags that are not a Linux variant's", () => {
@@ -170,6 +174,13 @@ describe("runtimeLibrariesIn", () => {
     const text = [release, debug, release].map((runtime) => `\u0000${directive(runtime)}`);
     await file(path).write(text.join(""));
     expect(await runtimeLibrariesIn(path)).toEqual([release, debug]);
+  });
+
+  test("reads the C runtime library every object names, C objects included", async () => {
+    const path = join(dir, "c.lib");
+    const directives = ['/DEFAULTLIB:"LIBCMT" /DEFAULTLIB:"OLDNAMES"', "/DEFAULTLIB:msvcrtd.lib"];
+    await file(path).write(directives.join("\u0000"));
+    expect(await runtimeLibrariesIn(path)).toEqual(["MT_StaticRelease", "MDd_DynamicDebug"]);
   });
 
   test("finds a directive wherever it lies in a large library", async () => {

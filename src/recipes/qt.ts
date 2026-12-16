@@ -121,8 +121,10 @@ export const qtPdfBuildWith =
  * macOS, so there Xcode's `clang` and `clang++`, as `xcrun` finds them, replace LLVM's, and the
  * flags lose ThinLTO and the toolchain layer's libLTO: AppleClang's bitcode is not the pinned
  * LLVM's, so QtPdf's archives hold ordinary objects. The rest of the variant's flags, hardening
- * included, stay; the SDK's libc++ is the one compiled against, as in every macOS layer, and
- * LLVM's own C++ headers are never searched. Elsewhere QtPdf is built like every other layer.
+ * included, stay, and reach Chromium's objects as they do on Linux, through the CMake flags Qt
+ * passes to gn's toolchains; the SDK's libc++ is the one compiled against, as in every macOS
+ * layer, and LLVM's own C++ headers are never searched. Elsewhere QtPdf is built like every
+ * other layer.
  */
 export const qtPdfBuild = qtPdfBuildWith(xcrunFind);
 

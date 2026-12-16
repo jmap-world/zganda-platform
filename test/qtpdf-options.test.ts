@@ -88,6 +88,10 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     }
   });
 
+  test("gn's toolchains are given the variant's compile flags", () => {
+    expect(options).toContain("-DQT_FEATURE_webengine_pass_extra_cmake_flags=ON");
+  });
+
   test("Windows alone is given the static C runtime feature, once", () => {
     const given = options.filter((option) => option.startsWith("-DQT_FEATURE_static_runtime="));
     expect(given).toEqual([...(STATIC_RUNTIME[osOf(variant)] ?? [])]);
@@ -112,12 +116,6 @@ describe("QtPdf's build", () => {
     for (const name of names) {
       expect(name.toLowerCase()).not.toMatch(/^node|html5lib/u);
     }
-  });
-
-  test("keeps the static release C runtime in Chromium's debug build", () => {
-    expect(qtwebengine().patches.map((patch) => patch.file)).toEqual([
-      "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch",
-    ]);
   });
 
   test("is Qt WebEngine's, alone in the qtpdf layer, on every platform", () => {

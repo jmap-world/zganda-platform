@@ -384,9 +384,14 @@ omitted = ["examples", "tests"]
 # `webengine_system_*` feature is set, and a pinned version that defines one more stops the
 # build. The one library taken from the system is GLib on Linux, which Chromium does not bundle.
 #
-# No interprocedural optimisation option: on Linux and Windows the variant's flags already carry
-# ThinLTO and /GL, and on macOS QtPdf is compiled by AppleClang, whose bitcode the pinned LLVM
-# cannot read.
+# The variant's compile flags reach Chromium's objects through Qt's
+# `webengine_pass_extra_cmake_flags`, which gives gn's toolchains CMAKE_C_FLAGS and
+# CMAKE_CXX_FLAGS after Chromium's own flags, so that the variant's win: its hardening, its
+# processor and its optimisation. Qt's feature of that purpose, `webengine-pass-extra-flags`, sets
+# a variable the toolchain code does not read, so the variable it reads is given as `QT_FEATURE_`.
+# On Windows two patches make Qt's MSVC toolchains take the flags too. No interprocedural
+# optimisation option: on Linux and Windows those flags carry ThinLTO and /GL, and on macOS
+# QtPdf is compiled by AppleClang, whose bitcode the pinned LLVM cannot read.
 [[component]]
 name = "qtwebengine"
 layer = "qtpdf"
@@ -405,6 +410,7 @@ options = [
   "-DQT_BUILD_BENCHMARKS=OFF",
   "-DQT_GENERATE_SBOM=OFF",
   "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DQT_FEATURE_webengine_pass_extra_cmake_flags=ON",
   "-DFEATURE_qtwebengine_build=OFF",
   "-DFEATURE_qtpdf_build=ON",
   "-DFEATURE_qtpdf_quick_build=ON",
@@ -449,9 +455,13 @@ options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_static_r
 # linked into it, and the program links the toolchain layer's.
 options_asan = ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"]
 omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
-# Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG in a debug build;
-# the patch keeps the static release runtime (/MT) there, as for every other library of a debug
-# variant, and leaves the rest of the debug build as it is.
+# The first patch: Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG
+# in a debug build; it keeps the static release runtime (/MT) there, as for every other library
+# of a debug variant, and leaves the rest of the debug build as it is. The second lets Chromium's
+# MSVC toolchain append an invoker's flags to every C and C++ compile, as its gcc toolchain does,
+# and the third makes Qt's MSVC toolchains give it the variant's flags.
 patches = [
   { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
+  { file = "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch", sha256 = "e4644a405f6da5ca064bbf3ec6133665b46aebc4294c7d0ca0d7a9e3537c2af8" },
+  { file = "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch", sha256 = "903f9b54c4c275cf1d469cb880dd73cd6ac57b2a3351d5750e4469ca676e9f6b" },
 ]

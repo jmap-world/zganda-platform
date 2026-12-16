@@ -17,9 +17,11 @@ import { refuseOtherRuntimes } from "../checks/c-runtime";
  * The `qtpdf` layer's work around Qt's recipe, beyond what every layer of the variant's Qt does.
  *
  * - On Linux, Qt builds gn, Chromium's build tool, as a project of its own whose build passes
- *   only the compiler, and gn's Chromium build takes none of the variant's flags. Clang reads a
- *   configuration file beside itself on every run, so the toolchain layer's `clang` and `clang++`
- *   are given one for as long as QtPdf builds, holding the variant's flags.
+ *   only the compiler, and Chromium's host tools are linked with Chromium's link flags alone.
+ *   Clang reads a configuration file beside itself on every run, so the toolchain layer's
+ *   `clang` and `clang++` are given one for as long as QtPdf builds, holding the link flags that
+ *   take the toolchain layer's libc++ and run time. The variant's compile flags reach Chromium's
+ *   objects through Qt's `webengine_pass_extra_cmake_flags`, not through this file.
  * - QtPdf's installed CMake package and qmake file name two response files of the build tree,
  *   which the linker reads; they are copied into the package and named there.
  * - On Windows, the C runtime every object of QtPdf's libraries asks for is checked to be the
@@ -32,19 +34,23 @@ const NONE = 0;
 const NO_UNUSED_START = "--start-no-unused-arguments";
 const NO_UNUSED_END = "--end-no-unused-arguments";
 
-/** The flags of a link that choose the linker, the C++ library and the run-time libraries. */
+/**
+ * The flags of a link that choose the linker, the C++ library and the run-time libraries, the
+ * sanitizer runtimes among them.
+ */
 const LIBRARY_CHOICE =
-  /^(?:-fuse-ld=|-stdlib=|-rtlib=|-unwindlib=|-static-lib|-Wl,-B(?:static|dynamic)$|-l)/u;
+  /^(?:-fuse-ld=|-stdlib=|-rtlib=|-unwindlib=|-static-lib|-fsanitize=|-Wl,-B(?:static|dynamic)$|-l)/u;
 
 const LIBCXX = "-stdlib=libc++";
 
 /**
  * The text of the configuration file clang reads on every run while QtPdf builds on Linux: the
- * variant's compile flags, its control-flow protection among them, and the flags with which a
- * link takes the toolchain layer's static libc++ and its run time. Most of them do nothing in a
- * given run (the link flags in a compile, the C++ flags in a C compile), so all of them stand
- * between the pair of options that keeps clang from warning about them. Chromium's own flags
- * come after them on the command line, so where both set one thing, Chromium's choice stands.
+ * flags with which a link takes the toolchain layer's static libc++ and its run time, and in an
+ * ASan variant the sanitizers. gn is compiled and linked with them, and so is every host tool of
+ * Chromium's: the host tools' objects get the variant's compile flags, its sanitizers included,
+ * so their links need the sanitizer runtimes too. In a compile the link flags do nothing, so they
+ * stand between the pair of options that keeps clang from warning about them. A `-fsanitize=`
+ * flag does act in a compile: in an ASan variant gn itself is built with the sanitizers.
  */
 export const clangConfig = (flags: FlagsView): string => {
   if (!flags.ldflags.includes(LIBCXX)) {
@@ -53,7 +59,7 @@ export const clangConfig = (flags: FlagsView): string => {
     );
   }
   const links = flags.ldflags.filter((flag) => LIBRARY_CHOICE.test(flag));
-  return [NO_UNUSED_START, ...flags.cxxflags, ...links, NO_UNUSED_END, ""].join("\n");
+  return [NO_UNUSED_START, ...links, NO_UNUSED_END, ""].join("\n");
 };
 
 /** The file of a CMake package, and a qmake library or module file. */
