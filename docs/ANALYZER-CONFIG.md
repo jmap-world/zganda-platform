@@ -72,18 +72,24 @@ A grant lives in a tool's configuration with its reason, and here.
   covers binaries that can ship in an application, and that the list names exact files.
   Revisit if the toolchain is ever built from source with the platform's flags.
 - The relocation check (`src/checks/compiled-paths.ts`) refuses every string of an executable or
-  shared library that names a path of the build machine, except the exact strings that
+  shared library that names a path of the build machine, read both as 8-bit text and as UTF-16LE,
+  the form in which Qt's `QStringLiteral` stores a string, except the exact strings that
   `COMPILED_PATH_EXCEPTIONS` in `src/checks/compiled-path-exceptions.ts` lists. Each entry names
   the whole string, with `{prefix}` for the build's prefix, one layer, the exact files that may
-  hold it, and its reason; the build log names every string it lets through. Today every entry
-  is for gettext's `bin/msgfmt` and `bin/msgmerge` in the macOS base layer: the install prefix,
+  hold it, and its reason; the build log names every string it lets through. Most entries are
+  for gettext's `bin/msgfmt` and `bin/msgmerge` in the macOS base layer: the install prefix,
   the program directory, the locale directory, `lib`, `lib/gettext`, `share/gettext` and
   `share/gettext/styles` under the prefix. gettext is built with `--enable-relocatable`, so each
   is a key that the program replaces at run time with the directory it is installed in; gnulib's
   `relocatable.c` keeps the original string for that. The same string in another file, and any
   other string, is refused. libintl's locale directory reaches every program that links
   libintl: a later layer that ships one adds its exact files to the entry. Granted by the
-  developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix.
+  developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix. The others are
+  for KConfig's `kconf_update` in the KDE layer on every system: the prefix's `lib` and the
+  program's own path, which it holds as UTF-16. KConfig's CMake package names the program, so
+  it ships, and KConfig has no option to leave it out; it updates the configuration of KDE's
+  desktop programs, and no program linking the layer runs it. Granted by the developer on
+  2026-12-16. Revisit if KConfig gains an option to leave the program out.
 - The relocation check searches the strings of every section but DWARF's and ELF's symbol table,
   `.symtab` and `.strtab`. The symbol table is never loaded at run time, so a path in it cannot
   reach a user's machine as behaviour. NASM names each object's source file there by the path it

@@ -62,10 +62,10 @@ test("a listed file that lacks the string is reported, though another listed fil
   expect(unused).not.toContainEqual({ file: "bin/msgfmt", text: "{prefix}/share/locale" });
 });
 
-test("a build that finds nothing reports every listed file of every entry", () => {
-  const listed = COMPILED_PATH_EXCEPTIONS.flatMap((exception) =>
-    exception.files.map((file) => ({ file, text: exception.text })),
-  );
+test("a build that finds nothing reports every listed file of every entry for its build", () => {
+  const listed = COMPILED_PATH_EXCEPTIONS.filter(
+    (exception) => exception.layer === BASE.layer && exception.os === BASE.os,
+  ).flatMap((exception) => exception.files.map((file) => ({ file, text: exception.text })));
   expect(splitByExceptions([], BASE).unused).toEqual(listed);
 });
 

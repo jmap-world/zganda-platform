@@ -7,10 +7,10 @@ import type { Os } from "../platform";
 
 /**
  * The strings that hold the build's prefix and that a binary may still carry, each in the files
- * named and nowhere else. Every one is a directory that a relocatable program or library rewrites
- * at run time: it finds where it is installed, and replaces the prefix it was built with by that
- * directory before it opens anything. The string is the key of that rewrite, not a path it opens.
- * Any other string that holds a path of the build machine is still refused.
+ * named and nowhere else. Each is either a directory that a relocatable program or library
+ * rewrites at run time, finding where it is installed and replacing the prefix it was built with
+ * by that directory before it opens anything, or a path in a program that no program linking the
+ * layers runs. Any other string that holds a path of the build machine is still refused.
  */
 export interface CompiledPathException {
   /** The whole string, with `{prefix}` for the prefix the layer was built in. */
@@ -28,6 +28,45 @@ export interface CompiledPathException {
 const PREFIX = "{prefix}";
 /** The programs of gettext the base layer keeps; each links the libintl built with them. */
 const GETTEXT_PROGRAMS = ["bin/msgfmt", "bin/msgmerge"];
+
+/**
+ * KConfig's update program, which the KDE layer keeps because KConfig's CMake package names it,
+ * by where KDE installs internal programs: under the library directory, and beside the other
+ * programs on Windows.
+ */
+const KCONF_UPDATE: Readonly<Record<Os, string>> = {
+  linux: "lib/libexec/kf6/kconf_update",
+  macos: "lib/libexec/kf6/kconf_update",
+  windows: "bin/kconf_update.exe",
+};
+
+/**
+ * The paths kconf_update holds, as UTF-16 strings, on one operating system: the library
+ * directory, and its own path, which the KConfigCore it links compiles in. No program linking
+ * the layer runs kconf_update; it updates the configuration files of KDE's desktop programs.
+ */
+const kconfUpdateExceptions = (os: Os): CompiledPathException[] => [
+  {
+    component: "kconfig",
+    files: [KCONF_UPDATE[os]],
+    layer: "kde",
+    os,
+    reason:
+      "where kconf_update looks for update scripts after the data directories QStandardPaths " +
+      "gives; it is a desktop tool that no program linking the layer runs",
+    text: `${PREFIX}/lib`,
+  },
+  {
+    component: "kconfig",
+    files: [KCONF_UPDATE[os]],
+    layer: "kde",
+    os,
+    reason:
+      "kconf_update's own path, which KConfig::checkUpdate runs only for a program that ships " +
+      ".upd files; it is a desktop tool that no program linking the layer runs",
+    text: `${PREFIX}/${KCONF_UPDATE[os]}`,
+  },
+];
 
 export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
@@ -100,6 +139,9 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
       "through relocate() first",
     text: `${PREFIX}/share/gettext/styles`,
   },
+  ...kconfUpdateExceptions("linux"),
+  ...kconfUpdateExceptions("macos"),
+  ...kconfUpdateExceptions("windows"),
 ];
 
 /** The layer, its components and the operating system a build is for, and its prefix. */
