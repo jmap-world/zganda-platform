@@ -119,6 +119,22 @@ test("vsManifestOf gives the Visual Studio manifest of the channel's release", (
   expect(vsManifestOf(channelManifest("18.14.0"), "18.14.0", "channel")).toBe(VS_MANIFEST);
 });
 
+test("vsManifestOf refuses a channel without the Visual Studio manifest, naming the item", () => {
+  const channel = channelManifest("18.14.0").replace(
+    "Microsoft.VisualStudio.Manifests.VisualStudio",
+    "Microsoft.VisualStudio.Manifests.Other",
+  );
+  expect(() => vsManifestOf(channel, "18.14.0", "channel")).toThrow(
+    "Microsoft.VisualStudio.Manifests.VisualStudio",
+  );
+});
+
+test("a manifest that does not parse is refused with the name of its file", () => {
+  const page = "<!DOCTYPE html><html><body>Moved</body></html>";
+  expect(() => vsManifestOf(page, "18.14.0", "the channel")).toThrow(/^the channel: /u);
+  expect(() => compilerOfManifest(page, "the VS manifest")).toThrow(/^the VS manifest: /u);
+});
+
 test("vsManifestOf refuses a channel whose release has moved on, naming it", () => {
   expect(() => vsManifestOf(channelManifest("18.14.1"), "18.14.0", "channel")).toThrow(
     /18\.14\.1/u,

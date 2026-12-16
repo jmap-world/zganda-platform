@@ -89,14 +89,15 @@ export const fullVersionOf = (compiler: string): string => {
 
 /**
  * Refuses a `cl` other than the pinned one. Each Windows job installs the pinned Build Tools and
- * enters its environment, so a different compiler means the install or the environment went
- * wrong, and objects compiled with `/GL` would not link with the pinned compiler's.
+ * enters its environment, so a different compiler means either the job did not enter that
+ * environment, or the pin's `compiler` is not the one its release ships. Objects compiled with
+ * `/GL` would not link with the pinned compiler's.
  */
 export const checkCompiler = (banner: string, pinned: string): void => {
   const found = compilerOf(banner);
   if (found !== pinned) {
     throw new RefusalError(
-      `\`cl\` is ${found}, but \`[msvc]\` of pins/environment.toml pins ${pinned}: enter the environment of the pinned Build Tools, not the runner's own Visual Studio`,
+      `\`cl\` is ${found}, but \`[msvc]\` of pins/environment.toml pins ${pinned}: the job did not enter the pinned Build Tools' environment, or \`compiler\` does not match the release`,
     );
   }
 };

@@ -152,6 +152,15 @@ const tablesIn = (value: unknown): Table[] => {
   return entries.filter((entry) => isTable(entry));
 };
 
+/** A downloaded document, parsed, refused with the file's name when it does not parse. */
+const parsedIn = (text: string, parse: (text: string) => unknown, where: string): unknown => {
+  try {
+    return parse(text);
+  } catch (error) {
+    return refuseIn(where, `it does not parse: ${messageOf(error)}`);
+  }
+};
+
 const textAt = (value: unknown, key: string, where: string): string => {
   const member = memberOf(value, key);
   if (typeof member !== "string" || member === "") {
@@ -162,7 +171,7 @@ const textAt = (value: unknown, key: string, where: string): string => {
 
 /** The release's fixed-version bootstrapper, from its installer manifest in winget-pkgs. */
 export const bootstrapperOf = (manifest: string, version: string, where: string): string => {
-  const parsed: unknown = YAML.parse(manifest);
+  const parsed = parsedIn(manifest, YAML.parse, where);
   const packageVersion = textAt(parsed, "PackageVersion", where);
   if (packageVersion !== version) {
     refuseIn(where, `it is the manifest of ${packageVersion}, not of ${version}`);
@@ -185,7 +194,7 @@ export const bootstrapperOf = (manifest: string, version: string, where: string)
  * channel's release is the version being pinned: the channel publishes its newest release alone.
  */
 export const vsManifestOf = (channel: string, version: string, where: string): string => {
-  const parsed: unknown = JSON.parse(channel);
+  const parsed = parsedIn(channel, JSON.parse, where);
   const released = textAt(memberOf(parsed, "info"), "productDisplayVersion", where);
   if (released !== version) {
     refuseIn(
@@ -196,6 +205,9 @@ export const vsManifestOf = (channel: string, version: string, where: string): s
   const item = tablesIn(memberOf(parsed, "channelItems")).find(
     (entry) => entry["id"] === VS_MANIFEST,
   );
+  if (!item) {
+    refuseIn(where, `it has no item \`${VS_MANIFEST}\``);
+  }
   const [payload] = tablesIn(memberOf(item, "payloads"));
   return textAt(payload, "url", where);
 };
@@ -214,7 +226,7 @@ const versionsOf = (packages: readonly Table[], id: string, where: string): stri
  * package the Windows jobs install must be of one version.
  */
 export const compilerOfManifest = (manifest: string, where: string): string => {
-  const parsed: unknown = JSON.parse(manifest);
+  const parsed = parsedIn(manifest, JSON.parse, where);
   const packages = tablesIn(memberOf(parsed, "packages"));
   const versions = [...new Set(TOOLSET_PACKAGES.flatMap((id) => versionsOf(packages, id, where)))];
   const [version = ""] = versions;

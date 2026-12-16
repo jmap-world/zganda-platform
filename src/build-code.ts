@@ -26,6 +26,7 @@ export const BUILD_CODE: readonly string[] = [
   "!src/blocked.ts",
   "!src/job.ts",
   "!src/pin-sums.ts",
+  "!src/build-tools-pin.ts",
   "!src/checks/hardening.ts",
   "!src/checks/needs.ts",
   "!src/checks/llvm.ts",

@@ -48,7 +48,7 @@ const [pins, env] = await Promise.all([
   readEnvironment(pinsDir),
 ]);
 
-/** The pinned LLVM release unpacked into the work directory; Windows uses the runner's MSVC. */
+/** The pinned LLVM release unpacked into the work directory; Windows uses the pinned MSVC. */
 const llvm = pins.find((entry) => entry.name === "llvm");
 if (!llvm) {
   throw new RefusalError("the pins hold no `llvm` component");

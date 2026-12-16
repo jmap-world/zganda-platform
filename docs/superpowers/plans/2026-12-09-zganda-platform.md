@@ -2656,9 +2656,10 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   - `RENOVATE_PLATFORM_COMMIT: enabled`, so the app's commits are signed;
   - the automerge kill switch: `RENOVATE_FORCE` is `''` while the repository variable
     `PLATFORM_AUTOMERGE` is `enabled`, and `{"automerge":false}` otherwise, so it fails closed;
-  - `RENOVATE_ALLOWED_COMMANDS: '["^bun src/pin-sums\\.ts pins$"]'`, the one command
-    `postUpgradeTasks` may run. This is a self-hosted global option, so it is set here and never
-    in `renovate.json`.
+  - `RENOVATE_ALLOWED_COMMANDS: '["^bun src/build-tools-pin\\.ts$", "^bun src/pin-sums\\.ts pins$"]'`,
+    the two commands `postUpgradeTasks` may run: the first fills `[msvc]` after its version
+    moves, the second fills every empty checksum. This is a self-hosted global option, so it is
+    set here and never in `renovate.json`.
 - Modify: `renovate.json`: the `ubuntu:24.04` digest moved through the `docker` datasource; Renovate
   merges its own pull requests through the API with a squash, with GitHub's own auto-merge off,
   as zganda's `renovate.json` does.
