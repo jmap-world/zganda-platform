@@ -27,7 +27,10 @@ const WINDOWS_HOST = { arm64: "aarch64-w64-mingw32", x64: "x86_64-w64-mingw32" }
  * wrappers, which translate the Unix options a `configure` script and libtool pass into `cl`'s and
  * `lib`'s. A package keeps them in `build-aux`, or in its parent's when it is one directory of a
  * larger source, or at its top. MSVC's directory comes first on PATH: `cl` runs the first
- * `link.exe` it finds, and MSYS2's coreutils have a `link` of their own. `ar-lib` passes on only
+ * `link.exe` it finds, and MSYS2's coreutils have a `link` of their own. `cygpath` is MSYS2's own,
+ * by its full path: the inherited PATH holds Git for Windows' too, whose `/tmp` is the Windows
+ * temporary directory, so for a directory under it, as the job's MSVC is, Git's `cygpath` gives a
+ * `/tmp` path that means another directory to MSYS2. `ar-lib` passes on only
  * the few `lib` options it knows, and `/Brepro` is not one of them, so the librarian's options go
  * inside the program's quoted name; `lib` reads no environment variable.
  */
@@ -35,11 +38,11 @@ const WINDOWS_SCRIPT = [
   "set -eu",
   "top=$(pwd)",
   'wrapper() { for dir in build-aux ../build-aux .; do if [ -f "$top/$dir/$1" ]; then echo "$top/$dir/$1"; return; fi; done; echo "no $1 wrapper in $top" >&2; exit 1; }',
-  'PATH="$(cygpath -u "$MSVC_BIN"):/usr/bin:$PATH"',
+  'PATH="$(/usr/bin/cygpath -u "$MSVC_BIN"):/usr/bin:$PATH"',
   'CC="$(wrapper compile) cl -nologo"',
   'CXX="$CC"',
   "AR=\"$(wrapper ar-lib) 'lib -nologo $MSVC_LIB_OPTIONS'\"",
-  'NM="$(cygpath -u "$MSVC_NM")"',
+  'NM="$(/usr/bin/cygpath -u "$MSVC_NM")"',
   'LD="link -nologo"',
   "export PATH CC CXX AR NM LD",
   'exec "$@"',
