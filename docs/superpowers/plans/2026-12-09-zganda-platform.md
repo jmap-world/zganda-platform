@@ -2308,34 +2308,50 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 ### Task 21: Headless checks of the Linux desktop integration
 
 **Files:**
-- Create: `smoke/src/desktop.rs`
+- Create: `smoke/src/desktop.rs`, `smoke/cpp/desktop.cpp`, `smoke/cpp/desktop.h`,
+  `smoke/cpp/support.h` (what `app.cpp` and `desktop.cpp` share)
 - Create: `smoke/desktop/mock_portal.py`: a python-dbusmock template for
   `org.freedesktop.portal.Desktop`, with `Settings` (`ReadAll`, `Read`, `ReadOne`, and
-  `SettingChanged`) and `FileChooser` (`OpenFile`, which records the call and answers on its
-  `Request` object). It is run with `python3 -I`.
+  `SettingChanged`, emitted by the mock interface's `ChangeSetting`) and `FileChooser` (`OpenFile`,
+  which python-dbusmock records and which answers on its `Request` object). It is run with
+  `python3 -I`.
 - Create: `smoke/desktop/fonts.conf`
-- Create: `src/desktop.ts`, `test/desktop.test.ts`
-- Modify: `.github/workflows/smoke.yml`
+- Create: `src/desktop.ts`, `src/desktop-session.ts`, `src/desktop-checks.ts`,
+  `test/desktop.test.ts`
+- Modify: `smoke/cpp/app.cpp` (the platform theme default below), `smoke/probe/CMakeLists.txt`,
+  `.github/workflows/smoke.yml`, spec §5.5 and §5.8, `docs/CONSUMING.md`
+
+**The platform theme.** Unless the user has set `QT_QPA_PLATFORMTHEME`, the program, as zganda
+does, sets nothing when `XDG_CURRENT_DESKTOP` names `KDE`, and keeps Plasma's own integration:
+plasma-integration's theme, the colour scheme from `kdeglobals`, KIO's file dialog in the process,
+and no `PLASMA_INTEGRATION_USE_PORTAL`. On every other desktop it sets
+`QT_QPA_PLATFORMTHEME=xdgdesktopportal` before it creates its application. Left to itself, Qt
+6.12 picks its GNOME theme on GNOME, which sends no file dialog to the portal, and its generic
+theme elsewhere (developer's ruling, 2026-12-16).
 
 **Interfaces:**
 - Consumes: the smoke binary (Task 20).
-- Produces: `smoke desktop-<check>`, for these checks:
+- Produces: `smoke desktop-<check>`, each run in a program of its own (`all` leaves them out), for
+  these checks:
   - `desktop-map`: the window maps under the compositor;
-  - `desktop-dark`: the mock portal's `color-scheme` set to 1 makes
+  - `desktop-dark`, on every desktop but `KDE`: the mock portal's `color-scheme` set to 1 makes
     `QGuiApplication::styleHints()->colorScheme()` `Dark`, and a later `SettingChanged` to 2
     makes it `Light`;
-  - `desktop-file-dialog`: a QML `FileDialog` opened by the program reaches the mock portal's
-    `OpenFile`;
+  - `desktop-file-dialog`, on every desktop but `KDE`: a QML `FileDialog` opened by the program
+    reaches the mock portal's `OpenFile`;
   - `desktop-theme`: under `QT_LOGGING_RULES=qt.qpa.theme.debug=true`, prints the platform
     theme name Qt created;
   - `desktop-decoration`: prints the decoration plugin qtwayland loaded, or `none` when the
     compositor draws server-side decorations;
   - `desktop-fonts`: `QFontDatabase::families()` contains `DejaVu Sans` (installed in the
     container from `fonts-dejavu-core`), and `QFontInfo` of the alias `zganda-test-alias` (from
-    `smoke/desktop/fonts.conf`, placed under a temporary `XDG_CONFIG_HOME`) is `DejaVu Sans`;
+    `smoke/desktop/fonts.conf`, placed under a temporary `XDG_CONFIG_HOME`) is `DejaVu Serif`.
+    fontconfig gives an unknown family the default sans-serif face, DejaVu Sans in the container,
+    so only an alias to another face shows that the user's file was read;
   - `desktop-activation`: `KWindowSystem::isPlatformWayland()` is true and KWindowSystem's
-    Wayland back end, the static plugin Task 18 ported, is in use; under sway, which offers
-    `xdg-activation-v1`, a requested activation token arrives non-empty.
+    Wayland back end, the static plugin Task 18 ported, is linked and gives an instance; under
+    sway, which offers `xdg-activation-v1`, a requested activation token arrives non-empty.
+    Weston 13 offers neither `xdg-activation-v1` nor `xdg-decoration`.
 
   `expectedDesktop(desktop: string, compositor: "weston" | "sway"): { theme: string; decoration: string }`
   in `src/desktop.ts` encodes spec §5.5's table:
@@ -2343,30 +2359,32 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
   | `XDG_CURRENT_DESKTOP` | Theme | Decoration under weston (no `xdg-decoration`) | Decoration under sway |
   | --- | --- | --- | --- |
   | `KDE` | `kde` | `bradient` | `none` |
-  | `GNOME` | `gnome` | `adwaita` | `none` |
+  | `GNOME` | `xdgdesktopportal` | `adwaita` | `none` |
   | `COSMIC` | `xdgdesktopportal` | `bradient` | `none` |
   | `sway` | `xdgdesktopportal` | `bradient` | `none` |
 
-  Before relying on the weston column, confirm in Task 2's notes or by a run that the pinned
-  weston offers no `xdg-decoration`. If it does, the column becomes `none`, and that is recorded.
+  Ubuntu 24.04's weston 13 offers no `xdg-decoration`: libweston-13 names no
+  `zxdg_decoration_manager_v1`, while sway's wlroots does.
 
 - [ ] **Step 1: Write the failing tests** for `expectedDesktop`. They cover all eight cells of the
-  table, and an unknown desktop name expects `xdgdesktopportal` and `bradient` under weston.
+  table, and an unknown desktop name expects `xdgdesktopportal` and `bradient` under weston. They
+  also cover which checks run under `KDE`, and how a check's readings are read.
 - [ ] **Step 2: Run `bun test test/desktop.test.ts`.** Expected: FAIL.
 - [ ] **Step 3: Implement `src/desktop.ts`.** For each desktop name and each compositor, it:
   1. starts `dbus-run-session`;
-  2. starts the mock portal;
-  3. starts the compositor headless:
+  2. starts the mock portal, and waits until it answers on the session bus;
+  3. starts the compositor headless, and waits for its socket:
      - `weston --backend=headless --socket=zganda-0`, or
      - `sway` with `WLR_BACKENDS=headless WLR_RENDERER=pixman`;
-  4. runs every `desktop-*` check with `WAYLAND_DISPLAY` set;
-  5. compares the theme and decoration with `expectedDesktop`.
+  4. runs each `desktop-*` check of the desktop with `WAYLAND_DISPLAY` set, each bounded in time;
+  5. compares the theme and decoration with `expectedDesktop`, and the activation reading under
+     sway with `token`.
 - [ ] **Step 4: Implement `smoke/src/desktop.rs`.**
-- [ ] **Step 5: Add a Linux-only step to `smoke.yml`.** It runs on every Linux variant: it
-  installs weston, sway, dbus-daemon, python3-dbusmock and fonts-dejavu-core in the container
-  (the test tools approved in Task 3, the `[[apt]]` entries with `jobs` holding `"smoke"` in
-  `pins/environment.toml`, by name), records the versions installed with `dpkg-query` in the
-  smoke job's log and result, and runs `bun src/desktop.ts`.
+- [ ] **Step 5: Add a Linux-only step to `smoke.yml`.** It runs on every Linux variant. Weston,
+  sway, dbus-daemon, python3-dbusmock and fonts-dejavu-core are installed in the container with
+  the smoke job's other `[[apt]]` packages (the test tools approved in Task 3, whose `jobs` hold
+  `"smoke"` in `pins/environment.toml`), by name, and that step records the versions installed with
+  `dpkg-query` in the job's log and result. The new step runs `bun src/desktop.ts run`.
 - [ ] **Step 6: Run the tests again.** Expected: PASS. Then run the Linux smoke jobs: every
   `desktop-*` check prints `ok` for every desktop and compositor.
 - [ ] **Step 7: Commit.** Commit `smoke: check the Linux desktop integration headless`.

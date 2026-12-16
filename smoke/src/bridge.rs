@@ -40,6 +40,21 @@ pub mod ffi {
         /// Flushes the C runtime's standard output, which Rust's exit does not flush on Windows.
         fn smoke_finish();
     }
+
+    unsafe extern "C++" {
+        include!("desktop.h");
+
+        fn smoke_desktop_map() -> String;
+        fn smoke_desktop_dark() -> String;
+        fn smoke_desktop_file_dialog() -> String;
+        fn smoke_desktop_fonts() -> String;
+        /// What the check read, then the reason it failed, empty when it passed.
+        fn smoke_desktop_theme() -> Vec<String>;
+        /// What the check read, then the reason it failed, empty when it passed.
+        fn smoke_desktop_decoration() -> Vec<String>;
+        /// What the check read, then the reason it failed, empty when it passed.
+        fn smoke_desktop_activation() -> Vec<String>;
+    }
 }
 
 pub struct GreeterRust {

@@ -154,12 +154,23 @@ jobs:
           mise exec -- bun src/smoke.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" \
             --layers "$RUNNER_TEMP/layers.json" --artifacts "$RUNNER_TEMP/layers" 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
 
+      # The program built above, run again under headless weston and sway, each in a private
+      # D-Bus session with a mock xdg-desktop-portal, for each desktop name. The compositors, the
+      # session bus, the mock and the font are among the smoke job's apt packages, whose versions
+      # the step that installs them records.
+      - name: Run the Linux desktop checks
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          mise exec -- bun src/desktop.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" 2>&1 \
+            | tee "$RUNNER_TEMP/desktop.txt"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
           name: smoke-${{ inputs.variant }}
           path: |
             ${{ runner.temp }}/smoke.txt
+            ${{ runner.temp }}/desktop.txt
             ${{ runner.temp }}/dpkg.txt
           if-no-files-found: warn
 

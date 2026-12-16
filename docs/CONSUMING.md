@@ -162,3 +162,30 @@ The program sets `QT_QPA_PLATFORM=offscreen` for its checks, and on Windows
 `QT_QPA_FONTDIR=C:/Windows/Fonts`, without which the offscreen platform draws text as boxes. Qt
 is relocatable and finds its files beside the executable, so a program that reads files from the
 layers (catalogues, QML modules on disk) is told where they are.
+
+## The platform theme on Linux
+
+Every Linux integration is linked in, and the program chooses among them at start, before it
+creates its `QGuiApplication`, as `smoke/cpp/app.cpp` does and zganda does:
+
+- When the user has set `QT_QPA_PLATFORMTHEME`, it is kept.
+- When `XDG_CURRENT_DESKTOP` names `KDE`, nothing is set. Qt picks plasma-integration's theme by
+  itself. That theme takes the colour scheme from `kdeglobals` and shows KIO's own file dialog in
+  the process, as every KDE application on Plasma does. `PLASMA_INTEGRATION_USE_PORTAL` is not
+  set.
+- On every other desktop (GNOME, COSMIC, the tiling compositors, or none named), the program sets
+  `QT_QPA_PLATFORMTHEME=xdgdesktopportal`.
+  - Without it, Qt picks its GNOME theme on GNOME, which sends no file dialog to the portal, and
+    elsewhere its generic theme, which follows neither the portal's colour scheme nor its file
+    dialog.
+  - The portal theme reads both from xdg-desktop-portal. It keeps the theme Qt would have picked,
+    such as the GNOME theme, for palette, fonts and the rest.
+
+The decoration needs no choice. qtwayland asks the compositor to draw it through `xdg-decoration`
+where that is offered, and otherwise draws its own: `adwaita` on GNOME, `bradient` elsewhere.
+
+The smoke test checks this headless on every Linux variant (`src/desktop.ts`). It runs under
+weston, which offers no `xdg-decoration`, and sway, which does. Each runs in a private D-Bus
+session with a mock portal (`smoke/desktop/mock_portal.py`), once for each of `KDE`, `GNOME`,
+`COSMIC` and `sway`. Under `KDE` it leaves out the portal's colour scheme and file dialog, which
+Plasma's own integration does not use.

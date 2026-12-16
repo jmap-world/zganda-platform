@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Built, SMOKE_DIR, UNIT_SEPARATOR, buildAndCheck, buildProgram } from "./smoke-build";
-import { PLATFORMS, variantById } from "./platform";
+import { PLATFORMS, type Variant, variantById } from "./platform";
 import { RefusalError, messageOf, run } from "./lib";
 import { checkLayers, smokeMatrix } from "./smoke-matrix";
 import { env, spawn } from "bun";
@@ -100,34 +100,42 @@ const checkNoX11 = async (built: Built): Promise<void> => {
 };
 
 /**
- * What the program reads when it runs: where the layers and fixtures are, the offscreen
- * platform, and plasma-integration's theme on Linux. The offscreen platform reads fonts from one
- * directory, which on Windows must be named. Qt Multimedia decodes in software, with no hardware
- * decoder (an empty list, written `,`), so that the media check runs FFmpeg's own code whatever
- * the runner's graphics.
- *
- * In an ASan variant, AddressSanitizer's memory errors still end the program, but leaks are not
- * checked, and UndefinedBehaviorSanitizer reports and goes on, as the variant builds it: finding
- * leaks and undefined behaviour in the libraries is the fuzzers' work, and the reports stay in
- * the log (docs/REGISTER.md).
+ * What every run of the program reads: where the layers and fixtures are, and the sanitizers'
+ * options. In an ASan variant, AddressSanitizer's memory errors still end the program, but leaks
+ * are not checked, and UndefinedBehaviorSanitizer reports and goes on, as the variant builds it:
+ * finding leaks and undefined behaviour in the libraries is the fuzzers' work, and the reports
+ * stay in the log (docs/REGISTER.md).
+ */
+export const programEnvOf = (variant: Variant, dir: string): Record<string, string> => {
+  const programEnv: Record<string, string> = {
+    SMOKE_FIXTURES: join(SMOKE_DIR, "fixtures"),
+    SMOKE_PREFIX: dir,
+  };
+  if (variant.kind === "asan") {
+    programEnv["ASAN_OPTIONS"] = "detect_leaks=0";
+    programEnv["UBSAN_OPTIONS"] = "print_stacktrace=1";
+  }
+  return programEnv;
+};
+
+/**
+ * What the program reads when it runs its offscreen checks: the offscreen platform, and
+ * plasma-integration's theme on Linux. The offscreen platform reads fonts from one directory,
+ * which on Windows must be named. Qt Multimedia decodes in software, with no hardware decoder (an
+ * empty list, written `,`), so that the media check runs FFmpeg's own code whatever the runner's
+ * graphics.
  */
 const runEnvOf = (built: Built): Record<string, string> => {
   const { os } = PLATFORMS[built.variant.platform];
-  const runEnv: Record<string, string> = {
+  const runEnv = Object.assign(programEnvOf(built.variant, built.dir), {
     QT_FFMPEG_DECODING_HW_DEVICE_TYPES: ",",
     QT_QPA_PLATFORM: "offscreen",
-    SMOKE_FIXTURES: join(SMOKE_DIR, "fixtures"),
-    SMOKE_PREFIX: built.dir,
-  };
+  });
   if (os === "linux") {
     runEnv["QT_QPA_PLATFORMTHEME"] = "kde";
   }
   if (os === "windows") {
     runEnv["QT_QPA_FONTDIR"] = "C:/Windows/Fonts";
-  }
-  if (built.variant.kind === "asan") {
-    runEnv["ASAN_OPTIONS"] = "detect_leaks=0";
-    runEnv["UBSAN_OPTIONS"] = "print_stacktrace=1";
   }
   return runEnv;
 };

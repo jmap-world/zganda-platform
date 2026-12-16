@@ -158,6 +158,18 @@ const profileOf = (variant: Variant): { args: string[]; outDir: string } => {
   return { args: ["--release"], outDir: "release" };
 };
 
+/** The target directory of a variant's program, which `buildAndCheck` builds. */
+export const targetDirOf = (variant: Variant): string => join(SMOKE_DIR, "target", variant.id);
+
+/** Where cargo puts the program of a variant built into `targetDir`. */
+export const programPath = (variant: Variant, targetDir: string): string => {
+  let suffix = "";
+  if (isWindows(variant.platform)) {
+    suffix = ".exe";
+  }
+  return join(targetDir, profileOf(variant).outDir, `smoke${suffix}`);
+};
+
 /**
  * Builds the program into a target directory of its own, and returns its path. Rust is
  * optimised in every variant but debug, as cargo-fuzz also builds it.
@@ -167,17 +179,13 @@ export const buildProgram = async (
   buildEnv: Readonly<Record<string, string>>,
   targetDir: string,
 ): Promise<string> => {
-  const { args, outDir } = profileOf(variant);
+  const { args } = profileOf(variant);
   const manifest = join(SMOKE_DIR, "Cargo.toml");
   await run(
     ["cargo", "build", "--locked", ...args, "--manifest-path", manifest, "--target-dir", targetDir],
     { env: buildEnv, showOutput: true },
   );
-  let suffix = "";
-  if (isWindows(variant.platform)) {
-    suffix = ".exe";
-  }
-  return join(targetDir, outDir, `smoke${suffix}`);
+  return programPath(variant, targetDir);
 };
 
 /** Refuses a program that lacks a hardening property of its variant. */
@@ -211,7 +219,7 @@ const checkRustc = async (variant: Variant, dir: string): Promise<void> => {
 export const buildAndCheck = async (variant: Variant, dir: string): Promise<Built> => {
   const buildEnv = await buildEnvOf(variant, dir);
   await checkRustc(variant, dir);
-  const program = await buildProgram(variant, buildEnv, join(SMOKE_DIR, "target", variant.id));
+  const program = await buildProgram(variant, buildEnv, targetDirOf(variant));
   const tc = toolchainOf(dir, variant.platform);
   await checkNeeds({ program, readobj: tc.readobj, variant }, { dir, root: join(SMOKE_DIR, "..") });
   await checkHardened(program, variant, tc);

@@ -23,7 +23,8 @@ list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 set(smoke_qt_components
     Core Gui GuiPrivate Widgets Qml QmlPrivate Quick QuickControls2 Svg Pdf Multimedia)
 if(LINUX)
-    list(APPEND smoke_qt_components WaylandClient)
+    # The desktop checks read the decoration from Qt's Wayland window and call the mock portal.
+    list(APPEND smoke_qt_components WaylandClient WaylandClientPrivate DBus)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS ${smoke_qt_components})
 if(LINUX)
@@ -109,7 +110,8 @@ qt_import_plugins(linkset INCLUDE
     Qt6::QFFmpegMediaPlugin)
 if(LINUX)
     target_link_libraries(linkset PRIVATE
-        KDE::KDEPlasmaPlatformTheme6 KF6::WindowSystemKWaylandPlugin)
+        KDE::KDEPlasmaPlatformTheme6 KF6::WindowSystemKWaylandPlugin
+        KF6::WindowSystem Qt6::WaylandClientPrivate Qt6::DBus)
     qt_import_plugins(linkset INCLUDE
         Qt6::QWaylandIntegrationPlugin Qt6::QWaylandXdgShellIntegrationPlugin
         Qt6::QWaylandBradientDecorationPlugin Qt6::QWaylandAdwaitaDecorationPlugin

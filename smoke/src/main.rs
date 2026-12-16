@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-//! `smoke <check>…` runs the named checks, or every check for `all`, and prints `ok <check>` or
-//! `FAIL <check>: <reason>` for each. It exits with 1 when a check fails and 2 when it is used
-//! wrongly.
+//! `smoke <check>…` runs the named checks, or every offscreen check for `all`, and prints
+//! `ok <check>` or `FAIL <check>: <reason>` for each. It exits with 1 when a check fails and 2 when
+//! it is used wrongly. The Linux desktop checks are named one at a time, each in a program of its
+//! own (see `desktop`).
 //!
 //! It reads SMOKE_PREFIX, the directory the layers are unpacked in, and SMOKE_FIXTURES, the
 //! directory of the files the checks decode.
 
 mod bridge;
 mod checks;
+mod desktop;
 
 use std::process::ExitCode;
 

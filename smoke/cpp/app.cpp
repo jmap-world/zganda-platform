@@ -11,6 +11,7 @@
 // link line imports them: Q_IMPORT_PLUGIN does.
 
 #include "app.h"
+#include "support.h"
 
 #include "smoke_plugins.h"
 
@@ -64,28 +65,7 @@ Q_IMPORT_PLUGIN(KdePlatformThemePlugin) // plasma-integration's platform theme
 Q_IMPORT_PLUGIN(KWaylandPlugin)         // KWindowSystem's Wayland back end
 #endif
 
-namespace {
-
-// How long a check waits for something that happens in the event loop: a window's first frame,
-// a decoded frame or buffer, a failed load. Each takes well under a second; the limit only ends
-// a check that would otherwise never end.
-constexpr int WAIT_MS = 30000;
-
-QApplication *g_app = nullptr;
-
-void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
-{
-    const char *kind = "info";
-    switch (type) {
-    case QtDebugMsg: kind = "debug"; break;
-    case QtInfoMsg: kind = "info"; break;
-    case QtWarningMsg: kind = "warning"; break;
-    case QtCriticalMsg: kind = "critical"; break;
-    case QtFatalMsg: kind = "fatal"; break;
-    }
-    std::fprintf(stderr, "[%s] %s\n", kind, message.toLocal8Bit().constData());
-    std::fflush(stderr);
-}
+namespace smoke {
 
 rust::String toRust(const QString &text)
 {
@@ -93,31 +73,9 @@ rust::String toRust(const QString &text)
     return rust::String(utf8.constData(), static_cast<std::size_t>(utf8.size()));
 }
 
-// A check's result: the reason it failed, or an empty string when `reason` is empty.
-rust::String fail(const QString &reason)
-{
-    return toRust(reason);
-}
-
 QString qstring(rust::Str text)
 {
     return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
-}
-
-// Runs the event loop until `done` holds, or the limit passes. Returns whether `done` held.
-template <typename Done> bool waitFor(Done done)
-{
-    QTimer tick;
-    tick.start(20);
-    QElapsedTimer elapsed;
-    elapsed.start();
-    while (!done()) {
-        if (elapsed.elapsed() > WAIT_MS) {
-            return false;
-        }
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
-    }
-    return true;
 }
 
 QString qmlErrors(const QList<QQmlError> &errors)
@@ -128,6 +86,71 @@ QString qmlErrors(const QList<QQmlError> &errors)
     }
     return lines.join(QStringLiteral("; "));
 }
+
+namespace {
+QStringList g_themeMessages;
+} // namespace
+
+QStringList themeMessages()
+{
+    return g_themeMessages;
+}
+
+namespace {
+
+void messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
+{
+    const char *kind = "info";
+    switch (type) {
+    case QtDebugMsg: kind = "debug"; break;
+    case QtInfoMsg: kind = "info"; break;
+    case QtWarningMsg: kind = "warning"; break;
+    case QtCriticalMsg: kind = "critical"; break;
+    case QtFatalMsg: kind = "fatal"; break;
+    }
+    if (context.category != nullptr && std::strcmp(context.category, "qt.qpa.theme") == 0) {
+        g_themeMessages.append(message);
+    }
+    std::fprintf(stderr, "[%s] %s\n", kind, message.toLocal8Bit().constData());
+    std::fflush(stderr);
+}
+
+} // namespace
+} // namespace smoke
+
+using smoke::qmlErrors;
+using smoke::qstring;
+using smoke::toRust;
+using smoke::waitFor;
+
+namespace {
+
+QApplication *g_app = nullptr;
+
+// A check's result: the reason it failed, or an empty string when `reason` is empty.
+rust::String fail(const QString &reason)
+{
+    return toRust(reason);
+}
+
+#if defined(Q_OS_LINUX)
+// The platform theme zganda chooses on Linux unless the user named one. On KDE Plasma Qt picks
+// plasma-integration's theme by itself. Elsewhere Qt would fall back to a generic theme that
+// follows neither the desktop's colour scheme nor its file dialog, so Qt's portal theme is asked
+// for: it reads both from xdg-desktop-portal, and keeps the desktop's own theme, such as Qt's
+// GNOME theme, for everything else.
+void choosePlatformTheme()
+{
+    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
+        return;
+    }
+    const QList<QByteArray> desktops = qgetenv("XDG_CURRENT_DESKTOP").toUpper().split(':');
+    if (desktops.contains(QByteArrayLiteral("KDE"))) {
+        return;
+    }
+    qputenv("QT_QPA_PLATFORMTHEME", QByteArrayLiteral("xdgdesktopportal"));
+}
+#endif
 
 // Whether an image has a pixel unlike its first, which a blank page has not.
 bool hasContent(const QImage &image)
@@ -194,7 +217,10 @@ bool firstMessage(const QByteArray &mo, QByteArray *original, QByteArray *transl
 
 rust::String smoke_start()
 {
-    qInstallMessageHandler(messageHandler);
+    qInstallMessageHandler(smoke::messageHandler);
+#if defined(Q_OS_LINUX)
+    choosePlatformTheme();
+#endif
     static int argc = 1;
     static char name[] = "smoke";
     static char *argv[] = {name, nullptr};

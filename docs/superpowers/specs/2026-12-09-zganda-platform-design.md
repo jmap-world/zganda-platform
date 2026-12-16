@@ -420,9 +420,19 @@ dictionaries.
 
   | Concern | Plasma | GNOME | COSMIC and the tiling compositors |
   | --- | --- | --- | --- |
-  | Platform theme (palette, fonts, dark or light) | plasma-integration's KDE theme | Qt's built-in GNOME theme, which reads the portal's `color-scheme` | Qt's `xdgdesktopportal` theme |
-  | File dialogs | the portal (KDE's backend) | the portal (GNOME's backend) | the portal (the desktop's backend) |
+  | Platform theme (palette, fonts) | plasma-integration's KDE theme, which Qt picks by itself | Qt's `xdgdesktopportal` theme over its built-in GNOME theme | Qt's `xdgdesktopportal` theme |
+  | Dark or light | `kdeglobals`, read by plasma-integration | the portal's `color-scheme` | the portal's `color-scheme` |
+  | File dialogs | KIO's KDE dialog, in the process | the portal (GNOME's backend) | the portal (the desktop's backend) |
   | Window decorations | server-side, through `xdg-decoration` | client-side, qtwayland's `adwaita` plugin | server-side where offered, else qtwayland's `bradient` |
+
+  zganda chooses the theme at start, unless the user has set `QT_QPA_PLATFORMTHEME`.
+  - When `XDG_CURRENT_DESKTOP` names `KDE`, it sets nothing, and keeps Plasma's own integration
+    (no `PLASMA_INTEGRATION_USE_PORTAL`).
+  - On every other desktop it sets `QT_QPA_PLATFORMTHEME=xdgdesktopportal`. Left to itself, Qt
+    6.12 picks its GNOME theme on GNOME, which sends no file dialog to the portal. Elsewhere it
+    picks its generic theme, which follows neither the portal's colour scheme nor its file
+    dialog. The portal theme reads both from the portal and keeps the theme Qt would have picked
+    for everything else (`docs/CONSUMING.md`).
 
   On every desktop:
   - Input methods use Wayland's `text-input-v3`, Qt's built-in IBus support, and Fcitx 5's Qt
@@ -585,11 +595,15 @@ A small Rust and CXX-Qt program, built against each variant the way zganda is. I
 - Translations load.
 - On Linux, under a headless Wayland compositor and a private D-Bus session with a mock portal:
   - the window maps;
-  - the portal's dark setting turns Qt's colour scheme dark;
-  - a file dialog is sent to the portal;
+  - on every desktop but `KDE`, the portal's dark setting turns Qt's colour scheme dark, and a
+    later change turns it light;
+  - on every desktop but `KDE`, a file dialog is sent to the portal;
   - for each desktop name (`KDE`, `GNOME`, `COSMIC`, `sway`), Qt chooses the theme and the
     decoration the table in §5.5 names;
-  - fontconfig reports a font installed in the runner's system font directory.
+  - fontconfig reports a font installed in the runner's system font directory, and applies the
+    user's own configuration;
+  - KWindowSystem's Wayland back end is in use, and under a compositor that offers
+    `xdg-activation` an activation token arrives.
 - Every platform theme, decoration, shell integration and input context plugin of §5.5 is linked
   into the binary.
 
