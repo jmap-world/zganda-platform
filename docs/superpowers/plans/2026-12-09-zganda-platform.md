@@ -2339,9 +2339,9 @@ theme elsewhere (developer's ruling, 2026-12-16).
     makes it `Light`;
   - `desktop-file-dialog`, on every desktop but `KDE`: a QML `FileDialog` opened by the program
     reaches the mock portal's `OpenFile`. Qt's portal theme hands a dialog to the portal only
-    once its asynchronous request for the FileChooser `version` has been answered, so the check
-    first makes a synchronous call to the mock (clearing its call log), whose reply follows that
-    answer on the same connection, and handles the posted events before it opens the dialog;
+    once its asynchronous request for the FileChooser `version` has been answered, so before it
+    opens the dialog the check runs the event loop, within the usual bound, until the theme's
+    `createPlatformDialogHelper(FileDialog)` makes a `QXdgDesktopPortalFileDialog`;
   - `desktop-theme`: prints `QGuiApplicationPrivate::platformTheme()->name()`, the plugin key
     Qt's theme factory gives a theme it creates; a theme Qt builds in has no name and fails;
   - `desktop-decoration`: prints the decoration plugin qtwayland loaded, or `none` when the

@@ -22,7 +22,6 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QFuture>
-#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
@@ -35,8 +34,10 @@
 #include <QtGui/private/qguiapplication_p.h>
 #include <QtWaylandClient/private/qwaylandabstractdecoration_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
+#include <qpa/qplatformdialoghelper.h>
 #include <qpa/qplatformtheme.h>
 
+#include <cstring>
 #include <memory>
 #include <typeinfo>
 #endif
@@ -133,6 +134,22 @@ QString decorationName(const QtWaylandClient::QWaylandAbstractDecoration &decora
     return match.captured(1).toLower();
 }
 
+// Whether the platform theme now makes portal file dialogs. Qt's portal theme asks the portal for
+// the FileChooser's version without waiting, and until that answer is handled it makes its base
+// theme's dialog instead, so a dialog opened earlier would not reach the portal. The theme keeps
+// the version private; the class of the helper it makes is the observable result of knowing it.
+// Making a helper has no effect beyond the object, which is deleted at once.
+bool portalDialogReady()
+{
+    const QPlatformTheme *theme = QGuiApplicationPrivate::platformTheme();
+    if (theme == nullptr) {
+        return false;
+    }
+    const std::unique_ptr<QPlatformDialogHelper> helper(theme->createPlatformDialogHelper(QPlatformTheme::FileDialog));
+    return helper != nullptr
+        && std::strcmp(helper->metaObject()->className(), "QXdgDesktopPortalFileDialog") == 0;
+}
+
 #endif
 
 #if !defined(Q_OS_LINUX)
@@ -182,12 +199,9 @@ rust::String smoke_desktop_file_dialog()
     if (cleared.type() != QDBusMessage::ReplyMessage) {
         return toRust(QStringLiteral("the mock portal's call log cannot be cleared: ") + cleared.errorMessage());
     }
-    // Qt's portal theme sends the dialog to the portal only once it knows the FileChooser's
-    // version, which it asks for without waiting when the application starts. That reply reached
-    // this connection before the reply to ClearCalls, sent later to the same mock, and was posted
-    // to this thread as an event when it arrived: handling the posted events now gives the theme
-    // the version before the dialog is opened.
-    QCoreApplication::sendPostedEvents();
+    if (!waitFor(portalDialogReady)) {
+        return toRust(QStringLiteral("the portal theme did not learn the FileChooser portal's version"));
+    }
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nimport QtQuick.Dialogs\n"
