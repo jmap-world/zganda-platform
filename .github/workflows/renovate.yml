@@ -23,7 +23,8 @@ on:
   # Once a day, an hour before the nightly, so that the night's build takes in what merged.
   schedule:
     - cron: "17 4 * * *"
-  # A person ticking a box on the dashboard. The job runs only for that issue and a user.
+  # A person ticking a box on the dashboard. The job runs only for an issue titled as the
+  # dashboard that a bot opened, edited by a user.
   issues:
     types: [edited]
   # After every merge, so Renovate rebases the pull requests that are now behind main, and the
@@ -38,10 +39,12 @@ jobs:
   renovate:
     name: renovate
     # Renovate rewrites the dashboard on every run, and an App's edits fire events where a
-    # GITHUB_TOKEN's would not. Without the sender check every run would schedule the next.
+    # GITHUB_TOKEN's would not. Without the sender check every run would schedule the next. The
+    # author check leaves out an issue anyone else opens under the dashboard's title.
     if: >-
       github.event_name != 'issues'
       || (github.event.issue.title == 'Dependency Dashboard'
+          && github.event.issue.user.type == 'Bot'
           && github.event.sender.type == 'User')
     # On the job rather than the workflow. GitHub keeps one pending run per group and a newer one
     # replaces it, so a run the `if` above skips (the App's own dashboard edit, every run) would

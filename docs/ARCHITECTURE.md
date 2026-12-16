@@ -115,8 +115,20 @@ whose checksum is empty and writes it. The Xcode pin moves among the Xcodes the 
 image installs, read from the image's toolset file in actions/runner-images. That file can list
 an Xcode a few days before the image that installs it reaches every runner, so such a pull request
 fails at the macOS jobs' Xcode check until the image lands, and passes when it is rebased after.
-Related pins move together: LLVM alone, Qt's modules, Qt
-WebEngine, KDE Frameworks, Plasma's packages, and every copy of the Linux container's digest.
+The marker's `packageName` names the toolset file of the macOS runner label (`toolset-26` for
+`macos-26`) and follows it by hand: when the label moves, the macOS jobs' Xcode check fails, naming
+the Xcode it did not find, until the marker names the new label's file.
+
+The GitHub runner labels are pins too, written in two places: each platform's `runner` in
+`src/platform.ts`, which the layer and smoke jobs run on, and the literal `runs-on` of the other
+jobs, the probes among them. Renovate moves every copy in one pull request, through the
+`github-runners` datasource: its github-actions manager reads the workflows, and a regex manager
+`src/platform.ts`. A probe must run on the image its platform's layers build on, so a test
+refuses a workflow job named for a platform (such as `probe-windows-x64`) whose `runs-on` is not
+that platform's `runner`.
+
+Related pins move together: LLVM alone, Qt's modules, Qt WebEngine, KDE Frameworks, Plasma's
+packages, every copy of the Linux container's digest, and the GitHub runner labels.
 
 What Renovate does not move, and why:
 

@@ -2,7 +2,7 @@
 
 How an application gets a variant of the platform, checks it, and builds and links against it.
 The smoke program in [`smoke/`](../smoke) does each step for every variant, and is the working
-example this page points to. zganda's own steps are at the end.
+example this page points to. What zganda's build does is at the end.
 
 ## Variants
 
@@ -457,11 +457,9 @@ PipeWire, which Qt Multimedia uses. A distribution package names the packages of
 libraries the platform chose to leave shared, and why. macOS and Windows programs need only the
 system's own libraries.
 
-## zganda's adoption
+## zganda's build
 
-zganda takes the platform in a stage of its own, specified in zganda's repository once the
-platform publishes every variant and the stage in progress there has closed. Nothing in zganda
-changes before it. What that stage builds on, from this page:
+zganda is the platform's consumer, and its build uses the platform as this page describes:
 
 - **The pin.** One file in zganda names, for each variant zganda builds, the index's digest,
   `ghcr.io/jmap-world/zganda-platform:<variant>@sha256:<digest>`. zganda's Renovate moves the
@@ -487,5 +485,5 @@ changes before it. What that stage builds on, from this page:
 - **Linux builds** of zganda's gate and releases run in the container `toolchain.json`'s
   `container` names, so that what zganda links matches what the platform was built against and
   the glibc floor holds.
-- **The register.** The entries of [`docs/REGISTER.md`](REGISTER.md) that a program inherits move
-  into zganda's register with the stage.
+- **The register.** The entries of [`docs/REGISTER.md`](REGISTER.md) that a program inherits are
+  entries of zganda's register too.

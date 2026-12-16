@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { Glob, file } from "bun";
+import { Glob, YAML, file } from "bun";
 import { expect, test } from "bun:test";
+import { PLATFORMS } from "../src/platform";
+import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
 import { readEnvironment } from "../src/pins";
 
@@ -57,5 +59,61 @@ test("every image a workflow names is the pinned Linux container", async () => {
   expect(images.length).toBeGreaterThanOrEqual(AT_LEAST);
   for (const entry of images) {
     expect(entry.slice(entry.indexOf(": ") + ": ".length)).toBe(env.linuxContainer);
+  }
+});
+
+/** The probe jobs of the Linux and Windows platforms, which every workflow run starts with. */
+const PROBES_AT_LEAST = 4;
+
+/** The table under `key`, or an empty one when there is none. */
+const tableUnder = (value: unknown, key: string): Readonly<Record<string, unknown>> => {
+  if (!isTable(value)) {
+    return {};
+  }
+  const { [key]: found } = value;
+  if (!isTable(found)) {
+    return {};
+  }
+  return found;
+};
+
+/** A workflow's jobs whose `runs-on` is a literal label, as `<file> <job id>` and the label. */
+const runnersIn = (path: string, text: string): [string, string][] => {
+  const jobs = tableUnder(YAML.parse(text), "jobs");
+  return Object.entries(jobs).flatMap(([id, job]: readonly [string, unknown]) => {
+    const { "runs-on": runsOn } = tableUnder({ job }, "job");
+    if (typeof runsOn !== "string" || runsOn.startsWith(EXPRESSION)) {
+      return [];
+    }
+    return [[`${path} ${id}`, runsOn]];
+  });
+};
+
+/** Every job of the workflows whose `runs-on` is a literal label. */
+const jobRunners = async (): Promise<[string, string][]> => {
+  const paths = await Array.fromAsync(new Glob(".github/workflows/*.yml").scan({ cwd: ROOT }));
+  const texts = await Promise.all(
+    paths.map(async (path) => {
+      const text = await file(join(ROOT, path)).text();
+      return text;
+    }),
+  );
+  return paths.flatMap((path, index) => runnersIn(path, texts[index] ?? ""));
+};
+
+/** The runner of the platform a job id names at its end, such as `probe-windows-x64`. */
+const runnerOfJob = (job: string): string[] =>
+  Object.values(PLATFORMS)
+    .filter((platform) => job.endsWith(`-${platform.id}`))
+    .map((platform) => platform.runner);
+
+test("every job named for a platform runs on that platform's runner", async () => {
+  const runners = await jobRunners();
+  const named = runners.flatMap(([job, runner]: readonly [string, string]) =>
+    runnerOfJob(job).map((want) => ({ job, runner, want })),
+  );
+  expect(named.length).toBeGreaterThanOrEqual(PROBES_AT_LEAST);
+  for (const { job, runner, want } of named) {
+    expect(`${job}: ${runner}`).toBe(`${job}: ${want}`);
   }
 });

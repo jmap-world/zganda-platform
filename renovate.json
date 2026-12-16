@@ -101,6 +101,11 @@
       "groupName": "Linux container"
     },
     {
+      "description": "The GitHub runner labels move together, in one pull request: the github-actions manager reads each literal runs-on of the workflows, and a regex manager the runner of each platform in src/platform.ts, which the layer and smoke jobs run on. A probe job must run on the image its platform's layers build on, and a test refuses a workflow job named for a platform whose runs-on differs from that platform's runner.",
+      "matchDatasources": ["github-runners"],
+      "groupName": "GitHub runners"
+    },
+    {
       "description": "D-Bus releases its stable lines with an even minor version; an odd minor is a development release.",
       "matchDepNames": ["dbus/dbus"],
       "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+$/"
@@ -155,6 +160,15 @@
       ],
       "versioningTemplate": "semver",
       "autoReplaceStringTemplate": "# renovate: datasource={{{datasource}}} depName={{{depName}}}\nversion = \"{{{newValue}}}\"\ncompiler = \"\"\nurl = \"\"\nsha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "The GitHub-hosted runner of each platform in src/platform.ts, read as the github-actions manager reads a runs-on label: the operating system as the name, the rest as the version.",
+      "managerFilePatterns": ["/^src/platform\\.ts$/"],
+      "matchStrings": ["runner: \"(?<depName>ubuntu|macos|windows)-(?<currentValue>[^\"\\n]+)\""],
+      "datasourceTemplate": "github-runners",
+      "versioningTemplate": "docker",
+      "autoReplaceStringTemplate": "runner: \"{{depName}}-{{newValue}}\""
     },
     {
       "customType": "regex",
