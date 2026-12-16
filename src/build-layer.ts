@@ -13,6 +13,7 @@ import {
 } from "./pins";
 import {
   type Computed,
+  archiveName,
   checkIdentity,
   checkPlannedProbe,
   identitiesBelow,
@@ -93,10 +94,7 @@ interface Sources {
 const NO_FLAGS: Flags = { cflags: [], cxxflags: [], env: {}, ldflags: [], rustflags: [] };
 const NONE = 0;
 
-/**
- * The variant a layer is built as on this machine, none for a layer of every platform, refused
- * for another platform.
- */
+/** The variant a layer is built as here: none for a layer of every platform, refused elsewhere. */
 const builtHere = (request: BuildRequest): Readonly<{ built?: Variant }> => {
   if (request.layer.scope === "all") {
     if (request.variant) {
@@ -230,7 +228,7 @@ const packAdded = async (
     throw new RefusalError(`layer \`${layer.name}\` installed nothing into ${deps}`);
   }
   await mkdir(request.out, { recursive: true });
-  const out = join(request.out, `${layer.name}-${layerKey(layer, request.variant)}.tar.gz`);
+  const out = join(request.out, archiveName(layer.name, layerKey(layer, request.variant)));
   const packed = await packLayer({
     epoch: build.epoch,
     files,

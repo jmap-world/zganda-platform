@@ -82,6 +82,9 @@ export const probeHost = async (
 /** The file a layer's record is written to, in the output directory and under `--deps`. */
 export const recordName = (layer: LayerName, key: string): string => `${layer}-${key}.record.json`;
 
+/** The file a layer's archive is packed into, in the output directory and under `--deps`. */
+export const archiveName = (layer: LayerName, key: string): string => `${layer}-${key}.tar.gz`;
+
 /** The identity in the record of one layer below, `<layer>@<key>`, checked to be that layer's. */
 const identityIn = async (layer: LayerSpec, deps: string, below: string): Promise<string> => {
   const [name = "", key = ""] = below.split("@");

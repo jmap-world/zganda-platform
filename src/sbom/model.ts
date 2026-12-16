@@ -20,11 +20,11 @@ import {
   type SbomComponent,
   type SbomModel,
   type SbomPackage,
-  archiveName,
   subjectRef,
 } from "./common";
 import { componentsOf, groupsOf } from "./components";
 import type { LayerRecord } from "../build-layer";
+import { archiveName } from "../build-inputs";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { readRecords } from "./records";

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { RefusalError, eachInOrder } from "./lib";
+import { archiveName, recordName } from "./build-inputs";
 import { copyFile, readdir } from "node:fs/promises";
 import type { LayerName } from "./pins";
 import { file } from "bun";
@@ -67,7 +68,7 @@ export const patternOf = (below: readonly Below[]): string => {
 };
 
 /** The file name of a layer's record. */
-const recordOf = (below: Below): string => `${below.layer}-${below.key}.record.json`;
+const recordOf = (below: Below): string => recordName(below.layer, below.key);
 
 /** The identity a layer's record holds, which must be the one the plan expects. */
 const checkRecord = async (path: string, below: Below): Promise<void> => {
@@ -80,7 +81,7 @@ const checkRecord = async (path: string, below: Below): Promise<void> => {
 };
 
 /** The file name of a layer's packed archive. */
-const archiveOf = (below: Below): string => `${below.layer}-${below.key}.tar.gz`;
+const archiveOf = (below: Below): string => archiveName(below.layer, below.key);
 
 /**
  * Unpacks each layer below, in build order, from the one directory every artifact was downloaded

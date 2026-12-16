@@ -94,9 +94,6 @@ export const PROPERTY_PREFIX = "zganda-platform:";
 /** The licence of a component whose upstream states none for the whole. */
 export const NO_ASSERTION = "NOASSERTION";
 
-/** The file a layer's archive is packed into, as the build names it. */
-export const archiveName = (layer: LayerName, key: string): string => `${layer}-${key}.tar.gz`;
-
 /** The ref of the platform itself, which contains every component. */
 export const subjectRef = (model: Readonly<Pick<SbomModel, "subject">>): string =>
   `${model.subject.name}/${model.subject.variant}@${model.subject.version}`;
