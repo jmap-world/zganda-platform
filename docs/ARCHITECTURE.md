@@ -130,6 +130,11 @@ that platform's `runner`.
 Related pins move together: LLVM alone, Qt's modules, Qt WebEngine, KDE Frameworks, Plasma's
 packages, every copy of the Linux container's digest, and the GitHub runner labels.
 
+The lock files pin what no manifest names: `smoke/Cargo.lock` the crates beneath `cxx` and
+CXX-Qt, and `bun.lock` the packages beneath the scripts' own. Renovate refreshes both once a week,
+on Mondays (UTC), in one pull request that merges like any other. A refresh of `bun.lock` that
+moves a package the build code loads changes every identity, and so rebuilds every layer.
+
 What Renovate does not move, and why:
 
 - the LLVM release keys in `pins/keys/`, added by hand when LLVM signs with a new key;
