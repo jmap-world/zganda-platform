@@ -34,6 +34,13 @@
         "{\"releases\": [tree[type = \"tree\" and $contains(path, /^\\d+\\.\\d+\\.\\d+$/)].{\"version\": path}]}"
       ]
     },
+    "runner-images-xcode": {
+      "description": "The Xcodes a GitHub-hosted macOS runner image installs, from the image's toolset file in actions/runner-images, named by the pin's packageName (toolset-26 for macos-26). Only releases are taken: links with anything but numbers and dots, such as betas, are left out. The file is the image's definition on the default branch, which can list an Xcode a few days before the image that installs it reaches every runner, and it carries no dates, so minimumReleaseAge does not hold the pin back.",
+      "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/actions/runner-images/main/images/macos/toolsets/{{packageName}}.json",
+      "transformTemplates": [
+        "{\"releases\": [xcode.arm64.versions[$contains(link, /^\\d+(?:\\.\\d+)+$/)].{\"version\": link}]}"
+      ]
+    },
     "freedesktop-tags": {
       "description": "The tags of a project on gitlab.freedesktop.org whose tags separate the version's numbers with something other than dots, such as VER-2-15-0: the numbers are joined with dots, and tags with letters after the first number are left out. The tagged commit's date is the release date.",
       "defaultRegistryUrlTemplate": "https://gitlab.freedesktop.org/api/v4/projects/{{encodeURIComponent packageName}}/repository/tags?per_page=100",
@@ -148,6 +155,15 @@
       ],
       "versioningTemplate": "semver",
       "autoReplaceStringTemplate": "# renovate: datasource={{{datasource}}} depName={{{depName}}}\nversion = \"{{{newValue}}}\"\ncompiler = \"\"\nurl = \"\"\nsha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "The Xcode the macOS jobs select, in pins/environment.toml, among those the runner image installs.",
+      "managerFilePatterns": ["/^pins/environment\\.toml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)\\nxcode = \"(?<currentValue>[^\"\\n]+)\"\\n"
+      ],
+      "versioningTemplate": "loose"
     },
     {
       "customType": "regex",

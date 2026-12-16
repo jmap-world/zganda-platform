@@ -10,7 +10,12 @@
 linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
 
 # The Xcode macOS jobs select. Its version, not its SDK's, is the pin, since two Xcodes can carry
-# one SDK. Renovate has no datasource for Xcode, so this pin has no marker.
+# one SDK. The jobs select an Xcode the runner image already installs, so Renovate moves the pin
+# among the Xcodes of the `macos-26` image, read from that image's toolset file in
+# actions/runner-images (`packageName`, which names the file, changes with the runner's macOS).
+# The file can list an Xcode before the image that installs it reaches every runner: until it
+# does, the pull request's macOS jobs fail at the Xcode check, and pass once it has.
+# renovate: datasource=custom.runner-images-xcode depName=xcode packageName=toolset-26
 xcode = "26.6"
 
 # The time every build writes into its outputs in place of the clock's: 2026-01-01T00:00:00Z.

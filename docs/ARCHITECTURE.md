@@ -111,12 +111,15 @@ datasources of [`renovate.json`](../renovate.json): a `# renovate:` comment abov
 `pins/` names its datasource. A pin that moves empties its checksums, and two post-upgrade tasks
 fill them in the same pull request: `bun src/build-tools-pin.ts` fills the compiler and
 bootstrapper of a moved Build Tools release, and `bun src/pin-sums.ts pins` downloads every file
-whose checksum is empty and writes it. Related pins move together: LLVM alone, Qt's modules, Qt
+whose checksum is empty and writes it. The Xcode pin moves among the Xcodes the `macos-26` runner
+image installs, read from the image's toolset file in actions/runner-images. That file can list
+an Xcode a few days before the image that installs it reaches every runner, so such a pull request
+fails at the macOS jobs' Xcode check until the image lands, and passes when it is rebased after.
+Related pins move together: LLVM alone, Qt's modules, Qt
 WebEngine, KDE Frameworks, Plasma's packages, and every copy of the Linux container's digest.
 
 What Renovate does not move, and why:
 
-- the Xcode version, for which Renovate has no datasource (its comment in `pins/environment.toml`);
 - the LLVM release keys in `pins/keys/`, added by hand when LLVM signs with a new key;
 - the SPDX schemas of `[[schema]]`, fixed by the SBOM's format version;
 - the `[[apt]]` packages, which carry no version: the probe's resolved versions in each Linux

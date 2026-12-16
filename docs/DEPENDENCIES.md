@@ -23,8 +23,9 @@ version.
   date that Renovate can read, so the three-day wait has nothing to measure, and Renovate moves
   them as soon as a new version appears in the listing it reads: bzip2, libcanberra, GNU
   Libtool, gettext and libiconv from their download directories, MSYS2's base archive and its
-  packages from repo.msys2.org, and gas-preprocessor, pinned by commit. Every other pin's
-  datasource carries release dates.
+  packages from repo.msys2.org, gas-preprocessor, pinned by commit, the Visual Studio Build
+  Tools release from microsoft/winget-pkgs, and Xcode from the macOS runner image's toolset file
+  in actions/runner-images. Every other pin's datasource carries release dates.
 - **Licence** is the SPDX expression of what the platform ships from the component, read from its
   licence files. The pin's `license` records the expression for the exact tarball; an entry
   whose files carry several licences names the main ones.
