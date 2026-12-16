@@ -233,9 +233,7 @@ const fullProbe = (names: readonly string[]): unknown => {
 test("the plan command puts Linux jobs in pins/environment.toml's container", async () => {
   const env = await readEnvironment(join(ROOT, "pins"));
   const { code, stderr, stdout } = await planCommand(fullProbe(env.apt.map((entry) => entry.name)));
-  expect(stderr).toBe(
-    "plan: leaving out layers with nothing to build: qtpdf, kde, fonts, dictionaries\n",
-  );
+  expect(stderr).toBe("plan: leaving out layers with nothing to build: kde, fonts, dictionaries\n");
   expect(code).toBe(NONE);
   const containers: string[] = [];
   for (const match of stdout.matchAll(/"container": "(?<image>[^"]+)"/gu)) {

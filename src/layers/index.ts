@@ -10,6 +10,7 @@ import type { Variant } from "../platform";
 import { baseHook } from "./base";
 import { icuHook } from "./icu";
 import { mediaHook } from "./media";
+import { qtPdfHook } from "./qtpdf";
 
 /** What a layer's prefix is packed from, after its components are built. */
 export interface PackContext {
@@ -57,5 +58,6 @@ export const HOOKS: Readonly<Partial<Record<LayerName, () => LayerHook>>> = {
   "qt-rest": () => qtHook("qt-rest"),
   "qt-tools-base": qtToolsBaseHook,
   "qt-tools-rest": qtToolsRestHook,
+  qtpdf: qtPdfHook,
   toolchain: () => TOOLCHAIN_HOOK,
 };

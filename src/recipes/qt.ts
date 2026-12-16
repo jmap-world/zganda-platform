@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { BuildContext, Step } from "./common";
-import { type Component, optionsFor } from "../pins";
+import {
+  type BuildContext,
+  type Compiled,
+  type FlagsView,
+  type Step,
+  pkgConfigPath,
+} from "./common";
+import { type Component, type LayerName, optionsFor } from "../pins";
+import { PLATFORMS, type Variant } from "../platform";
 import { RefusalError } from "../lib";
-import type { Variant } from "../platform";
+import type { Toolchain } from "../flags";
 import { cmakeSteps } from "./cmake";
 import { dirname } from "node:path/posix";
+import { spawnSync } from "bun";
 
 /**
  * The modules of the variant's Qt, by layer, each a CMake project of its own, built into the
  * prefix in this order: each finds the modules before it there, in its own layer or a layer
- * below. qtwayland is built on Linux only.
+ * below. qtwayland is built on Linux only. Qt WebEngine's source, in the `qtpdf` layer, builds
+ * QtPdf with the rest of WebEngine off.
  */
 export const QT_MODULES = {
   "qt-base": ["qtbase", "qtshadertools"],
   "qt-declarative": ["qtdeclarative"],
   "qt-rest": ["qtsvg", "qtimageformats", "qtwayland", "qtmultimedia", "qtspeech", "qttranslations"],
+  qtpdf: ["qtwebengine"],
 } as const;
 
 /**
@@ -58,10 +68,94 @@ const refuseUnlisted = (ctx: BuildContext, modules: readonly string[]): void => 
   }
 };
 
+const SUCCESS = 0;
+
+/** The path of one of the selected Xcode's programs, as `xcrun` finds it. */
+const xcrunFind = (name: string): string => {
+  const found = spawnSync(["xcrun", "--find", name], { stderr: "inherit", stdout: "pipe" });
+  const path = found.stdout.toString().trim();
+  if (found.exitCode !== SUCCESS || path === "") {
+    throw new RefusalError(
+      `xcrun cannot find \`${name}\`: select the pinned Xcode with xcode-select -s`,
+    );
+  }
+  return path;
+};
+
+/** Whether a flag stays when AppleClang compiles: not one of LLVM's ThinLTO bitcode. */
+const isForAppleClang = (flag: string): boolean =>
+  flag !== "-flto=thin" && !flag.includes("-lto_library,");
+
+const forAppleClang = (flags: readonly string[]): string[] =>
+  flags.filter((flag) => isForAppleClang(flag));
+
+/** The flags and compilers a layer of a variant is built with. */
+export interface CompiledWith {
+  readonly flags: FlagsView;
+  readonly toolchain: Toolchain;
+}
+
+/** `qtPdfBuild`, with the way it finds a program of the selected Xcode. */
+export const qtPdfBuildWith =
+  (find: (name: string) => string) =>
+  (built: Variant, given: FlagsView, toolchain: Toolchain): CompiledWith => {
+    if (PLATFORMS[built.platform].os !== "macos") {
+      return { flags: given, toolchain };
+    }
+    const cc = find("clang");
+    const cxx = find("clang++");
+    return {
+      flags: {
+        cflags: forAppleClang(given.cflags),
+        cxxflags: forAppleClang(given.cxxflags),
+        env: Object.assign(globalThis.structuredClone(given.env), { CC: cc, CXX: cxx }),
+        ldflags: forAppleClang(given.ldflags),
+        rustflags: forAppleClang(given.rustflags),
+      },
+      toolchain: Object.assign(globalThis.structuredClone(toolchain), { cc, cxx }),
+    };
+  };
+
+/**
+ * The flags and compilers QtPdf is built with. QtPdf's configure accepts only AppleClang on
+ * macOS, so there Xcode's `clang` and `clang++`, as `xcrun` finds them, replace LLVM's, and the
+ * flags lose ThinLTO and the toolchain layer's libLTO: AppleClang's bitcode is not the pinned
+ * LLVM's, so QtPdf's archives hold ordinary objects. The rest of the variant's flags, hardening
+ * included, stay; the SDK's libc++ is the one compiled against, as in every macOS layer, and
+ * LLVM's own C++ headers are never searched. Elsewhere QtPdf is built like every other layer.
+ */
+export const qtPdfBuild = qtPdfBuildWith(xcrunFind);
+
+/** The flags and compilers a layer is built with: QtPdf's own, and every other's as given. */
+export const compiledFor = (
+  layer: LayerName,
+  built: Variant,
+  given: CompiledWith,
+): CompiledWith => {
+  if (layer === "qtpdf") {
+    return qtPdfBuild(built, given.flags, given.toolchain);
+  }
+  return given;
+};
+
+const isVariantQt = (layer: LayerName): layer is keyof typeof QT_MODULES => layer in QT_MODULES;
+
+/**
+ * What QtPdf's build needs in its environment: gn asks pkg-config for Chromium's system
+ * libraries itself, not through CMake, so pkg-config is told where the layers below keep their
+ * files. The other modules find them through CMake's prefix path.
+ */
+const gnEnv = (ctx: BuildContext, compiled: Compiled): Record<string, string> => {
+  if (ctx.layer !== "qtpdf") {
+    return {};
+  }
+  return { PKG_CONFIG_PATH: pkgConfigPath(ctx, compiled) };
+};
+
 /**
  * Builds one Qt module. In the layers of the host's Qt it installs into `<prefix>/host` and finds
- * the host's Qt there before the layers below; in the layers of the variant's Qt it installs into
- * the prefix, which holds no other Qt, and runs the host's tools.
+ * the host's Qt there before the layers below; in the layers of the variant's Qt, QtPdf's
+ * included, it installs into the prefix, which holds no other Qt, and runs the host's tools.
  */
 export const qt = (ctx: BuildContext): Step[] => {
   const host = `${ctx.prefix}/${HOST_DIR}`;
@@ -74,9 +168,10 @@ export const qt = (ctx: BuildContext): Step[] => {
       search: [host, ctx.prefix],
     });
   }
-  if (ctx.layer === "qt-base" || ctx.layer === "qt-declarative" || ctx.layer === "qt-rest") {
+  if (isVariantQt(ctx.layer)) {
     refuseUnlisted(ctx, QT_MODULES[ctx.layer]);
     return cmakeSteps(ctx, {
+      envOf: (compiled) => gnEnv(ctx, compiled),
       install: ctx.prefix,
       optionsOf: (compiled) => qtOptions(ctx.component, compiled.variant, host),
       recipe: "qt",

@@ -20,7 +20,7 @@ import {
   recordName,
 } from "./build-inputs";
 import { type Flags, type Toolchain, flagsFor } from "./flags";
-import { type FlagsView, recipeOf } from "./recipes";
+import { type FlagsView, compiledFor, recipeOf } from "./recipes";
 import { HOOKS, type LayerHook } from "./layers/index";
 import { type LayerBuild, assetKeyOf, compilersOf, layerComponents } from "./build-steps";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
@@ -174,7 +174,7 @@ const hooksOf = (name: LayerName): LayerHook => {
   return {};
 };
 
-/** The layer's shared build settings: the variant's flags and toolchain, where it has a variant. */
+/** The layer's shared build settings: its flags and compilers, where it has a variant. */
 const layerBuildOf = async (
   request: BuildRequest,
   env: Environment,
@@ -196,7 +196,7 @@ const layerBuildOf = async (
   const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
   const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
   const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
-  return Object.assign(shared, { built, flags, toolchain });
+  return Object.assign(shared, { built }, compiledFor(shared.layer, built, { flags, toolchain }));
 };
 
 /** What the record says of each component. */

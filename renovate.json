@@ -71,6 +71,11 @@
       "groupName": "Qt"
     },
     {
+      "description": "Qt WebEngine, from whose source QtPdf is built, has its own version line and moves alone, outside Qt's group.",
+      "matchDepNames": ["qt/qtwebengine"],
+      "groupName": "Qt WebEngine"
+    },
+    {
       "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves. Its digest is written in pins/environment.toml and in the workflows' container lines (a test checks they are equal), so every copy moves in one pull request.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["ubuntu"],

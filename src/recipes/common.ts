@@ -91,13 +91,18 @@ export const baseEnv = (ctx: BuildContext, { flags }: Compiled): Record<string, 
     ["NASMENV", "--reproducible"],
   ]);
 
+/** The pkg-config directories of the layers below, searched before the system's. */
+export const pkgConfigPath = (ctx: BuildContext, { variant }: Compiled): string =>
+  [`${ctx.prefix}/lib/pkgconfig`, `${ctx.prefix}/share/pkgconfig`].join(
+    PATH_SEPARATOR[PLATFORMS[variant.platform].os],
+  );
+
 /**
  * The variables that tools which read the environment take their programs and flags from, and
- * the pkg-config directories of the layers below, searched before the system's.
+ * the pkg-config directories of the layers below.
  */
 export const toolEnv = (ctx: BuildContext, compiled: Compiled): Record<string, string> => {
-  const { flags, toolchain, variant } = compiled;
-  const pkgConfig = [`${ctx.prefix}/lib/pkgconfig`, `${ctx.prefix}/share/pkgconfig`];
+  const { flags, toolchain } = compiled;
   return Object.assign(baseEnv(ctx, compiled), {
     AR: toolchain.ar,
     CC: toolchain.cc,
@@ -105,7 +110,7 @@ export const toolEnv = (ctx: BuildContext, compiled: Compiled): Record<string, s
     CXX: toolchain.cxx,
     CXXFLAGS: flags.cxxflags.join(" "),
     LDFLAGS: flags.ldflags.join(" "),
-    PKG_CONFIG_PATH: pkgConfig.join(PATH_SEPARATOR[PLATFORMS[variant.platform].os]),
+    PKG_CONFIG_PATH: pkgConfigPath(ctx, compiled),
     RANLIB: toolchain.ranlib,
   });
 };

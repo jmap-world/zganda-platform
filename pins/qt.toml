@@ -7,6 +7,7 @@
 # `qt-tools-rest` layer (qtdeclarative, qttools), and for the variant, which finds the tools
 # through `QT_HOST_PATH`, in the `qt-base` layer (qtbase, qtshadertools), the `qt-declarative`
 # layer (qtdeclarative) and the `qt-rest` layer (the other modules). The recipe adds `QT_HOST_PATH` and FFmpeg's directory.
+# Qt WebEngine, last, is built on them in the `qtpdf` layer, for QtPdf alone.
 #
 # Every module turns off its examples, tests, benchmarks and SBOM, and keeps CMake's per-build-type
 # flags as the variant sets them (empty), instead of Qt's own -O2 or -O3. A release build is
@@ -373,3 +374,70 @@ options = [
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
 omitted = ["examples", "tests"]
+
+# QtPdf and QtPdfQuick, built from Qt WebEngine's source as one more Qt module with WebEngine itself
+# off: pdfium and the parts of Chromium it needs, in the `qtpdf` layer on top of the variant's Qt.
+# Qt WebEngine has its own version line, not Qt's, so its version moves alone.
+#
+# QtPdf needs neither Node.js nor html5lib: they are checks of the WebEngine module only. pdfium
+# uses Chromium's bundled copies of every third-party library on every platform; every
+# `webengine_system_*` feature is set, and a pinned version that defines one more stops the
+# build. The one library taken from the system is GLib on Linux, which Chromium does not bundle.
+#
+# No interprocedural optimisation option: on Linux and Windows the variant's flags already carry
+# ThinLTO and /GL, and on macOS QtPdf is compiled by AppleClang, whose bitcode the pinned LLVM
+# cannot read.
+[[component]]
+name = "qtwebengine"
+layer = "qtpdf"
+# renovate: datasource=github-tags depName=qt/qtwebengine extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.140.0"
+sha256 = "82352854a1d01dfe6abeefaf023554e4722c1d7df48ba3ce0078f6c0a9c7e1a3"
+url = "https://download.qt.io/official_releases/qtwebengine/{minor}/{version}/src/qtwebengine-everywhere-src-{version}.tar.xz"
+producer = "The Qt Company"
+license = "(LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only) AND BSD-3-Clause"
+purl = "pkg:generic/qt/qtwebengine@{version}"
+cpe = "cpe:2.3:a:qt:qtwebengine:{version}:*:*:*:*:*:*:*"
+build = "qt"
+options = [
+  "-DQT_BUILD_EXAMPLES=OFF",
+  "-DQT_BUILD_TESTS=OFF",
+  "-DQT_BUILD_BENCHMARKS=OFF",
+  "-DQT_GENERATE_SBOM=OFF",
+  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
+  "-DFEATURE_qtwebengine_build=OFF",
+  "-DFEATURE_qtpdf_build=ON",
+  "-DFEATURE_qtpdf_quick_build=ON",
+  "-DFEATURE_qtpdf_widgets_build=OFF",
+  "-DFEATURE_webengine_system_zlib=OFF",
+  "-DFEATURE_webengine_system_libpng=OFF",
+  "-DFEATURE_webengine_system_libjpeg=OFF",
+  "-DFEATURE_webengine_system_freetype=OFF",
+  "-DFEATURE_webengine_system_harfbuzz=OFF",
+  "-DFEATURE_webengine_system_lcms2=OFF",
+  "-DFEATURE_webengine_system_libopenjpeg2=OFF",
+  "-DFEATURE_webengine_system_libtiff=OFF",
+  "-DFEATURE_webengine_system_libwebp=OFF",
+  "-DFEATURE_webengine_system_icu=OFF",
+  "-DFEATURE_webengine_system_re2=OFF",
+  "-DFEATURE_webengine_system_opus=OFF",
+  "-DFEATURE_webengine_system_libvpx=OFF",
+  "-DFEATURE_webengine_system_snappy=OFF",
+  "-DFEATURE_webengine_system_minizip=OFF",
+  "-DFEATURE_webengine_system_libxml=OFF",
+  "-DFEATURE_webengine_system_libpci=OFF",
+  "-DFEATURE_webengine_system_libudev=OFF",
+  "-DFEATURE_webengine_system_openh264=OFF",
+  "-DFEATURE_webengine_system_ffmpeg=OFF",
+]
+# pdfium uses Chromium's bundled copy of each library on every platform; GLib, which Chromium does
+# not bundle, is the system's on Linux, where Qt's own GLib event loop takes it too.
+options_linux = ["-DFEATURE_webengine_system_glib=ON"]
+options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
+# QtPdf's configure evaluates qtbase's `static_runtime` feature, which an installed qtbase does not
+# export, so it is given its value. It is spelled `QT_FEATURE_`, since qtwebengine does not define
+# the feature, and Qt takes an already set `QT_FEATURE_<name>` as the feature's value. ON makes
+# Chromium's code use the static C runtime (/MT), as every other library of the variant does; OFF
+# would give it the DLL runtime (/MD).
+options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_static_runtime=ON"]
+omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]

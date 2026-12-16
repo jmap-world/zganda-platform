@@ -69,13 +69,13 @@ const relocateQtFiles = async (prefix: string, paths: readonly string[]): Promis
   });
 };
 
-const filesIn = async (prefix: string): Promise<Set<string>> => {
+export const filesIn = async (prefix: string): Promise<Set<string>> => {
   const entries = await walkTree(prefix);
   return new Set(entries.map((entry) => entry.path));
 };
 
-/** The layers of the variant's Qt. */
-export type VariantQtLayer = "qt-base" | "qt-declarative" | "qt-rest";
+/** The layers of the variant's Qt, QtPdf's included. */
+export type VariantQtLayer = "qt-base" | "qt-declarative" | "qt-rest" | "qtpdf";
 
 /**
  * The rules of a layer of the variant's Qt: qttranslations must install Qt's catalogues. Not
@@ -161,8 +161,11 @@ const checkHostTools = async (ctx: BuildContext): Promise<void> => {
   }
 };
 
+/** The hooks every Qt layer has, each of them. */
+export type QtHook = Required<Pick<LayerHook, "afterComponent" | "beforeComponent" | "beforePack">>;
+
 /** The hooks of a Qt layer's build with `rules`, with the state that build keeps. */
-const hookOf = (rules: PruneRules): LayerHook => {
+const hookOf = (rules: PruneRules): QtHook => {
   const tracker = trackInstalls(rules);
   let before: Readonly<Set<string>> = new Set();
   return {
@@ -188,7 +191,7 @@ const hookOf = (rules: PruneRules): LayerHook => {
 };
 
 /** The hooks of one build of a layer of the variant's Qt. */
-export const qtHook = (layer: VariantQtLayer): LayerHook => hookOf(qtRulesOf(layer));
+export const qtHook = (layer: VariantQtLayer): QtHook => hookOf(qtRulesOf(layer));
 
 /** The hooks of one build of the `qt-tools-base` layer. */
 export const qtToolsBaseHook = (): LayerHook => hookOf(QT_TOOLS_BASE_RULES);

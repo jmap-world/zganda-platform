@@ -80,7 +80,7 @@ const asmDefinitions = ({ flags, variant }: Compiled): string[] => {
  * (`libzs.lib`, and `libzsd.lib` in a debug build).
  */
 const definitions = (
-  places: Omit<CmakeProject, "optionsOf" | "recipe">,
+  places: Pick<CmakeProject, "install" | "search">,
   compiled: Compiled,
 ): string[] => {
   const { flags, toolchain, variant } = compiled;
@@ -109,19 +109,24 @@ const definitions = (
 /**
  * How a recipe builds a CMake project: where it installs, the prefixes it searches for packages,
  * in order, and its options. `recipe` names the recipe in the refusal of a layer built for every
- * platform.
+ * platform. `envOf` gives variables its steps need beyond the variant's, for tools the project
+ * runs that read the environment and not CMake's settings.
  */
 export interface CmakeProject {
   readonly recipe: string;
   readonly install: string;
   readonly search: readonly string[];
   readonly optionsOf: (compiled: Compiled) => readonly string[];
+  readonly envOf?: (compiled: Compiled) => Readonly<Record<string, string>>;
 }
+
+const noEnv = (): Readonly<Record<string, string>> => ({});
 
 /** Configures for Ninja, with the options last so that they override, then builds and installs. */
 export const cmakeSteps = (ctx: BuildContext, project: CmakeProject): Step[] => {
   const compiled = compiledOf(ctx, project.recipe);
-  const env = baseEnv(ctx, compiled);
+  const envOf = project.envOf ?? noEnv;
+  const env = Object.assign(baseEnv(ctx, compiled), envOf(compiled));
   const { build, source } = ctx;
   return [
     {

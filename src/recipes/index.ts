@@ -13,6 +13,7 @@ import { openssl } from "./openssl";
 import { qt } from "./qt";
 
 export type { BuildContext, FlagsView, Recipe, Step } from "./common";
+export { compiledFor } from "./qt";
 
 /** The recipe of each build system that has one. */
 export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
