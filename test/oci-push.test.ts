@@ -11,7 +11,7 @@ import {
   manifestAt,
   manifestText,
   pushForged,
-  referrersOf,
+  referrerTypes,
   removeRoot,
 } from "./oci-support";
 import {
@@ -84,9 +84,7 @@ test("a pushed layer has its record attached as a referrer", async () => {
   const registry = await layout();
   const layer = await built("fonts", "all");
   const digest = await pushLayer(layer, registry);
-  expect(await referrersOf(registry, digest)).toMatchObject({
-    referrers: [{ artifactType: MEDIA.record }],
-  });
+  expect(await referrerTypes(registry, digest)).toEqual([MEDIA.record]);
 });
 
 test("a layer whose record lacks the planned build's marker is never pushed", async () => {
@@ -195,7 +193,5 @@ test("an SBOM is attached to a variant's index as a referrer of its type", async
   const path = join(await freshDir("sbom"), "sbom.spdx.json");
   await write(path, "{}\n");
   await attach({ mediaType: MEDIA.spdx, path, subject: digest }, registry);
-  expect(await referrersOf(registry, digest)).toMatchObject({
-    referrers: [{ artifactType: MEDIA.spdx }],
-  });
+  expect(await referrerTypes(registry, digest)).toEqual([MEDIA.spdx]);
 });

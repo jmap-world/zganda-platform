@@ -32,9 +32,9 @@ A layer's manifest holds its archive as its one blob, titled with the archive's 
   pushed again has the same digest.
 
 Its tag is `layer-<layer>-<key>-<the first 32 hex digits of the identity>`, for example
-`layer-qt-base-linux-x64-release-x86-64-v3-abababababababababababababababab`. A tag has at most 128
-characters, too few for the whole identity beside the longest key, so the annotation is what
-counts: the plan reuses a layer only when the annotation holds an identity that starts with the
+`layer-qt-base-linux-x64-release-x86-64-v3-abababababababababababababababab`. Half the identity
+leaves headroom within a tag's 128 characters for longer layer names and keys, and the annotation
+is what counts: the plan reuses a layer only when the annotation holds an identity that starts with the
 tag's digits, and its attestation verifies.
 
 Only a layer built by a planned run is pushed: its record says `"planned": true`, which `build.ts`
@@ -82,10 +82,16 @@ verified with:
 ```sh
 gh attestation verify oci://ghcr.io/jmap-world/zganda-platform@<digest> \
   --repo jmap-world/zganda-platform \
-  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml
+  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml \
+  --source-ref refs/heads/main \
+  --deny-self-hosted-runners
 ```
 
-`gh` requires `--repo` or `--owner`. The signer is `nightly.yml` because a Sigstore certificate
+`gh` requires `--repo` or `--owner`. gh matches `--signer-workflow` with any Git ref after the
+workflow's path, so `--source-ref` is what refuses an attestation made by `nightly.yml` run from
+another branch; every attestation the platform relies on is made on `main`.
+`--deny-self-hosted-runners` refuses one made on a self-hosted runner, which the platform never
+uses. The signer is `nightly.yml` because a Sigstore certificate
 names the workflow file that defines the signing job, and the job that pushes and attests is
 defined in `nightly.yml` itself, not in a reusable workflow. The plan reuses a published layer
 only when its attestation verifies on the digest of the manifest it read; a layer that does not

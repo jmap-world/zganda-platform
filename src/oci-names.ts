@@ -100,9 +100,9 @@ const keysOf = (layer: LayerName): string[] => {
 };
 
 /**
- * The tag of a layer: `layer-<layer>-<key>-` and the first 32 hex digits of its identity. A tag
- * has at most 128 characters, too few for the whole identity beside the longest key, so the
- * manifest holds it in full in `IDENTITY_ANNOTATION`.
+ * The tag of a layer: `layer-<layer>-<key>-` and the first 32 hex digits of its identity, which
+ * leaves headroom within a tag's 128 characters for longer layer names and keys. The manifest
+ * holds the identity in full in `IDENTITY_ANNOTATION`, and that is what is compared.
  */
 export const layerTag = (layer: LayerName, key: string, identity: string): string => {
   checkIdentity(identity);

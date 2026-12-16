@@ -9,6 +9,7 @@ import {
   MEDIA,
   REPO,
   SIGNER_WORKFLOW,
+  SOURCE_REF,
   VARIANT_ANNOTATION,
   datedTag,
   layerTag,
@@ -152,7 +153,10 @@ test("an attestation is verified against the nightly workflow of this repository
   await verifyAttestation(ref, { run });
   expect(commands).toHaveLength(ONE);
   expect(commands.flat()).toContain(`oci://${ref}`);
-  expect(commands.flat().join(" ")).toContain(`--signer-workflow ${SIGNER_WORKFLOW}`);
+  const line = commands.flat().join(" ");
+  expect(line).toContain(`--signer-workflow ${SIGNER_WORKFLOW}`);
+  expect(line).toContain(`--source-ref ${SOURCE_REF}`);
+  expect(commands.flat()).toContain("--deny-self-hosted-runners");
 });
 
 test("an attestation that does not verify is refused, naming the artefact", async () => {

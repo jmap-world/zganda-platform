@@ -27,6 +27,12 @@ import process from "node:process";
  * nightly workflow itself, not in a reusable one.
  */
 export const SIGNER_WORKFLOW = "jmap-world/zganda-platform/.github/workflows/nightly.yml";
+/**
+ * The ref every attestation must have been made on. gh matches `--signer-workflow` with any Git
+ * ref after the workflow's path, so without this an attestation made by the nightly workflow run
+ * from another branch would pass.
+ */
+export const SOURCE_REF = "refs/heads/main";
 /** The repository the attestations are looked up in; `gh attestation verify` requires one. */
 const SOURCE_REPOSITORY = "jmap-world/zganda-platform";
 /** How many attestations are verified at once: each is a request to GitHub's API. */
@@ -50,10 +56,23 @@ export const verifyAttestation = async (ref: string, deps: VerifyDeps = {}): Pro
     );
   }
   const { run: runner = run } = deps;
-  const command = ["gh", "attestation", "verify", `oci://${ref}`, "--repo", SOURCE_REPOSITORY];
-  await runner([...command, "--signer-workflow", SIGNER_WORKFLOW]).catch((error: unknown) => {
+  const command = [
+    "gh",
+    "attestation",
+    "verify",
+    `oci://${ref}`,
+    "--repo",
+    SOURCE_REPOSITORY,
+    "--signer-workflow",
+    SIGNER_WORKFLOW,
+    "--source-ref",
+    SOURCE_REF,
+    // Every job of the platform runs on GitHub's hosted runners.
+    "--deny-self-hosted-runners",
+  ];
+  await runner(command).catch((error: unknown) => {
     throw new RefusalError(
-      `the attestation of ${ref} does not verify against ${SIGNER_WORKFLOW}: ${messageOf(error)}`,
+      `the attestation of ${ref} does not verify as made by ${SIGNER_WORKFLOW} on ${SOURCE_REF}: ${messageOf(error)}`,
       { cause: error },
     );
   });

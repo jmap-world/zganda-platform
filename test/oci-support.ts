@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { CryptoHasher, write } from "bun";
+import { CryptoHasher, file, write } from "bun";
 import { type LayerUpload, MEDIA, type Registry, layerTag } from "../src/oci";
 import { archiveName, recordName } from "../src/build-inputs";
+import { fieldOf, itemsOf, textAt } from "../src/sbom/json";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { run, sha256File } from "../src/lib";
 import type { LayerName } from "../src/layer-names";
@@ -83,11 +84,31 @@ export const manifestAt = async (registry: Registry, at: string): Promise<unknow
   return parsed;
 };
 
-/** What oras discovers of the referrers of a digest. */
-export const referrersOf = async (registry: Registry, digest: string): Promise<unknown> => {
-  const cmd = ["oras", "discover", ...registry.flags, "--format", "json"];
-  const parsed: unknown = JSON.parse(await run([...cmd, `${registry.name}@${digest}`]));
+/** A blob of a layout, by digest, parsed as JSON. */
+const blobOf = async (registry: Registry, digest: string): Promise<unknown> => {
+  const path = join(registry.name, "blobs", ...digest.split(":"));
+  const parsed: unknown = JSON.parse(await file(path).text());
   return parsed;
+};
+
+/**
+ * The artifact types of the referrers of a digest, read from the layout as the OCI image-layout
+ * spec writes it: every manifest `index.json` lists, and of those the ones whose `subject` is the
+ * digest.
+ */
+export const referrerTypes = async (registry: Registry, digest: string): Promise<string[]> => {
+  const index: unknown = JSON.parse(await file(join(registry.name, "index.json")).text());
+  const listed = itemsOf(fieldOf(index, "manifests")).map((entry) => textAt(entry, "digest"));
+  const manifests = await Promise.all(
+    listed.map(async (each) => {
+      const manifest = await blobOf(registry, each);
+      return manifest;
+    }),
+  );
+  return manifests
+    .filter((manifest) => textAt(fieldOf(manifest, "subject"), "digest") === digest)
+    .map((manifest) => textAt(manifest, "artifactType"))
+    .toSorted();
 };
 
 /** Pushes a manifest of a layer's type under a tag, its identity annotation as given. */

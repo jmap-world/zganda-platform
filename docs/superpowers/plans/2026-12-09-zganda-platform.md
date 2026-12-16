@@ -2565,7 +2565,9 @@ export function verifyAttestation(ref: string): Promise<void>; // gh attestation
     the 32 characters of the tag.
 - [ ] **Step 2: Run `bun test test/oci.test.ts`.** Expected: FAIL.
 - [ ] **Step 3: Implement.** `verifyAttestation` runs `gh attestation verify oci://<ref>
-  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml`, the same command
+  --repo jmap-world/zganda-platform --signer-workflow
+  jmap-world/zganda-platform/.github/workflows/nightly.yml --source-ref refs/heads/main
+  --deny-self-hosted-runners`, the same command
   zganda's `just platform` will run. The signer is `nightly.yml` because Task 24 pushes and
   attests in a job that `nightly.yml` itself defines, not in a reusable workflow. `docs/OCI.md`
   lists every media type, `repro-status` and `nightly-status` included.
@@ -2651,6 +2653,8 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   - A `publish` job runs `decidePublish`. It pushes each changed variant index under its dated
     tag, attests and verifies it, and only then moves the `<variant>` tags.
   - Last, it pushes `nightly-status` with the outcome, also when nothing changed.
+  - When listing or reading GHCR fails, the nightly's failure message states the precondition:
+    the GHCR package exists and the job is logged in to `ghcr.io`.
   - Permissions are granted per job: `packages: write`, `id-token: write` and
     `attestations: write` only where pushing and attesting happen.
   - In `layer.yml` (both of its jobs, which share one step list) and `smoke.yml`, a layer in
@@ -2712,7 +2716,11 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
 - Produces: `docs/CONSUMING.md`, the contract zganda's adoption stage builds on. It covers:
   - the variant ids;
   - the tag and digest scheme;
-  - the `gh attestation verify` command;
+  - the `gh attestation verify` command, which zganda's `just platform` runs with the same flags
+    as `verifyAttestation`: `--repo jmap-world/zganda-platform`, `--signer-workflow
+    jmap-world/zganda-platform/.github/workflows/nightly.yml`, `--source-ref refs/heads/main` and
+    `--deny-self-hosted-runners`, so that an attestation made by `nightly.yml` run from another
+    branch, or on a self-hosted runner, is refused;
   - the prefix layout after unpacking;
   - `toolchain/toolchain.json`'s fields, and `share/zganda-platform/flags.json`'s (Task 13),
     with the placeholders their recorded flags use (`{prefix}`, `{build}`, `{sdk}`) and what
