@@ -39,10 +39,9 @@ SHACL shapes, for SPDX.
   one for each layer's build: the layer archive it packed, with its SHA-256 (a workflow output in
   CycloneDX, a `software_File` the build `hasOutput` in SPDX), the flags, each component's options,
   the compilers that built it as each reports its version (`compiler:cc`, `compiler:cxx`), every
-  key of the layer record's environment (on Windows the MSVC toolset, Windows SDK and compiler
-  version the runner provided; on macOS Xcode; the build tools and their checksums), and on
-  Linux every package apt
-  installed, with the packages it pulled in, as a `pkg:deb/ubuntu/<name>@<version>` purl with its
+  key of the layer record's environment (on Windows the pinned compiler's `_MSC_FULL_VER` and
+  the Windows SDK the runner provided; on macOS Xcode; the build tools and their checksums), and
+  on Linux every package apt installed, with the packages it pulled in, as a `pkg:deb/ubuntu/<name>@<version>` purl with its
   `arch` and `distro`. These packages are not components: none is packed into a layer.
 - **VEX statements** in CycloneDX, one for each feature a pin leaves out (`omitted`), such as
   FFmpeg's encoders: state `not_affected`, justification `code_not_present`.

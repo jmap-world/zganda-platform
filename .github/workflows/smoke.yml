@@ -86,18 +86,20 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
 
-      - name: Enter the MSVC environment
-        if: ${{ runner.os == 'Windows' }}
-        uses: ./.github/actions/msvc
-        with:
-          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
-
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
 
       - run: mise exec -- bun install --frozen-lockfile
+
+      # The action runs the repository's own code to fetch the pinned Build Tools, so it comes after
+      # mise and the packages.
+      - name: Enter the MSVC environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ./.github/actions/msvc
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
       # The smoke job's packages, by name, after every package of the image is upgraded: the
       # development files the link needs, the run-time libraries and the test tools. The versions

@@ -104,7 +104,7 @@ test("toCycloneDx lists in formulation each component's options and its build's 
 test("toCycloneDx lists in formulation the MSVC versions a Windows build recorded", () => {
   const windows = toCycloneDx(modelFrom(WINDOWS_RECORDS, PINS, WINDOWS_META));
   const values = nodesOf(windows, ["formulation", "workflows", "properties", "value"]);
-  for (const version of [MSVC.toolset, MSVC.sdk, MSVC.fullVersion]) {
+  for (const version of [MSVC.sdk, MSVC.fullVersion]) {
     expect(values).toContain(version);
   }
 });

@@ -146,7 +146,7 @@ const flagProperties = (flags: FlagsView): SbomProperty[] => {
 
 /**
  * The environment a build ran in, one property per key of its layer record: the Windows
- * toolset, SDK and compiler, the container, Xcode, and the build tools and their checksums.
+ * compiler and SDK, the container, Xcode, and the build tools and their checksums.
  */
 const environmentProperties = (environment: Readonly<Record<string, string>>): SbomProperty[] =>
   Object.keys(environment)

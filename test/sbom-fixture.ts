@@ -89,7 +89,7 @@ const linuxEnvironment = (variant: string): Record<string, string> => ({
   [`${MISE_KEY_PREFIX}cmake`]: "4.5.1",
 });
 
-export const MSVC = { fullVersion: "195237029", sdk: "10.0.26100.0", toolset: "14.52.37029" };
+export const MSVC = { fullVersion: "195237032", sdk: "10.0.26100.0" };
 
 type RecordFields = Readonly<
   Pick<LayerRecord, "layer" | "key" | "components"> & Partial<LayerRecord>
@@ -179,7 +179,7 @@ export const LINUX_RECORDS: readonly LayerRecord[] = [
   }),
 ];
 
-/** The record of a Windows variant's media layer, with the MSVC versions its runner provided. */
+/** The record of a Windows variant's media layer, with the pinned compiler and the runner's SDK. */
 export const WINDOWS_RECORDS: readonly LayerRecord[] = [
   record({
     components: [
@@ -195,7 +195,6 @@ export const WINDOWS_RECORDS: readonly LayerRecord[] = [
       [ENVIRONMENT_KEYS.variant]: WINDOWS,
       [MSVC_KEYS.fullVersion]: MSVC.fullVersion,
       [MSVC_KEYS.sdk]: MSVC.sdk,
-      [MSVC_KEYS.toolset]: MSVC.toolset,
     },
     key: WINDOWS,
     layer: "media",
