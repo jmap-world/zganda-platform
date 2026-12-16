@@ -227,12 +227,12 @@ describe("the qt-tools-rest layer's QML compilers", () => {
   test("the QML compilers of qtdeclarative are packed", async () => {
     const hook = qtToolsRestHook();
     await build(hook, contextFor("qtdeclarative", "qt-tools-rest"), {
+      "host/bin/qmltc": "",
       "host/libexec/qmlcachegen": "",
-      "host/libexec/qmltc": "",
     });
     await packed(hook);
     expect(await exists("host/libexec/qmlcachegen")).toBe(true);
-    expect(await exists("host/libexec/qmltc")).toBe(true);
+    expect(await exists("host/bin/qmltc")).toBe(true);
   });
 
   test("qtdeclarative that installs no qmltc is refused", async () => {

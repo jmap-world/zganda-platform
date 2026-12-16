@@ -121,7 +121,7 @@ const QT_TOOLS_REST_RULES: PruneRules = {
  */
 const HOST_TOOLS: Readonly<Record<string, Readonly<Record<"bin" | "libexec", readonly string[]>>>> =
   {
-    qtdeclarative: { bin: [], libexec: ["qmlcachegen", "qmltc"] },
+    qtdeclarative: { bin: ["qmltc"], libexec: ["qmlcachegen"] },
     qttools: { bin: ["lconvert", "lrelease", "lupdate"], libexec: [] },
   };
 
