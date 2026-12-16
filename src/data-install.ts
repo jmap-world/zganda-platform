@@ -157,13 +157,15 @@ const copied = async (
   job: Readonly<DataInstall>,
   paths: readonly string[],
   targetOf: (path: string) => string,
-): Promise<DataFile[]> =>
-  mapInBatches(paths, AT_ONCE, async (path) => {
+): Promise<DataFile[]> => {
+  const files = await mapInBatches(paths, AT_ONCE, async (path) => {
     const target = targetOf(path);
     await mkdir(join(job.prefix, dirname(target)), { recursive: true });
     await copyNew(join(job.source, path), join(job.prefix, target));
     return { component: job.component, path: target };
   });
+  return files;
+};
 
 /** Writes the manifest again with the new files added, in the order of their paths. */
 const recorded = async (manifest: string, added: readonly DataFile[]): Promise<void> => {
