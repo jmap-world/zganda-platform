@@ -300,17 +300,19 @@ rule holds for all. Windows does not need it, since MSVC, not LLVM, compiles its
 
 ### MSVC's compiler on Windows
 
-Release variants on Windows carry `/GL` objects, which link only with the compiler build that
-made them. Before building, a consumer compares its compiler's `_MSC_FULL_VER` with
-`toolchain.json`'s `msvc_full_version`, and stops, naming both, when they differ. The compiler is
+Release variants on Windows carry `/GL` objects, which link only with the compiler build that made
+them. Before building, a consumer compares its compiler's `_MSC_FULL_VER` with `toolchain.json`'s
+`msvc_full_version`, and stops, naming both, when they differ. `checkMsvc` in
+[`src/checks/msvc.ts`](../src/checks/msvc.ts) is the rule, and the smoke build runs it against the
+`cl` of its own MSVC environment in every Windows variant, as it runs `checkLlvm`. The compiler is
 fixed by the Visual Studio Build Tools release that `[msvc]` of
 [`pins/environment.toml`](../pins/environment.toml) pins, which every Windows job installs beside
 the runner's own Visual Studio ([`.github/actions/msvc`](../.github/actions/msvc/action.yml)); a
 consumer installs the same release, read from that file at the commit the index's
-`org.opencontainers.image.revision` names. When Renovate moves `[msvc]`, the next nightly
-rebuilds every Windows layer with the new compiler, and the consumer's next platform bump moves
-its own Build Tools release in the same change, which makes the two equal again. Debug variants
-carry no `/GL`, but the check costs nothing and keeps one rule.
+`org.opencontainers.image.revision` names. When Renovate moves `[msvc]`, the next nightly rebuilds
+every Windows layer with the new compiler, and the consumer's next platform bump moves its own Build
+Tools release in the same change, which makes the two equal again. Debug variants carry no `/GL`,
+but the check costs nothing and keeps one rule.
 
 ## Linking a program
 

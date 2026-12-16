@@ -9,8 +9,11 @@ import { checkLlvm, llvmOfRustc } from "../checks/llvm";
 import { dirname, join, resolve } from "node:path/posix";
 import { probeOptions, qmakeOf } from "./probe";
 import { FLAGS_FILE } from "../layers/base-flags";
+import { MSVC_KEYS } from "../probe";
 import { PLACEHOLDERS } from "../layers/toolchain";
+import { bannerOf } from "../build-inputs";
 import { checkHardening } from "../checks/hardening";
+import { checkMsvc } from "../checks/msvc";
 import { checkNeeds } from "./needs";
 import { isTable } from "../toml-table";
 import { readFile } from "node:fs/promises";
@@ -198,27 +201,37 @@ const checkHardened = async (program: string, variant: Variant, tc: Toolchain): 
   }
 };
 
-/** Refuses a rustc whose LLVM is newer than the toolchain layer's, on macOS and Linux. */
-const checkRustc = async (variant: Variant, dir: string): Promise<void> => {
-  if (isWindows(variant.platform)) {
-    return;
-  }
+/** A version the toolchain layer's `toolchain.json` in `dir` records under `key`. */
+const recorded = async (dir: string, key: string): Promise<string> => {
   const path = join(dir, TOOLCHAIN_DIR, "toolchain.json");
   const record: unknown = JSON.parse(await readFile(path, "utf8"));
-  if (!isTable(record) || typeof record["llvm"] !== "string") {
-    throw new RefusalError(`${path} must record the toolchain's LLVM`);
+  if (!isTable(record) || typeof record[key] !== "string") {
+    throw new RefusalError(`${path} must record \`${key}\``);
   }
-  checkLlvm(llvmOfRustc(await run(["rustc", "-vV"])), record["llvm"]);
+  return record[key];
+};
+
+/**
+ * Refuses a compiler that cannot link the layers, by the rule a consumer follows: on Windows a
+ * `cl` whose `_MSC_FULL_VER` is not the toolchain layer's, elsewhere a rustc whose LLVM is newer
+ * than the toolchain layer's.
+ */
+const checkCompilers = async (variant: Variant, dir: string): Promise<void> => {
+  if (isWindows(variant.platform)) {
+    checkMsvc(await bannerOf("cl"), await recorded(dir, MSVC_KEYS.fullVersion));
+    return;
+  }
+  checkLlvm(llvmOfRustc(await run(["rustc", "-vV"])), await recorded(dir, "llvm"));
 };
 
 /**
  * Builds the program against the layers in `dir`, and refuses it unless its needed libraries
- * are its platform's list and it has its variant's hardening; on macOS and Linux, a rustc whose
- * LLVM cannot read the layers' bitcode is refused before the build.
+ * are its platform's list and it has its variant's hardening. A compiler that cannot link the
+ * layers is refused before the build.
  */
 export const buildAndCheck = async (variant: Variant, dir: string): Promise<Built> => {
   const buildEnv = await buildEnvOf(variant, dir);
-  await checkRustc(variant, dir);
+  await checkCompilers(variant, dir);
   const program = await buildProgram(variant, buildEnv, targetDirOf(variant));
   const tc = toolchainOf(dir, variant.platform);
   await checkNeeds({ program, readobj: tc.readobj, variant }, { dir, root: join(SMOKE_DIR, "..") });

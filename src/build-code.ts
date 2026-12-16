@@ -36,6 +36,7 @@ export const BUILD_CODE: readonly string[] = [
   "!src/checks/hardening.ts",
   "!src/checks/needs.ts",
   "!src/checks/llvm.ts",
+  "!src/checks/msvc.ts",
   "!src/checks/ffmpeg.ts",
   "!src/checks/relocatable.ts",
   "!src/identity.ts",
