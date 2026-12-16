@@ -18,13 +18,21 @@ export interface BuildPaths {
  * into what it produces: Qt and others compile the prefix into their code, and clang writes the
  * path of each source file into ThinLTO bitcode whatever the prefix maps say. Building at the
  * same paths everywhere keeps an archive's bytes independent of where the repository is checked
- * out. On Linux the paths are inside the container; the macOS job creates `/opt/zp` with sudo;
- * Windows builds on `D:`, which has the room.
+ * out. On Linux the paths are inside the container; the macOS job creates `/opt/zp` with sudo.
+ * Windows builds and keeps its tools on `D:`, which has the room, and installs under
+ * `C:/Program Files`, where only an administrator can create a directory: a compiled-in path
+ * under the prefix, such as a plugin directory a library searches, then names a directory no
+ * other user of the machine can plant. The prefix is spelled by its 8.3 short name,
+ * `C:/PROGRA~1`, because autotools builds do not handle a space in the prefix.
  */
 export const BUILD_PATHS: Readonly<Record<Os, BuildPaths>> = {
   linux: { prefix: "/zp/prefix", tools: "/zp/tools", work: "/zp/work" },
   macos: { prefix: "/opt/zp/prefix", tools: "/opt/zp/tools", work: "/opt/zp/work" },
-  windows: { prefix: "D:/zp/prefix", tools: "D:/zp/tools", work: "D:/zp/work" },
+  windows: {
+    prefix: "C:/PROGRA~1/zganda-platform",
+    tools: "D:/zp/tools",
+    work: "D:/zp/work",
+  },
 };
 
 /** The fixed directories of builds on a platform. */

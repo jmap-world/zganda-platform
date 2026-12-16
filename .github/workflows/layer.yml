@@ -139,18 +139,20 @@ jobs:
 
       # build.ts builds at fixed paths on each system, BUILD_PATHS in src/build-paths.ts: under
       # /zp in the container, /opt/zp on macOS and D:/zp on Windows, the build tools' directory
-      # included. Outside the container the job's user is given the directory.
+      # included. The Windows prefix is C:/PROGRA~1/zganda-platform, the short name of a
+      # directory under C:/Program Files, which only an administrator can create, as the
+      # runner's user is. Outside the container the job's user is given the directories.
       - name: Create the build directories
         run: |
           case "$RUNNER_OS" in
-            Linux) root=/zp ;;
-            macOS) root=/opt/zp ;;
-            Windows) root=D:/zp ;;
+            Linux) root=/zp prefix=/zp/prefix ;;
+            macOS) root=/opt/zp prefix=/opt/zp/prefix ;;
+            Windows) root=D:/zp prefix=C:/PROGRA~1/zganda-platform ;;
           esac
           if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p "$root/prefix" "$root/work" "$root/tools"
+            mkdir -p "$prefix" "$root/work" "$root/tools"
           else
-            sudo mkdir -p "$root/prefix" "$root/work" "$root/tools"
+            sudo mkdir -p "$prefix" "$root/work" "$root/tools"
             sudo chown -R "$(id -u):$(id -g)" "$root"
           fi
 

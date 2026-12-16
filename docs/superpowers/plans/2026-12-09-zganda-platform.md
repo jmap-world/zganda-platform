@@ -1032,8 +1032,10 @@ export interface LayerRecord {
   --out <dir> [--cache <dir>]`. `--variant` is given for every layer except `fonts` and
   `dictionaries`, and refused for those two. Every layer builds at fixed paths, `BUILD_PATHS` in
   `src/build-paths.ts`: the prefix and the work directory are `/zp/prefix` and `/zp/work` on Linux
-  (in the container), `/opt/zp/prefix` and `/opt/zp/work` on macOS, and `D:/zp/prefix` and
-  `D:/zp/work` on Windows. A build writes these paths into what it produces (Qt compiles its
+  (in the container), `/opt/zp/prefix` and `/opt/zp/work` on macOS, and
+  `C:/PROGRA~1/zganda-platform` and `D:/zp/work` on Windows; the Windows prefix lies under
+  `C:/Program Files`, which only an administrator can write, so that no other user can plant
+  what a compiled-in path names, and is spelled by its 8.3 short name, without a space. A build writes these paths into what it produces (Qt compiles its
   prefix in; clang writes source paths into ThinLTO bitcode), so the same paths everywhere keep
   an archive's bytes independent of the checkout. `--deps` and `--work` may name them but are
   refused for any other path; `flagsFor`'s `buildRoot` is the work directory. `--identity` and
@@ -1439,8 +1441,8 @@ export function plan(identities: Map<string, string>, published: Set<string>, pl
        against the new versions;
     4. download the layers in `below` from this run's artifacts (named
        `layer-<layer>-<key>-<identity>`) into the fixed prefix of `BUILD_PATHS`
-       (`/zp/prefix` in the Linux container, `/opt/zp/prefix` on macOS, `D:/zp/prefix` on
-       Windows) with `unpackLayer`, and put each record, `<layer>-<key>.record.json`, beside
+       (`/zp/prefix` in the Linux container, `/opt/zp/prefix` on macOS,
+       `C:/PROGRA~1/zganda-platform` on Windows) with `unpackLayer`, and put each record, `<layer>-<key>.record.json`, beside
        them there. The macOS job first creates `/opt/zp` with `sudo` and gives it to the
        runner's user;
     5. run `bun src/build.ts layer … --identity <identity> --probed <file>`, where the file holds
