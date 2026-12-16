@@ -78,7 +78,12 @@ export const validateSpdx = async (
   schemas: Readonly<Record<string, string>>,
 ): Promise<void> => {
   await run(["spdx3-validate", "--quiet", "--json", path], {
-    env: { PYTHONPATH: OFFLINE, [SCHEMA_FILES_VARIABLE]: JSON.stringify(schemas) },
+    env: {
+      // Python would otherwise write the module's bytecode beside it, into the worktree.
+      PYTHONDONTWRITEBYTECODE: "1",
+      PYTHONPATH: OFFLINE,
+      [SCHEMA_FILES_VARIABLE]: JSON.stringify(schemas),
+    },
     showOutput: true,
   });
 };
