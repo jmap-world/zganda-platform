@@ -143,13 +143,16 @@ What Renovate does not move, and why:
   layer's identity rebuild a layer whose packages changed;
 - the Windows SDK, which is the runner image's and is not pinned.
 
-[`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted,
-as a GitHub App, every day an hour before the nightly, after every push to `main`, when a person
-edits the dependency dashboard, and on request. A bump pull request builds through `build.yml`
-like any other, and Renovate merges it, with a squash through the API, once every check has
-passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate
-opens pull requests and merges none. The post-upgrade tasks may run only the two commands the
-workflow allows (`RENOVATE_ALLOWED_COMMANDS`).
+[`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
+a GitHub App, every day an hour before the nightly, after every push to `main`, when a person edits
+the dependency dashboard, and on request. A bump pull request builds through `build.yml` like any
+other, and Renovate merges it, with a squash through the API, once every check has passed and while
+the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate opens pull requests
+and merges none. A bump pull request holds one commit, which Renovate makes through the API and
+GitHub signs, so a squash loses no history, and GitHub signs the squashed commit on `main`; a rebase
+merge through GitHub would leave it unsigned. Every other pull request lands by a local fast-forward
+of `main` to its signed commits and is never squashed. The post-upgrade tasks may run only the two
+commands the workflow allows (`RENOVATE_ALLOWED_COMMANDS`).
 
 ### Repository settings
 
