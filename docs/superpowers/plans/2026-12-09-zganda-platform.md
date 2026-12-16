@@ -2160,7 +2160,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
        output;
     4. runs `checkLlvm` (Task 12) on the smoke program's rustc against the toolchain layer's
        LLVM, on macOS and Linux;
-    5. runs `smoke all`, under the sanitizers for ASan variants;
+    5. runs `smoke all`, under the sanitizers for ASan variants, which shows that a program
+       linking no libFuzzer links and runs against the layers' `-fsanitize=fuzzer-no-link` objects;
     6. on ASan variants, also links the program with cargo-fuzz's coverage flags, as cargo-fuzz
        sets them, against the layers' `-fsanitize=fuzzer-no-link` objects (Task 16b).
 
