@@ -120,7 +120,7 @@ export const outcomeOf = (
   }
   if (outcome.decided === "published") {
     return {
-      reason: `${outcome.reason} Not every variant's tag was moved; run the job that moves them again.`,
+      reason: `${outcome.reason} A publish or tag step failed, so not every variant's tag was moved; the run says which step.`,
       state: "held",
     };
   }

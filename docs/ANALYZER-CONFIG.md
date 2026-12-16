@@ -24,6 +24,13 @@ unchanged.
 
 A grant lives in a tool's configuration with its reason, and here.
 
+- `.oxlintrc.json` turns off Oxlint's `unicorn/number-literal-case`. oxfmt owns the case of
+  numeric literals: it writes hexadecimal digits in lowercase (`0xaa64`), and the rule wants them in
+  uppercase. Oxlint's version of the rule takes no options, so no setting satisfies both tools.
+  `eslint-config-prettier` turns the same rule off for the same reason. Every other `unicorn` rule
+  stays on, `numeric-separators-style` among them. Granted by the developer on 2026-12-16.
+  Turn it on again once the formatter and the rule agree on a case.
+
 - `.github/actionlint.yaml` declares the runner label `ubuntu-26.04-arm`, which actionlint 1.7.12
   does not know. Granted by the developer on 2026-12-09. Remove it once actionlint knows the
   label.

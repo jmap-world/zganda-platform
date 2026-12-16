@@ -101,8 +101,10 @@ GHCR, then, on `main` only:
    verifies it, and only once every one is pushed moves each `<variant>` tag;
 5. pushes `nightly-status`. A held night fails its run.
 
-The tags move one after another: GHCR has no way to move several at once. Should the registry fail
-part way, the run is held and the job that moves them is run again.
+The tags move one after another: GHCR has no way to move several at once. When a publish or tag
+step fails, the night is held and its reason points at the run, which names the step. The tags
+move only once every index is pushed, so a failed publish step moves none. A variant whose tag
+did move reads as unchanged the next night, which completes the set.
 
 Every read of GHCR needs the package to exist and the job to be logged in to `ghcr.io`; GHCR
 refuses to list the tags of a package that does not exist, and the package is created by hand
@@ -111,9 +113,17 @@ published layers, and pushes nothing.
 
 ## Provenance
 
-Each layer and each variant's index carries a GitHub build provenance attestation, and each SBOM
-an SBOM attestation, signed through Sigstore by the job of `nightly.yml` that pushes them. They are
-verified with:
+Each layer and each variant's index carries a GitHub build provenance attestation
+(`https://slsa.dev/provenance/v1`), signed through Sigstore by the job of `nightly.yml` that pushes
+it. Each variant's index also carries two SBOM attestations from the same job: the CycloneDX
+document under `https://cyclonedx.org/bom`, and the SPDX 3.0.1 document under
+`https://spdx.dev/Document/v3`, the in-toto predicate type for SPDX 3. `actions/attest` recognises
+only SPDX 2 as an SBOM, so the SPDX document is attested as a custom predicate of that type.
+
+The provenance is verified with the command below. `gh` checks the provenance type when no
+`--predicate-type` is given, which is what the plan and the nightly rely on; an SBOM attestation is
+checked by adding `--predicate-type https://cyclonedx.org/bom` or
+`--predicate-type https://spdx.dev/Document/v3`.
 
 ```sh
 gh attestation verify oci://ghcr.io/jmap-world/zganda-platform@<digest> \

@@ -9,6 +9,7 @@
 import { type EntryContent, type EntryInfo, eachEntry } from "./tar-entries";
 import { Buffer } from "node:buffer";
 import { CryptoHasher } from "bun";
+import { TextDecoder } from "node:util";
 import { basename } from "node:path/posix";
 import { sha256File } from "./lib";
 
@@ -24,10 +25,9 @@ const AR_SIZE_LENGTH = 10;
 const COFF_HEADER = 20;
 const COFF_STAMP_AT = 4;
 const COFF_STAMP_END = 8;
-/** `IMAGE_FILE_MACHINE_ARM64`, 0xAA64, as its two little-endian bytes: 0x64, then 0xAA. */
-const ARM64_LOW = 100;
-const ARM64_HIGH = 170;
-const SECOND = 1;
+/** `IMAGE_FILE_MACHINE_ARM64`, the first field of an arm64 COFF object, little-endian. */
+const ARM64_MACHINE = 0xaa_64;
+const LITTLE_ENDIAN = true;
 const DECIMAL = 10;
 
 /** The layer and key an archive is of, which decide whether a tolerance applies to it. */
@@ -52,21 +52,22 @@ interface Span {
 const stampsTolerated = (of: Readonly<ArchiveOf>): boolean =>
   of.layer === "media" && of.key.startsWith("windows-arm64-");
 
-/**
- * The span of each member of an `ar` archive, in order, as far as its headers can be read. The
- * bytes are given as a Latin-1 string, one character for each byte.
- */
-const membersOf = (bytes: string): Span[] => {
+/** The bytes from `start` to `end` as Latin-1 text, one character for each byte. */
+const textOf = (bytes: Readonly<ArrayBuffer>, start: number, end: number): string =>
+  new TextDecoder("latin1").decode(new Uint8Array(bytes).subarray(start, end));
+
+/** The span of each member of an `ar` archive, in order, as far as its headers can be read. */
+const membersOf = (bytes: Readonly<ArrayBuffer>): Span[] => {
   const members: Span[] = [];
   let header = AR_MAGIC.length;
-  while (header + AR_HEADER <= bytes.length) {
+  while (header + AR_HEADER <= bytes.byteLength) {
     const at = header + AR_SIZE_AT;
-    const size = Number.parseInt(bytes.slice(at, at + AR_SIZE_LENGTH).trim(), DECIMAL);
+    const size = Number.parseInt(textOf(bytes, at, at + AR_SIZE_LENGTH).trim(), DECIMAL);
     if (!Number.isSafeInteger(size) || size < NONE) {
       return members;
     }
     members.push({
-      size: Math.min(size, bytes.length - header - AR_HEADER),
+      size: Math.min(size, bytes.byteLength - header - AR_HEADER),
       start: header + AR_HEADER,
     });
     header += AR_HEADER + size + (size % EVEN);
@@ -75,24 +76,23 @@ const membersOf = (bytes: string): Span[] => {
 };
 
 /** The spans that may hold a COFF object: each member of an `ar` archive, or the whole file. */
-const objectsIn = (bytes: string): Span[] => {
-  if (bytes.startsWith(AR_MAGIC)) {
+const objectsIn = (bytes: Readonly<ArrayBuffer>): Span[] => {
+  if (textOf(bytes, NONE, AR_MAGIC.length) === AR_MAGIC) {
     return membersOf(bytes);
   }
-  return [{ size: bytes.length, start: NONE }];
+  return [{ size: bytes.byteLength, start: NONE }];
 };
 
-const isArm64Object = (bytes: string, span: Readonly<Span>): boolean =>
+const isArm64Object = (bytes: Readonly<ArrayBuffer>, span: Readonly<Span>): boolean =>
   span.size >= COFF_HEADER &&
-  bytes.codePointAt(span.start) === ARM64_LOW &&
-  bytes.codePointAt(span.start + SECOND) === ARM64_HIGH;
+  new DataView(bytes).getUint16(span.start, LITTLE_ENDIAN) === ARM64_MACHINE;
 
 /**
  * A file's bytes with the `TimeDateStamp` of every arm64 COFF object zeroed: the file itself
  * when it is one, and each member when it is an `ar` archive. Other bytes are left as they are.
  */
-const withoutCoffStamps = (bytes: string): Uint8Array => {
-  const copy = Buffer.from(bytes, "latin1");
+const withoutCoffStamps = (bytes: Readonly<ArrayBuffer>): Uint8Array => {
+  const copy = new Uint8Array(bytes.slice(NONE));
   for (const span of objectsIn(bytes)) {
     if (isArm64Object(bytes, span)) {
       copy.fill(NONE, span.start + COFF_STAMP_AT, span.start + COFF_STAMP_END);
@@ -114,7 +114,9 @@ const contentHash = async (content: EntryContent, zeroStamps: boolean): Promise<
   for await (const chunk of content) {
     chunks.push(chunk);
   }
-  return hasher.update(withoutCoffStamps(Buffer.concat(chunks).toString("latin1"))).digest("hex");
+  // A copy of its own, so that the buffer holds this entry alone and from its first byte.
+  const whole = Uint8Array.from(Buffer.concat(chunks));
+  return hasher.update(withoutCoffStamps(whole.buffer)).digest("hex");
 };
 
 /** Each entry's path → what makes it the same as another: kind, mode, time, link and content. */

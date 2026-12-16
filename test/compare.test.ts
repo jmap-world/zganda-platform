@@ -58,8 +58,7 @@ test("a file in one archive only is named, whichever archive holds it", async ()
 
 const ARM64_MEDIA = { key: "windows-arm64-release-armv8-a", layer: "media" };
 const X64_MEDIA = { key: "windows-x64-release-x86-64-v2", layer: "media" };
-/** `IMAGE_FILE_MACHINE_ARM64`, 0xAA64. */
-const ARM64_MACHINE = 43_620;
+const ARM64_MACHINE = 0xaa_64;
 const COFF_HEADER = 20;
 const COFF_STAMP_AT = 4;
 const AR_NAME = 16;

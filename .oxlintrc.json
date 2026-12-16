@@ -15,6 +15,9 @@
   "rules": {
     "typescript/ban-ts-comment": "error",
     "oxc/no-async-await": "off",
-    "eslint/one-var": "off"
+    "eslint/one-var": "off",
+    // oxfmt owns the case of numeric literals: it writes hexadecimal digits in lowercase, and
+    // this rule, which takes no options in Oxlint, wants them in uppercase.
+    "unicorn/number-literal-case": "off"
   }
 }
