@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { Below } from "./below";
-import { RefusalError } from "./lib";
-import { isTable } from "./toml-table";
-import { layersOfVariant } from "./layers";
-import { variantById } from "./platform";
+import type { Below } from "../below";
+import { RefusalError } from "../lib";
+import { isTable } from "../toml-table";
+import { layersOfVariant } from "../layers";
+import { variantById } from "../platform";
 
 /** A layer of a variant, with whether the run builds it or takes it from GHCR. */
 export interface SmokeLayer extends Below {

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Built, SMOKE_DIR, UNIT_SEPARATOR, buildAndCheck, buildProgram } from "./smoke-build";
-import { PLATFORMS, type Variant, variantById } from "./platform";
-import { RefusalError, messageOf, run } from "./lib";
-import { checkLayers, smokeMatrix } from "./smoke-matrix";
+import { type Built, SMOKE_DIR, UNIT_SEPARATOR, buildAndCheck, buildProgram } from "./build";
+import { PLATFORMS, type Variant, variantById } from "../platform";
+import { RefusalError, messageOf, run } from "../lib";
+import { checkLayers, smokeMatrix } from "./matrix";
 import { env, spawn } from "bun";
-import { readBelow, unpackBelow } from "./below";
+import { readBelow, unpackBelow } from "../below";
 import { join } from "node:path/posix";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { readFile } from "node:fs/promises";
-import { toolchainOf } from "./toolchain";
+import { toolchainOf } from "../toolchain";
 
 /**
  * The smoke test: the program in `smoke/`, built against a variant's layers the way zganda is
@@ -20,8 +20,8 @@ import { toolchainOf } from "./toolchain";
  */
 
 const USAGE = [
-  "usage: bun src/smoke.ts matrix <plan.json>",
-  "       bun src/smoke.ts run --variant <id> --platform-dir <dir> [--layers <layers.json> --artifacts <dir>]",
+  "usage: bun src/smoke/smoke.ts matrix <plan.json>",
+  "       bun src/smoke/smoke.ts run --variant <id> --platform-dir <dir> [--layers <layers.json> --artifacts <dir>]",
 ].join("\n");
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;

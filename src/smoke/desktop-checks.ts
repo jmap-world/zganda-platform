@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { inOrder } from "./lib";
+import { inOrder } from "../lib";
 import { parseSmokeOutput } from "./smoke";
 import process from "node:process";
 import { spawn } from "bun";

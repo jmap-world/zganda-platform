@@ -258,7 +258,7 @@ own. It holds the variant's `Flags` of `src/flags.ts`, with its keys sorted:
 ### The placeholders
 
 Both files write the paths of the build machine as placeholders, which the consumer fills in
-before use, as `fillPlaceholders` in [`src/smoke-build.ts`](../src/smoke-build.ts) does:
+before use, as `fillPlaceholders` in [`src/smoke/build.ts`](../src/smoke/build.ts) does:
 
 - `{prefix}`: the directory the layers are unpacked into.
 - `{build}`: the directory the consumer builds its sources in. The flags map it to `.` in debug
@@ -280,11 +280,11 @@ hand, so that a new platform version brings its own values:
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
 | `RUSTFLAGS` | `flags.json`'s `rustflags`, which carry what cross-language LTO needs (`-Clinker-plugin-lto` in a release variant on macOS and Linux); cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
-| `QMAKE` | `{prefix}/bin/qmake`; on Windows `qmake.exe`, or `qmake.bat` where the variant's Qt was built with a host Qt (`qmakeOf` in [`src/smoke-probe.ts`](../src/smoke-probe.ts)) |
+| `QMAKE` | `{prefix}/bin/qmake`; on Windows `qmake.exe`, or `qmake.bat` where the variant's Qt was built with a host Qt (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)) |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |
 
 The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in
-`src/smoke-build.ts` builds the smoke program's environment this way.
+`src/smoke/build.ts` builds the smoke program's environment this way.
 
 ### rustc's LLVM
 
@@ -431,7 +431,7 @@ creates its `QGuiApplication`, as `smoke/cpp/app.cpp` does and zganda does:
 The decoration needs no choice. qtwayland asks the compositor to draw it through `xdg-decoration`
 where that is offered, and otherwise draws its own: `adwaita` on GNOME, `bradient` elsewhere.
 
-The smoke test checks this headless on every Linux variant (`src/desktop.ts`). It runs under
+The smoke test checks this headless on every Linux variant (`src/smoke/desktop.ts`). It runs under
 weston, which offers no `xdg-decoration`, and sway, which does. Each runs in a private D-Bus
 session with a mock portal (`smoke/desktop/mock_portal.py`), once for each of `KDE`, `GNOME`,
 `COSMIC` and `sway`. Under `KDE` it leaves out the portal's colour scheme and file dialog, which

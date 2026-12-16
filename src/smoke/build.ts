@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { Flags, Toolchain } from "./flags";
-import { PLATFORMS, type PlatformId, type Variant } from "./platform";
-import { RefusalError, run } from "./lib";
-import { TOOLCHAIN_DIR, toolchainOf } from "./toolchain";
-import { checkLlvm, llvmOfRustc } from "./checks/llvm";
+import type { Flags, Toolchain } from "../flags";
+import { PLATFORMS, type PlatformId, type Variant } from "../platform";
+import { RefusalError, run } from "../lib";
+import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
+import { checkLlvm, llvmOfRustc } from "../checks/llvm";
 import { dirname, join, resolve } from "node:path/posix";
-import { probeOptions, qmakeOf } from "./smoke-probe";
-import { FLAGS_FILE } from "./layers/base-flags";
-import { PLACEHOLDERS } from "./layers/toolchain";
-import { checkHardening } from "./checks/hardening";
-import { checkNeeds } from "./smoke-needs";
-import { isTable } from "./toml-table";
+import { probeOptions, qmakeOf } from "./probe";
+import { FLAGS_FILE } from "../layers/base-flags";
+import { PLACEHOLDERS } from "../layers/toolchain";
+import { checkHardening } from "../checks/hardening";
+import { checkNeeds } from "./needs";
+import { isTable } from "../toml-table";
 import { readFile } from "node:fs/promises";
 import { which } from "bun";
 
@@ -23,7 +23,7 @@ import { which } from "bun";
  */
 
 /** The smoke program's crate, also the directory `{build}` of the flags stands for. */
-export const SMOKE_DIR = resolve(import.meta.dir, "..", "smoke").replaceAll("\\", "/");
+export const SMOKE_DIR = resolve(import.meta.dir, "..", "..", "smoke").replaceAll("\\", "/");
 const NONE = 0;
 /** The separator of the arguments in `CARGO_ENCODED_RUSTFLAGS`, which may hold spaces. */
 export const UNIT_SEPARATOR = "\u001F";

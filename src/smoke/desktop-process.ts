@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { env, file, sleep, spawn } from "bun";
-import { RefusalError } from "./lib";
+import { RefusalError } from "../lib";
 import { readFile } from "node:fs/promises";
 
 /**

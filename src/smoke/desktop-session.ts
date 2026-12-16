@@ -3,7 +3,7 @@
 
 import { type Started, startLogged, waitFor } from "./desktop-process";
 import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
-import { SMOKE_DIR } from "./smoke-build";
+import { SMOKE_DIR } from "./build";
 import { join } from "node:path/posix";
 import { spawn } from "bun";
 

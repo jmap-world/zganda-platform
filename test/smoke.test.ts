@@ -2,11 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { expect, test } from "bun:test";
-import { parseSmokeOutput, x11Symbols } from "../src/smoke";
-import { foreignNeeds } from "../src/smoke-needs";
+import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
+import { foreignNeeds } from "../src/smoke/needs";
 import { layersOfVariant } from "../src/layers";
-import { probeOptions } from "../src/smoke-probe";
-import { smokeMatrix } from "../src/smoke-matrix";
+import { probeOptions } from "../src/smoke/probe";
+import { smokeMatrix } from "../src/smoke/matrix";
 import { variantById } from "../src/platform";
 
 const IDENTITY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";

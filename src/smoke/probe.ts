@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { PLATFORMS, type Variant } from "./platform";
-import { gettextOptions, libintlOptions, zlibOptions } from "./recipes/kde-consumer";
+import { PLATFORMS, type Variant } from "../platform";
+import { gettextOptions, libintlOptions, zlibOptions } from "../recipes/kde-consumer";
 import { file } from "bun";
 import { join } from "node:path/posix";
 

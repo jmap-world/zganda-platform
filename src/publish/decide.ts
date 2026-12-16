@@ -18,7 +18,7 @@ import {
   variantIndex,
   verifyAttestation,
 } from "../oci";
-import { type SmokeEntry, type SmokeLayer, smokeMatrix } from "../smoke-matrix";
+import { type SmokeEntry, type SmokeLayer, smokeMatrix } from "../smoke/matrix";
 import { type VariantResult, decidePublish } from "../publish";
 import { fetchManifest, tagsOf } from "./ghcr";
 import { fieldOf, itemsOf, textAt } from "../sbom/json";

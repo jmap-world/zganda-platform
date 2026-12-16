@@ -83,7 +83,7 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
 `smoke.yml` builds the smoke program against every layer of a variant with the variant's flags,
 checks the binary (its needed libraries, its hardening) and runs its checks: a Kirigami window,
 every QML module, each image, media and PDF format, translations, and on Linux the desktop
-integration under headless Wayland compositors with a mock portal (`src/desktop.ts`). ASan
+integration under headless Wayland compositors with a mock portal (`src/smoke/desktop.ts`). ASan
 variants run it under the sanitizers.
 
 ## Publishing

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { checksOf, expectedDesktop } from "../src/desktop";
+import { checksOf, expectedDesktop } from "../src/smoke/desktop";
 import { expect, test } from "bun:test";
-import { readingsOf } from "../src/desktop-checks";
+import { readingsOf } from "../src/smoke/desktop-checks";
 
 test("expectedDesktop gives KDE plasma-integration's theme, bradient under weston", () => {
   expect(expectedDesktop("KDE", "weston")).toEqual({ decoration: "bradient", theme: "kde" });

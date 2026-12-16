@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { PLATFORMS, type Variant } from "./platform";
+import { PLATFORMS, type Variant } from "../platform";
 import { basename, join } from "node:path/posix";
-import { compareNeeds, neededLibraries } from "./checks/needs";
+import { compareNeeds, neededLibraries } from "../checks/needs";
 import { readFile, readdir } from "node:fs/promises";
-import { RefusalError } from "./lib";
+import { RefusalError } from "../lib";
 import { file } from "bun";
 
 /**

@@ -197,6 +197,14 @@ test.each(CHANGES.map((entry) => [entry.what, entry] as const))(
   },
 );
 
+test("a new file of the smoke test keeps every identity", async () => {
+  const [before, after] = await Promise.all([
+    identityIn(BASE_WORLD, LINUX),
+    identityIn(withFile(BASE_WORLD, "src/smoke/new-check.ts", ""), LINUX),
+  ]);
+  expect(after).toBe(before);
+});
+
 test("changing the key alone gives a new identity", async () => {
   const inputs = await inputsIn(BASE_WORLD, "base", LINUX);
   const rekeyed = merged(inputs, { key: "linux-x64-release-x86-64-v3" });

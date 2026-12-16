@@ -172,7 +172,7 @@ jobs:
 
       - name: Build, check and run the smoke program
         run: |
-          mise exec -- bun src/smoke.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" \
+          mise exec -- bun src/smoke/smoke.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" \
             --layers "$RUNNER_TEMP/layers.json" --artifacts "$RUNNER_TEMP/layers" 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
 
       # The program built above, run again under headless weston and sway, each in a private
@@ -182,7 +182,7 @@ jobs:
       - name: Run the Linux desktop checks
         if: ${{ runner.os == 'Linux' }}
         run: |
-          mise exec -- bun src/desktop.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" 2>&1 \
+          mise exec -- bun src/smoke/desktop.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" 2>&1 \
             | tee "$RUNNER_TEMP/desktop.txt"
 
       # Written only when every step before it passed.

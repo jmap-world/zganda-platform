@@ -10,11 +10,11 @@ import {
   startCompositor,
   startPortal,
 } from "./desktop-session";
-import { PLATFORMS, type Variant, variantById } from "./platform";
-import { RefusalError, inOrder, messageOf } from "./lib";
+import { PLATFORMS, type Variant, variantById } from "../platform";
+import { RefusalError, inOrder, messageOf } from "../lib";
 import { type Started, cleanEnv, logsOf, stopAll } from "./desktop-process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { programPath, targetDirOf } from "./smoke-build";
+import { programPath, targetDirOf } from "./build";
 import { join } from "node:path/posix";
 import { parseArgs } from "node:util";
 import process from "node:process";
@@ -23,15 +23,15 @@ import { spawn } from "bun";
 import { tmpdir } from "node:os";
 
 /**
- * The smoke program's Linux desktop checks: the program built by `bun src/smoke.ts run`, run
+ * The smoke program's Linux desktop checks: the program built by `bun src/smoke/smoke.ts run`, run
  * again under a headless Wayland compositor, in a private D-Bus session with a mock
  * xdg-desktop-portal, once for each desktop name and compositor. `run` starts one
  * `dbus-run-session` for each pair, which runs `session` inside it.
  */
 
 const USAGE = [
-  "usage: bun src/desktop.ts run --variant <id> --platform-dir <dir>",
-  "       bun src/desktop.ts session --variant <id> --platform-dir <dir> --desktop <name> --compositor <weston|sway>",
+  "usage: bun src/smoke/desktop.ts run --variant <id> --platform-dir <dir>",
+  "       bun src/smoke/desktop.ts session --variant <id> --platform-dir <dir> --desktop <name> --compositor <weston|sway>",
 ].join("\n");
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
