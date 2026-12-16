@@ -64,6 +64,15 @@ jobs:
           path: build/sources/fixtures-binary-checks-*
           key: fixtures-${{ steps.fixtures.outputs.sha256 }}
 
+      # The schemas the SPDX validator reads, kept by their pinned checksums, so that the gate
+      # does not fetch them from spdx.org on every run; `just schemas` fetches any the cache lacks.
+      - id: schemas
+        run: echo "sums=$(mise exec -- bun src/sbom/validate.ts sums)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: schemas
+          key: schemas-${{ steps.schemas.outputs.sums }}
+
       - run: just setup
 
       # The job's token, for zizmor's online audits and pinact's check of each tag's commit.
@@ -121,6 +130,18 @@ jobs:
           path: build/sources/fixtures-binary-checks-*
           key: fixtures-${{ steps.fixtures.outputs.sha256 }}
       - run: mise exec -- bun test/fixtures/bin/install.ts
+      # The schemas the SPDX validator reads, as in the job above.
+      - id: schemas
+        shell: pwsh
+        run: |
+          $sums = mise exec -- bun src/sbom/validate.ts sums
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "sums=$sums" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: schemas
+          key: schemas-${{ steps.schemas.outputs.sums }}
+      - run: mise exec -- bun src/sbom/validate.ts schemas
 
       - name: Enter the MSVC environment
         uses: ./.github/actions/msvc

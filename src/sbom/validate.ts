@@ -4,10 +4,11 @@
 /**
  * The validators of both formats, each run as a process, and the schemas they read.
  *
- * Usage: bun src/sbom/validate.ts schemas [pins] [dir]
+ * Usage: bun src/sbom/validate.ts schemas [pins] [dir] | sums [pins]
  *
- * fetches every `[[schema]]` of the pins' environment into `dir`, by default `schemas/`, and
- * checks its SHA-256.
+ * `schemas` fetches every `[[schema]]` of the pins' environment into `dir`, by default
+ * `schemas/`, and checks its SHA-256. `sums` prints those SHA-256s joined by dashes, which CI
+ * keys its cache of `schemas/` by, so that the gate does not depend on spdx.org being reachable.
  */
 
 import { type Environment, readEnvironment } from "../pins";
@@ -90,10 +91,15 @@ export const validateSpdx = async (
 
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
-const USAGE = "usage: bun src/sbom/validate.ts schemas [pins] [dir]";
+const USAGE = "usage: bun src/sbom/validate.ts schemas [pins] [dir] | sums [pins]";
 
 const main = async (args: readonly string[]): Promise<void> => {
   const [command, pins = "pins", dir = SCHEMA_DIR] = args;
+  if (command === "sums") {
+    const { schemas } = await readEnvironment(pins);
+    process.stdout.write(`${schemas.map((schema) => schema.sha256).join("-")}\n`);
+    return;
+  }
   if (command !== "schemas") {
     throw new RefusalError(USAGE);
   }
