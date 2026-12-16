@@ -32,7 +32,7 @@ on:
 permissions: {}
 
 env:
-  # renovate: datasource=github-releases depName=jdx/mise
+  # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
   MISE_VERSION: 2026.12.3
   # mise retries a failed download this many times, backing off between tries.
   MISE_HTTP_RETRIES: "5"

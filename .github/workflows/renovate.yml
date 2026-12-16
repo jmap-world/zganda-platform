@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Self-hosted Renovate for this repository. It authenticates as a GitHub App, not with a
+# GITHUB_TOKEN, so its pull requests trigger CI the way a person's would, and it can move the
+# action pins under .github/workflows, which a GITHUB_TOKEN may not write. The App's key and
+# client ID live in the `renovate` environment, which only main may deploy to, so the job runs
+# from main alone.
+#
+# Renovate merges its own pull requests, through the API with a squash, once every check on one
+# has passed, and only while the repository variable PLATFORM_AUTOMERGE is `enabled`. GitHub's
+# own auto-merge stays off, so that variable is the one kill switch. One merge per run: a merge
+# leaves the other pull requests behind main, and they rebase and build again first, so a queue
+# of green pull requests drains one at a time; run the workflow by hand to hurry it.
+#
+# There is no workflow_run trigger on build, which would start this workflow the moment a pull
+# request's build finishes: zizmor's dangerous-triggers audit refuses that trigger, and this
+# repository suppresses no audit. So a green pull request waits for the next run: the scheduled
+# one, or the one after any push to main.
+name: renovate
+
+on:
+  # Once a day, an hour before the nightly, so that the night's build takes in what merged.
+  schedule:
+    - cron: "17 4 * * *"
+  # A person ticking a box on the dashboard. The job runs only for that issue and a user.
+  issues:
+    types: [edited]
+  # After every merge, so Renovate rebases the pull requests that are now behind main, and the
+  # next green one merges.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  renovate:
+    name: renovate
+    # Renovate rewrites the dashboard on every run, and an App's edits fire events where a
+    # GITHUB_TOKEN's would not. Without the sender check every run would schedule the next.
+    if: >-
+      github.event_name != 'issues'
+      || (github.event.issue.title == 'Dependency Dashboard'
+          && github.event.sender.type == 'User')
+    # On the job rather than the workflow. GitHub keeps one pending run per group and a newer one
+    # replaces it, so a run the `if` above skips (the App's own dashboard edit, every run) would
+    # otherwise take that slot and cancel a useful run waiting in it. A skipped job never joins
+    # the group.
+    concurrency:
+      group: renovate
+      cancel-in-progress: false
+    runs-on: ubuntu-26.04-arm
+    # The post-upgrade tasks download every file of a moved pin to write its checksum, and an
+    # LLVM release is six archives of about a gigabyte each.
+    timeout-minutes: 60
+    # For the App's key, not a deployment: the environment's branch policy still holds without
+    # one, and a daily run would otherwise bury the deployment history.
+    environment:
+      name: renovate
+      deployment: false
+    # Everything goes through the App token below; the job's own needs nothing.
+    permissions: {}
+    steps:
+      # Narrowed to this repository and to the permissions Renovate uses, each named below.
+      - id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-checks: write
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-vulnerability-alerts: read
+          permission-workflows: write
+
+      # No checkout. Renovate clones the repository through the token and reads renovate.json
+      # from the default branch.
+      - uses: renovatebot/github-action@6ade2f452bcca36cb9f578a9ca21cb1f16894fa5 # v48.0.1
+        with:
+          token: ${{ steps.token.outputs.token }}
+          # The action's own default is the floating major tag. Renovate's github-actions manager
+          # reads a tag and digest from this input and moves both, so the bot updates itself
+          # through a pull request like everything else.
+          renovate-image: ghcr.io/renovatebot/renovate:45.15.3@sha256:f4c70585410bf5dde200c00985dd518991257dad21d55e455e071269a0fbe726
+        env:
+          RENOVATE_REPOSITORIES: ${{ github.repository }}
+          RENOVATE_ONBOARDING: "false"
+          RENOVATE_REQUIRE_CONFIG: required
+          # Commits go through the API, which GitHub signs as the App.
+          RENOVATE_PLATFORM_COMMIT: enabled
+          # The kill switch, failing closed: Renovate merges only while PLATFORM_AUTOMERGE is
+          # `enabled`. Otherwise automerge is forced off, over renovate.json and every
+          # packageRule. It acts from the next run and cannot recall a merge already made.
+          RENOVATE_FORCE: ${{ case(vars.PLATFORM_AUTOMERGE == 'enabled', '', '{"automerge":false}') }}
+          # The only commands a repository's postUpgradeTasks may run: the first fills the
+          # compiler and bootstrapper of a moved Build Tools release in pins/environment.toml, the
+          # second every checksum a moved pin left empty. Each pattern is one exact command,
+          # anchored at both ends, and nothing sets the list but this line: the task runs in this
+          # job, beside the App token, so renovate.json can neither widen the list nor chain a
+          # second command onto one. Renovate parses the value as JSON5, which reads a backslash
+          # before a dot as the dot alone, so the backslash is doubled to reach the pattern as one.
+          RENOVATE_ALLOWED_COMMANDS: '["^bun src/build-tools-pin\\.ts$", "^bun src/pin-sums\\.ts pins$"]'
