@@ -19,6 +19,21 @@ precedence = "closest"
 SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
 SPDX-License-Identifier = "GPL-3.0-only"
 
+# The smoke program's lock file, which cargo writes, its lists of needed libraries, read line by
+# line, and the files its checks decode, each made for it.
+[[annotations]]
+path = [
+  "smoke/Cargo.lock",
+  "smoke/expect/*.txt",
+  "smoke/fixtures/image.*",
+  "smoke/fixtures/video-*.mp4",
+  "smoke/fixtures/audio.opus",
+  "smoke/fixtures/document.pdf",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # Documentation (CC-BY-4.0). "override": documents quote the header lines of other files in code
 # blocks, which reuse would otherwise read as their own.
 [[annotations]]

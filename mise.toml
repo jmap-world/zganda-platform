@@ -36,5 +36,8 @@ python = "3.15.2"
 "aqua:jqlang/jq" = "1.8.2"
 # Checks Sigstore bundles: those of LLVM's release files, and the platform's own attestations.
 "aqua:cli/cli" = "2.106.1"
+# The smoke program's Rust, stable and with the minimal profile: it builds the program against each
+# variant, and tests the program's file-API reader. A separate fact from zganda's own Rust pin.
+rust = { version = "1.100.1", profile = "minimal" }
 # Pushes and pulls the layers as OCI artefacts in GHCR.
 "aqua:oras-project/oras" = "1.4.0"

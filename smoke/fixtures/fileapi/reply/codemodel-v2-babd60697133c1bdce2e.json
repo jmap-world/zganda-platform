@@ -1,0 +1,62 @@
+{
+  "configurations": [
+    {
+      "abstractTargets": [
+        {
+          "directoryIndex": 0,
+          "id": "imported::@6890427a1f51a3e7e1df",
+          "jsonFile": "target-imported-1ea92bf3414a9aa8ca4e.json",
+          "name": "imported",
+          "projectIndex": 0
+        }
+      ],
+      "directories": [
+        {
+          "abstractTargetIndexes": [0],
+          "build": ".",
+          "jsonFile": "directory-.-c0864588125d49672f2a.json",
+          "minimumCMakeVersion": {
+            "string": "3.25"
+          },
+          "projectIndex": 0,
+          "source": ".",
+          "targetIndexes": [0, 1]
+        }
+      ],
+      "name": "",
+      "projects": [
+        {
+          "abstractTargetIndexes": [0],
+          "directoryIndexes": [0],
+          "name": "fileapi_fixture",
+          "targetIndexes": [0, 1]
+        }
+      ],
+      "targets": [
+        {
+          "directoryIndex": 0,
+          "id": "inproject::@6890427a1f51a3e7e1df",
+          "jsonFile": "target-inproject-68bb5bd25575d8b9c1af.json",
+          "name": "inproject",
+          "projectIndex": 0
+        },
+        {
+          "directoryIndex": 0,
+          "id": "linkset::@6890427a1f51a3e7e1df",
+          "jsonFile": "target-linkset-30d8b4813b270bfe8b08.json",
+          "name": "linkset",
+          "projectIndex": 0
+        }
+      ]
+    }
+  ],
+  "kind": "codemodel",
+  "paths": {
+    "build": "/probe/build",
+    "source": "/probe/project"
+  },
+  "version": {
+    "major": 2,
+    "minor": 12
+  }
+}

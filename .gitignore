@@ -34,3 +34,6 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 .remember/
+
+# The smoke program's build output
+smoke/target/

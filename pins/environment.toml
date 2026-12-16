@@ -342,11 +342,12 @@ jobs = ["base", "kde"]
 name = "flex"
 jobs = ["kde"]
 
-# `msgfmt` and `msgmerge`, which KDE's i18n macros run, and which speech-dispatcher's `configure`
-# requires even with its translations off.
+# `msgfmt` and `msgmerge`, which KDE's i18n macros run in every project that finds KI18n, the smoke
+# program's probe included, and which speech-dispatcher's `configure` requires even with its
+# translations off.
 [[apt]]
 name = "gettext"
-jobs = ["base", "qt-base", "qt-declarative", "qt-rest", "kde"]
+jobs = ["base", "qt-base", "qt-declarative", "qt-rest", "kde", "smoke"]
 
 # Headers of the OpenSSL that Qt loads at run time; qtbase is built for the host and the variant.
 [[apt]]

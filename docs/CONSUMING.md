@@ -130,3 +130,34 @@ what the plugin needs. Its `QT_PLUGIN_CLASS_NAME` property holds the class that
 `Q_IMPORT_PLUGIN(<class>)` takes in the program, such as `QAVIFPlugin`. The package finds libheif, libjxl and
 libraw through pkg-config, as KImageFormats does, so every consumer that loads it needs
 pkg-config, on Windows too, even to link only a Sonnet back end.
+
+## Linking a program
+
+`smoke/` is a working example: a Rust program, built with cargo and CXX-Qt, that links every
+layer of a variant the way zganda does. Its build script configures a CMake project,
+`smoke/probe/`, and links what that project's `linkset` target links, read through CMake's file
+API. What a consumer's build must give:
+
+- the variant's flags from `share/zganda-platform/flags.json`, with `{prefix}`, `{build}` and
+  `{sdk}` filled in: `rustflags` to rustc, `cflags`, `cxxflags` and `ldflags` to C and C++, and
+  `env` to the environment (`CXXSTDLIB` empty on Linux, `MACOSX_DEPLOYMENT_TARGET` on macOS);
+- rustc's linker: the toolchain's clang on Linux, MSVC's `link.exe` by its full path on Windows,
+  since Git's shell puts its own `link` first on PATH; on macOS the system's `cc`, whose ld64 the
+  flags point at the toolchain's libLTO;
+- `CMAKE_PREFIX_PATH` set to the directory the layers are unpacked in, and `QT_HOST_PATH` to its
+  `host` directory, where the host Qt's tools are;
+- for a project that finds KF6I18n: `msgfmt` and `msgmerge` (Ubuntu's `gettext` on Linux, the
+  base layer's `bin/` on macOS, MSYS2's on Windows), named by `GETTEXT_MSGFMT_EXECUTABLE` and
+  `GETTEXT_MSGMERGE_EXECUTABLE`, and the base layer's static libintl through
+  `LibIntl_LIBRARIES` and `LibIntl_INCLUDE_DIRS` on macOS and Windows;
+- on Windows, the base layer's static zlib through `ZLIB_LIBRARY` (`libzs.lib`, `libzsd.lib` in
+  a debug variant) and `ZLIB_INCLUDE_DIR`;
+- pkg-config, for `ZgandaPlatformPlugins`;
+- on Linux, every installed KDE package found before the first that needs it, as
+  `cmake/find-installed.cmake` in this repository does: many KF6 package files do not find the
+  packages their static link interfaces name.
+
+The program sets `QT_QPA_PLATFORM=offscreen` for its checks, and on Windows
+`QT_QPA_FONTDIR=C:/Windows/Fonts`, without which the offscreen platform draws text as boxes. Qt
+is relocatable and finds its files beside the executable, so a program that reads files from the
+layers (catalogues, QML modules on disk) is told where they are.

@@ -183,6 +183,7 @@ jobs:
       kde: ${{ steps.plan.outputs.kde }}
       fonts: ${{ steps.plan.outputs.fonts }}
       dictionaries: ${{ steps.plan.outputs.dictionaries }}
+      smoke: ${{ steps.plan.outputs.smoke }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -210,6 +211,7 @@ jobs:
             matrix=$(jq -c --arg layer "$layer" '.[$layer]' "$RUNNER_TEMP/plan.json")
             echo "$layer=$matrix" >> "$GITHUB_OUTPUT"
           done
+          echo "smoke=$(bun src/smoke.ts matrix "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
           wc -c "$RUNNER_TEMP/probed.json" "$RUNNER_TEMP/plan.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -542,3 +544,22 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+
+  # The smoke program, once for each variant whose every layer the plan holds, after the last of
+  # them. A variant whose layer failed refuses at once, for want of that layer's archive.
+  smoke:
+    name: smoke@${{ matrix.variant }}
+    needs: [plan, qtpdf, kde, fonts, dictionaries]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.smoke != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.smoke) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/smoke.yml
+    with:
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      layers: ${{ toJSON(matrix.layers) }}

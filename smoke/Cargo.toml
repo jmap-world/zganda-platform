@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# A program linked against one variant's layers the way zganda is: Rust's main, a CXX-Qt bridge
+# and QML module, and C++ that links every static Qt and KDE library through the CMake probe in
+# probe/. `smoke <check>…` runs the named checks, or all of them.
+
+[package]
+name = "smoke"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+members = ["fileapi"]
+
+[dependencies]
+cxx = "=1.0.205"
+cxx-qt = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839" }
+cxx-qt-lib = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839", default-features = false, features = [
+  "qt_gui",
+  "qt_qml",
+  "qt_quickcontrols",
+] }
+
+[build-dependencies]
+cxx-qt-build = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839" }
+smoke-fileapi = { path = "fileapi" }

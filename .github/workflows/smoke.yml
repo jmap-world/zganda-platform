@@ -1,0 +1,176 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds the smoke program against every layer of one variant, which earlier jobs of the same run
+# uploaded, checks the binary and runs it. build.yml calls it once for each variant whose every
+# layer the plan holds.
+name: smoke
+
+on:
+  workflow_call:
+    inputs:
+      variant:
+        description: The variant to build the program for.
+        type: string
+        required: true
+      runner:
+        description: The runner label of the variant's platform.
+        type: string
+        required: true
+      container:
+        description: The image a Linux job runs in, by digest; empty elsewhere. Only whether it is empty counts.
+        type: string
+        required: false
+        default: ""
+      layers:
+        description: JSON list of every layer of the variant, each with its layer, key and identity.
+        type: string
+        required: true
+
+permissions: {}
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+  VARIANT: ${{ inputs.variant }}
+
+# Two jobs, of which one runs, as in layer.yml: the Linux image is written here with its digest,
+# equal to `linux_container` in pins/environment.toml (a test checks it), and the other systems
+# run on the runner itself. Both run the same steps.
+jobs:
+  container:
+    name: smoke
+    if: ${{ inputs.container != '' }}
+    runs-on: ${{ inputs.runner }}
+    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps: &steps
+      - name: Install git, curl and the certificates
+        if: ${{ inputs.container != '' }}
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Trust the checkout
+        if: ${{ inputs.container != '' }}
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # The flags name the macOS SDK of the active Xcode.
+      - name: Select the pinned Xcode
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          xcode=$(sed -n 's/^xcode = "\(.*\)"$/\1/p' pins/environment.toml)
+          sudo xcode-select -s "/Applications/Xcode_${xcode}.app"
+          version=$(xcodebuild -version)
+          echo "$version"
+          grep -qx "Xcode ${xcode}" <<< "$version"
+
+      - name: Put the temporary directory on drive D
+        if: ${{ runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          if (-not $env:RUNNER_TEMP.StartsWith('D:', 'OrdinalIgnoreCase')) { throw "RUNNER_TEMP is $env:RUNNER_TEMP, not on drive D" }
+          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
+
+      - name: Enter the MSVC environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ./.github/actions/msvc
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
+
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+
+      - run: mise exec -- bun install --frozen-lockfile
+
+      # The smoke job's packages, by name, after every package of the image is upgraded: the
+      # development files the link needs, the run-time libraries and the test tools. The versions
+      # installed are recorded in the log and uploaded with the result.
+      - name: Install the smoke job's apt packages
+        if: ${{ inputs.container != '' }}
+        run: |
+          mise exec -- bun src/job.ts apt-install smoke
+          dpkg-query -W -f '${Package} ${Version}\n' | tee "$RUNNER_TEMP/dpkg.txt"
+
+      # The layers are unpacked into a directory of their own, not the prefix they were built
+      # in, as a consumer unpacks them. Outside the container the job's user is given it.
+      - name: Create the directories
+        run: |
+          case "$RUNNER_OS" in
+            Linux) root=/zp ;;
+            macOS) root=/opt/zp ;;
+            Windows) root=D:/zp ;;
+          esac
+          if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$root/smoke" "$root/tools"
+          else
+            sudo mkdir -p "$root/smoke" "$root/tools"
+            sudo chown -R "$(id -u):$(id -g)" "$root"
+          fi
+          echo "PLATFORM_DIR=$root/smoke" >> "$GITHUB_ENV"
+
+      # The KDE layer's build tools are those a program that links KDE needs: pkg-config on macOS
+      # and Windows, which ZgandaPlatformPlugins' package runs, and on Windows MSYS2's gettext,
+      # which KI18n's CMake macros run.
+      - name: Install the build tools
+        run: mise exec -- bun src/tools.ts install --layer kde --variant "$VARIANT"
+
+      - name: Write the layers
+        env:
+          LAYERS: ${{ inputs.layers }}
+        run: printf '%s' "$LAYERS" > "$RUNNER_TEMP/layers.json"
+
+      - name: Name the artifacts of the layers
+        id: layers
+        run: |
+          pattern=$(mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/layers.json")
+          echo "pattern=$pattern" >> "$GITHUB_OUTPUT"
+
+      - name: Download the layers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ steps.layers.outputs.pattern }}
+          path: ${{ runner.temp }}/layers
+          merge-multiple: true
+
+      - name: Build, check and run the smoke program
+        run: |
+          mise exec -- bun src/smoke.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" \
+            --layers "$RUNNER_TEMP/layers.json" --artifacts "$RUNNER_TEMP/layers" 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: smoke-${{ inputs.variant }}
+          path: |
+            ${{ runner.temp }}/smoke.txt
+            ${{ runner.temp }}/dpkg.txt
+          if-no-files-found: warn
+
+  runner:
+    name: smoke
+    if: ${{ inputs.container == '' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps: *steps

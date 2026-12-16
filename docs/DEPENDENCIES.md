@@ -299,7 +299,7 @@ Renovate has nothing to move for these entries.
 | `gperf` | `base`, `kde` | fontconfig, KCodecs |
 | `bison` | `base`, `kde` | libxkbcommon, Solid |
 | `flex` | `kde` | Solid |
-| `gettext` | `base`, `qt-base`, `qt-declarative`, `qt-rest`, `kde` | `msgfmt`, `msgmerge`; speech-dispatcher's `configure` requires `msgfmt` even with its translations off |
+| `gettext` | `base`, `qt-base`, `qt-declarative`, `qt-rest`, `kde`, `smoke` | `msgfmt`, `msgmerge`, which KDE's i18n macros run in every project that finds KF6I18n, the smoke program's CMake probe included; speech-dispatcher's `configure` requires `msgfmt` even with its translations off |
 | `libssl-dev` | `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest` | Headers for OpenSSL loaded at run time; qtbase is built in the host and variant layers |
 | `libglib2.0-dev` | `base`, `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The shared GLib: the speech-dispatcher client and qtbase link it, and every later CMake project that finds the static Qt6Core runs its `find_dependency(GLIB2)` |
 | `libegl-dev`, `libgl-dev`, `libgles-dev` | `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `smoke` | The shared graphics libraries, which the static Qt6Gui names in its link interface |
@@ -354,6 +354,7 @@ Pinned in `smoke/Cargo.lock` (Task 20).
 | --- | --- | --- | --- | --- | --- |
 | `cxx` | 1.0.205, 2026-10-11 | <https://github.com/dtolnay/cxx> | MIT OR Apache-2.0 | The C++ bridge under CXX-Qt | Approved 2026-12-10 |
 | `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build` | git revision `2e0365c0a18e216b408c484d7a8d80360ddce839` (2026-11-17), the one zganda pins | <https://github.com/KDAB/cxx-qt> | MIT OR Apache-2.0 | The smoke program is built the way zganda is (§5.8) | **Decided 2026-12-10:** zganda's git revision. Lost: the crates.io release 0.10.0 |
+| `serde_json` | 1.0.157, the version `cxx-qt-build` already locks | <https://github.com/serde-rs/json> | MIT OR Apache-2.0 | The file-API reader (`smoke/fileapi`) parses CMake's JSON reply, as the spike's build script did (SPIKES.md, item 1). It adds no crate to `smoke/Cargo.lock`: `cxx-qt-build` depends on it | Approved 2026-12-16 as a direct dependency of `smoke-fileapi` |
 
 ## The scripts' packages
 

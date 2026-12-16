@@ -64,9 +64,11 @@ fmt:
 fmt-check:
     bunx --bun oxfmt --check {{oxfmt_paths}}
 
-# Runs the tests.
+# Runs the tests: the scripts', and those of the smoke program's file-API reader, which need no
+# Qt. Cargo builds into build/, which git ignores.
 test:
     bun test
+    cargo test --locked --manifest-path smoke/Cargo.toml --target-dir build/smoke-target -p smoke-fileapi
 
 # Runs the repository checks, then fails if the worktree changed.
 ci: reuse workflows secrets scripts fmt-check test
