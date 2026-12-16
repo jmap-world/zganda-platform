@@ -100,8 +100,8 @@ test("a fonts component is installed flat under share/fonts/noto and listed with
   expect(await namesIn(ctx.prefix, "share/fonts/noto")).toEqual(["A-Regular.ttf", "B-Regular.ttf"]);
   expect(await manifestOf(ctx.prefix, "fonts.json")).toEqual({
     files: [
-      { component: "noto-test", path: "share/fonts/noto/A-Regular.ttf" },
-      { component: "noto-test", path: "share/fonts/noto/B-Regular.ttf" },
+      { component: "noto-test", kind: "data", path: "share/fonts/noto/A-Regular.ttf" },
+      { component: "noto-test", kind: "data", path: "share/fonts/noto/B-Regular.ttf" },
     ],
   });
 });
@@ -117,8 +117,8 @@ test("a dictionaries component goes to share/hunspell, and a pattern with ! take
   expect(await namesIn(ctx.prefix, "share/hunspell")).toEqual(["de_DE.aff", "de_DE.dic"]);
   expect(await manifestOf(ctx.prefix, "dictionaries.json")).toEqual({
     files: [
-      { component: "dicts-test", path: "share/hunspell/de_DE.aff" },
-      { component: "dicts-test", path: "share/hunspell/de_DE.dic" },
+      { component: "dicts-test", kind: "data", path: "share/hunspell/de_DE.aff" },
+      { component: "dicts-test", kind: "data", path: "share/hunspell/de_DE.dic" },
     ],
   });
 });
@@ -141,8 +141,8 @@ test("a second component of a layer adds to the layer's manifest", async () => {
   await install(second);
   expect(await manifestOf(first.prefix, "fonts.json")).toEqual({
     files: [
-      { component: "second", path: "share/fonts/noto/a.ttc" },
-      { component: "first", path: "share/fonts/noto/b.ttf" },
+      { component: "second", kind: "data", path: "share/fonts/noto/a.ttc" },
+      { component: "first", kind: "data", path: "share/fonts/noto/b.ttf" },
     ],
   });
 });
@@ -177,6 +177,42 @@ test("licence files selected with tree: keep their paths, so equal names do not 
   expect(JSON.stringify(await manifestOf(ctx.prefix, "dictionaries.json"))).toContain(
     "share/zganda-platform/licenses/dicts-test/en/README.txt",
   );
+});
+
+test("a fallback file is installed only for a family without a primary file", async () => {
+  const ctx = await contextOf({
+    files: [
+      "fonts/Has/slim/Has[wght].ttf",
+      "fonts/Has/ttf/Has-Regular.ttf",
+      "fonts/Only/ttf/Only-Regular.ttf",
+      "fonts/Only/ttf/Only-Bold.ttf",
+    ],
+    layer: "fonts",
+    name: "fallback-test",
+    options: ["fonts/*/slim/*.ttf", "fallback:fonts/*/ttf/*-{Regular,Bold}.ttf"],
+  });
+  await install(ctx);
+  expect(await namesIn(ctx.prefix, "share/fonts/noto")).toEqual([
+    "Has[wght].ttf",
+    "Only-Bold.ttf",
+    "Only-Regular.ttf",
+  ]);
+});
+
+test("the manifest tells licence files from data files", async () => {
+  const ctx = await contextOf({
+    files: ["a.ttf", "LICENSE"],
+    layer: "fonts",
+    name: "kinds",
+    options: ["*.ttf", "tree:LICENSE"],
+  });
+  await install(ctx);
+  expect(await manifestOf(ctx.prefix, "fonts.json")).toEqual({
+    files: [
+      { component: "kinds", kind: "data", path: "share/fonts/noto/a.ttf" },
+      { component: "kinds", kind: "licence", path: "share/zganda-platform/licenses/kinds/LICENSE" },
+    ],
+  });
 });
 
 /** The install of a context's component, called directly so that a refusal can be read. */

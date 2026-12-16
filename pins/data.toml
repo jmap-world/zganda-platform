@@ -6,15 +6,16 @@
 # comment, `version` and `sha256` stay together, in that order.
 #
 # Each `options` entry is a glob, relative to the unpacked source, of files to install; one that
-# starts with `!` takes files out, and one that starts with `tree:` selects licence files, which
-# keep their path and go to share/zganda-platform/licenses/<name>. Installed files are flat in the
+# starts with `!` takes files out, one that starts with `tree:` selects licence files, which keep
+# their path and go to share/zganda-platform/licenses/<name>, and one that starts with `fallback:`
+# selects files for a family (its first two directories) only when no other pattern selected one. Installed files are flat in the
 # layer's directory, and every glob must match a file, so that a change of upstream's layout stops
 # the build. A hyphenation or thesaurus file is not a spelling dictionary.
 
 # Every family of Noto Sans, Serif and the other scripts, but the CJK ones and emoji, which have
 # repositories of their own. A family with a variable font is installed as that font, which holds
-# every weight; the other families, which upstream makes in one weight, are named in the list and
-# installed from their static files. The tests of the font project's own build are left out.
+# every weight; a family without one is installed from its static regular and bold files. The
+# tests of the font project's own build are left out.
 [[component]]
 name = "noto-fonts"
 layer = "fonts"
@@ -28,30 +29,7 @@ purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-{version}"
 build = "data"
 options = [
   "fonts/*/unhinted/slim-variable-ttf/*.ttf",
-  "fonts/{NotoFangsongKSSRotated,NotoFangsongKSSVertical,NotoMusic,NotoSansAnatolianHieroglyphs,NotoSansAvestan}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansBatak,NotoSansBhaiksuki,NotoSansBrahmi,NotoSansBuginese,NotoSansBuhid}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansCarian,NotoSansCaucasianAlbanian,NotoSansChakma,NotoSansChorasmian,NotoSansCoptic}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansCuneiform,NotoSansCypriot,NotoSansCyproMinoan,NotoSansDeseret,NotoSansDuployan}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansEgyptianHieroglyphs,NotoSansElbasan,NotoSansElymaic,NotoSansGlagolitic,NotoSansGothic}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansGrantha,NotoSansHanunoo,NotoSansHatran,NotoSansImperialAramaic,NotoSansIndicSiyaqNumbers}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansInscriptionalPahlavi,NotoSansInscriptionalParthian,NotoSansKaithi,NotoSansKharoshthi,NotoSansKhojki}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansKhudawadi,NotoSansLepcha,NotoSansLimbu,NotoSansLinearA,NotoSansLinearB}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansLycian,NotoSansLydian,NotoSansMahajani,NotoSansMandaic,NotoSansManichaean}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansMarchen,NotoSansMasaramGondi,NotoSansMath,NotoSansMayanNumerals,NotoSansMendeKikakui}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansMeroitic,NotoSansMiao,NotoSansModi,NotoSansMongolian,NotoSansMro}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansMultani,NotoSansNKo,NotoSansNabataean,NotoSansNandinagari,NotoSansNewa}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansNushu,NotoSansOgham,NotoSansOldHungarian,NotoSansOldItalic,NotoSansOldNorthArabian}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansOldPermic,NotoSansOldPersian,NotoSansOldSogdian,NotoSansOldSouthArabian,NotoSansOldTurkic}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansOsage,NotoSansOsmanya,NotoSansPahawhHmong,NotoSansPalmyrene,NotoSansPauCinHau}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansPhagsPa,NotoSansPhoenician,NotoSansPsalterPahlavi,NotoSansRejang,NotoSansRunic}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansSamaritan,NotoSansSaurashtra,NotoSansSharada,NotoSansShavian,NotoSansSiddham}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansSignWriting,NotoSansSogdian,NotoSansSoyombo,NotoSansSunuwar,NotoSansSylotiNagri}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansSymbols2,NotoSansTagalog,NotoSansTagbanwa,NotoSansTaiLe,NotoSansTaiViet}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansTakri,NotoSansTamilSupplement,NotoSansTifinagh,NotoSansTirhuta,NotoSansUgaritic}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSansVai,NotoSansWancho,NotoSansWarangCiti,NotoSansYi,NotoSansZanabazarSquare}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSerifAhom,NotoSerifBalinese,NotoSerifDivesAkuru,NotoSerifDogra,NotoSerifGrantha}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSerifKhitanSmallScript,NotoSerifMakasar,NotoSerifOldUyghur,NotoSerifOttomanSiyaq,NotoSerifTangut}/unhinted/ttf/*-{Regular,Bold}.ttf",
-  "fonts/{NotoSerifTodhri,NotoZnamennyMusicalNotation}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fallback:fonts/*/unhinted/ttf/*-{Regular,Bold}.ttf",
   "tree:fonts/LICENSE",
   "!fonts/*Test/**",
 ]

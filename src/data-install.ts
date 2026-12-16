@@ -15,6 +15,12 @@
  * below the source and go to `<licenses>/<component>/`, because the files of many projects share
  * names such as `README.txt` and only their directory tells them apart.
  *
+ * A pattern that starts with `fallback:` selects files that are installed only for a family that
+ * no other data pattern selected a file for, such as the static fonts of a family that has no
+ * variable font. A family is the first two directories of a path, `fonts/NotoSans`. A family that
+ * gains a better file at upstream then switches to it, and a new family is picked up, with no
+ * list to keep.
+ *
  * Usage: bun src/data-install.ts <source> <prefix> <directory> <licenses> <manifest> <component>
  *   <pattern>...
  * where `directory`, `licenses` and `manifest` are paths below the prefix.
@@ -30,6 +36,8 @@ import process from "node:process";
 
 const EXCLUDE = "!";
 const TREE = "tree:";
+const FALLBACK = "fallback:";
+const FAMILY_DEPTH = 2;
 const FIRST_ARGUMENT = 2;
 const PATTERNS_AT = 6;
 const FAILURE = 1;
@@ -54,9 +62,11 @@ export interface DataInstall {
   readonly patterns: readonly string[];
 }
 
-/** A file of a layer: where it is below the prefix, and the component it came from. */
+/** A file of a layer: where it is below the prefix, the component it came from, and its kind. */
 export interface DataFile {
   readonly component: string;
+  /** `data` for a font or a dictionary, `licence` for a licence or README file. */
+  readonly kind: "data" | "licence";
   readonly path: string;
 }
 
@@ -71,7 +81,10 @@ const byPath = (left: Readonly<DataFile>, right: Readonly<DataFile>): number => 
 };
 
 const isDataFile = (entry: unknown): entry is DataFile =>
-  isTable(entry) && typeof entry["component"] === "string" && typeof entry["path"] === "string";
+  isTable(entry) &&
+  typeof entry["component"] === "string" &&
+  typeof entry["path"] === "string" &&
+  (entry["kind"] === "data" || entry["kind"] === "licence");
 
 /** The files a manifest lists; none when there is no manifest yet. */
 const listed = async (path: string): Promise<DataFile[]> => {
@@ -82,7 +95,7 @@ const listed = async (path: string): Promise<DataFile[]> => {
   const parsed: unknown = await manifest.json();
   if (!isTable(parsed) || !Array.isArray(parsed["files"]) || !parsed["files"].every(isDataFile)) {
     throw new RefusalError(
-      `${path} does not hold a list of files, each with a component and a path`,
+      `${path} does not hold a list of files, each with a component, a kind and a path`,
     );
   }
   return parsed["files"];
@@ -114,30 +127,33 @@ const chosen = async (
     .toSorted();
 };
 
+/** The family of a path: its first directories. */
+const familyOf = (path: string): string => path.split("/").slice(NONE, FAMILY_DEPTH).join("/");
+
+/** The patterns that start with a prefix, without it. */
+const withPrefix = (patterns: readonly string[], prefix: string): string[] =>
+  patterns
+    .filter((pattern) => pattern.startsWith(prefix))
+    .map((pattern) => pattern.slice(prefix.length));
+
 /** The files the patterns select: the data files, and the licence files with their paths kept. */
 export const selected = async (
   source: string,
   patterns: readonly string[],
 ): Promise<{ readonly data: string[]; readonly licenses: string[] }> => {
-  const excluded = patterns
-    .filter((pattern) => pattern.startsWith(EXCLUDE))
-    .map((pattern) => pattern.slice(EXCLUDE.length));
+  const excluded = withPrefix(patterns, EXCLUDE);
   const included = patterns.filter((pattern) => !pattern.startsWith(EXCLUDE));
-  const [data, licenses] = await Promise.all([
-    chosen(
-      source,
-      included.filter((pattern) => !pattern.startsWith(TREE)),
-      excluded,
-    ),
-    chosen(
-      source,
-      included
-        .filter((pattern) => pattern.startsWith(TREE))
-        .map((pattern) => pattern.slice(TREE.length)),
-      excluded,
-    ),
+  const primary = included.filter(
+    (pattern) => !pattern.startsWith(TREE) && !pattern.startsWith(FALLBACK),
+  );
+  const [first, fallback, licenses] = await Promise.all([
+    chosen(source, primary, excluded),
+    chosen(source, withPrefix(included, FALLBACK), excluded),
+    chosen(source, withPrefix(included, TREE), excluded),
   ]);
-  return { data, licenses };
+  const covered = new Set(first.map((path) => familyOf(path)));
+  const rest = fallback.filter((path) => !covered.has(familyOf(path)));
+  return { data: [...first, ...rest].toSorted(), licenses };
 };
 
 /** Copies one file, refusing to replace one that is there. */
@@ -156,13 +172,13 @@ const copyNew = async (from: string, to: string): Promise<void> => {
 const copied = async (
   job: Readonly<DataInstall>,
   paths: readonly string[],
-  targetOf: (path: string) => string,
+  target: Readonly<{ of: (path: string) => string; kind: DataFile["kind"] }>,
 ): Promise<DataFile[]> => {
   const files = await mapInBatches(paths, AT_ONCE, async (path) => {
-    const target = targetOf(path);
-    await mkdir(join(job.prefix, dirname(target)), { recursive: true });
-    await copyNew(join(job.source, path), join(job.prefix, target));
-    return { component: job.component, path: target };
+    const to = target.of(path);
+    await mkdir(join(job.prefix, dirname(to)), { recursive: true });
+    await copyNew(join(job.source, path), join(job.prefix, to));
+    return { component: job.component, kind: target.kind, path: to };
   });
   return files;
 };
@@ -181,8 +197,14 @@ export const installData = async (job: Readonly<DataInstall>): Promise<void> => 
     throw new RefusalError(`the patterns of \`${job.component}\` select no file in ${job.source}`);
   }
   const added = [
-    ...(await copied(job, data, (path) => join(job.directory, basename(path)))),
-    ...(await copied(job, licenses, (path) => join(job.licenses, job.component, path))),
+    ...(await copied(job, data, {
+      kind: "data",
+      of: (path) => join(job.directory, basename(path)),
+    })),
+    ...(await copied(job, licenses, {
+      kind: "licence",
+      of: (path) => join(job.licenses, job.component, path),
+    })),
   ];
   await recorded(join(job.prefix, job.manifest), added);
 };
