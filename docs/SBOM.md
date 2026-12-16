@@ -20,18 +20,28 @@ SHACL shapes, for SPDX.
   was built from, with the variant as a property.
 - **One component for each pin each layer built**, as `<layer>/<name>@<version>`. A pin built in
   two layers is two components: qtbase is in `qt-tools-base`, for the host's Qt tools, and in
-  `qt-base`. The toolchain and the host's Qt are tools (CycloneDX `application`); fonts and
-  dictionaries are data. Each has its producer, version, purl, CPE where the pin gives one, the
-  SHA-256 of the source archive it was built from, and its licence as an SPDX expression, or
+  `qt-base`. A component's kind comes from its layer's scope (`LAYERS` in `src/layers.ts`): the
+  layers built once per platform, the toolchain and the host's Qt, hold tools, which run on the
+  build machine (CycloneDX `application`); the layers of every platform, fonts and dictionaries,
+  hold data; a variant's layers hold libraries. Each has its producer, version, purl, CPE where
+  the pin gives one, the SHA-256 of the archive the build fetched for it (its source, or for LLVM
+  the platform's binary release), and its licence as an SPDX expression, or
   `NOASSERTION` where upstream states none for the whole: the dictionaries each carry their own,
   and their texts ship in `share/zganda-platform/licenses/<component>/`.
+- **LLVM's runtimes on Linux**, `toolchain/llvm-runtimes@<version>`: the toolchain layer builds
+  libc++, libc++abi, libunwind and compiler-rt's builtins from LLVM's source with the platform's
+  hardening, and every program links them statically, so they are a library of the product, not
+  a tool. Their hash is that of the source archive; their options are the runtime build's.
 - **Patches**, in CycloneDX's `pedigree.patches`, with the patch file as `diff.url`. A CycloneDX
   patch has no hash, so each patch's SHA-256 is a component property
   `zganda-platform:patch-sha256`, as `sha256sum` prints it.
 - **The build environment**, in CycloneDX's `formulation` and in SPDX's `build_Build` elements,
-  one for each layer's build: the flags, each component's options, every key of the layer
-  record's environment (on Windows the MSVC toolset, Windows SDK and compiler version the runner
-  provided; on macOS Xcode; the build tools and their checksums), and on Linux every package apt
+  one for each layer's build: the layer archive it packed, with its SHA-256 (a workflow output in
+  CycloneDX, a `software_File` the build `hasOutput` in SPDX), the flags, each component's options,
+  the compilers that built it as each reports its version (`compiler:cc`, `compiler:cxx`), every
+  key of the layer record's environment (on Windows the MSVC toolset, Windows SDK and compiler
+  version the runner provided; on macOS Xcode; the build tools and their checksums), and on
+  Linux every package apt
   installed, with the packages it pulled in, as a `pkg:deb/ubuntu/<name>@<version>` purl with its
   `arch` and `distro`. These packages are not components: none is packed into a layer.
 - **VEX statements** in CycloneDX, one for each feature a pin leaves out (`omitted`), such as
@@ -43,14 +53,16 @@ SHACL shapes, for SPDX.
   read these lists instead.
 
 Every property and annotation name starts with `zganda-platform:`. Both documents carry the same
-serial number, a UUID made from the record's SHA-256: CycloneDX's `serialNumber`, and the
+serial number, a UUID made from the model's SHA-256, its timestamp included, so the SBOM written
+again for the same build has another: CycloneDX's `serialNumber`, and the
 `urn:uuid:` IRI of the SPDX document.
 
 ## CISA's minimum elements
 
 The data fields of CISA's *2026 Minimum Elements for a Software Bill of Materials* (version 2.1,
 29 July 2026, Appendix A), and where each document holds them. `src/sbom/cisa.ts` checks every
-element marked in the document; the test generates one case per row.
+element marked in the document; the test generates one case per row. The rows are grouped, the
+SBOM's metadata first; Appendix A lists them alphabetically.
 
 | Element | CISA's definition | CycloneDX 1.7 | SPDX 3.0.1 |
 | --- | --- | --- | --- |
@@ -67,14 +79,14 @@ element marked in the document; the test generates one case per row.
 | Component Name | The name assigned by the component producer to a software component | `components[].name` | `software_Package.name` |
 | Component Version | Identifier used by the component producer to specify a change in a software component from a previously identified version or to indicate that it is the first version | `components[].version` | `software_Package.software_packageVersion` |
 | Component Identifiers | Identifiers used to identify a component or serve as a look-up key for relevant databases | `components[].purl`, `components[].cpe` | `software_Package.software_packageUrl`, `externalIdentifier` (`cpe23`) |
-| Component Hash Value | The output generated from applying a cryptographic hash algorithm to an executable component artifact | `components[].hashes[].content` | `software_Package.verifiedUsing[].hashValue` |
+| Component Hash Value | The output generated from applying a cryptographic hash algorithm to an executable component artifact | `components[].hashes[].content`: the SHA-256 of the archive the build fetched for the component. The executable artifact that ships it, the layer archive, has its SHA-256 on its build's workflow output (`formulation[].workflows[].outputs[].resource.externalReference.hashes[]`) | `software_Package.verifiedUsing[].hashValue`: as for CycloneDX. The layer archive is a `software_File` with its own `verifiedUsing`, which its `build_Build` `hasOutput` |
 | Component Hash Algorithm | The cryptographic algorithm used to compute the Component Hash Value of the software component | `components[].hashes[].alg` (`SHA-256`) | `software_Package.verifiedUsing[].algorithm` (`sha256`) |
 | Component License | The identifiers for the licenses under which the software component is available | `components[].licenses[]`: `expression`, or `license.name` `NOASSERTION` | `Relationship` `hasDeclaredLicense` → `simplelicensing_LicenseExpression`, or `expandedlicensing_NoAssertionLicense` |
 | Component Dependency Relationship | The relationship between two components, where one component is necessary for the operation of the other | `dependencies[]`: the platform `dependsOn` each component | `Relationship` `contains`, from the platform to each component |
 
-The component hash is that of the source archive each component was built from: the pins check
-it before every build, and the layers' own archives are hashed in their records and their OCI
-manifests. The SBOM Author Signature is the attestation `gh attestation verify` checks; the
+A layer archive holds every component its layer built, so no component has an executable artifact
+of its own; each component's hash is that of what the build fetched for it, which the pins check
+before every build, and the archive that ships it is hashed on the build that packed it. The SBOM Author Signature is the attestation `gh attestation verify` checks; the
 document cannot hold its own signature.
 
 ## Validation

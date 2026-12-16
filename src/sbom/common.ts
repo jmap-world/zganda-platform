@@ -23,7 +23,11 @@ export interface SbomComponent {
   readonly license: string;
   readonly purl: string;
   readonly cpe?: string;
-  /** The SHA-256 of the source archive the component was built or installed from. */
+  /**
+   * The SHA-256 of the archive the build fetched for the component: its source, or for LLVM on
+   * each platform the release's binary archive. The layer archive that ships the component is
+   * hashed on its build.
+   */
   readonly sha256: string;
   /** A tool runs on the build machine; data is fetched and installed, not compiled. */
   readonly kind: "library" | "data" | "tool";
@@ -42,10 +46,12 @@ export interface SbomPackage {
   readonly purl: string;
 }
 
-/** One layer's build: what it ran with, and the components it produced. */
+/** One layer's build: what it ran with, the components it produced, and the archive it packed. */
 export interface SbomBuild {
   /** `<layer>@<key>`. */
   readonly ref: string;
+  /** The layer's archive, which ships the components the build produced, and its SHA-256. */
+  readonly archive: { readonly file: string; readonly sha256: string };
   readonly layer: LayerName;
   readonly identity: string;
   /** The refs of the components the build produced. */
@@ -88,6 +94,9 @@ export const PROPERTY_PREFIX = "zganda-platform:";
 /** The licence of a component whose upstream states none for the whole. */
 export const NO_ASSERTION = "NOASSERTION";
 
+/** The file a layer's archive is packed into, as the build names it. */
+export const archiveName = (layer: LayerName, key: string): string => `${layer}-${key}.tar.gz`;
+
 /** The ref of the platform itself, which contains every component. */
 export const subjectRef = (model: Readonly<Pick<SbomModel, "subject">>): string =>
   `${model.subject.name}/${model.subject.variant}@${model.subject.version}`;
@@ -114,8 +123,8 @@ const UUID_FROM_HEX =
   /^(?<first>[0-9a-f]{8})(?<second>[0-9a-f]{4})[0-9a-f](?<third>[0-9a-f]{3})[0-9a-f](?<fourth>[0-9a-f]{3})(?<last>[0-9a-f]{12})/u;
 
 /**
- * The serial number of both documents, a UUID made from the model's SHA-256: the same build gives
- * the same number, and any change to what the SBOM says gives another.
+ * The serial number of both documents, a UUID made from the model's SHA-256: the two documents of
+ * one model share it, and any change to what the SBOM says, its timestamp included, gives another.
  */
 export const serialOf = (model: Readonly<SbomModel>): string =>
   new CryptoHasher("sha256")

@@ -133,6 +133,14 @@ const buildOf = (
     name: `build ${build.ref}`,
   });
 
+/** The layer archive a build packed, which ships what it built, with its SHA-256. */
+const archiveOf = (ids: Ids, build: Readonly<SbomBuild>): object =>
+  Object.assign(element("software_File", ids.of("archive", build.ref)), {
+    name: build.archive.file,
+    software_primaryPurpose: "archive",
+    verifiedUsing: [{ algorithm: SPDX_SHA256, hashValue: build.archive.sha256, type: "Hash" }],
+  });
+
 /** A property, and the element it is of. */
 interface Annotated {
   readonly subject: string;
@@ -179,7 +187,7 @@ const linksOf = (ids: Ids, model: Readonly<SbomModel>): Link[] => {
   const built = model.builds.map((build): Link => [
     ids.of("build", build.ref),
     "hasOutput",
-    build.components.map((ref) => ids.of("component", ref)),
+    [ids.of("archive", build.ref), ...build.components.map((ref) => ids.of("component", ref))],
   ]);
   return [contains, ...licensed, ...built];
 };
@@ -237,6 +245,7 @@ export const toSpdx = (model: Readonly<SbomModel>): object => {
     ...model.components.map((component) => packageOf(ids, component)),
     ...relationshipsOf(ids, linksOf(ids, model)),
     ...model.builds.map((build) => buildOf(ids, build, model.components)),
+    ...model.builds.map((build) => archiveOf(ids, build)),
     ...annotationsOf(ids, model),
   ];
   const elementIds = elements.map((found) => textAt(found, "spdxId"));

@@ -22,7 +22,10 @@ import { fieldOf, itemsOf, textAt, textOf } from "./json";
  */
 export type ElementScope = "document" | "component" | "outside";
 
-/** The elements, in the order of CISA's Appendix A, metadata first. */
+/**
+ * The elements of CISA's Appendix A, grouped: the SBOM's metadata first, then each component's.
+ * Appendix A itself lists them alphabetically, the component's first.
+ */
 export const CISA_ELEMENTS = [
   { name: "SBOM Author", scope: "document" },
   { name: "SBOM Author Signature", scope: "outside" },

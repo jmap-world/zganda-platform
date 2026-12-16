@@ -2406,8 +2406,10 @@ theme elsewhere (developer's ruling, 2026-12-16).
 - Create: `test/sbom.test.ts`
 - Create: `docs/SBOM.md`, which holds the mapping table of CISA's 2026 elements to fields in
   each format, read from CISA's published document (rule 8)
-- Modify: `pins/environment.toml`: `[[schema]]` entries for the CycloneDX 1.7 JSON schema and
-  the SPDX 3.0.1 JSON-LD context and schema, as approved in Task 3
+- Modify: `pins/environment.toml`: `[[schema]]` entries for the SPDX 3.0.1 JSON-LD context, JSON
+  schema and model (`spdx-model.ttl`, which holds the SHACL shapes), the three files
+  spdx3-validate reads. There is no entry for the CycloneDX 1.7 schema: CycloneDX CLI has its
+  schemas built in and takes no schema file
 - Modify: `justfile`: a `schemas` recipe that fetches each `[[schema]]` into `schemas/` and
   verifies its sha256; `test` depends on it
 - Modify: `.gitignore`: `schemas/`, which is fetched, never committed
@@ -2456,8 +2458,12 @@ export function disagreements(cdx: object, spdx: object): string[];
 
 - [ ] **Step 1: Write the failing tests.** Use a fixture of two layer records and their pins.
   - `modelFrom` gives one component per pin used. Its `timestamp` is the one given, and the
-    toolchain and Qt tools appear as `kind: "tool"`. qtbase appears twice, as
-    `qt-tools-base/qtbase@6.12.1` and `qt/qtbase@6.12.1`, and every `ref` is unique.
+    kind comes from the layer's `scope` in `LAYERS`: a platform-scope layer's components
+    (the toolchain and the host's Qt) are `kind: "tool"`, a layer of every platform's are
+    `"data"`, and the rest are `"library"`. On Linux the LLVM runtimes the toolchain layer builds
+    and every program links statically (libc++, libc++abi, libunwind, compiler-rt builtins) are a
+    `library` component of their own. qtbase appears twice, as `qt-tools-base/qtbase@6.12.1` and
+    `qt-base/qtbase@6.12.1` (the ref uses the layer's name), and every `ref` is unique.
   - `toCycloneDx` has:
     - `specVersion: "1.7"`;
     - per component `pedigree.patches`, each with `diff.url` naming the patch file and a

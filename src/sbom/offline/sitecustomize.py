@@ -7,8 +7,9 @@ Python imports a module of this name at start-up when its directory is on PYTHON
 spdx3-validate downloads the SPDX JSON schema, SHACL model and JSON-LD context with urllib each
 time it runs, and has no option to read them from files. ZGANDA_SBOM_SCHEMA_FILES maps each
 address to the path of a copy whose checksum is pinned. With it set, every HTTP and HTTPS
-request is answered from those copies, and a request for any other address fails, so that the
-validation never depends on the network or on what a server returns that day.
+request made through urllib's global opener, which spdx3-validate and rdflib use, is answered
+from those copies, and a request for any other address fails, so that the validation never
+depends on the network or on what a server returns that day.
 """
 
 import email.message

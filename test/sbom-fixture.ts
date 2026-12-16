@@ -33,6 +33,9 @@ const pinDefaults = (fields: PinFields): Component => ({
 /** A pin of the fixture, with what every pin needs and nothing it may leave out. */
 const pin = (fields: PinFields): Component => Object.assign(pinDefaults(fields), fields);
 
+/** The features the fixture's FFmpeg leaves out. */
+export const FFMPEG_OMITTED = ["encoders", "network protocols"];
+
 export const PINS: readonly Component[] = [
   pin({
     build: "llvm-release",
@@ -54,7 +57,7 @@ export const PINS: readonly Component[] = [
     layers: ["media"],
     license: "LGPL-2.1-or-later",
     name: "ffmpeg",
-    omitted: ["encoders", "network protocols"],
+    omitted: FFMPEG_OMITTED,
     version: "9.0.3",
   }),
   pin({
@@ -92,6 +95,9 @@ type RecordFields = Readonly<
   Pick<LayerRecord, "layer" | "key" | "components"> & Partial<LayerRecord>
 >;
 
+/** The compilers a layer was built with, as each reports its version. */
+export const COMPILERS = { cc: "clang version 23.1.5", cxx: "clang version 23.1.5" };
+
 /** What every record of the fixture has unless it says otherwise. */
 const recordDefaults = (fields: RecordFields): LayerRecord => ({
   archiveSha256: sumOf("a"),
@@ -102,7 +108,7 @@ const recordDefaults = (fields: RecordFields): LayerRecord => ({
   identity: sumOf("b"),
   key: fields.key,
   layer: fields.layer,
-  tools: {},
+  tools: COMPILERS,
 });
 
 const record = (fields: RecordFields): LayerRecord => Object.assign(recordDefaults(fields), fields);
@@ -168,6 +174,7 @@ export const LINUX_RECORDS: readonly LayerRecord[] = [
     flags: NO_FLAGS,
     key: "all",
     layer: "dictionaries",
+    tools: {},
   }),
 ];
 

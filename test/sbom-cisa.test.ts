@@ -28,7 +28,7 @@ test("cisaGaps finds none in either document", () => {
   expect(cisaGaps(DOCUMENTS.spdx.doc, "spdx")).toEqual([]);
 });
 
-test("docs/SBOM.md maps every element cisaGaps knows, in CISA's order", async () => {
+test("docs/SBOM.md maps every element cisaGaps knows, in the same order", async () => {
   const text = await file("docs/SBOM.md").text();
   const rows = text.split("\n").flatMap((line) => {
     const match = ROW.exec(line);

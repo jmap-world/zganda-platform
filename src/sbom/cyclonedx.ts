@@ -169,11 +169,27 @@ const taskOf = (component: Readonly<SbomComponent>): object => {
   return Object.assign(found, unlessEmpty("properties", options));
 };
 
-/** The workflow of one layer's build: its flags and environment, and one task per component. */
+/** The layer archive a build packed, which ships what it built, with its SHA-256. */
+const archiveOutputOf = (build: Readonly<SbomBuild>): object => ({
+  resource: {
+    externalReference: {
+      hashes: sha256Of(build.archive.sha256),
+      type: "distribution",
+      url: build.archive.file,
+    },
+  },
+  type: "artifact",
+});
+
+/**
+ * The workflow of one layer's build: the archive it packed, its flags and environment, and one
+ * task per component.
+ */
 const workflowOf = (build: Readonly<SbomBuild>, built: readonly SbomComponent[]): object => {
   const found = {
     "bom-ref": `workflow:${build.ref}`,
     name: `build ${build.ref}`,
+    outputs: [archiveOutputOf(build)],
     taskTypes: ["build"],
     uid: build.identity,
   };

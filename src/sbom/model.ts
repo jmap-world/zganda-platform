@@ -12,19 +12,18 @@
  */
 
 import { APT_KEY_PREFIX, ENVIRONMENT_KEYS } from "../identity";
-import { type Component, type LayerName, type Patch, readPins } from "../pins";
-import { ENABLED_KINDS, type EnabledKind } from "../components";
+import { type Component, readPins } from "../pins";
 import { PLATFORMS, variantById } from "../platform";
+import { RefusalError, messageOf, run } from "../lib";
 import {
-  PROPERTY_PREFIX,
   type SbomBuild,
   type SbomComponent,
   type SbomModel,
   type SbomPackage,
-  type SbomProperty,
+  archiveName,
   subjectRef,
 } from "./common";
-import { RefusalError, messageOf, run } from "../lib";
+import { componentsOf, groupsOf } from "./components";
 import type { LayerRecord } from "../build-layer";
 import { parseArgs } from "node:util";
 import process from "node:process";
@@ -38,112 +37,14 @@ const AUTHOR = "The zganda project";
 const TOOL_NAME = "zganda-platform sbom";
 const SUBJECT_NAME = "zganda-platform";
 
-/** The layers whose programs run on the build machine and not in the product. */
-const TOOL_LAYERS: ReadonlySet<LayerName> = new Set([
-  "toolchain",
-  "qt-tools-base",
-  "qt-tools-rest",
-]);
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
-const ENABLE_OPTION = /^--enable-(?<kind>[a-z]+)=(?<names>.*)$/u;
 /** Debian's names of the architectures. */
 const DEB_ARCH = { arm64: "arm64", x64: "amd64" } as const;
 /** `<image>:<tag>@sha256:<digest>`. */
 const CONTAINER = /^(?<image>[^:@]+):(?<tag>[^@]+)@/u;
 const NONE = 0;
-
-/** The named groups of a match, none when the text does not match. */
-const groupsOf = (pattern: Readonly<RegExp>, text: string): Readonly<Record<string, string>> => {
-  const match = pattern.exec(text);
-  if (match === null) {
-    return {};
-  }
-  return match.groups ?? {};
-};
-
-const isEnabledKind = (kind: string): kind is EnabledKind =>
-  ENABLED_KINDS.some((known) => known === kind);
-
-/**
- * The components each `--enable-<kind>=a,b` option enables, by kind. FFmpeg's media libraries
- * report as decodable only what they can also encode, so a decode-only build lists nothing, and
- * consumers read this list instead.
- */
-const enabledProperties = (options: readonly string[]): SbomProperty[] =>
-  options.flatMap((option) => {
-    const { kind = "", names = "" } = groupsOf(ENABLE_OPTION, option);
-    if (!isEnabledKind(kind)) {
-      return [];
-    }
-    return [{ name: `${PROPERTY_PREFIX}enabled-${kind}`, value: names }];
-  });
-
-/**
- * Each patch's checksum, as `sha256sum` prints it: CycloneDX gives a patch a place for its file
- * but none for a hash.
- */
-const patchProperties = (patches: readonly Patch[]): SbomProperty[] =>
-  patches.map((patch) => ({
-    name: `${PROPERTY_PREFIX}patch-sha256`,
-    value: `${patch.sha256}  ${patch.file}`,
-  }));
-
-const kindOf = (pin: Readonly<Component>, layer: LayerName): SbomComponent["kind"] => {
-  if (pin.build === "data") {
-    return "data";
-  }
-  if (TOOL_LAYERS.has(layer)) {
-    return "tool";
-  }
-  return "library";
-};
-
-/** The pin a record's component was built from, which must be at the version recorded. */
-const pinOf = (
-  pins: readonly Component[],
-  layer: LayerName,
-  built: Readonly<LayerRecord["components"][number]>,
-): Component => {
-  const pin = pins.find((entry) => entry.name === built.name);
-  if (!pin) {
-    throw new RefusalError(
-      `layer \`${layer}\` records \`${built.name}\`, which is not in the pin table: give the pins its build used`,
-    );
-  }
-  if (pin.version !== built.version) {
-    throw new RefusalError(
-      `layer \`${layer}\` built \`${built.name}\` ${built.version}, but the pin is ${pin.version}: give the pins its build used`,
-    );
-  }
-  return pin;
-};
-
-const componentOf = (
-  record: Readonly<LayerRecord>,
-  built: Readonly<LayerRecord["components"][number]>,
-  pins: readonly Component[],
-): SbomComponent => {
-  const pin = pinOf(pins, record.layer, built);
-  const found: SbomComponent = {
-    kind: kindOf(pin, record.layer),
-    layer: record.layer,
-    license: pin.license,
-    name: built.name,
-    omitted: pin.omitted ?? [],
-    options: built.options,
-    patches: built.patches,
-    producer: pin.producer,
-    properties: [...enabledProperties(built.options), ...patchProperties(built.patches)],
-    purl: pin.purl,
-    ref: `${record.layer}/${built.name}@${built.version}`,
-    sha256: built.sha256,
-    version: built.version,
-  };
-  if (typeof pin.cpe === "string") {
-    return Object.assign(found, { cpe: pin.cpe });
-  }
-  return found;
-};
+/** The prefix of a compiler's key in a build's environment. */
+const COMPILER_KEY_PREFIX = "compiler:";
 
 /** The container a Linux build ran in, as purl's namespace and `distro` qualifier name it. */
 const distroOf = (
@@ -183,18 +84,31 @@ const packagesOf = (record: Readonly<LayerRecord>): SbomPackage[] => {
   }));
 };
 
+/**
+ * The environment a build ran in, as its record gives it, its apt packages apart, and the
+ * compilers that built it, each as the version it reports.
+ */
+const environmentOf = (record: Readonly<LayerRecord>): Record<string, string> => {
+  const { environment, tools } = record;
+  const kept = Object.keys(environment)
+    .filter((key) => !key.startsWith(APT_KEY_PREFIX))
+    .map((key) => [key, environment[key] ?? ""] as const);
+  const compilers = Object.keys(tools).map(
+    (key) => [`${COMPILER_KEY_PREFIX}${key}`, tools[key] ?? ""] as const,
+  );
+  return Object.fromEntries([...kept, ...compilers]);
+};
+
+/** One layer's build: the archive it packed, what it built, and what it ran with. */
 const buildOf = (
   record: Readonly<LayerRecord>,
   components: readonly SbomComponent[],
 ): SbomBuild => ({
+  archive: { file: archiveName(record.layer, record.key), sha256: record.archiveSha256 },
   components: components
     .filter((component) => component.layer === record.layer)
     .map((component) => component.ref),
-  environment: Object.fromEntries(
-    Object.keys(record.environment)
-      .filter((key) => !key.startsWith(APT_KEY_PREFIX))
-      .map((key) => [key, record.environment[key] ?? ""] as const),
-  ),
+  environment: environmentOf(record),
   flags: record.flags,
   identity: record.identity,
   layer: record.layer,
@@ -227,9 +141,7 @@ export const modelFrom = (
       `timestamp \`${meta.timestamp}\` is not UTC to the second, as YYYY-MM-DDTHH:MM:SSZ`,
     );
   }
-  const components = records.flatMap((record) =>
-    record.components.map((built) => componentOf(record, built, pins)),
-  );
+  const components = records.flatMap((record) => componentsOf(record, pins));
   const builds = records.map((record) => buildOf(record, components));
   checkUnique(components.map((component) => component.ref));
   checkUnique(builds.map((build) => build.ref));
