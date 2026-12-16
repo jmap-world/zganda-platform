@@ -115,7 +115,7 @@ carries those entries into `REGISTER.md`.
       image given by an expression is pinned; `test/workflows.test.ts` keeps each equal to
       `linux_container`, and Renovate moves them together in one group (Task 14);
     - the smoke program's crate versions, which live in `smoke/Cargo.lock`.
-  - The Windows toolset and SDK are not written anywhere: they are read on the runner.
+  - The Windows SDK is not written anywhere: it is read on the runner.
   - Packages installed with apt in the Linux container carry no version. Each Linux job records
     the versions it installed (`dpkg-query`) in its layer record and SBOM, and the versions the
     probe job resolves for a layer's packages, and for every package in their dependency
@@ -620,7 +620,7 @@ export function sourceOf(s: Source & { name: string; version: string }, key: Pla
     - the `ubuntu:24.04` digest;
     - the Xcode version (26.6 when the spikes ran; the identity is Xcode's version, since two
       Xcodes can carry one SDK);
-    - no MSVC toolset or Windows SDK: they are read on the runner (Global Constraints);
+    - no Windows SDK: it is read on the runner (Global Constraints);
     - `source_date_epoch`;
     - a `[[tool]]` entry for each build tool Task 3 placed here (pkgconf, NASM for Windows x64,
       zstd for macOS, MSYS2 with its packages, gas-preprocessor), with the layers that use it in
