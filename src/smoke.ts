@@ -102,11 +102,19 @@ const checkNoX11 = async (built: Built): Promise<void> => {
 /**
  * What the program reads when it runs: where the layers and fixtures are, the offscreen
  * platform, and plasma-integration's theme on Linux. The offscreen platform reads fonts from one
- * directory, which on Windows must be named. UndefinedBehaviorSanitizer stops at its first report.
+ * directory, which on Windows must be named. Qt Multimedia decodes in software, with no hardware
+ * decoder (an empty list, written `,`), so that the media check runs FFmpeg's own code whatever
+ * the runner's graphics.
+ *
+ * In an ASan variant, AddressSanitizer's memory errors still end the program, but leaks are not
+ * checked, and UndefinedBehaviorSanitizer reports and goes on, as the variant builds it: finding
+ * leaks and undefined behaviour in the libraries is the fuzzers' work, and the reports stay in
+ * the log (docs/REGISTER.md).
  */
 const runEnvOf = (built: Built): Record<string, string> => {
   const { os } = PLATFORMS[built.variant.platform];
   const runEnv: Record<string, string> = {
+    QT_FFMPEG_DECODING_HW_DEVICE_TYPES: ",",
     QT_QPA_PLATFORM: "offscreen",
     SMOKE_FIXTURES: join(SMOKE_DIR, "fixtures"),
     SMOKE_PREFIX: built.dir,
@@ -118,7 +126,8 @@ const runEnvOf = (built: Built): Record<string, string> => {
     runEnv["QT_QPA_FONTDIR"] = "C:/Windows/Fonts";
   }
   if (built.variant.kind === "asan") {
-    runEnv["UBSAN_OPTIONS"] = "halt_on_error=1:print_stacktrace=1";
+    runEnv["ASAN_OPTIONS"] = "detect_leaks=0";
+    runEnv["UBSAN_OPTIONS"] = "print_stacktrace=1";
   }
   return runEnv;
 };

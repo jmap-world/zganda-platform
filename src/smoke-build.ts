@@ -6,12 +6,12 @@ import { PLATFORMS, type PlatformId, type Variant } from "./platform";
 import { RefusalError, run } from "./lib";
 import { TOOLCHAIN_DIR, toolchainOf } from "./toolchain";
 import { checkLlvm, llvmOfRustc } from "./checks/llvm";
-import { compareNeeds, neededLibraries } from "./checks/needs";
 import { dirname, join, resolve } from "node:path/posix";
 import { probeOptions, qmakeOf } from "./smoke-probe";
 import { FLAGS_FILE } from "./layers/base-flags";
 import { PLACEHOLDERS } from "./layers/toolchain";
 import { checkHardening } from "./checks/hardening";
+import { checkNeeds } from "./smoke-needs";
 import { isTable } from "./toml-table";
 import { readFile } from "node:fs/promises";
 import { which } from "bun";
@@ -27,7 +27,6 @@ export const SMOKE_DIR = resolve(import.meta.dir, "..", "smoke").replaceAll("\\"
 const NONE = 0;
 /** The separator of the arguments in `CARGO_ENCODED_RUSTFLAGS`, which may hold spaces. */
 export const UNIT_SEPARATOR = "\u001F";
-const LINE_BREAK = /\r?\n/u;
 
 /** Rust's name for each platform's target, which cargo's linker variable is named after. */
 const TARGETS: Readonly<Record<PlatformId, string>> = {
@@ -59,13 +58,6 @@ export const fillPlaceholders = (
   }
   return filled;
 };
-
-/** The libraries a needs file lists, one on each line. */
-export const needsOf = (text: string): string[] =>
-  text
-    .split(LINE_BREAK)
-    .map((line) => line.trim())
-    .filter((line) => line !== "");
 
 /** The value each placeholder of the flags file stands for here. */
 const placeholderValues = async (
@@ -188,18 +180,6 @@ export const buildProgram = async (
   return join(targetDir, outDir, `smoke${suffix}`);
 };
 
-/** Refuses a program whose needed libraries differ from its platform's list. */
-const checkNeeds = async (program: string, variant: Variant, tc: Toolchain): Promise<void> => {
-  const name = `smoke/expect/needs-${variant.platform}.txt`;
-  const listed = needsOf(await readFile(join(SMOKE_DIR, "..", name), "utf8"));
-  const { extra, missing } = compareNeeds(await neededLibraries(program, tc.readobj), listed);
-  if (extra.length > NONE || missing.length > NONE) {
-    throw new RefusalError(
-      `the smoke program's needed libraries differ from ${name}: not listed: ${extra.join(", ") || "none"}; listed but not needed: ${missing.join(", ") || "none"}`,
-    );
-  }
-};
-
 /** Refuses a program that lacks a hardening property of its variant. */
 const checkHardened = async (program: string, variant: Variant, tc: Toolchain): Promise<void> => {
   const findings = await checkHardening(program, variant, tc.readobj);
@@ -233,7 +213,7 @@ export const buildAndCheck = async (variant: Variant, dir: string): Promise<Buil
   await checkRustc(variant, dir);
   const program = await buildProgram(variant, buildEnv, join(SMOKE_DIR, "target", variant.id));
   const tc = toolchainOf(dir, variant.platform);
-  await checkNeeds(program, variant, tc);
+  await checkNeeds({ program, readobj: tc.readobj, variant }, { dir, root: join(SMOKE_DIR, "..") });
   await checkHardened(program, variant, tc);
   return { buildEnv, dir, program, variant };
 };

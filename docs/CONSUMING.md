@@ -136,7 +136,11 @@ pkg-config, on Windows too, even to link only a Sonnet back end.
 `smoke/` is a working example: a Rust program, built with cargo and CXX-Qt, that links every
 layer of a variant the way zganda does. Its build script configures a CMake project,
 `smoke/probe/`, and links what that project's `linkset` target links, read through CMake's file
-API. What a consumer's build must give:
+API. Its build script leaves out the link fragments CMake gives the role `flags`: they hold the
+compiler driver's flags, which rustc's link takes from `rustflags`, and also the link options
+packages add to their consumers (`INTERFACE_LINK_OPTIONS`, such as a pkg-config module's
+`LDFLAGS_OTHER`); a symbol missing from the link may need one of those. What a consumer's build
+must give:
 
 - the variant's flags from `share/zganda-platform/flags.json`, with `{prefix}`, `{build}` and
   `{sdk}` filled in: `rustflags` to rustc, `cflags`, `cxxflags` and `ldflags` to C and C++, and
@@ -146,12 +150,9 @@ API. What a consumer's build must give:
   flags point at the toolchain's libLTO;
 - `CMAKE_PREFIX_PATH` set to the directory the layers are unpacked in, and `QT_HOST_PATH` to its
   `host` directory, where the host Qt's tools are;
-- for a project that finds KF6I18n: `msgfmt` and `msgmerge` (Ubuntu's `gettext` on Linux, the
-  base layer's `bin/` on macOS, MSYS2's on Windows), named by `GETTEXT_MSGFMT_EXECUTABLE` and
-  `GETTEXT_MSGMERGE_EXECUTABLE`, and the base layer's static libintl through
-  `LibIntl_LIBRARIES` and `LibIntl_INCLUDE_DIRS` on macOS and Windows;
-- on Windows, the base layer's static zlib through `ZLIB_LIBRARY` (`libzs.lib`, `libzsd.lib` in
-  a debug variant) and `ZLIB_INCLUDE_DIR`;
+- the CMake options `src/recipes/kde-consumer.ts` gives every project that finds the KDE
+  packages: `msgfmt` and `msgmerge` for KF6I18n's macros, the base layer's static libintl on
+  macOS and Windows, and on Windows its static zlib;
 - pkg-config, for `ZgandaPlatformPlugins`;
 - on Linux, every installed KDE package found before the first that needs it, as
   `cmake/find-installed.cmake` in this repository does: many KF6 package files do not find the

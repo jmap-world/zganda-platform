@@ -231,8 +231,11 @@ pub fn split(fragment: &str) -> Vec<String> {
 
 impl Target {
     /// The libraries and options of the link line, one argument each, in CMake's order. The
-    /// fragments of role `flags` are left out: they are the compiler driver's own flags, which
-    /// a link that rustc runs takes from its own flags. A relative argument that names a file
+    /// fragments of role `flags` are left out: they hold the compiler driver's flags, which a
+    /// link that rustc runs takes from its own flags, and also the link options packages add
+    /// to their consumers (`INTERFACE_LINK_OPTIONS`, such as the `LDFLAGS_OTHER` of a
+    /// pkg-config module, `-pthread` for one). A symbol missing from rustc's link may need one
+    /// of them. A relative argument that names a file
     /// of the build tree, a library of the project such as `libsmoke_compiled.a`, is made
     /// absolute; any other, such as a system library MSVC finds by name, is kept as it is.
     pub fn link_arguments(&self, is_file: impl Fn(&Path) -> bool) -> Vec<String> {

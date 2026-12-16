@@ -2184,7 +2184,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 - Create: `smoke/fixtures/`: one small file per image format (PNG, JPEG, WebP, TIFF, AVIF, HEIF,
   JXL, JPEG 2000, OpenEXR, a camera raw file, SVG), a one-page PDF, a one-second video (AV1 in MP4, and H.264 in MP4), and an Opus file.
   Each is listed in `REUSE.toml`.
-- Create: `smoke/expect/needs-<platform>.txt`, one per platform. The Linux lists hold exactly:
+- Create: `smoke/expect/needs-linux-<arch>.txt`, one per Linux platform. (macOS and Windows have
+  no list: their needed libraries are checked by where they are, below.) The Linux lists hold exactly:
   glibc's libraries (`libc.so.6`, `libm.so.6`, `libresolv.so.2`, the loader; on arm64 the
   loader, `ld-linux-aarch64.so.1`, is always needed, since it defines the `__stack_chk_guard`
   that the stack protector reads), `libEGL.so.1`,
@@ -2239,7 +2240,9 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
     1. unpacks every layer of `layersOfVariant(v)` into `<dir>`, which is not the path it was
        built at;
     2. builds `smoke/` with cargo against it;
-    3. runs the binary checks: `neededLibraries` against `smoke/expect/needs-<platform>.txt`,
+    3. runs the binary checks: `neededLibraries` against `smoke/expect/needs-linux-<arch>.txt` on
+       Linux; on macOS every needed library under `/System/Library/` or `/usr/lib/`, on Windows
+       every needed DLL an API set or a file of System32, and on both none that the layers hold;
        `checkHardening`, and no symbol matching `/^(xcb_|X[A-Z][a-z]|Xkb[A-Z])/` in `llvm-nm`'s
        output;
     4. runs `checkLlvm` (Task 12) on the smoke program's rustc against the toolchain layer's

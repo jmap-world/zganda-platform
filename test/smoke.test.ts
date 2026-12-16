@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke";
+import { foreignNeeds } from "../src/smoke-needs";
 import { layersOfVariant } from "../src/layers";
 import { probeOptions } from "../src/smoke-probe";
 import { smokeMatrix } from "../src/smoke-matrix";
@@ -92,4 +93,38 @@ test("smokeMatrix gives no job to an entry built for a whole platform", () => {
     toolchain: [{ identity: IDENTITY, key: "linux-x64", layer: "toolchain", variant: "" }],
   };
   expect(smokeMatrix(plan)).toEqual([]);
+});
+
+const NO_PLACES = { layerLibraries: new Set<string>(), system32: new Set<string>() };
+
+test("foreignNeeds accepts macOS's own libraries and frameworks", () => {
+  const found = [
+    "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
+    "/usr/lib/libSystem.B.dylib",
+  ];
+  expect(foreignNeeds(found, "macos", NO_PLACES)).toEqual([]);
+});
+
+test("foreignNeeds refuses a macOS library outside the system's directories", () => {
+  expect(
+    foreignNeeds(["@rpath/libQt6Core.dylib", "/opt/homebrew/lib/libz.1.dylib"], "macos", NO_PLACES),
+  ).toEqual([
+    "@rpath/libQt6Core.dylib (not under /System/Library or /usr/lib)",
+    "/opt/homebrew/lib/libz.1.dylib (not under /System/Library or /usr/lib)",
+  ]);
+});
+
+test("foreignNeeds accepts Windows API sets and DLLs of System32", () => {
+  const places = { layerLibraries: new Set<string>(), system32: new Set(["KERNEL32.dll"]) };
+  expect(
+    foreignNeeds(["KERNEL32.dll", "api-ms-win-crt-runtime-l1-1-0.dll"], "windows", places),
+  ).toEqual([]);
+});
+
+test("foreignNeeds refuses a Windows DLL outside System32 and one the layers hold", () => {
+  const places = { layerLibraries: new Set(["icuuc78.dll"]), system32: new Set(["ICUUC78.dll"]) };
+  expect(foreignNeeds(["Qt6Core.dll", "ICUUC78.dll"], "windows", places)).toEqual([
+    "Qt6Core.dll (not in System32)",
+    "ICUUC78.dll (from the layers)",
+  ]);
 });
