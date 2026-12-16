@@ -24,5 +24,6 @@ in `docs/superpowers/plans/2026-12-09-zganda-platform.md`.
 - `just --list` names the recipes; `just ci` runs the gate. Run recipes as
   `mise exec -- just <recipe>` where no mise shell hook is active.
 - `just workflows` needs `GITHUB_TOKEN`: a fine-grained, read-only token, or a job token.
-- Every platform builds on its own GitHub runner: push a `work/` branch, or open a pull request,
-  and `build.yml` builds and smoke-tests the layers that changed.
+- Every platform builds on its own GitHub runner, through `build.yml`. A pull request builds and
+  smoke-tests the layers it changes and reuses every other from GHCR; a push to a `work/` branch
+  builds and smoke-tests every layer.
