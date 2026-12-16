@@ -547,3 +547,23 @@ jobs = ["smoke"]
 [[apt]]
 name = "libssl3t64"
 jobs = ["smoke"]
+
+# The documents spdx3-validate checks the SPDX SBOM against, fetched into schemas/ by
+# `just schemas`. The validator asks for each by this address; src/sbom/offline answers it from
+# the fetched copy, so `url` must stay the address the validator uses. The model holds SPDX's
+# SHACL shapes. CycloneDX CLI holds the CycloneDX schemas itself, so none is fetched for it. The
+# versions are fixed by the formats the SBOM is written in, so Renovate has nothing to move.
+[[schema]]
+name = "spdx-3.0.1-context"
+url = "https://spdx.org/rdf/3.0.1/spdx-context.jsonld"
+sha256 = "c72b0928f094c83e5c127784edb1ebca2af74a104fcacc007c332b23cbc788bd"
+
+[[schema]]
+name = "spdx-3.0.1-model"
+url = "https://spdx.org/rdf/3.0.1/spdx-model.ttl"
+sha256 = "30ebb4af2d70a9809044ef46f44cc3dc5125226d70f818a50ed2e1d5f404c593"
+
+[[schema]]
+name = "spdx-3.0.1-json-schema"
+url = "https://spdx.org/schema/3.0.1/spdx-json-schema.json"
+sha256 = "582c64e809d5b3ef9bd0c4de13a32391b47b0284a3e8d199569fb96f649234b1"

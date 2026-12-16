@@ -41,3 +41,7 @@ python = "3.15.2"
 rust = { version = "1.100.1", profile = "minimal" }
 # Pushes and pulls the layers as OCI artefacts in GHCR.
 "aqua:oras-project/oras" = "1.4.0"
+# Validates the CycloneDX SBOM against the CycloneDX 1.7 schema.
+"github:CycloneDX/cyclonedx-cli" = "0.33.1"
+# Validates the SPDX SBOM against the SPDX 3.0.1 JSON schema and SHACL shapes.
+"pipx:spdx3-validate" = "0.0.7"

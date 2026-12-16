@@ -343,8 +343,8 @@ Further packages installed by the `smoke` job only, to run the program and its t
 | Tool | Version judged | Upstream | Licence | Why | Pinned in | Alternatives; status |
 | --- | --- | --- | --- | --- | --- | --- |
 | weston, sway, python-dbusmock, dbus-daemon | Ubuntu's | <https://gitlab.freedesktop.org/wayland/weston>, <https://github.com/swaywm/sway>, <https://github.com/martinpitt/python-dbusmock>, <https://gitlab.freedesktop.org/dbus/dbus> | MIT; MIT; LGPL-3.0-or-later; AFL-2.1 OR GPL-2.0-or-later | The Linux desktop checks of the smoke test (§5.8) | `[[apt]]` | Approved 2026-12-10 |
-| CycloneDX 1.7 JSON schema, with the SPDX licence and JSF schemas it refers to | 1.7 (specification release 1.7.2) | <https://cyclonedx.org/schema/bom-1.7.schema.json> | Apache-2.0 | Validating the CycloneDX SBOM with CycloneDX CLI (§5.7) | `[[schema]]` | Approved 2026-12-10 |
-| SPDX 3.0.1 JSON schema and JSON-LD context | 3.0.1 | <https://spdx.org/schema/3.0.1/spdx-json-schema.json> | Community-Spec-1.0 | Validating the SPDX SBOM with spdx3-validate (§5.7) | `[[schema]]` | Approved 2026-12-10 |
+| CycloneDX 1.7 JSON schema, with the SPDX licence and JSF schemas it refers to | 1.7 (specification release 1.7.2) | <https://cyclonedx.org/schema/bom-1.7.schema.json> | Apache-2.0 | Validating the CycloneDX SBOM with CycloneDX CLI (§5.7) | CycloneDX CLI 0.33.1, which holds these schemas and reads no schema file, so none is fetched | Approved 2026-12-10 |
+| SPDX 3.0.1 JSON schema, JSON-LD context and model (the SHACL shapes) | 3.0.1 | <https://spdx.org/schema/3.0.1/spdx-json-schema.json>, <https://spdx.org/rdf/3.0.1/spdx-context.jsonld>, <https://spdx.org/rdf/3.0.1/spdx-model.ttl> | Community-Spec-1.0 | Validating the SPDX SBOM with spdx3-validate (§5.7), which downloads all three each time it runs; `src/sbom/offline/sitecustomize.py` serves it the fetched copies | `[[schema]]` | Approved 2026-12-10; the model added with the validator's other two files |
 
 ## The smoke program's crates
 

@@ -3,6 +3,8 @@
 
 # Build output and downloads
 build/
+# The schemas the SBOM validators read, fetched by `just schemas`
+schemas/
 # Bun's packages
 node_modules/
 

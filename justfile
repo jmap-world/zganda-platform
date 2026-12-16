@@ -64,9 +64,14 @@ fmt:
 fmt-check:
     bunx --bun oxfmt --check {{oxfmt_paths}}
 
+# Fetches the schemas the SBOM validators read, as the `[[schema]]` entries of
+# pins/environment.toml name them, into schemas/, which git ignores, and checks each SHA-256.
+schemas:
+    bun src/sbom/validate.ts schemas
+
 # Runs the tests: the scripts', and those of the smoke program's file-API reader, which need no
 # Qt. Cargo builds into build/, which git ignores.
-test:
+test: schemas
     bun test
     cargo test --locked --manifest-path smoke/Cargo.toml --target-dir build/smoke-target -p smoke-fileapi
 
