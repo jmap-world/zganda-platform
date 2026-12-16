@@ -76,7 +76,9 @@ reads and writes both.
 - `repro-status`, which the weekly cold rebuild (`cold.yml`) pushes and the nightly reads:
   `{ "state": "clear" | "hold", "run": <run URL>, "differing": [{ "layer", "key", "paths": [...] }] }`.
   While it is `hold`, no nightly publishes. Before the first cold run there is none, which holds
-  nothing.
+  nothing. A layer reproduces when its rebuilt archive is the published one byte for byte, but
+  for `media@windows-arm64-*`, whose arm64 COFF objects are compared with their `TimeDateStamp`
+  zeroed (`docs/REGISTER.md`, Tolerances).
 - `nightly-status`, which every nightly pushes, also when nothing changed, and the stall check
   (`stall.yml`) reads: `{ "state": "published" | "unchanged" | "held", "run": <run URL>, "at":
   <RFC 3339>, "reason": <text> }`. The stall check fails when it is older than 36 hours or

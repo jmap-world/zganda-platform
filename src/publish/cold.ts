@@ -41,7 +41,7 @@ const compareIn = async (
 ): Promise<string[]> => {
   await pullLayer(layer, where.dir, { registry: where.registry });
   const name = archiveName(layer.layer, layer.key);
-  const paths = await compareArchives(join(where.dir, name), join(artifacts, name));
+  const paths = await compareArchives(join(where.dir, name), join(artifacts, name), layer);
   return paths;
 };
 

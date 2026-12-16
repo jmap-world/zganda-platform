@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { afterAll, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request, writeFiles } from "./archive-support";
+import { Buffer } from "node:buffer";
 import { compareArchives } from "../src/compare";
 import { join } from "node:path/posix";
 import { packLayer } from "../src/archive";
@@ -22,6 +23,8 @@ const FILES: Readonly<Record<string, string>> = {
   "share/données/Ü.txt": "Unicode name\n",
 };
 
+const BASE = { key: "linux-x64-release-x86-64-v2", layer: "base" };
+
 /** The archive `packLayer` makes of the files, each built anew in its own directory. */
 const packed = async (files: Readonly<Record<string, string>>): Promise<string> => {
   const dir = await mkdtemp(join(root, "case-"));
@@ -34,7 +37,7 @@ const packed = async (files: Readonly<Record<string, string>>): Promise<string> 
 
 test("two archives of the same files do not differ", async () => {
   const [published, rebuilt] = await Promise.all([packed(FILES), packed(FILES)]);
-  expect(await compareArchives(published, rebuilt)).toEqual([]);
+  expect(await compareArchives(published, rebuilt, BASE)).toEqual([]);
 });
 
 test("a file whose bytes changed is named", async () => {
@@ -43,12 +46,95 @@ test("a file whose bytes changed is named", async () => {
     ["lib/libdemo.a", "!<arch>\nanother build\n"],
   ]);
   const [published, rebuilt] = await Promise.all([packed(FILES), packed(changed)]);
-  expect(await compareArchives(published, rebuilt)).toEqual(["lib/libdemo.a"]);
+  expect(await compareArchives(published, rebuilt, BASE)).toEqual(["lib/libdemo.a"]);
 });
 
 test("a file in one archive only is named, whichever archive holds it", async () => {
   const more = Object.fromEntries([...Object.entries(FILES), ["lib/extra.o", "object\n"]]);
   const [published, rebuilt] = await Promise.all([packed(FILES), packed(more)]);
-  expect(await compareArchives(published, rebuilt)).toEqual(["lib/extra.o"]);
-  expect(await compareArchives(rebuilt, published)).toEqual(["lib/extra.o"]);
+  expect(await compareArchives(published, rebuilt, BASE)).toEqual(["lib/extra.o"]);
+  expect(await compareArchives(rebuilt, published, BASE)).toEqual(["lib/extra.o"]);
+});
+
+const ARM64_MEDIA = { key: "windows-arm64-release-armv8-a", layer: "media" };
+const X64_MEDIA = { key: "windows-x64-release-x86-64-v2", layer: "media" };
+/** `IMAGE_FILE_MACHINE_ARM64`, 0xAA64. */
+const ARM64_MACHINE = 43_620;
+const COFF_HEADER = 20;
+const COFF_STAMP_AT = 4;
+const AR_NAME = 16;
+const AR_DATE = 12;
+const AR_ID = 6;
+const AR_MODE = 8;
+const AR_SIZE = 10;
+const EVEN = 2;
+const FIRST_STAMP = 1_765_000_000;
+const LATER_STAMP = 1_765_000_123;
+
+/** The time stamps and code of a layer's two arm64 objects: one in a library, one loose. */
+interface Objects {
+  readonly inLibrary: number;
+  readonly loose: number;
+  readonly code: string;
+}
+
+/** An arm64 COFF object as armasm64 writes one: its file header, then some code. */
+const coffObject = (stamp: number, code: string): Buffer => {
+  const header = Buffer.alloc(COFF_HEADER);
+  header.writeUInt16LE(ARM64_MACHINE);
+  header.writeUInt32LE(stamp, COFF_STAMP_AT);
+  return Buffer.concat([header, Buffer.from(code)]);
+};
+
+const field = (text: string, width: number): string => text.padEnd(width, " ");
+
+/** An `ar` archive of one object, as MSVC's librarian writes a `.lib`. */
+const library = (stamp: number, code: string): Buffer => {
+  const member = coffObject(stamp, code);
+  const header = [
+    field("sad.o/", AR_NAME),
+    field("0", AR_DATE),
+    field("0", AR_ID),
+    field("0", AR_ID),
+    field("644", AR_MODE),
+    field(String(member.length), AR_SIZE),
+    "`\n",
+  ].join("");
+  const padding = Buffer.alloc(member.length % EVEN);
+  return Buffer.concat([Buffer.from("!<arch>\n"), Buffer.from(header), member, padding]);
+};
+
+/** The archive of a layer holding one library and one loose object. */
+const packedObjects = async (objects: Readonly<Objects>): Promise<string> => {
+  const dir = await mkdtemp(join(root, "case-"));
+  const prefix = join(dir, "prefix");
+  await mkdir(join(prefix, "lib"), { recursive: true });
+  await writeFile(join(prefix, "lib/avcodec.lib"), library(objects.inLibrary, objects.code));
+  await writeFile(join(prefix, "lib/sad.obj"), coffObject(objects.loose, objects.code));
+  const out = join(dir, "media.tar.gz");
+  await packLayer(request(prefix, ["lib/avcodec.lib", "lib/sad.obj"], out));
+  return out;
+};
+
+const FIRST: Objects = { code: "code", inLibrary: FIRST_STAMP, loose: FIRST_STAMP };
+
+test("in the Windows on Arm media layer, objects that differ only in their time stamp match", async () => {
+  const later: Objects = { code: "code", inLibrary: LATER_STAMP, loose: LATER_STAMP };
+  const [published, rebuilt] = await Promise.all([packedObjects(FIRST), packedObjects(later)]);
+  expect(await compareArchives(published, rebuilt, ARM64_MEDIA)).toEqual([]);
+});
+
+test("in the Windows on Arm media layer, any other byte that differs is named", async () => {
+  const changed: Objects = { code: "edoc", inLibrary: LATER_STAMP, loose: LATER_STAMP };
+  const [published, rebuilt] = await Promise.all([packedObjects(FIRST), packedObjects(changed)]);
+  expect(await compareArchives(published, rebuilt, ARM64_MEDIA)).toEqual([
+    "lib/avcodec.lib",
+    "lib/sad.obj",
+  ]);
+});
+
+test("in any other layer, a time stamp that differs is named", async () => {
+  const later: Objects = { code: "code", inLibrary: LATER_STAMP, loose: FIRST_STAMP };
+  const [published, rebuilt] = await Promise.all([packedObjects(FIRST), packedObjects(later)]);
+  expect(await compareArchives(published, rebuilt, X64_MEDIA)).toEqual(["lib/avcodec.lib"]);
 });
