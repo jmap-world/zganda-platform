@@ -162,8 +162,8 @@ const readIndex = async (path: string): Promise<VariantIndex> => {
 
 /**
  * Pushes a variant's index under its dated tag, which never moves, attaches its SBOMs from
- * `sboms`, and returns the step output `digest`. The variant's own tag moves only once every
- * index is pushed and attested.
+ * `sboms`, and returns the index's digest. The variant's own tag moves only once every index is
+ * pushed and attested.
  */
 export const pushVariantIndex = async (
   path: string,
@@ -179,7 +179,7 @@ export const pushVariantIndex = async (
       await attach({ mediaType, path: join(sboms, name), subject: digest });
     }),
   );
-  return `digest=${digest}`;
+  return digest;
 };
 
 /** Moves each variant's tag to the index the decision wrote for it, the digest of its bytes. */

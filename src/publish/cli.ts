@@ -105,7 +105,13 @@ const layerOf = (
   layer: layerNameOf(options.get("layer") ?? ""),
 });
 
-/** Pushes the layer a build job uploaded and returns its digest as a step output. */
+/**
+ * The step outputs that name what was pushed, for its attestations: its digest, and the name
+ * that `REPO` holds, so that a workflow does not write the repository's name again.
+ */
+const pushedOutputs = (digest: string): string => `digest=${digest}\nname=${REPO}`;
+
+/** Pushes the layer a build job uploaded and returns its digest and name as step outputs. */
 const pushBuiltLayer = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["dir", "layer", "key", "identity"]);
   const { identity, key, layer } = layerOf(options);
@@ -116,7 +122,7 @@ const pushBuiltLayer = async (args: readonly string[]): Promise<string> => {
     record: join(dir, recordName(layer, key)),
     tag: layerTag(layer, key, identity),
   });
-  return `digest=${digest}`;
+  return pushedOutputs(digest);
 };
 
 /** Takes the records of every layer listed from GHCR, for the SBOM, which needs nothing else. */
@@ -232,12 +238,12 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   "nightly-status": nightlyStatus,
   "push-index": async (args) => {
     const options = optionsOf(args, ["index", "sbom"]);
-    const pushed = await pushVariantIndex(
+    const digest = await pushVariantIndex(
       options.get("index") ?? "",
       options.get("sbom") ?? "",
       actionsVariable("GITHUB_RUN_ID"),
     );
-    return pushed;
+    return pushedOutputs(digest);
   },
   "push-layer": pushBuiltLayer,
   records: pullRecords,
