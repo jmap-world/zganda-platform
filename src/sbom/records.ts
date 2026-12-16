@@ -64,6 +64,10 @@ export const recordFrom = (value: unknown, where: string): LayerRecord => {
   if (typeof epoch !== "number") {
     throw new RefusalError(`${where} has no \`epoch\``);
   }
+  const planned = fieldOf(value, "planned");
+  if (typeof planned !== "boolean") {
+    throw new RefusalError(`${where} has no \`planned\``);
+  }
   return {
     archiveSha256: requiredText(value, "archiveSha256", where),
     components: itemsOf(fieldOf(value, "components")).map((entry) =>
@@ -75,6 +79,7 @@ export const recordFrom = (value: unknown, where: string): LayerRecord => {
     identity: requiredText(value, "identity", where),
     key: requiredText(value, "key", where),
     layer: layerNameOf(requiredText(value, "layer", where)),
+    planned,
     tools: textRecordOf(fieldOf(value, "tools"), `${where}: tools`),
   };
 };

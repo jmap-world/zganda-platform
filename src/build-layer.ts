@@ -5,12 +5,16 @@ import {
   type Component,
   type Environment,
   type LayerName,
-  type Patch,
-  optionsFor,
   readEnvironment,
   readPins,
-  sourceOf,
 } from "./pins";
+import {
+  type ComponentRecord,
+  type LayerBuild,
+  compilersOf,
+  componentRecords,
+  layerComponents,
+} from "./build-steps";
 import {
   type Computed,
   archiveName,
@@ -23,17 +27,16 @@ import {
 import { type Flags, type Toolchain, flagsFor } from "./flags";
 import { type FlagsView, compiledFor, recipeOf } from "./recipes";
 import { HOOKS, type LayerHook } from "./layers/index";
-import { type LayerBuild, assetKeyOf, compilersOf, layerComponents } from "./build-steps";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
 import { RefusalError, jsonText } from "./lib";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
+import { checkHost, sdkOf } from "./host-checks";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
-import { sdkOf } from "./host-checks";
 import { toolchainOf } from "./toolchain";
 import { write } from "bun";
 
@@ -44,19 +47,18 @@ export interface LayerRecord {
   readonly identity: string;
   readonly archiveSha256: string;
   readonly epoch: number;
-  readonly components: readonly {
-    readonly name: string;
-    readonly version: string;
-    readonly sha256: string;
-    readonly options: readonly string[];
-    readonly patches: readonly Patch[];
-  }[];
+  readonly components: readonly ComponentRecord[];
   /** The variant's flags; empty for a layer of every platform, which compiles nothing. */
   readonly flags: FlagsView;
   /** The identity's environment, the installed apt packages and the MSVC versions included. */
   readonly environment: Readonly<Record<string, string>>;
   /** The compilers, `cc` and `cxx`, each as the version it reports. */
   readonly tools: Readonly<Record<string, string>>;
+  /**
+   * Whether the layer was built against the identity a plan computed, on a host that passed its
+   * checks. Only such a layer is published: one built by hand may differ from its identity.
+   */
+  readonly planned: boolean;
 }
 
 /**
@@ -139,16 +141,33 @@ const plannedOf = async (
 };
 
 /**
- * The identity of the layer and its environment. Given the plan, it must be the plan's identity;
- * one that differs is refused, naming the apt packages or Windows SDK that differ from what the
- * plan's probe saw.
+ * Given the plan, refuses an identity other than the plan's, naming the apt packages or Windows
+ * SDK that differ from what the plan's probe saw; then, since a planned build may be published,
+ * refuses a machine other than the one its identity describes: another Xcode, or a build tool
+ * missing or hidden on PATH.
  */
+const checkPlanned = async (
+  request: BuildRequest,
+  sources: Readonly<Sources & { below: Readonly<Record<string, string>> }>,
+  computed: Computed,
+): Promise<void> => {
+  const { plan } = request;
+  if (!plan) {
+    return;
+  }
+  if (plan.identity !== computed.identity) {
+    checkIdentity(await plannedOf(request, sources, plan), computed);
+  }
+  await checkHost(request.layer.name, sources.env, request.variant);
+};
+
+/** The identity of the layer and its environment, checked against the plan's when given. */
 const identityFor = async (
   request: BuildRequest,
   sources: Sources,
   built?: Variant,
 ): Promise<Computed> => {
-  const { layer, plan, variant, repoRoot } = request;
+  const { layer, variant, repoRoot } = request;
   const { env, pins } = sources;
   const [below, probed] = await Promise.all([
     identitiesBelow(layer, request.deps, variant),
@@ -156,10 +175,7 @@ const identityFor = async (
   ]);
   const inputs = await gatherInputs(layer, { below, env, pins, probed, repoRoot }, variant);
   const computed = { environment: inputs.environment, identity: identityOf(inputs) };
-  if (plan && plan.identity !== computed.identity) {
-    const planned = await plannedOf(request, { below, env, pins }, plan);
-    checkIdentity(planned, computed);
-  }
+  await checkPlanned(request, { below, env, pins }, computed);
   return computed;
 };
 
@@ -196,25 +212,6 @@ const layerBuildOf = async (
   const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
   return Object.assign(shared, { built }, compiledFor(shared.layer, built, { flags, toolchain }));
 };
-
-/** What the record says of each component. */
-const componentRecords = (
-  components: readonly Component[],
-  built?: Variant,
-): LayerRecord["components"] =>
-  components.map((entry) => {
-    const record = {
-      name: entry.name,
-      options: [...entry.options],
-      patches: entry.patches,
-      sha256: sourceOf(entry, assetKeyOf(built)).sha256,
-      version: entry.version,
-    };
-    if (built) {
-      record.options = optionsFor(entry, built);
-    }
-    return record;
-  });
 
 /** Packs the files the build added to the prefix and returns the archive's SHA-256. */
 const packAdded = async (
@@ -291,6 +288,7 @@ export const buildLayer = async (request: BuildRequest): Promise<LayerRecord> =>
     identity,
     key,
     layer: layer.name,
+    planned: Boolean(request.plan),
     tools: await compilersOf(build),
   };
   await write(join(request.out, recordName(layer.name, key)), jsonText(record));

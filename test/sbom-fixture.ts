@@ -108,6 +108,7 @@ const recordDefaults = (fields: RecordFields): LayerRecord => ({
   identity: sumOf("b"),
   key: fields.key,
   layer: fields.layer,
+  planned: true,
   tools: COMPILERS,
 });
 

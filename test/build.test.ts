@@ -40,6 +40,7 @@ test(
     const record = await buildLayer(request);
     const inputs = await plannedIdentity(request.pinsDir);
     expect(record.identity).toBe(identityOf(inputs));
+    expect(record.planned).toBe(false);
     expect(record.environment).toEqual(inputs.environment);
     const written = await readFile(join(request.out, `base-${variant.id}.record.json`), "utf8");
     expect(JSON.parse(written)).toEqual(record);

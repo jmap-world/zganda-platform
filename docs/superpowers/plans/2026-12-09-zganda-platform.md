@@ -2520,10 +2520,15 @@ export function layerTag(layer: LayerName, key: string, identity: string): strin
   // "layer-<layer>-<key>-<identity[0..32]>"; the full identity is in IDENTITY_ANNOTATION
 export function variantIndex(variant: string, layers: { digest: string; size: number; layer: LayerName }[],
   annotations: Record<string, string>): object;  // OCI image index JSON
-export function pushLayer(archive: string, record: string, tag: string, identity: string): Promise<string>;
-  // digest, via oras; the artefact carries IDENTITY_ANNOTATION = identity
-export function publishedIdentities(deps?: { verify?: (ref: string) => Promise<void> }):
+export function pushLayer(upload: { archive: string; record: string; tag: string; identity: string },
+  registry?: Registry): Promise<string>;
+  // digest, via oras; the artefact carries IDENTITY_ANNOTATION = identity. One object, not four
+  // parameters: Oxlint's max-params allows three
+export function publishedIdentities(deps?: { verify?: (ref: string) => Promise<void>; registry?: Registry;
+  wanted?: Map<string, string> }):  // wanted: "<layer>@<key>" → identity; only those tags are verified
   Promise<Set<string>>;  // "<layer>@<key>#<identity>" of verified layers, the identity read from IDENTITY_ANNOTATION
+// Also: datedTag(variant, created /* RFC 3339 */, runId), pushIndex(index, tag), moveTag(digest, tag),
+// attach({ subject, path, mediaType }), and the Registry type (GHCR, or an OCI layout in tests)
 export function verifyAttestation(ref: string): Promise<void>; // gh attestation verify --signer-workflow
 ```
 

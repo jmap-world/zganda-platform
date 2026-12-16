@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type AssetKey, type Component, type LayerName, componentsOf } from "./pins";
+import {
+  type AssetKey,
+  type Component,
+  type LayerName,
+  type Patch,
+  componentsOf,
+  optionsFor,
+  sourceOf,
+} from "./pins";
 import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
 import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
@@ -50,6 +58,34 @@ export const assetKeyOf = (built?: Variant): AssetKey => {
   }
   return built.platform;
 };
+
+/** What a layer's record says of one component it built. */
+export interface ComponentRecord {
+  readonly name: string;
+  readonly version: string;
+  readonly sha256: string;
+  readonly options: readonly string[];
+  readonly patches: readonly Patch[];
+}
+
+/** What the record says of each component: its options are the variant's, where it has one. */
+export const componentRecords = (
+  components: readonly Component[],
+  built?: Variant,
+): ComponentRecord[] =>
+  components.map((entry) => {
+    const record = {
+      name: entry.name,
+      options: [...entry.options],
+      patches: entry.patches,
+      sha256: sourceOf(entry, assetKeyOf(built)).sha256,
+      version: entry.version,
+    };
+    if (built) {
+      record.options = optionsFor(entry, built);
+    }
+    return record;
+  });
 
 /** What a compiler prints about itself: `--version` for clang, the banner for MSVC's `cl`. */
 const printedBy = async (compiler: string, windows: boolean): Promise<string> => {

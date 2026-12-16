@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+import { CryptoHasher, write } from "bun";
+import { type LayerUpload, MEDIA, type Registry, layerTag } from "../src/oci";
+import { archiveName, recordName } from "../src/build-inputs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { run, sha256File } from "../src/lib";
+import type { LayerName } from "../src/layer-names";
+import { join } from "node:path/posix";
+import { tmpdir } from "node:os";
+
+export const LINUX = "linux-x64-release-x86-64-v3";
+export const MACOS = "macos-arm64-release-apple-m1";
+
+/** The annotations every variant's index needs, as a nightly run gives them. */
+export const ANNOTATIONS = {
+  "org.opencontainers.image.created": "2026-12-16T05:17:00Z",
+  "org.opencontainers.image.revision": "a82bdc9a82bdc9a82bdc9a82bdc9a82bdc9a82bd",
+  "org.opencontainers.image.source": "https://github.com/jmap-world/zganda-platform",
+};
+
+const root = await mkdtemp(join(tmpdir(), "oci-test-"));
+const STEP = 1;
+let made = 0;
+
+/** Removes every directory the tests made. */
+export const removeRoot = async (): Promise<void> => {
+  await rm(root, { force: true, recursive: true });
+};
+
+/** A fresh directory under the tests' root. */
+export const freshDir = async (name: string): Promise<string> => {
+  made += STEP;
+  const dir = join(root, `${name}-${String(made)}`);
+  await mkdir(dir, { recursive: true });
+  return dir;
+};
+
+/** An empty OCI image layout, which oras reads and writes as it does a registry. */
+export const layout = async (): Promise<Registry> => {
+  const dir = await freshDir("layout");
+  return { flags: ["--oci-layout"], name: join(dir, "registry") };
+};
+
+/** A layer's archive and record as a planned build writes them, with fields changed as given. */
+export const built = async (
+  layer: LayerName,
+  key: string,
+  fields: Readonly<Record<string, unknown>> = {},
+): Promise<LayerUpload> => {
+  const dir = await freshDir("out");
+  const archive = join(dir, archiveName(layer, key));
+  await write(archive, `the files of ${layer}@${key} in ${dir}\n`);
+  const identity = new CryptoHasher("sha256").update(dir).digest("hex");
+  const planned = {
+    archiveSha256: await sha256File(archive),
+    components: [],
+    environment: {},
+    epoch: 0,
+    flags: { cflags: [], cxxflags: [], env: {}, ldflags: [], rustflags: [] },
+    identity,
+    key,
+    layer,
+    planned: true,
+    tools: {},
+  };
+  const record = Object.fromEntries([...Object.entries(planned), ...Object.entries(fields)]);
+  const path = join(dir, recordName(layer, key));
+  await write(path, JSON.stringify(record));
+  return { archive, identity, record: path, tag: layerTag(layer, key, identity) };
+};
+
+/** The manifest at a tag (`:<tag>`) or digest (`@<digest>`) of a layout, as oras prints it. */
+export const manifestText = async (registry: Registry, at: string): Promise<string> => {
+  const text = await run(["oras", "manifest", "fetch", ...registry.flags, `${registry.name}${at}`]);
+  return text;
+};
+
+/** The manifest at a tag or digest of a layout. */
+export const manifestAt = async (registry: Registry, at: string): Promise<unknown> => {
+  const parsed: unknown = JSON.parse(await manifestText(registry, at));
+  return parsed;
+};
+
+/** What oras discovers of the referrers of a digest. */
+export const referrersOf = async (registry: Registry, digest: string): Promise<unknown> => {
+  const cmd = ["oras", "discover", ...registry.flags, "--format", "json"];
+  const parsed: unknown = JSON.parse(await run([...cmd, `${registry.name}@${digest}`]));
+  return parsed;
+};
+
+/** Pushes a manifest of a layer's type under a tag, its identity annotation as given. */
+export const pushForged = async (
+  registry: Registry,
+  tag: string,
+  identity: string,
+): Promise<void> => {
+  const dir = await freshDir("forged");
+  await write(join(dir, "forged.tar.gz"), "forged\n");
+  await run(
+    [
+      "oras",
+      "push",
+      ...registry.flags,
+      "--artifact-type",
+      MEDIA.layerArtifact,
+      "--annotation",
+      `dev.zganda.platform.identity=${identity}`,
+      `${registry.name}:${tag}`,
+      `forged.tar.gz:${MEDIA.layerBlob}`,
+    ],
+    { cwd: dir },
+  );
+};
