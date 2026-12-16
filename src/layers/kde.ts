@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { LayerHook, PackContext } from "./index";
+import { type Os, PLATFORMS, hostPlatform } from "../platform";
 import { type PruneRules, trackInstalls } from "./prune";
 import { RefusalError, run } from "../lib";
+import { URL, fileURLToPath } from "node:url";
 import { applyPatches, fetchSource } from "../fetch";
+import { file, write } from "bun";
 import { BUILD_PATHS } from "../build-paths";
 import type { BuildContext } from "../recipes";
-import type { LayerHook } from "./index";
-import { PLATFORMS } from "../platform";
 import { dirname } from "node:path/posix";
-import { file } from "bun";
 import { filesIn } from "./qt";
 import { msys2Root } from "../tool-installs";
 import process from "node:process";
@@ -20,9 +21,12 @@ import { walkTree } from "../tree";
  * The `kde` layer's work around its recipe.
  *
  * - The layer ships libraries, QML modules, Qt plugins and their data. The programs a project
- *   installs in `bin/` or `libexec/` are left out unless its CMake package names them: those are
- *   the tools a consumer's build runs, such as `kconfig_compiler`, and the programs a library
+ *   installs in `bin/` or `lib/libexec/` are left out unless its CMake package names them: those
+ *   are the tools a consumer's build runs, such as `kconfig_compiler`, and the programs a library
  *   starts, such as SnoreToast. A package that names a file it did not ship fails to load.
+ * - KImageFormats, Sonnet's back ends and fcitx5-qt install static plugins that no CMake package
+ *   names. The layer adds one, `cmake/ZgandaPlatformPluginsConfig.cmake`, with an imported target
+ *   for each, and checks that every archive it names was built.
  * - On Windows, breeze-icons' archive is unpacked again with MSYS2's GNU tar, which makes its
  *   symbolic links as native links of the right kind. Windows' bsdtar decides between a file
  *   link and a directory link from the target's name alone, so the links to directories, such as
@@ -55,7 +59,7 @@ const KDE_RULES: PruneRules = {
 };
 
 const NONE = 0;
-const PROGRAM_DIRS: readonly string[] = ["bin/", "libexec/"];
+const PROGRAM_DIRS: readonly string[] = ["bin/", "lib/libexec/"];
 const CMAKE_PACKAGE_FILE = /^lib\/cmake\/.+\.cmake$/u;
 const IMPORT_PREFIX = `\${_IMPORT_PREFIX}/`;
 
@@ -73,28 +77,75 @@ export const unexportedPrograms = (
       !packages.some((text) => text.includes(`${IMPORT_PREFIX}${path}"`)),
   );
 
-/**
- * The formats whose plugin KImageFormats must install, as its pin asks. HEIF and JPEG XL are
- * found through pkg-config, which no option can make required, so a missing library would
- * otherwise leave a plugin out without failing the build.
- */
-const IMAGE_FORMATS: readonly string[] = ["avif", "exr", "heif", "jp2", "jxl", "raw"];
+/** The package of imported targets for the static plugins that no KDE project's package names. */
+const PLUGIN_PACKAGE = fileURLToPath(
+  new URL("../../cmake/ZgandaPlatformPluginsConfig.cmake", import.meta.url),
+);
+const PLUGIN_PACKAGE_DEST = "lib/cmake/ZgandaPlatformPlugins/ZgandaPlatformPluginsConfig.cmake";
 
-/** The formats of `IMAGE_FORMATS` with no static plugin among `added`. */
-export const missingImageFormats = (added: readonly string[]): string[] =>
-  IMAGE_FORMATS.filter(
-    (format) =>
-      !added.some((path) =>
-        new RegExp(`^plugins/imageformats/(?:lib)?kimg_${format}d?\\.(?:a|lib)$`, "u").test(path),
-      ),
-  );
+/** A plugin's line in the package: the systems it is built for, its name and its directory. */
+const PLUGIN_LINE = /^_zganda_plugin\((?<systems>\w+) (?<name>\S+) (?<dir>\S+)/gmu;
 
-/** Refuses a KImageFormats build that left out the plugin of a format it must read. */
-const checkImageFormats = (added: readonly string[]): void => {
-  const missing = missingImageFormats(added);
-  if (missing.length > NONE) {
-    throw new RefusalError(`KImageFormats installed no plugin for: ${missing.join(", ")}`);
+/** The words of a plugin's line that select each operating system, as CMake's variables do. */
+const PLUGIN_SYSTEMS: Readonly<Record<Os, readonly string[]>> = {
+  linux: ["ALL", "UNIX", "LINUX"],
+  macos: ["ALL", "UNIX", "APPLE"],
+  windows: ["ALL", "WIN32"],
+};
+
+/** A static library's file in a directory, by its name, with MSVC's naming on Windows. */
+const archiveOf = (os: Os, dir: string, name: string): string => {
+  if (os === "windows") {
+    return `${dir}/${name}.lib`;
   }
+  return `${dir}/lib${name}.a`;
+};
+
+/**
+ * The archives, by path under the prefix, that the package's text names for an operating system:
+ * `libkimg_qoi.a`, and `kimg_qoi.lib` with MSVC's naming on Windows.
+ */
+export const pluginArchives = (text: string, os: Os): string[] => {
+  const archives: string[] = [];
+  for (const { groups } of text.matchAll(PLUGIN_LINE)) {
+    const { dir = "", name = "", systems = "" } = groups ?? {};
+    if (PLUGIN_SYSTEMS[os].includes(systems)) {
+      archives.push(archiveOf(os, dir, name));
+    }
+  }
+  return archives;
+};
+
+/** The operating system a layer is packed for: its variant's, or this machine's. */
+const osOf = ({ variant }: PackContext): Os => {
+  if (variant) {
+    return PLATFORMS[variant.platform].os;
+  }
+  return PLATFORMS[hostPlatform()].os;
+};
+
+/**
+ * Installs the plugin package and refuses a build in which an archive it names for the build's
+ * system is missing: a plugin renamed or left out, as KImageFormats leaves out the plugin of a
+ * format whose library pkg-config does not find.
+ */
+const installPluginPackage = async (ctx: PackContext): Promise<void> => {
+  const text = await file(PLUGIN_PACKAGE).text();
+  const archives = pluginArchives(text, osOf(ctx));
+  if (archives.length === NONE) {
+    throw new RefusalError(`${PLUGIN_PACKAGE} names no plugin in a line the layer reads`);
+  }
+  const exists = await Promise.all(
+    archives.map(async (path) => {
+      const found = await file(`${ctx.prefix}/${path}`).exists();
+      return found;
+    }),
+  );
+  const missing = archives.filter((_path, index) => exists[index] !== true);
+  if (missing.length > NONE) {
+    throw new RefusalError(`the layer installed no plugin archive ${missing.join(", ")}`);
+  }
+  await write(`${ctx.prefix}/${PLUGIN_PACKAGE_DEST}`, text);
 };
 
 /** Deletes the programs a component installed that its package does not export. */
@@ -207,9 +258,6 @@ export const kdeHook = (): LayerHook => {
     afterComponent: async (ctx): Promise<void> => {
       const now = await filesIn(ctx.prefix);
       const added = [...now].filter((path) => !before.has(path));
-      if (ctx.component.name === "kimageformats") {
-        checkImageFormats(added);
-      }
       await dropUnexportedPrograms(ctx, added);
       await tracker.afterComponent(ctx);
     },
@@ -221,6 +269,7 @@ export const kdeHook = (): LayerHook => {
       before = await filesIn(ctx.prefix);
     },
     beforePack: async (ctx): Promise<void> => {
+      await installPluginPackage(ctx);
       await tracker.beforePack(ctx.prefix);
     },
   };

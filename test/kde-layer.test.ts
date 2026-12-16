@@ -2,34 +2,34 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { describe, expect, test } from "bun:test";
-import { linksListed, missingImageFormats, unexportedPrograms } from "../src/layers/kde";
+import { linksListed, pluginArchives, unexportedPrograms } from "../src/layers/kde";
 
 const TWO = 2;
 
 const KCONFIG_TARGETS = [
   "set_target_properties(KF6::kconfig_compiler PROPERTIES",
-  `  IMPORTED_LOCATION_RELEASE "\${_IMPORT_PREFIX}/libexec/kf6/kconfig_compiler_kf6"`,
+  `  IMPORTED_LOCATION_RELEASE "\${_IMPORT_PREFIX}/lib/libexec/kf6/kconfig_compiler_kf6"`,
   ")",
 ].join("\n");
 
 describe("the programs the layer ships", () => {
   test("a program its project's package exports stays, and the others go", () => {
     const added = [
-      "libexec/kf6/kconfig_compiler_kf6",
-      "libexec/kf6/kconf_update",
+      "lib/libexec/kf6/kconfig_compiler_kf6",
+      "lib/libexec/kf6/kconf_update",
       "bin/kreadconfig6",
       "lib/libKF6ConfigCore.a",
       "lib/cmake/KF6Config/KF6ConfigCompilerTargets-release.cmake",
     ];
     expect(unexportedPrograms(added, [KCONFIG_TARGETS])).toEqual([
-      "libexec/kf6/kconf_update",
+      "lib/libexec/kf6/kconf_update",
       "bin/kreadconfig6",
     ]);
   });
 
   test("a program whose name begins another's is not taken for it", () => {
-    expect(unexportedPrograms(["libexec/kf6/kconfig_compiler"], [KCONFIG_TARGETS])).toEqual([
-      "libexec/kf6/kconfig_compiler",
+    expect(unexportedPrograms(["lib/libexec/kf6/kconfig_compiler"], [KCONFIG_TARGETS])).toEqual([
+      "lib/libexec/kf6/kconfig_compiler",
     ]);
   });
 
@@ -52,23 +52,25 @@ describe("breeze-icons on Windows", () => {
   });
 });
 
-describe("KImageFormats", () => {
-  test("a build that left out the HEIF plugin is named for it", () => {
-    const added = [
-      "plugins/imageformats/libkimg_avif.a",
-      "plugins/imageformats/libkimg_exr.a",
-      "plugins/imageformats/libkimg_jp2.a",
-      "plugins/imageformats/libkimg_jxl.a",
-      "plugins/imageformats/libkimg_raw.a",
-      "plugins/imageformats/libkimg_qoi.a",
-    ];
-    expect(missingImageFormats(added)).toEqual(["heif"]);
-  });
+describe("the plugin package", () => {
+  const PACKAGE = [
+    "_zganda_plugin(ALL kimg_qoi plugins/imageformats QOIPlugin Qt6::Gui)",
+    "_zganda_plugin(UNIX kimg_eps plugins/imageformats EPSPlugin Qt6::Gui Qt6::PrintSupport)",
+    "_zganda_plugin(LINUX sonnet_hunspell plugins/kf6/sonnet HunspellClient",
+    "  KF6::SonnetCore hunspell::hunspell)",
+    "_zganda_plugin(WIN32 sonnet_ispellchecker plugins/kf6/sonnet ISpellCheckerClient",
+    "  KF6::SonnetCore)",
+  ].join("\n");
 
-  test("Windows plugin libraries count", () => {
-    const formats = ["avif", "exr", "heif", "jp2", "jxl", "raw"];
-    expect(
-      missingImageFormats(formats.map((format) => `plugins/imageformats/kimg_${format}.lib`)),
-    ).toEqual([]);
+  test("each system is given the archives of the plugins built for it", () => {
+    expect(pluginArchives(PACKAGE, "linux")).toEqual([
+      "plugins/imageformats/libkimg_qoi.a",
+      "plugins/imageformats/libkimg_eps.a",
+      "plugins/kf6/sonnet/libsonnet_hunspell.a",
+    ]);
+    expect(pluginArchives(PACKAGE, "windows")).toEqual([
+      "plugins/imageformats/kimg_qoi.lib",
+      "plugins/kf6/sonnet/sonnet_ispellchecker.lib",
+    ]);
   });
 });

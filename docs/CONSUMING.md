@@ -119,3 +119,12 @@ interpreter.
   setting gives `-fPIC`.
 
 Never done: `-ffast-math`, `-march=native`, `--icf=all`, `/Qspectre`, and removing hardening.
+
+## Static plugins without a package
+
+KImageFormats' image format plugins, Sonnet's spelling back ends and fcitx5-qt's input method
+plugin are installed as archives that no KDE package exports. The KDE layer adds a package for
+them: `find_package(ZgandaPlatformPlugins)` defines `ZgandaPlatform::<name>` for each plugin built
+for the system, such as `ZgandaPlatform::kimg_avif` or `ZgandaPlatform::sonnet_hunspell`, linking
+what the plugin needs. Its `QT_PLUGIN_CLASS_NAME` property holds the class that
+`Q_IMPORT_PLUGIN(<class>)` takes in the program, such as `QAVIFPlugin`.

@@ -545,7 +545,7 @@ options = ["-DWITHOUT_X11=ON"]
 # OpenEXR and camera raw, and the formats that need no library. JPEG XR stays off, as upstream
 # leaves it, for its known crashes. The libraries found through CMake packages are required here;
 # HEIF and JPEG XL are found through pkg-config, which no option can require, so the layer refuses
-# a build that installed no plugin for one of the six formats (src/layers/kde.ts).
+# a build missing a plugin that cmake/ZgandaPlatformPluginsConfig.cmake names.
 [[component]]
 name = "kimageformats"
 layer = "kde"
