@@ -6,14 +6,15 @@
 # comment, `version` and `sha256` stay together, in that order.
 #
 # Each `options` entry is a glob, relative to the unpacked source, of files to install; one that
-# starts with `!` takes files out. Installed files are flat in the layer's directory, and every
-# glob must match a file, so that a change of upstream's layout stops the build. The families and
-# dictionaries are a fallback and a spell checker, not a font collection: one regular weight of
-# each Noto family is enough to draw every script, and a hyphenation or thesaurus file is not a
-# spelling dictionary.
+# starts with `!` takes files out, and one that starts with `tree:` selects licence files, which
+# keep their path and go to share/zganda-platform/licenses/<name>. Installed files are flat in the
+# layer's directory, and every glob must match a file, so that a change of upstream's layout stops
+# the build. A hyphenation or thesaurus file is not a spelling dictionary.
 
 # Every family of Noto Sans, Serif and the other scripts, but the CJK ones and emoji, which have
-# repositories of their own. The tests of the font project's own build are left out.
+# repositories of their own. A family with a variable font is installed as that font, which holds
+# every weight; the other families, which upstream makes in one weight, are named in the list and
+# installed from their static files. The tests of the font project's own build are left out.
 [[component]]
 name = "noto-fonts"
 layer = "fonts"
@@ -25,7 +26,35 @@ producer = "The Noto Project Authors"
 license = "OFL-1.1"
 purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-{version}"
 build = "data"
-options = ["fonts/*/unhinted/ttf/*-Regular.ttf", "!fonts/*Test/**"]
+options = [
+  "fonts/*/unhinted/slim-variable-ttf/*.ttf",
+  "fonts/{NotoFangsongKSSRotated,NotoFangsongKSSVertical,NotoMusic,NotoSansAnatolianHieroglyphs,NotoSansAvestan}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansBatak,NotoSansBhaiksuki,NotoSansBrahmi,NotoSansBuginese,NotoSansBuhid}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansCarian,NotoSansCaucasianAlbanian,NotoSansChakma,NotoSansChorasmian,NotoSansCoptic}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansCuneiform,NotoSansCypriot,NotoSansCyproMinoan,NotoSansDeseret,NotoSansDuployan}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansEgyptianHieroglyphs,NotoSansElbasan,NotoSansElymaic,NotoSansGlagolitic,NotoSansGothic}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansGrantha,NotoSansHanunoo,NotoSansHatran,NotoSansImperialAramaic,NotoSansIndicSiyaqNumbers}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansInscriptionalPahlavi,NotoSansInscriptionalParthian,NotoSansKaithi,NotoSansKharoshthi,NotoSansKhojki}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansKhudawadi,NotoSansLepcha,NotoSansLimbu,NotoSansLinearA,NotoSansLinearB}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansLycian,NotoSansLydian,NotoSansMahajani,NotoSansMandaic,NotoSansManichaean}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansMarchen,NotoSansMasaramGondi,NotoSansMath,NotoSansMayanNumerals,NotoSansMendeKikakui}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansMeroitic,NotoSansMiao,NotoSansModi,NotoSansMongolian,NotoSansMro}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansMultani,NotoSansNKo,NotoSansNabataean,NotoSansNandinagari,NotoSansNewa}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansNushu,NotoSansOgham,NotoSansOldHungarian,NotoSansOldItalic,NotoSansOldNorthArabian}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansOldPermic,NotoSansOldPersian,NotoSansOldSogdian,NotoSansOldSouthArabian,NotoSansOldTurkic}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansOsage,NotoSansOsmanya,NotoSansPahawhHmong,NotoSansPalmyrene,NotoSansPauCinHau}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansPhagsPa,NotoSansPhoenician,NotoSansPsalterPahlavi,NotoSansRejang,NotoSansRunic}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansSamaritan,NotoSansSaurashtra,NotoSansSharada,NotoSansShavian,NotoSansSiddham}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansSignWriting,NotoSansSogdian,NotoSansSoyombo,NotoSansSunuwar,NotoSansSylotiNagri}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansSymbols2,NotoSansTagalog,NotoSansTagbanwa,NotoSansTaiLe,NotoSansTaiViet}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansTakri,NotoSansTamilSupplement,NotoSansTifinagh,NotoSansTirhuta,NotoSansUgaritic}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSansVai,NotoSansWancho,NotoSansWarangCiti,NotoSansYi,NotoSansZanabazarSquare}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSerifAhom,NotoSerifBalinese,NotoSerifDivesAkuru,NotoSerifDogra,NotoSerifGrantha}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSerifKhitanSmallScript,NotoSerifMakasar,NotoSerifOldUyghur,NotoSerifOttomanSiyaq,NotoSerifTangut}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "fonts/{NotoSerifTodhri,NotoZnamennyMusicalNotation}/unhinted/ttf/*-{Regular,Bold}.ttf",
+  "tree:fonts/LICENSE",
+  "!fonts/*Test/**",
+]
 
 # Chinese, Japanese and Korean, in one collection for each style. The release's tag archive holds
 # Git LFS pointers, not fonts, so the release file is used.
@@ -40,7 +69,7 @@ producer = "The Noto Project Authors"
 license = "OFL-1.1"
 purl = "pkg:github/notofonts/noto-cjk@Sans{version}"
 build = "data"
-options = ["NotoSansCJK-Regular.ttc"]
+options = ["NotoSansCJK-{Regular,Bold}.ttc", "tree:LICENSE"]
 
 [[component]]
 name = "noto-serif-cjk"
@@ -53,7 +82,7 @@ producer = "The Noto Project Authors"
 license = "OFL-1.1"
 purl = "pkg:github/notofonts/noto-cjk@Serif{version}"
 build = "data"
-options = ["OTC/NotoSerifCJK-Regular.ttc"]
+options = ["OTC/NotoSerifCJK-{Regular,Bold}.ttc", "tree:LICENSE"]
 
 # The bitmap font (CBDT), which FreeType, and so Qt on Linux, draws in colour.
 [[component]]
@@ -67,15 +96,15 @@ producer = "The Noto Project Authors"
 license = "OFL-1.1"
 purl = "pkg:github/googlefonts/noto-emoji@v{version}"
 build = "data"
-options = ["2D/fonts/NotoColorEmoji.ttf"]
+options = ["2D/fonts/NotoColorEmoji.ttf", "tree:2D/fonts/LICENSE"]
 
 # Every spelling dictionary: the pairs of `.aff` and `.dic` files that sit in a language's
-# directory or in its `dictionaries` directory. Each dictionary has its own licence, which its
-# directory's README states. The tag follows LibreOffice's releases.
+# directory or in its `dictionaries` directory, with the licence and README files of each language
+# directory, since each dictionary has its own licence. The tag follows LibreOffice's releases.
 [[component]]
 name = "libreoffice-dictionaries"
 layer = "dictionaries"
-# renovate: datasource=github-tags depName=LibreOffice/dictionaries extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
+# renovate: datasource=github-tags depName=LibreOffice/dictionaries versioning=loose extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
 version = "26.8.2.2"
 sha256 = "a6e52e5cdf290bcc39be19386d002b17356477f62291da5425054a8adfcca50c"
 url = "https://github.com/LibreOffice/dictionaries/archive/refs/tags/libreoffice-{version}.tar.gz"
@@ -83,4 +112,14 @@ producer = "The Document Foundation"
 license = "NOASSERTION"
 purl = "pkg:github/LibreOffice/dictionaries@libreoffice-{version}"
 build = "data"
-options = ["*/*.aff", "*/*.dic", "*/dictionaries/*.aff", "*/dictionaries/*.dic", "!**/hyph_*"]
+options = [
+  "*/*.aff",
+  "*/*.dic",
+  "*/dictionaries/*.aff",
+  "*/dictionaries/*.dic",
+  "tree:*/*[Ll][Ii][Cc][Ee][Nn][CcSs]*",
+  "tree:*/COPYING*",
+  "tree:*/README*",
+  "tree:*/dictionaries/README*",
+  "!**/hyph_*",
+]

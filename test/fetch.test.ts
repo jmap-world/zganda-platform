@@ -269,19 +269,6 @@ test("unpackSource puts the files of a zip archive in a directory named after it
   expect(await readFile(join(top, "two.txt"), "utf8")).toBe("two");
 });
 
-test("unpackSource puts the files of a zip archive in a directory named after it", async () => {
-  const dir = await tempDir();
-  const content = join(dir, "content");
-  await mkdir(content);
-  await writeFile(join(content, "one.txt"), "one");
-  await writeFile(join(content, "two.txt"), "two");
-  const archive = join(dir, "fonts.zip");
-  await run(["python", "-m", "zipfile", "-c", archive, "one.txt", "two.txt"], { cwd: content });
-  const top = await unpackSource(archive, join(dir, "out"));
-  expect(top).toBe(join(dir, "out", "fonts"));
-  expect(await readFile(join(top, "two.txt"), "utf8")).toBe("two");
-});
-
 test("unpackSource refuses an archive of a kind it does not know", async () => {
   const dir = await tempDir();
   const archive = join(dir, "demo.rar");

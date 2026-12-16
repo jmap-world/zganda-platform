@@ -147,11 +147,44 @@ test("a second component of a layer adds to the layer's manifest", async () => {
   });
 });
 
+test("licence files selected with tree: keep their paths, so equal names do not clash", async () => {
+  const ctx = await contextOf({
+    files: [
+      "de/de_DE.aff",
+      "de/de_DE.dic",
+      "de/README.txt",
+      "en/en_US.aff",
+      "en/en_US.dic",
+      "en/README.txt",
+    ],
+    layer: "dictionaries",
+    name: "dicts-test",
+    options: ["*/*.aff", "*/*.dic", "tree:*/README.txt"],
+  });
+  await install(ctx);
+  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/dicts-test/de")).toEqual([
+    "README.txt",
+  ]);
+  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/dicts-test/en")).toEqual([
+    "README.txt",
+  ]);
+  expect(await namesIn(ctx.prefix, "share/hunspell")).toEqual([
+    "de_DE.aff",
+    "de_DE.dic",
+    "en_US.aff",
+    "en_US.dic",
+  ]);
+  expect(JSON.stringify(await manifestOf(ctx.prefix, "dictionaries.json"))).toContain(
+    "share/zganda-platform/licenses/dicts-test/en/README.txt",
+  );
+});
+
 /** The install of a context's component, called directly so that a refusal can be read. */
 const installOf = async (ctx: BuildContext): Promise<void> => {
   await installData({
     component: ctx.component.name,
     directory: "share/fonts/noto",
+    licenses: "share/zganda-platform/licenses",
     manifest: "share/zganda-platform/fonts.json",
     patterns: ctx.component.options,
     prefix: ctx.prefix,

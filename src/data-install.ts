@@ -11,8 +11,13 @@
  * later would replace the first without a trace. A pattern that selects nothing is refused too,
  * since upstream has most likely moved the files.
  *
- * Usage: bun src/data-install.ts <source> <prefix> <directory> <manifest> <component> <pattern>...
- * where `directory` and `manifest` are paths below the prefix.
+ * A pattern that starts with `tree:` selects licence and copyright files. They keep their path
+ * below the source and go to `<licenses>/<component>/`, because the files of many projects share
+ * names such as `README.txt` and only their directory tells them apart.
+ *
+ * Usage: bun src/data-install.ts <source> <prefix> <directory> <licenses> <manifest> <component>
+ *   <pattern>...
+ * where `directory`, `licenses` and `manifest` are paths below the prefix.
  */
 
 import { Glob, file, write } from "bun";
@@ -24,8 +29,9 @@ import { isTable } from "./toml-table";
 import process from "node:process";
 
 const EXCLUDE = "!";
+const TREE = "tree:";
 const FIRST_ARGUMENT = 2;
-const PATTERNS_AT = 5;
+const PATTERNS_AT = 6;
 const FAILURE = 1;
 const NONE = 0;
 const BEFORE = -1;
@@ -40,6 +46,8 @@ export interface DataInstall {
   readonly prefix: string;
   /** The directory the files go to, below the prefix. */
   readonly directory: string;
+  /** The directory of the licence files, below the prefix; each component has one in it. */
+  readonly licenses: string;
   /** The manifest of the layer, below the prefix; it lists the files of every component. */
   readonly manifest: string;
   readonly component: string;
@@ -89,12 +97,12 @@ const matching = async (source: string, pattern: string): Promise<string[]> => {
   return found;
 };
 
-/** The paths below the source that the patterns select, each once, in order. */
-export const selected = async (source: string, patterns: readonly string[]): Promise<string[]> => {
-  const excluded = patterns
-    .filter((pattern) => pattern.startsWith(EXCLUDE))
-    .map((pattern) => pattern.slice(EXCLUDE.length));
-  const included = patterns.filter((pattern) => !pattern.startsWith(EXCLUDE));
+/** The paths below the source that some patterns select, less the excluded, each once. */
+const chosen = async (
+  source: string,
+  included: readonly string[],
+  excluded: readonly string[],
+): Promise<string[]> => {
   const matches = await Promise.all(
     included.map(async (pattern) => {
       const found = await matching(source, pattern);
@@ -104,6 +112,32 @@ export const selected = async (source: string, patterns: readonly string[]): Pro
   return [...new Set(matches.flat())]
     .filter((path) => !excluded.some((pattern) => new Glob(pattern).match(path)))
     .toSorted();
+};
+
+/** The files the patterns select: the data files, and the licence files with their paths kept. */
+export const selected = async (
+  source: string,
+  patterns: readonly string[],
+): Promise<{ readonly data: string[]; readonly licenses: string[] }> => {
+  const excluded = patterns
+    .filter((pattern) => pattern.startsWith(EXCLUDE))
+    .map((pattern) => pattern.slice(EXCLUDE.length));
+  const included = patterns.filter((pattern) => !pattern.startsWith(EXCLUDE));
+  const [data, licenses] = await Promise.all([
+    chosen(
+      source,
+      included.filter((pattern) => !pattern.startsWith(TREE)),
+      excluded,
+    ),
+    chosen(
+      source,
+      included
+        .filter((pattern) => pattern.startsWith(TREE))
+        .map((pattern) => pattern.slice(TREE.length)),
+      excluded,
+    ),
+  ]);
+  return { data, licenses };
 };
 
 /** Copies one file, refusing to replace one that is there. */
@@ -118,19 +152,18 @@ const copyNew = async (from: string, to: string): Promise<void> => {
   }
 };
 
-/** Copies the files into the layer's directory, and returns where each one is below the prefix. */
+/** Copies the files to the targets the function names, and returns each one's place below the prefix. */
 const copied = async (
   job: Readonly<DataInstall>,
   paths: readonly string[],
-): Promise<DataFile[]> => {
-  const { component, directory, prefix, source } = job;
-  await mkdir(join(prefix, directory), { recursive: true });
-  return mapInBatches(paths, AT_ONCE, async (path) => {
-    const target = join(directory, basename(path));
-    await copyNew(join(source, path), join(prefix, target));
-    return { component, path: target };
+  targetOf: (path: string) => string,
+): Promise<DataFile[]> =>
+  mapInBatches(paths, AT_ONCE, async (path) => {
+    const target = targetOf(path);
+    await mkdir(join(job.prefix, dirname(target)), { recursive: true });
+    await copyNew(join(job.source, path), join(job.prefix, target));
+    return { component: job.component, path: target };
   });
-};
 
 /** Writes the manifest again with the new files added, in the order of their paths. */
 const recorded = async (manifest: string, added: readonly DataFile[]): Promise<void> => {
@@ -141,22 +174,33 @@ const recorded = async (manifest: string, added: readonly DataFile[]): Promise<v
 
 /** Installs the selected files into the prefix and adds them to the layer's manifest. */
 export const installData = async (job: Readonly<DataInstall>): Promise<void> => {
-  const paths = await selected(job.source, job.patterns);
-  if (paths.length === NONE) {
+  const { data, licenses } = await selected(job.source, job.patterns);
+  if (data.length === NONE) {
     throw new RefusalError(`the patterns of \`${job.component}\` select no file in ${job.source}`);
   }
-  await recorded(join(job.prefix, job.manifest), await copied(job, paths));
+  const added = [
+    ...(await copied(job, data, (path) => join(job.directory, basename(path)))),
+    ...(await copied(job, licenses, (path) => join(job.licenses, job.component, path))),
+  ];
+  await recorded(join(job.prefix, job.manifest), added);
 };
 
 const main = async (args: readonly string[]): Promise<void> => {
-  const [source = "", prefix = "", directory = "", manifest = "", component = "", ...patterns] =
-    args;
+  const [
+    source = "",
+    prefix = "",
+    directory = "",
+    licenses = "",
+    manifest = "",
+    component = "",
+    ...patterns
+  ] = args;
   if (args.length <= PATTERNS_AT) {
     throw new RefusalError(
-      "usage: bun src/data-install.ts <source> <prefix> <directory> <manifest> <component> <pattern>...",
+      "usage: bun src/data-install.ts <source> <prefix> <directory> <licenses> <manifest> <component> <pattern>...",
     );
   }
-  await installData({ component, directory, manifest, patterns, prefix, source });
+  await installData({ component, directory, licenses, manifest, patterns, prefix, source });
 };
 
 if (import.meta.main) {

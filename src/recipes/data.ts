@@ -13,6 +13,7 @@ const INSTALLER = fileURLToPath(new URL("../data-install.ts", import.meta.url));
 /** Where the files of a data layer go, and the manifest that lists them, below the prefix. */
 interface DataLayer {
   readonly directory: string;
+  readonly licenses: string;
   readonly manifest: string;
 }
 
@@ -23,9 +24,14 @@ interface DataLayer {
 const DATA_LAYERS: Readonly<Partial<Record<LayerName, DataLayer>>> = {
   dictionaries: {
     directory: "share/hunspell",
+    licenses: "share/zganda-platform/licenses",
     manifest: "share/zganda-platform/dictionaries.json",
   },
-  fonts: { directory: "share/fonts/noto", manifest: "share/zganda-platform/fonts.json" },
+  fonts: {
+    directory: "share/fonts/noto",
+    licenses: "share/zganda-platform/licenses",
+    manifest: "share/zganda-platform/fonts.json",
+  },
 };
 
 /**
@@ -50,6 +56,7 @@ export const dataRecipe = (ctx: BuildContext): Step[] => {
         source,
         prefix,
         where.directory,
+        where.licenses,
         where.manifest,
         component.name,
         ...component.options,
