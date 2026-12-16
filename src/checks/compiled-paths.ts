@@ -20,7 +20,8 @@ import { join } from "node:path/posix";
  * section, and PE keeps its symbol table, when it has one, outside the sections, so neither is
  * searched either. Archives are not searched: a release variant's hold ThinLTO bitcode, whose
  * strings no tool lists by section, and what an archive compiles in is tested where a program is
- * built and run against the layers unpacked at another path.
+ * built and run against the layers unpacked at another path. Strings are searched both as 8-bit
+ * text and as UTF-16LE, in which Qt stores the strings it compiles in.
  */
 
 /**
@@ -31,7 +32,13 @@ const LEFT_OUT = /^(?:\.z?debug|__debug|__apple_|\.symtab$|\.strtab$)/u;
 const SECTION_NAME = /^\s*Name: (?<name>\S+) \(/gmu;
 const NONE = 0;
 const LINE_BREAK = /\r?\n/u;
-const STRING_LINE = /^\[\s*[\da-f]+\] (?<text>.*)$/u;
+const STRING_LINE = /^\[\s*(?<offset>[\da-f]+)\] (?<text>.*)$/u;
+const HEX = 16;
+/** The bytes of one UTF-16 code unit. */
+const UTF16_UNIT = 2;
+const SINGLE = 1;
+/** What separates the runs while they are joined: no dumped string holds a zero byte. */
+const RUN_BREAK = "\0";
 
 /**
  * The names of the sections `llvm-readobj --sections` lists, but for the debug information and
@@ -48,19 +55,50 @@ export const sectionsToSearch = (printed: string): string[] => {
   return [...names];
 };
 
+/** A string `llvm-readobj --string-dump` printed, and its offset in the section. */
+interface Dumped {
+  readonly at: number;
+  readonly text: string;
+}
+
+/** The strings `llvm-readobj --string-dump` printed, each with its offset, without its headers. */
+const dumpedOf = (printed: string): Dumped[] =>
+  printed.split(LINE_BREAK).flatMap((line) => {
+    const { groups = {} } = STRING_LINE.exec(line) ?? {};
+    const { offset = "", text = "" } = groups;
+    if (text === "") {
+      return [];
+    }
+    return [{ at: Number.parseInt(offset, HEX), text }];
+  });
+
 /**
  * The strings `llvm-readobj --string-dump` printed, one per line as `[ offset] text`, without its
  * headers, which name the file read.
  */
 export const stringsOf = (printed: string): string[] =>
-  printed.split(LINE_BREAK).flatMap((line) => {
-    const { groups = {} } = STRING_LINE.exec(line) ?? {};
-    const { text = "" } = groups;
-    if (text === "") {
-      return [];
-    }
-    return [text];
-  });
+  dumpedOf(printed).map((entry) => entry.text);
+
+/**
+ * The UTF-16LE strings in what `llvm-readobj --string-dump` printed. It ends a string at each
+ * zero byte, so a UTF-16LE string of ASCII characters, the form in which Qt's `QStringLiteral`
+ * stores a path, is printed one character per line at every second offset. Each such run of two
+ * or more characters is joined back into the string it was.
+ */
+export const utf16StringsOf = (printed: string): string[] => {
+  const characters = dumpedOf(printed).filter((entry) => entry.text.length === SINGLE);
+  const offsets = characters.map((entry) => entry.at);
+  return characters
+    .map(({ at, text }, index) => {
+      if (at === (offsets[index - SINGLE] ?? Number.NaN) + UTF16_UNIT) {
+        return text;
+      }
+      return `${RUN_BREAK}${text}`;
+    })
+    .join("")
+    .split(RUN_BREAK)
+    .filter((joined) => joined.length > SINGLE);
+};
 
 /** The strings of a binary's sections that hold a needle, unloaded sections left out. */
 const heldIn = async (
@@ -73,7 +111,9 @@ const heldIn = async (
     return [];
   }
   const printed = await run([readobj, ...sections.map((name) => `--string-dump=${name}`), path]);
-  const held = stringsOf(printed).filter((text) => needles.some((needle) => text.includes(needle)));
+  const held = [...stringsOf(printed), ...utf16StringsOf(printed)].filter((text) =>
+    needles.some((needle) => text.includes(needle)),
+  );
   return [...new Set(held)].toSorted();
 };
 

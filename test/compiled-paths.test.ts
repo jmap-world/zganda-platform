@@ -22,6 +22,7 @@ afterAll(async () => {
 });
 
 const WINDOWS = process.platform === "win32";
+const TERMINATOR = 0;
 /** The program's path in the prefix, with Windows' suffix. */
 const SUFFIXES: Readonly<Partial<Record<string, string>>> = { win32: ".exe" };
 const PROGRAM = `bin/demo${SUFFIXES[process.platform] ?? ""}`;
@@ -103,6 +104,28 @@ test(
       readobj: READOBJ,
     });
     expect(found).toEqual([{ file: PROGRAM, needle: `${planted}/share/locale` }]);
+  },
+  COMPILE_TIMEOUT,
+);
+
+test(
+  "a program that holds the prefix as UTF-16LE in loaded data is reported",
+  async () => {
+    const planted = `${root.replaceAll("\\", "/")}/share/locale`;
+    // The code units of the path and its terminating zero, as Qt's QStringLiteral stores them.
+    const units = Array.from(
+      { length: planted.length },
+      (_unit, index) => planted.codePointAt(index) ?? TERMINATOR,
+    );
+    const prefix = await programIn(
+      String.raw`  printf("%p\n", (const void *)path);`,
+      `static const unsigned short path[] = { ${[...units, TERMINATOR].join(", ")} };`,
+    );
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: [planted],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([{ file: PROGRAM, needle: planted }]);
   },
   COMPILE_TIMEOUT,
 );
