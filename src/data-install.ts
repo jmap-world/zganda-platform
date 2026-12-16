@@ -101,13 +101,17 @@ const listed = async (path: string): Promise<DataFile[]> => {
   return parsed["files"];
 };
 
-/** The paths below the source that one pattern matches; none is refused. */
+/**
+ * The paths below the source that one pattern matches, with forward slashes; none is refused.
+ * The scan gives Windows' backslashes on Windows, and every path here is joined, split into its
+ * family and written to the manifest as a POSIX path.
+ */
 const matching = async (source: string, pattern: string): Promise<string[]> => {
   const found = await Array.fromAsync(new Glob(pattern).scan({ cwd: source, onlyFiles: true }));
   if (found.length === NONE) {
     throw new RefusalError(`no file in ${source} matches \`${pattern}\``);
   }
-  return found;
+  return found.map((path) => path.replaceAll("\\", "/"));
 };
 
 /** The paths below the source that some patterns select, less the excluded, each once. */
