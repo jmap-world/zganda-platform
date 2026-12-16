@@ -141,7 +141,11 @@ What Renovate does not move, and why:
 - the SPDX schemas of `[[schema]]`, fixed by the SBOM's format version;
 - the `[[apt]]` packages, which carry no version: the probe's resolved versions in each Linux
   layer's identity rebuild a layer whose packages changed;
-- the Windows SDK, which is the runner image's and is not pinned.
+- the Windows SDK, which is the runner image's and is not pinned;
+- the url and sha256 of the binary-check fixtures in `test/fixtures/bin/fixtures.toml`, a release
+  asset of this repository that changes only when the fixtures are built again;
+- the action pins of the archived spike workflows under `docs/spikes/`, which never run and which
+  no manager reads.
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
 a GitHub App, every day an hour before the nightly, after every push to `main`, when a person edits
@@ -189,7 +193,7 @@ and are tested again whenever their pin moves:
 - [`CONSUMING.md`](CONSUMING.md): the variants, and how an application gets, checks and links
   one.
 - [`OCI.md`](OCI.md) and [`SBOM.md`](SBOM.md): what is published, and its SBOMs.
-- [`DEPENDENCIES.md`](DEPENDENCIES.md): every component, tool and package, and why.
+- [`DEPENDENCIES.md`](DEPENDENCIES.md): every component, tool, package and action, and why.
 - [`REGISTER.md`](REGISTER.md): the accepted gaps and tolerances.
 - [`SPIKES.md`](SPIKES.md): what was measured before it was built on.
 - [`ANALYZER-CONFIG.md`](ANALYZER-CONFIG.md): the repository's checks and their configuration.

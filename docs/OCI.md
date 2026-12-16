@@ -88,11 +88,11 @@ reads and writes both.
 ## The nightly
 
 `nightly.yml` builds, through `build.yml`, every layer whose identity has no verified artefact in
-GHCR, then, on `main` only:
+GHCR, and runs the smoke test on every variant, against this run's artifacts and the published
+layers. The smoke test only reads, so it runs on any ref. The other steps run on `main` only:
 
 1. pushes each layer built, attests it and verifies the attestation;
-2. runs the smoke test on every variant, against this run's artifacts and the published layers,
-   and writes each variant's SBOMs from its layers' records;
+2. writes each variant's SBOMs from its layers' records;
 3. decides (`decidePublish` in `src/publish.ts`): every variant of every platform not in
    `blocked.toml` must have built, passed its smoke test, had its SBOMs written and every layer
    attested, and `repro-status` must not hold; otherwise nothing is published. A variant whose

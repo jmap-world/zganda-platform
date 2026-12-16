@@ -1,7 +1,8 @@
 # Dependencies
 
-Every component the platform builds or fetches, every tool its builds and tests run, and every
-package its Linux container installs. A component that is not listed here is not built. The
+Every component the platform builds or fetches, every tool its builds and tests run, every
+package its Linux container installs, and every action its workflows use. A component that is
+not listed here is not built. The
 design ([`superpowers/specs/2026-12-09-zganda-platform-design.md`](superpowers/specs/2026-12-09-zganda-platform-design.md),
 §5.4 and §5.9) names what the platform contains; this register completes it from each module's
 configure summary and from the spikes ([`SPIKES.md`](SPIKES.md)).
@@ -346,6 +347,23 @@ Further packages installed by the `smoke` job only, to run the program and its t
 | weston, sway, python-dbusmock, dbus-daemon | Ubuntu's | <https://gitlab.freedesktop.org/wayland/weston>, <https://github.com/swaywm/sway>, <https://github.com/martinpitt/python-dbusmock>, <https://gitlab.freedesktop.org/dbus/dbus> | MIT; MIT; LGPL-3.0-or-later; AFL-2.1 OR GPL-2.0-or-later | The Linux desktop checks of the smoke test (§5.8) | `[[apt]]` | Approved 2026-12-10 |
 | CycloneDX 1.7 JSON schema, with the SPDX licence and JSF schemas it refers to | 1.7 (specification release 1.7.2) | <https://cyclonedx.org/schema/bom-1.7.schema.json> | Apache-2.0 | Validating the CycloneDX SBOM with CycloneDX CLI (§5.7) | CycloneDX CLI 0.33.1, which holds these schemas and reads no schema file, so none is fetched | Approved 2026-12-10 |
 | SPDX 3.0.1 JSON schema, JSON-LD context and model (the SHACL shapes) | 3.0.1 | <https://spdx.org/schema/3.0.1/spdx-json-schema.json>, <https://spdx.org/rdf/3.0.1/spdx-context.jsonld>, <https://spdx.org/rdf/3.0.1/spdx-model.ttl> | Community-Spec-1.0 | Validating the SPDX SBOM with spdx3-validate (§5.7), which downloads all three each time it runs; `src/sbom/offline/sitecustomize.py` serves it the fetched copies | `[[schema]]` | Approved 2026-12-10; the model added with the validator's other two files |
+
+## GitHub Actions
+
+The actions the workflows use, each pinned by commit with its tag in a comment, and the Renovate
+image, pinned by tag and digest in `renovate.yml`. Renovate's github-actions manager moves them
+all, the image included.
+
+| Action | Version judged | Licence | Why | Status |
+| --- | --- | --- | --- | --- |
+| `actions/checkout` | v7.0.1 | MIT | Every job that reads the repository | Approved 2026-12-09, with the repository's tools |
+| `jdx/mise-action` | v5.5.0 | MIT | Installs mise and the tools `mise.toml` pins, in every job that runs them | Approved 2026-12-09, with the repository's tools |
+| `actions/cache` | v6.1.0 | MIT | Keeps llvm-readobj, the binary-check fixtures and the SPDX schemas between runs of the checks, each by its pinned checksum | In use since 2026-12-10; GitHub's own action, not raised on its own |
+| `actions/upload-artifact`, `actions/download-artifact` | v7.0.2, v8.0.2 | MIT | Hand each layer's archive and record from its job to the jobs above it, the smoke test and the nightly's push | In use since 2026-12-10; GitHub's own actions, not raised on their own |
+| `actions/attest` | v4.2.2 | MIT | The nightly's provenance and SBOM attestations, CycloneDX and SPDX 3, in one action (OCI.md) | Approved 2026-12-16, replacing the two wrappers of provenance and SBOM |
+| `actions/create-github-app-token` | v3.4.0 | MIT | The GitHub App token Renovate acts with, narrowed to this repository and the permissions it uses | Follows zganda's Renovate App, as the Renovate action does; 2026-12-17 |
+| `renovatebot/github-action` | v48.0.1 | GPL-3.0-or-later, as its `package.json` declares | Runs Renovate self-hosted in `renovate.yml` | Approved 2026-12-17, pinned as zganda pins it |
+| `ghcr.io/renovatebot/renovate` | 45.15.3 | AGPL-3.0-only | The Renovate the action runs, pinned so that the bot moves itself through a pull request | Approved 2026-12-17, with the action |
 
 ## The smoke program's crates
 
