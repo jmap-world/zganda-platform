@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Data fetched, not built: fonts and Hunspell dictionaries from upstream release files. Every key
+# is described by src/components.ts, which reads this file. As in base.toml, the `# renovate:`
+# comment, `version` and `sha256` stay together, in that order.
+#
+# Each `options` entry is a glob, relative to the unpacked source, of files to install; one that
+# starts with `!` takes files out. Installed files are flat in the layer's directory, and every
+# glob must match a file, so that a change of upstream's layout stops the build. The families and
+# dictionaries are a fallback and a spell checker, not a font collection: one regular weight of
+# each Noto family is enough to draw every script, and a hyphenation or thesaurus file is not a
+# spelling dictionary.
+
+# Every family of Noto Sans, Serif and the other scripts, but the CJK ones and emoji, which have
+# repositories of their own. The tests of the font project's own build are left out.
+[[component]]
+name = "noto-fonts"
+layer = "fonts"
+# renovate: datasource=github-releases depName=notofonts/notofonts.github.io extractVersion=^noto-monthly-release-(?<version>.+)$
+version = "2026.12.01"
+sha256 = "d3b489b0caf5d94c3321946c927ad116275a64a018a82809491f23a2b4c5c43f"
+url = "https://github.com/notofonts/notofonts.github.io/archive/refs/tags/noto-monthly-release-{version}.tar.gz"
+producer = "The Noto Project Authors"
+license = "OFL-1.1"
+purl = "pkg:github/notofonts/notofonts.github.io@noto-monthly-release-{version}"
+build = "data"
+options = ["fonts/*/unhinted/ttf/*-Regular.ttf", "!fonts/*Test/**"]
+
+# Chinese, Japanese and Korean, in one collection for each style. The release's tag archive holds
+# Git LFS pointers, not fonts, so the release file is used.
+[[component]]
+name = "noto-sans-cjk"
+layer = "fonts"
+# renovate: datasource=github-releases depName=notofonts/noto-cjk extractVersion=^Sans(?<version>.+)$
+version = "2.004"
+sha256 = "528f4e1b25ff3badb0321b38d015d954c4c0de926c7830ef50e4a1948f6a3eed"
+url = "https://github.com/notofonts/noto-cjk/releases/download/Sans{version}/03_NotoSansCJK-OTC.zip"
+producer = "The Noto Project Authors"
+license = "OFL-1.1"
+purl = "pkg:github/notofonts/noto-cjk@Sans{version}"
+build = "data"
+options = ["NotoSansCJK-Regular.ttc"]
+
+[[component]]
+name = "noto-serif-cjk"
+layer = "fonts"
+# renovate: datasource=github-releases depName=notofonts/noto-cjk extractVersion=^Serif(?<version>.+)$
+version = "2.003"
+sha256 = "c76ed8fd491ce98182ec6430238b90a1eabea8857c7db64e9037efa38e198a31"
+url = "https://github.com/notofonts/noto-cjk/releases/download/Serif{version}/04_NotoSerifCJKOTC.zip"
+producer = "The Noto Project Authors"
+license = "OFL-1.1"
+purl = "pkg:github/notofonts/noto-cjk@Serif{version}"
+build = "data"
+options = ["OTC/NotoSerifCJK-Regular.ttc"]
+
+# The bitmap font (CBDT), which FreeType, and so Qt on Linux, draws in colour.
+[[component]]
+name = "noto-color-emoji"
+layer = "fonts"
+# renovate: datasource=github-releases depName=googlefonts/noto-emoji versioning=loose extractVersion=^v(?<version>\d{4}-.+)$
+version = "2026-09-24-unicode18_0"
+sha256 = "eedc2866ea0e681d0ca9e7694eff6b3298bf685d4f981cca0f195a72d57bcdca"
+url = "https://github.com/googlefonts/noto-emoji/archive/refs/tags/v{version}.tar.gz"
+producer = "The Noto Project Authors"
+license = "OFL-1.1"
+purl = "pkg:github/googlefonts/noto-emoji@v{version}"
+build = "data"
+options = ["2D/fonts/NotoColorEmoji.ttf"]
+
+# Every spelling dictionary: the pairs of `.aff` and `.dic` files that sit in a language's
+# directory or in its `dictionaries` directory. Each dictionary has its own licence, which its
+# directory's README states. The tag follows LibreOffice's releases.
+[[component]]
+name = "libreoffice-dictionaries"
+layer = "dictionaries"
+# renovate: datasource=github-tags depName=LibreOffice/dictionaries extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
+version = "26.8.2.2"
+sha256 = "a6e52e5cdf290bcc39be19386d002b17356477f62291da5425054a8adfcca50c"
+url = "https://github.com/LibreOffice/dictionaries/archive/refs/tags/libreoffice-{version}.tar.gz"
+producer = "The Document Foundation"
+license = "NOASSERTION"
+purl = "pkg:github/LibreOffice/dictionaries@libreoffice-{version}"
+build = "data"
+options = ["*/*.aff", "*/*.dic", "*/dictionaries/*.aff", "*/dictionaries/*.dic", "!**/hyph_*"]

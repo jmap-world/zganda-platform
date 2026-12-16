@@ -3,6 +3,7 @@
 
 import { type Asset, type Component, type Patch, sourceOf } from "./pins";
 import { RefusalError, messageOf, run, sha256File } from "./lib";
+import { ZIP_ARCHIVE, unpackZip } from "./unpack-zip";
 import { basename, dirname, join } from "node:path/posix";
 import { fetch, sleep, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
@@ -185,17 +186,27 @@ const onlyDirectory = async (archive: string, dest: string): Promise<string> => 
   return join(dest, top);
 };
 
+/** Refuses an archive whose kind is not known. */
+const refuseUnknown = (archive: string): void => {
+  const known = [...TAR_ARCHIVES, ZIP_ARCHIVE];
+  if (!known.some((suffix) => archive.endsWith(suffix))) {
+    throw new RefusalError(`cannot unpack ${archive}: only ${known.join(", ")} are known`);
+  }
+};
+
 /**
- * Unpacks an archive into `dest` with the environment's `tar` and returns the one directory it
- * holds. An archive that does not hold exactly one top-level directory is refused: later steps
- * build from that directory and cannot guess which entry is the source.
+ * Unpacks an archive into `dest` and returns the one directory it holds. A tar archive is
+ * unpacked with the environment's `tar`, and one that does not hold exactly one top-level
+ * directory is refused: later steps build from that directory and cannot guess which entry is the
+ * source. A zip archive goes into a directory of its own (see `unpackZip`).
  */
 export const unpackSource = async (archive: string, dest: string): Promise<string> => {
-  if (!TAR_ARCHIVES.some((suffix) => archive.endsWith(suffix))) {
-    throw new RefusalError(`cannot unpack ${archive}: only ${TAR_ARCHIVES.join(", ")} are known`);
-  }
+  refuseUnknown(archive);
   await rm(dest, { force: true, recursive: true });
   await mkdir(dest, { recursive: true });
+  if (archive.endsWith(ZIP_ARCHIVE)) {
+    return unpackZip(archive, dest);
+  }
   await run([tarProgram(), "-C", dest, ...compressionOf(archive), "-xf", archive]);
   const top = await onlyDirectory(archive, dest);
   return top;

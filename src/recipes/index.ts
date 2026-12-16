@@ -7,6 +7,7 @@ import { RefusalError } from "../lib";
 import { autotools } from "./autotools";
 import { cmake } from "./cmake";
 import { configure } from "./configure";
+import { dataRecipe } from "./data";
 import { kde } from "./kde";
 import { llvmRelease } from "./llvm-release";
 import { meson } from "./meson";
@@ -21,6 +22,7 @@ export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
   autotools,
   cmake,
   configure,
+  data: dataRecipe,
   kde,
   "llvm-release": llvmRelease,
   meson,
