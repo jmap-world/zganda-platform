@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { Glob, file } from "bun";
 import { mapInBatches, startsWithAny } from "../lib";
 import { availableParallelism } from "node:os";
-import { file } from "bun";
 import { join } from "node:path/posix";
 import { namesOf } from "../build-paths";
 
@@ -54,6 +54,44 @@ export const relocatePc = (text: string, prefix: string): string => {
     done = done.replaceAll(spelling, PC_PREFIX);
   }
   return done;
+};
+
+/**
+ * Text with every other name of the prefix replaced by `prefix` itself. On Windows CMake builds
+ * are given the prefix by its long name, which holds a space, and write it into their pkg-config
+ * files; pkg-config splits the flags it prints at spaces, so a later autotools or Meson build of
+ * the same layer would be given `-IC:/Program` and `Files/...`.
+ */
+export const respellPc = (text: string, prefix: string): string => {
+  let done = text;
+  for (const name of namesOf(prefix).filter((other) => other !== prefix)) {
+    for (const spelling of driveSpellings(name)) {
+      done = done.replaceAll(spelling, prefix);
+    }
+  }
+  return done;
+};
+
+/** The pkg-config files under `dir`, as paths relative to it with forward slashes. */
+const pcFilesIn = async (dir: string): Promise<string[]> => {
+  const found = await Array.fromAsync(new Glob(`{lib,share}/pkgconfig/*${PC}`).scan({ cwd: dir }));
+  return found.map((path) => path.replaceAll("\\", "/"));
+};
+
+/**
+ * Rewrites the pkg-config files installed in `dir`, the prefix's directory, to name the prefix
+ * only as `prefix`, as `respellPc` does to one file's text.
+ */
+export const respellPcFiles = async (dir: string, prefix: string): Promise<void> => {
+  const paths = await pcFilesIn(dir);
+  await mapInBatches(paths, availableParallelism(), async (path) => {
+    const target = file(join(dir, path));
+    const text = await target.text();
+    const respelled = respellPc(text, prefix);
+    if (respelled !== text) {
+      await target.write(respelled);
+    }
+  });
 };
 
 /**

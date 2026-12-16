@@ -195,9 +195,9 @@ relocatable, so the prefix can be any directory. A path a library still holds fr
 names the build machine's prefix ([`src/build-paths.ts`](../src/build-paths.ts)); on Windows that
 is `C:/Program Files/zganda-platform`, where only an administrator can create a directory, so no
 other user of the machine can plant a plugin there. A library built with CMake (Qt, KDE and the
-other CMake components) names it by that long name, and one built with autotools or Meson by its
-8.3 short name, `C:/PROGRA~1/zganda-platform`, which names the same directory wherever
-`C:/Program Files` has that short name.
+other CMake components) names it by that long name, and one of every other build by its 8.3 short
+name, `C:/PROGRA~1/zganda-platform`, which names the same directory wherever `C:/Program Files`
+has that short name.
 
 ### The prefix
 

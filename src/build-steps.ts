@@ -23,6 +23,7 @@ import { bannerOf } from "./build-inputs";
 import { file } from "bun";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
+import { respellPcFiles } from "./layers/base-relocate";
 
 /** What every component of one layer's build shares. */
 export interface LayerBuild {
@@ -260,7 +261,9 @@ const measured = async (
 /**
  * Fetches, unpacks, patches, builds and installs one component into the prefix, with the layer's
  * check of its source before it is unpacked and its hooks around the recipe, then deletes its
- * source and build trees, which a large layer has no room to keep.
+ * source and build trees, which a large layer has no room to keep. A component given the prefix
+ * by another name has its pkg-config files rewritten to the layer's name for it straight away,
+ * before any later component of the layer reads them.
  */
 export const buildComponent = async (build: LayerBuild, component: Component): Promise<void> => {
   const recipe = recipeOf(component);
@@ -271,6 +274,9 @@ export const buildComponent = async (build: LayerBuild, component: Component): P
       await beforeComponent(ctx);
     }
     await runSteps(recipe(ctx));
+    if (ctx.prefix !== build.prefix) {
+      await respellPcFiles(build.prefix, build.prefix);
+    }
     if (afterComponent) {
       await afterComponent(ctx);
     }
