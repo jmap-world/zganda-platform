@@ -240,6 +240,16 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# Changes to Chromium's build files inside Qt WebEngine, under Chromium's licence.
+[[annotations]]
+path = "patches/qtwebengine/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2013 The Chromium Authors",
+  "2026 Aryan Ameri <github@aryan.ameri.coffee>",
+]
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # A change to a build file of qtbase and to QtCore's source, under QtCore's licence.
 [[annotations]]
 path = "patches/qtbase/0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch"

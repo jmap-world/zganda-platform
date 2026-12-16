@@ -440,4 +440,18 @@ options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
 # Chromium's code use the static C runtime (/MT), as every other library of the variant does; OFF
 # would give it the DLL runtime (/MD).
 options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_static_runtime=ON"]
+# The ASan variants build Chromium's part as a sanitizer build: Qt passes gn `is_asan`, `is_ubsan`
+# and `is_ubsan_vptr` from ECM_ENABLE_SANITIZERS when its `webengine_sanitizer` feature is on.
+# Chromium then adds no `_FORTIFY_SOURCE` of its own, which AddressSanitizer does not intercept,
+# and defines the macros that make its code leave allocation to the sanitizer. The feature is
+# defined in WebEngineCore's configure, which a QtPdf build does not read, so it is given as
+# `QT_FEATURE_`, as `static_runtime` is. QtPdf is a static library: no sanitizer runtime is
+# linked into it, and the program links the toolchain layer's.
+options_asan = ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"]
 omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
+# Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG in a debug build;
+# the patch keeps the static release runtime (/MT) there, as for every other library of a debug
+# variant, and leaves the rest of the debug build as it is.
+patches = [
+  { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
+]

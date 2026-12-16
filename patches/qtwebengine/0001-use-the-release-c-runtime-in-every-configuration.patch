@@ -1,0 +1,75 @@
+diff --git a/src/3rdparty/chromium/build/config/BUILD.gn b/src/3rdparty/chromium/build/config/BUILD.gn
+index 5935fab..4273c04 100644
+--- a/src/3rdparty/chromium/build/config/BUILD.gn
++++ b/src/3rdparty/chromium/build/config/BUILD.gn
+@@ -112,11 +112,15 @@ config("feature_flags") {
+ # Debug/release ----------------------------------------------------------------
+ 
+ config("debug") {
+-  defines = [
+-    "_DEBUG",
+-    "DYNAMIC_ANNOTATIONS_ENABLED=1",
+-  ]
++  defines = [ "DYNAMIC_ANNOTATIONS_ENABLED=1" ]
++
++  if (!is_win) {
++    defines += [ "_DEBUG" ]
++  }
+ 
++  # On Windows, _DEBUG selects the debug C and C++ runtimes in the headers. It
++  # is left to the runtime option: /MDd defines it, and the static runtime is
++  # the release one in a debug build too.
+   if (is_win) {
+     if (!enable_iterator_debugging && !use_custom_libcxx) {
+       # Iterator debugging is enabled by default by the compiler on debug
+diff --git a/src/3rdparty/chromium/build/config/win/BUILD.gn b/src/3rdparty/chromium/build/config/win/BUILD.gn
+index 286f868..7d6a943 100644
+--- a/src/3rdparty/chromium/build/config/win/BUILD.gn
++++ b/src/3rdparty/chromium/build/config/win/BUILD.gn
+@@ -607,34 +607,18 @@ config("dynamic_crt") {
+ }
+ 
+ config("static_crt") {
+-  if (is_debug) {
+-    # This pulls in the static debug CRT and defines _DEBUG
+-    cflags = [ "/MTd" ]
+-
+-    # /MTd specifies libcmtd.lib as the CRT library. Rust needs to agree, so we
+-    # specify it explicitly. We tell Rust that we're using the static CRT but
+-    # remove the release library that it chooses, and replace with the debug
+-    # library. See https://github.com/rust-lang/rust/issues/39016.
+-    rustflags = [
+-      "-Ctarget-feature=+crt-static",
+-      "-Clink-arg=/nodefaultlib:libcmt.lib",
+-      "-Clink-arg=libcmtd.lib",
+-    ]
+-
+-    if (use_custom_libcxx) {
+-      ldflags = [ "/DEFAULTLIB:libcpmtd.lib" ]
+-    }
+-  } else {
+-    cflags = [ "/MT" ]
+-
+-    # /MT specifies libcmt.lib as the CRT library, which is the static+release
+-    # version. Rust needs to agree, so we tell it to use the static+release CRT
+-    # as well. See https://github.com/rust-lang/rust/issues/39016.
+-    rustflags = [ "-Ctarget-feature=+crt-static" ]
+-
+-    if (use_custom_libcxx) {
+-      ldflags = [ "/DEFAULTLIB:libcpmt.lib" ]
+-    }
++  # The static release runtime (/MT) is used in a debug build too, so that the
++  # objects link with libraries built /MT, whose debug builds use the same
++  # runtime as their release builds.
++  cflags = [ "/MT" ]
++
++  # /MT specifies libcmt.lib as the CRT library, which is the static+release
++  # version. Rust needs to agree, so we tell it to use the static+release CRT
++  # as well. See https://github.com/rust-lang/rust/issues/39016.
++  rustflags = [ "-Ctarget-feature=+crt-static" ]
++
++  if (use_custom_libcxx) {
++    ldflags = [ "/DEFAULTLIB:libcpmt.lib" ]
+   }
+ }
+ 

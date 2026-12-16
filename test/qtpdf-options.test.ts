@@ -18,6 +18,11 @@ const qtwebengine = (): Component => {
 
 const osOf = (variant: Variant): string => PLATFORMS[variant.platform].os;
 
+/** The sanitizer build of Chromium's part, which only the ASan variants are given. */
+const SANITIZER: Readonly<Record<string, readonly string[]>> = {
+  asan: ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"],
+};
+
 /** The static C runtime feature, which only Windows is given. */
 const STATIC_RUNTIME: Readonly<Record<string, readonly string[]>> = {
   windows: ["-DQT_FEATURE_static_runtime=ON"],
@@ -88,6 +93,14 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     expect(given).toEqual([...(STATIC_RUNTIME[osOf(variant)] ?? [])]);
   });
 
+  test("the ASan variants alone build Chromium's part as a sanitizer build", () => {
+    const given = options.filter(
+      (option) =>
+        option.includes("webengine_sanitizer") || option.includes("ECM_ENABLE_SANITIZERS"),
+    );
+    expect(given).toEqual([...(SANITIZER[variant.kind] ?? [])]);
+  });
+
   test("the jumbo build stays on, as Qt WebEngine has it by default", () => {
     expect(options.filter((option) => option.includes("webengine_jumbo_build"))).toEqual([]);
   });
@@ -99,6 +112,12 @@ describe("QtPdf's build", () => {
     for (const name of names) {
       expect(name.toLowerCase()).not.toMatch(/^node|html5lib/u);
     }
+  });
+
+  test("keeps the static release C runtime in Chromium's debug build", () => {
+    expect(qtwebengine().patches.map((patch) => patch.file)).toEqual([
+      "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch",
+    ]);
   });
 
   test("is Qt WebEngine's, alone in the qtpdf layer, on every platform", () => {
