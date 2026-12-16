@@ -913,54 +913,72 @@ passed 200 minutes, 60% of the 330-minute job limit, so the host Qt is now two l
 `qt-tools-base` (qtbase, qtshadertools) and `qt-tools-rest` (qtdeclarative, qttools), the second
 built on the first.
 
-**The two layers, estimated** from the modules' times above plus each job's own overhead (the
-single job's time less its modules': 29 minutes on windows-2025, 25 on windows-11-arm, 9 on
-macos-26, 5 on Linux):
-
-| Runner | `qt-tools-base` | `qt-tools-rest` |
-| --- | ---: | ---: |
-| windows-2025 | about 92 min | about 172 min |
-| windows-11-arm | about 70 min | about 126 min |
-| macos-26 | about 21 min | about 44 min |
-| ubuntu-26.04 | about 19 min | about 37 min |
-| ubuntu-26.04-arm | about 16 min | about 30 min |
-
 **The variant's Qt, in three layers.** The variant's Qt was one layer, `qt`, built on the host's.
 It holds the same qtbase, qtshadertools and qtdeclarative, and on the numbers above it would pass
 the limit on windows-2025 by itself, so it is three layers: `qt-base` (qtbase, qtshadertools),
 `qt-declarative` (qtdeclarative) and `qt-rest` (qtsvg, qtimageformats, qtwayland on Linux,
-qtmultimedia, qtspeech, qttranslations), each built on the one before. These are estimates, not
-measurements:
+qtmultimedia, qtspeech, qttranslations), each built on the one before.
 
-- `qt-base` and `qt-declarative` take the host's figures for the same modules, plus the same
-  overhead per job.
-- `qt-rest` has no CI figures. The earlier spike above measured qtsvg, qtwayland and Qt
-  Multimedia in Release without `/GL` or LTO, and allowed 15 minutes on Windows and 10 elsewhere
-  for qtimageformats, qtspeech and qttranslations. The host's qtbase and qtdeclarative took about
-  twice that spike's times, so the estimate is that spike's figures and allowance doubled, plus
-  the overhead per job.
-- A debug or sanitizer variant may take longer than the release builds these come from.
+**Measured** in build run 49713546013, commit ac29eec. Each module's figures come from the build's
+own `built <module> in N s, using N MiB of disk` line. The job time runs from the job's start to
+its end. windows-x64 is not measured yet: its toolchain job was refused because the runner's MSVC
+(19.52.37032) differed from the plan's (37029). It waits on the rerun with the MSVC toolset pinned.
 
-| Runner | `qt-base` | `qt-declarative` | `qt-rest` |
+The host's Qt, built once per platform from the baseline release variant:
+
+| Runner | `qt-tools-base` job | qtbase | qtshadertools | `qt-tools-rest` job | qtdeclarative | qttools |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| windows-11-arm | 53 min | 2,314 s, 20,628 MiB | 293 s, 1,001 MiB | 118 min | 4,981 s, 42,949 MiB | 992 s, 1,588 MiB |
+| macos-26 | 18 min | 746 s, 2,791 MiB | 98 s, 179 MiB | 43 min | 1,887 s, 8,352 MiB | 394 s, 651 MiB |
+| ubuntu-26.04 (x64) | 18 min | 739 s, 4,512 MiB | 143 s, 239 MiB | 38 min | 1,658 s, 8,258 MiB | 428 s, 923 MiB |
+| ubuntu-26.04-arm | 13 min | 499 s, 4,461 MiB | 80 s, 238 MiB | 26 min | 1,126 s, 8,117 MiB | 261 s, 920 MiB |
+
+The variant's Qt, job minutes per layer:
+
+| Variant | `qt-base` | `qt-declarative` | `qt-rest` |
 | --- | ---: | ---: | ---: |
-| windows-2025 | about 92 min | about 148 min | about 67 min |
-| windows-11-arm | about 70 min | about 109 min | about 63 min |
-| macos-26 | about 21 min | about 37 min | about 32 min |
-| ubuntu-26.04 | about 19 min | about 30 min | about 30 min |
-| ubuntu-26.04-arm | about 16 min | about 25 min | about 30 min |
+| windows-arm64-release-armv8.2-a | 39 | 76 | 26 |
+| windows-arm64-debug | 24 | 68 | 20 |
+| macos-arm64-release-apple-m1 | 10 | 30 | not measured (job never got a runner; rerun requested) |
+| macos-arm64-debug | 17 | 33 | 12 |
+| linux-x64-release-x86-64-v2 | 10 | 17 | 4 |
+| linux-x64-release-x86-64-v3 | 12 | 23 | 5 |
+| linux-x64-debug | 11 | 26 | 6 |
+| linux-x64-asan | 16 | 36 | 7 |
+| linux-arm64-release-armv8-a | 7 | 15 | 4 |
+| linux-arm64-release-armv8.2-a | 7 | 15 | 3 |
+| linux-arm64-debug | 11 | 19 | 5 |
+| linux-arm64-asan | 14 | 18 | 6 |
 
-**Not measured yet.**
+The largest modules, for each variant's slowest layer:
 
-- The two host Qt layers themselves. Every later run since the split stopped before them:
-  - The Windows runners were mixed between MSVC 19.52.37029 and 37032 while a new image rolled out.
-  - A run probes MSVC once, and a job on the other version is refused.
-  - A failure in one job of a layer's matrix skipped every later layer, on every platform, because
-    each layer job ran only `if: !failure()`. In build run 49665666608 the refusal of
-    toolchain@windows-x64 skipped every layer after the toolchain. The layer jobs no longer wait on
-    other platforms' jobs: a leg whose layer below is missing refuses, naming it.
-- The variant's three Qt layers, on every platform. No run has reached them.
+| Variant | qtbase | qtdeclarative | qtmultimedia |
+| --- | ---: | ---: | ---: |
+| windows-arm64-release-armv8.2-a | 1,325 s, 18,790 MiB | 3,195 s, 41,788 MiB | 242 s, 3,648 MiB |
+| windows-arm64-debug | 863 s, 5,441 MiB | 3,208 s, 14,120 MiB | 275 s, 964 MiB |
+| macos-arm64-release-apple-m1 | 429 s, 2,187 MiB | 1,567 s, 7,905 MiB | — |
+| macos-arm64-debug | 649 s, 5,621 MiB | 1,502 s, 16,991 MiB | 154 s, 1,156 MiB |
+| linux-x64-asan | 584 s, 7,512 MiB | 1,833 s, 16,382 MiB | 122 s, 1,161 MiB |
+| linux-x64-release-x86-64-v3 | 414 s, 3,415 MiB | 845 s, 7,138 MiB | 81 s, 633 MiB |
+| linux-arm64-asan | 539 s, 8,022 MiB | 808 s, 17,300 MiB | 87 s, 1,202 MiB |
 
-The combined run that follows the rollout measures them.
+What the figures show:
+
+- The longest job is `qt-tools-rest` on windows-11-arm, at 118 minutes, 36% of the 330-minute
+  limit.
+- The variant's `qt-declarative` takes 76 minutes there. Every other Qt job on the four platforms
+  takes under 45 minutes.
+- Windows release builds qtdeclarative with `/GL` and uses about 42 GB for it. Its debug build
+  takes the same time and uses a third of the disk.
+- On Linux and macOS the variant's release Qt builds its modules in about half the host's time.
+  The earlier estimates had used the host's figures. The likely reason is that the variant's Qt
+  builds no tools, but this has not been measured.
+- `qt-rest` stays small everywhere: at most 26 minutes on windows-11-arm, and 7 minutes or less on
+  Linux.
+- No job came near running out of disk. The least free space seen was 63,894 MiB, on
+  linux-x64-asan's qt-declarative.
+- windows-x64's figures come with the pinned rerun. The single-layer host run (49505079797) had
+  windows-2025 about 40% slower than windows-11-arm on every Qt module.
 
 ## Pinning MSVC through a Build Tools release (2026-12-16)
 
