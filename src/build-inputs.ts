@@ -22,7 +22,6 @@ import process from "node:process";
 
 const SHA256 = /^[0-9a-f]{64}$/u;
 const NONE = 0;
-const MSVC_NAMES: ReadonlySet<string> = new Set(Object.values(MSVC_KEYS));
 
 /**
  * What a program prints when run with no arguments, both streams together. MSVC's `cl` prints its
@@ -57,8 +56,8 @@ const aptProbe = async (layer: LayerName, env: Environment): Promise<AptProbe> =
 /**
  * What this runner provides that a layer's identity holds: on Linux, the versions of the dependency
  * closure of the layer's own apt packages, since a layer job installs only those; on Windows, the
- * MSVC toolset, SDK and compiler that vcvarsall set up. macOS, and a layer of every platform,
- * have nothing to read.
+ * Windows SDK that vcvarsall set up, after `cl` is checked to be the pinned compiler. macOS, and
+ * a layer of every platform, have nothing to read.
  */
 export const probeHost = async (
   layer: LayerName,
@@ -75,7 +74,7 @@ export const probeHost = async (
   }
   if (platform === "windows-x64" || platform === "windows-arm64") {
     const banner = await bannerOf("cl");
-    return { apt: {}, msvc: { [platform]: readProbe(process.env, banner) } };
+    return { apt: {}, msvc: { [platform]: readProbe(process.env, banner, env.msvc.compiler) } };
   }
   return { apt: {}, msvc: {} };
 };
@@ -129,9 +128,15 @@ export const identitiesBelow = async (
   return Object.fromEntries(keys.map((below, index) => [below, identities[index] ?? ""]));
 };
 
-const isProbedKey = (key: string): boolean => key.startsWith(APT_KEY_PREFIX) || MSVC_NAMES.has(key);
+/**
+ * Whether an environment key holds what a probe read on a runner, and so can differ between the
+ * plan's runner and this one: an apt package's version, or the Windows SDK. The compiler is
+ * pinned, so every job of a run has the plan's.
+ */
+const isProbedKey = (key: string): boolean =>
+  key.startsWith(APT_KEY_PREFIX) || key === MSVC_KEYS.sdk;
 
-/** Each apt or MSVC entry whose value differs between the planned and this runner's environment. */
+/** Each apt or SDK entry whose value differs between the planned and this runner's environment. */
 const probedDifferences = (
   planned: Readonly<Record<string, string>>,
   here: Readonly<Record<string, string>>,
@@ -151,7 +156,7 @@ const differencesOf = (
 ): string => {
   const differences = probedDifferences(planned, here);
   if (differences.length === NONE) {
-    return "no apt or MSVC version differs, so the layers below or the repository do";
+    return "no apt package or Windows SDK differs, so the layers below or the repository do";
   }
   return differences.join("; ");
 };
@@ -164,8 +169,8 @@ export interface Computed {
 
 /**
  * Refuses to build a layer whose identity differs from the one the plan computed, naming both
- * and every apt or MSVC version that differs between the two environments: this runner's
- * toolset or packages are then not the ones the plan saw.
+ * and every apt package or Windows SDK that differs between the two environments: this runner's
+ * SDK or packages are then not the ones the plan saw.
  */
 export const checkIdentity = (planned: Computed, here: Computed): void => {
   if (planned.identity === here.identity) {

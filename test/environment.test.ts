@@ -25,6 +25,12 @@ test("readEnvironment returns the environment, its tools, its apt packages and i
     apt: [{ jobs: ["toolchain", "smoke"], name: "libc6-dev" }],
     linuxContainer:
       "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+    msvc: {
+      compiler: "19.52.37032",
+      sha256: sumOf("5"),
+      url: "https://example.org/vs_BuildTools.exe",
+      version: "18.13.1",
+    },
     schemas: [
       { name: "cyclonedx-1.7", sha256: sumOf("7"), url: "https://example.org/bom-1.7.schema.json" },
     ],
@@ -93,7 +99,27 @@ const REFUSALS: readonly (readonly [string, string, string, readonly string[]])[
     '"windows-riscv64"]',
     ["`pkgconf`", "windows-riscv64"],
   ],
-  ["an unknown top-level key", 'xcode = "26.6"', 'xcode = "26.6"\nmsvc = "14.50"', ["msvc"]],
+  ["an unknown top-level key", 'xcode = "26.6"', 'xcode = "26.6"\nwinsdk = "10.0"', ["winsdk"]],
+  ["no [msvc] table", "[msvc]", "[msvc_tools]", ["msvc"]],
+  [
+    "an unknown key in [msvc]",
+    'compiler = "19.52.37032"',
+    'compiler = "19.52.37032"\ntoolset = "14.52"',
+    ["[msvc]", "toolset"],
+  ],
+  [
+    "an [msvc] compiler emptied by an update",
+    'compiler = "19.52.37032"',
+    'compiler = ""',
+    ["[msvc]", "compiler"],
+  ],
+  [
+    "an [msvc] compiler that is not three numbers",
+    'compiler = "19.52.37032"',
+    'compiler = "19.52"',
+    ["[msvc]", "compiler"],
+  ],
+  ["an empty [msvc] sha256", sumOf("5"), "", ["[msvc]", "sha256"]],
   ["a container without a digest", "ubuntu:24.04@sha256:", "ubuntu:24.04@", ["linux_container"]],
 ];
 

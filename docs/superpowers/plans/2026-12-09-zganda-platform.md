@@ -19,7 +19,7 @@ CXX-Qt smoke program proves each variant links and works the way zganda will use
 - Bun 1.4.5 with TypeScript; tests with `bun test`.
 - TOML pin table; CMake, Ninja, Meson and autotools.
 - LLVM 23 release binaries on macOS and Linux (QtPdf alone uses the pinned Xcode's AppleClang on
-  macOS); the runner image's MSVC on Windows.
+  macOS); on Windows, MSVC from a pinned Visual Studio Build Tools release (Task 16c).
 - Qt 6.12.1, Qt WebEngine 6.140.0 for QtPdf, KDE Frameworks 6.32.
 - Rust with cxx-qt for the smoke program.
 - oras, GitHub artifact attestations, self-hosted Renovate.
@@ -58,15 +58,17 @@ carries those entries into `REGISTER.md`.
     On Linux, libc++, libc++abi and libunwind are built from the same release's source with the
     platform's hardening (Task 12).
   - macOS, QtPdf only: the pinned Xcode's AppleClang, without LTO bitcode (Task 17).
-  - Windows: the MSVC toolset and Windows SDK the runner image provides, unpinned. Each Windows
-    job enters them with `vcvarsall.bat <x64|arm64>`, fails unless `VCToolsVersion` and
-    `WindowsSDKVersion` are set (vcvarsall reports success without them), and records both with
-    the compiler's `_MSC_FULL_VER`. The three are part of every Windows layer's identity
-    (Tasks 8, 14) and of its record, its SBOM and `toolchain.json` (Task 12).
-  - Windows release variants keep `/GL`. zganda's Windows build compares its runner's
+  - Windows: MSVC from the Build Tools release `[msvc]` of `pins/environment.toml` pins, which
+    Renovate moves; the Windows SDK the runner image provides, unpinned (Task 16c). Each Windows
+    job installs the release's toolset beside the runner's Visual Studio, enters it with that
+    installation's `vcvarsall.bat <x64|arm64>`, fails unless `VCToolsVersion` and
+    `WindowsSDKVersion` are set (vcvarsall reports success without them), and refuses unless
+    `cl` is the pinned compiler. The pinned `_MSC_FULL_VER` and the probed SDK are part of every
+    Windows layer's identity (Tasks 8, 14, 16c); the toolset, SDK and `_MSC_FULL_VER` found are
+    in its record, its SBOM and `toolchain.json` (Task 12).
+  - Windows release variants keep `/GL`. zganda's Windows build compares its own
     `_MSC_FULL_VER` with the one `toolchain.json` records and stops, naming both, when they differ
-    (`docs/CONSUMING.md`, Task 25); the nightly after an image update rebuilds the Windows
-    layers.
+    (`docs/CONSUMING.md`, Task 25); zganda installs the same Build Tools release.
 - Build environments:
   - Linux builds run in `ubuntu:24.04` pinned by digest (glibc 2.39).
   - macOS builds set `MACOSX_DEPLOYMENT_TARGET=15.0`, and select the pinned Xcode with
@@ -1837,6 +1839,85 @@ known to ship; no flag is measured.
   a known `__assert_fail` (or `_assert` on Windows) reference is gone.
 - [ ] **Step 6: Commit.** Commit `flags: tune debug, ASan and release for their purposes`.
 
+### Task 16c: Pin the MSVC build
+
+Windows release variants compile with `/GL`, and `/GL` objects link only with the identical
+compiler build. GitHub's Windows images roll out Visual Studio updates over weeks, so two jobs of
+one run could get different compilers (19.52.37029 and 19.52.37032), and a job whose runner's
+compiler differed from the plan's probe was refused. The developer's decision: pin the newest
+MSVC, and have Renovate move the pin. It keeps the number 16c so that the later tasks keep
+theirs. A Build Tools release that changes the compiler changes every Windows identity; one that
+keeps it changes none.
+
+**How a release pins the compiler.** A fixed-version Build Tools bootstrapper installs from its
+own release's manifest, which holds one build of each MSVC package. A versioned component such
+as `VC.14.52.x86.x64` names only a minor line. A serviced compiler keeps the toolset directory of
+the first build of its line (the 19.52.37032 compiler installs into `14.52.37025`), so
+`VCToolsVersion` cannot tell builds apart; `cl`'s version is what each job checks. The spike
+(`docs/SPIKES.md`, "Pinning MSVC through a Build Tools release") measured the install at about
+1.5 minutes on windows-2025 and 2 minutes on windows-11-arm.
+
+**Files:**
+- Modify: `pins/environment.toml`, with the `[msvc]` table
+- Modify: `src/environment.ts`, `src/probe.ts`, `src/layer-environment.ts`, `src/build-inputs.ts`,
+  `src/build-layer.ts`, `src/job.ts`, `src/recipes/msvc.ts`
+- Create: `src/build-tools-pin.ts`, `test/build-tools-pin.test.ts`
+- Modify: `.github/actions/msvc/action.yml`, `.github/workflows/build.yml`,
+  `.github/workflows/layer.yml`, `.github/workflows/checks.yml`, `renovate.json`
+- Modify: `test/probe.test.ts`, `test/environment.test.ts`, `test/identity*.ts`,
+  `test/plan.test.ts`, `test/build.test.ts`, `test/build-support.ts`, `test/host-checks.test.ts`,
+  `test/pin-sums.test.ts` and their fixtures
+- Modify: the design's §2, §3, §4, §5.1, §5.6, §7 and §8; `docs/DEPENDENCIES.md`;
+  `docs/REGISTER.md`; `docs/SPIKES.md` and `docs/spikes/msvc-pin/`
+
+**Interfaces:**
+- Produces: `[msvc]` of `pins/environment.toml`, written once:
+  `version` (the Build Tools release), `compiler` (the version `cl` prints), `url` and `sha256`
+  (the fixed-version bootstrapper), adjacent and in that order. `readEnvironment` returns it as
+  `Environment.msvc: BuildTools`, refusing an empty or malformed key.
+- Produces: `MsvcProbe` holds only `windowsSdkVersion`, the one Windows fact not pinned.
+  `readProbe(env, clBanner, pinned)` refuses a `cl` whose version is not `pinned`, naming both,
+  then reads `WindowsSDKVersion`. `compilerOf(banner)` and `fullVersionOf(compiler)` give `cl`'s
+  version and `_MSC_FULL_VER`.
+- Produces: a Windows layer's environment holds `msvc_full_version` from the pin and
+  `windows_sdk` from the probe; `msvc_toolset` leaves the identity and stays in
+  `toolchain.json`, which records what the job found. A build whose identity differs from the
+  plan's names only apt packages and the SDK, the keys a runner can change.
+- Produces: `bun src/job.ts fetch-msvc [--cache <dir>]` downloads the bootstrapper, checked
+  against the pin, and prints `bootstrapper=` and `compiler=` for a step's outputs.
+- Produces: the `msvc` action, which needs mise and bun first: it installs
+  `VC.Tools.x86.x64` (with `VC.Tools.ARM64` on arm64, `docs/REGISTER.md`) into
+  `$RUNNER_TEMP/msvc/install` with `--quiet --wait --norestart --nocache` under
+  `Start-Process -Wait`, runs that installation's `vcvarsall.bat`, which enters its one toolset,
+  and exports the environment. The probe jobs, every Windows layer job and the Windows tests use
+  it; the probe refuses before any layer is built when `cl` is not the pinned compiler.
+- Produces: Renovate's `custom.visual-studio-build-tools` datasource (the version directories
+  of `manifests/m/Microsoft/VisualStudio/BuildTools` in `microsoft/winget-pkgs`) and a regex
+  manager that moves `version` and empties the three keys beneath it. The `pins/*.toml` rule runs
+  `bun src/build-tools-pin.ts`, then `bun src/pin-sums.ts pins`: the first fills `url` from the
+  release's winget installer manifest and `compiler` from the default toolset packages of the
+  release's Visual Studio manifest, which `https://aka.ms/vs/<major>/stable/channel` names while
+  the release is the channel's newest; pin-sums fills `sha256` from the bootstrapper.
+
+- [x] **Step 1: Spike** on a throwaway `spike/msvc-pin` branch: install the pinned release on
+  windows-2025 and windows-11-arm, print `cl`, `VCToolsVersion` and the time taken; stop if
+  arm64 fails or an install passes about 15 minutes.
+- [x] **Step 2: Write the tests**, behaviour only, on small hand-written manifests and none that
+  depends on a runner image or Microsoft's live manifests: the `[msvc]` refusals of
+  `readEnvironment`; `readProbe` refusing another `cl`; `compilerOf` and `fullVersionOf`; the
+  identity changing with the pinned compiler and the SDK, and not across platforms;
+  `build-tools-pin`'s table filling and the refusals of its three parsers; pin-sums filling the
+  `[msvc]` checksum.
+- [x] **Step 3: Implement** the pin, the reader, the probe, the identity, the action, the
+  workflows, Renovate's datasource and manager, and `build-tools-pin`. Run `build-tools-pin` and
+  pin-sums on a copy of `pins/environment.toml` with the three keys emptied: they write the
+  committed values back.
+- [x] **Step 4: Update the documents** to state the current design.
+- [x] **Step 5: Run the gate.** Expected: PASS.
+- [ ] **Step 6: CI.** `checks.yml` is green, and in one `build.yml` run both Windows probes
+  install the pinned release and pass, and the Windows layer jobs build with it.
+- [x] **Step 7: Commit.** Commit `msvc: pin the compiler through a Build Tools release`.
+
 ### Task 17: The QtPdf layer
 
 Qt WebEngine is released apart from Qt, with its own version line; QtPdf is built from its
@@ -2629,8 +2710,7 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
 - [ ] **Step 2: Ask about the pins with no Renovate marker.** For each pin in
   `pins/environment.toml` that Task 6 left without one (for example the Xcode version, if
   Renovate has no datasource for it), ask the developer, one question at a time, how it moves.
-  The MSVC toolset and Windows SDK are not pinned (Global Constraints), and neither are the
-  `[[apt]]` packages: they carry no version, so Renovate has nothing to move for them, and the
+  The Windows SDK is not pinned (Global Constraints), and neither are the `[[apt]]` packages: they carry no version, so Renovate has nothing to move for them, and the
   probe job's resolved versions in each Linux layer's identity (Task 8) rebuild a layer whose
   packages changed. Write the answer into the pin's comment or marker. No pin is left silently
   manual.
@@ -2638,7 +2718,7 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   `src/` rather than repeating values (P6). `docs/ARCHITECTURE.md` says that the Linux build
   step keeps the network, because the container refuses `unshare` (`docs/SPIKES.md`, Task 14).
   It names the open tolerances that wait on upstream and are checked again when their pin or
-  the probed MSVC moves: Qt built without precompiled headers on Windows
+  the pinned MSVC moves: Qt built without precompiled headers on Windows
   ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)), and FFmpeg's and dav1d's
   x64 assembly without IBT ([issue #3](https://github.com/jmap-world/zganda-platform/issues/3)).
 - [ ] **Step 4: Run `mise exec -- just ci`.** Expected: PASS.
@@ -2686,8 +2766,8 @@ the platform depends on it.
   - the pins with no release date, which skip the three-day wait (`docs/DEPENDENCIES.md`).
 - [ ] **Step 3: Check the open tolerances.** Where a moved pin touches one, test the
   `docs/REGISTER.md` row again: the MSVC precompiled header bug
-  ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)) when the probed MSVC
-  moves, and the IBT exception for FFmpeg and dav1d
+  ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)) when the `[msvc]` pin
+  moves its compiler, and the IBT exception for FFmpeg and dav1d
   ([issue #3](https://github.com/jmap-world/zganda-platform/issues/3)) when either moves; the
   archive marks check refuses a stale exception by itself.
 - [ ] **Step 4: Done** when every pin is back at its latest version through Renovate's own pull

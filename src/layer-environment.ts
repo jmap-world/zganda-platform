@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { Environment, LayerName, Tool } from "./pins";
-import { MSVC_KEYS, type Probed, aptVersionsOf } from "./probe";
+import { MSVC_KEYS, type Probed, aptVersionsOf, fullVersionOf } from "./probe";
 import type { PlatformId, Variant } from "./platform";
 import { RefusalError } from "./lib";
 import type { Repository } from "./build-code";
@@ -109,7 +109,10 @@ const linuxEnvironment = (
   });
 };
 
-/** What a layer's builds run in on its platform. */
+/**
+ * What a layer's builds run in on its platform. On Windows the compiler is the pinned one, the
+ * same for every job of a run, and the SDK the one the probe of the platform's runner read.
+ */
 const platformEnvironment = (
   layer: LayerName,
   platform: PlatformId,
@@ -126,9 +129,8 @@ const platformEnvironment = (
     throw new RefusalError(`no MSVC probe for ${platform}: run the probe job on ${platform} first`);
   }
   return {
-    [MSVC_KEYS.fullVersion]: probe.msvcFullVersion,
+    [MSVC_KEYS.fullVersion]: fullVersionOf(sources.env.msvc.compiler),
     [MSVC_KEYS.sdk]: probe.windowsSdkVersion,
-    [MSVC_KEYS.toolset]: probe.vcToolsVersion,
   };
 };
 

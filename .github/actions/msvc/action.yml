@@ -3,8 +3,11 @@
 
 name: Enter the MSVC environment
 description: >-
-  Runs vcvarsall.bat for one architecture with the toolset and Windows SDK the runner image
-  provides, and passes the variables it sets to the later steps of the job.
+  Installs the MSVC toolset of the Visual Studio Build Tools release that `[msvc]` of
+  pins/environment.toml pins, beside the runner's own Visual Studio, runs that installation's
+  vcvarsall.bat for one architecture with the Windows SDK the runner image provides, and passes the
+  variables it sets to the later steps of the job. mise and the packages of bun.lock must be
+  installed first.
 
 inputs:
   arch:
@@ -14,17 +17,55 @@ inputs:
 runs:
   using: composite
   steps:
-    # vcvarsall.bat reports success even when the toolset it was asked for is missing, leaving
-    # VCToolsVersion unset and no cl.exe on PATH, so both variables are checked after it. Every
-    # variable whose value it changed is written to GITHUB_ENV, PATH included.
+    # The bootstrapper is downloaded and checked against the pin's sha256 by the same code as every
+    # other pinned download.
+    - name: Download the pinned Build Tools bootstrapper
+      id: pin
+      shell: bash
+      run: mise exec -- bun src/job.ts fetch-msvc --cache "$RUNNER_TEMP/msvc" >> "$GITHUB_OUTPUT"
+
+    # A fixed-version bootstrapper installs from its own release's manifest, so the toolset is the
+    # build that release carries, whatever the runner's Visual Studio is. It goes into a directory
+    # of its own, so the runner's installation is left as it is. The bootstrapper may return
+    # before the installer it starts has finished: `--wait` and `Start-Process -Wait` both wait.
+    # On arm64 the x64 component is installed too: it alone ships the file that names the default
+    # toolset, which vcvarsall.bat reads to find it.
+    - name: Install the pinned MSVC toolset
+      id: install
+      shell: pwsh
+      env:
+        ARCH: ${{ inputs.arch }}
+        BOOTSTRAPPER: ${{ steps.pin.outputs.bootstrapper }}
+      run: |
+        $components = switch ($env:ARCH) {
+          'x64' { @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64') }
+          'arm64' { @('Microsoft.VisualStudio.Component.VC.Tools.ARM64', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64') }
+          default { throw "unknown architecture '$env:ARCH': use x64 or arm64" }
+        }
+        $dir = Join-Path $env:RUNNER_TEMP 'msvc\install'
+        $arguments = @('--quiet', '--wait', '--norestart', '--nocache', '--installPath', $dir)
+        foreach ($component in $components) { $arguments += @('--add', $component) }
+        $installer = Start-Process -FilePath $env:BOOTSTRAPPER -ArgumentList $arguments -Wait -PassThru
+        # 3010: installed, and a restart is needed to finish what does not concern the toolset.
+        if ($installer.ExitCode -notin @(0, 3010)) {
+          Get-ChildItem $env:TEMP -Filter 'dd_*.log' | ForEach-Object { Write-Output "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
+          throw "the Build Tools installer failed with exit code $($installer.ExitCode)"
+        }
+        "dir=$dir" >> $env:GITHUB_OUTPUT
+
+    # vcvarsall.bat reports success even when it found no toolset, leaving VCToolsVersion unset and
+    # no cl.exe on PATH, so both variables are checked after it. The installation holds one
+    # toolset, so vcvarsall.bat enters it without being told its version. Every variable whose
+    # value it changed is written to GITHUB_ENV, PATH included. Whether `cl` is the pinned
+    # compiler is checked by the code that reads the environment, before anything is built.
     - name: Run vcvarsall.bat
       shell: pwsh
       env:
         ARCH: ${{ inputs.arch }}
+        COMPILER: ${{ steps.pin.outputs.compiler }}
+        INSTALL: ${{ steps.install.outputs.dir }}
       run: |
-        if ($env:ARCH -notin @('x64', 'arm64')) { throw "unknown architecture '$env:ARCH': use x64 or arm64" }
-        $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
-        $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvarsall.bat'
+        $vcvars = Join-Path $env:INSTALL 'VC\Auxiliary\Build\vcvarsall.bat'
         $before = @{}
         Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
         $after = @{}
@@ -37,4 +78,4 @@ runs:
         foreach ($name in $after.Keys) {
           if ($before[$name] -ne $after[$name]) { "$name=$($after[$name])" >> $env:GITHUB_ENV }
         }
-        Write-Output "MSVC toolset $($after['VCToolsVersion']), Windows SDK $($after['WindowsSDKVersion'])"
+        Write-Output "MSVC toolset $($after['VCToolsVersion']) (pinned cl $env:COMPILER), Windows SDK $($after['WindowsSDKVersion'])"

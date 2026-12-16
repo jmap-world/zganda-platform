@@ -961,3 +961,41 @@ measurements:
 - The variant's three Qt layers, on every platform. No run has reached them.
 
 The combined run that follows the rollout measures them.
+
+## Pinning MSVC through a Build Tools release (2026-12-16)
+
+**Question.** Does a fixed-version Visual Studio Build Tools bootstrapper install its release's
+exact MSVC build beside the runner's own Visual Studio on both Windows runners, and how long does
+it take? The release was Build Tools 18.13.1, whose bootstrapper is
+`https://download.visualstudio.microsoft.com/download/pr/18746c57-ad0d-4e09-afa4-bf2531c3244f/28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78/vs_BuildTools.exe`.
+The runners carried Visual Studio Enterprise 18.12.1 (both) or 18.13.0 (one windows-2025 job),
+with the default toolset directory `14.52.37025`. Branch `spike/msvc-pin`, archived in
+[`spikes/msvc-pin/`](spikes/msvc-pin/); runs 49751030671, 49751860043 and 49752326406. Each install
+ran `vs_BuildTools.exe --quiet --wait --norestart --nocache --installPath D:\vs-buildtools --add
+<component>...` under `Start-Process -Wait`; the bootstrapper downloaded in under a second.
+
+| Runner | Components | Installer | vcvarsall | `cl` |
+| --- | --- | ---: | --- | --- |
+| windows-2025 | `VC.Tools.x86.x64` | 50 s, 80 s | `VCToolsVersion` 14.52.37025, SDK 10.0.26100.0 | 19.52.37032 for x64 |
+| windows-11-arm | `VC.Tools.ARM64` | 150 s, 109 s, 109 s | sets no `VCToolsVersion` | not on PATH |
+| windows-11-arm | `VC.Tools.ARM64`, `VC.Tools.x86.x64` | 125 s | `VCToolsVersion` 14.52.37025, SDK 10.0.26100.0 | 19.52.37032 for ARM64 |
+| windows-2025 | `VC.14.52.x86.x64` | 69 s | no `vcvarsall.bat` installed | none |
+| windows-11-arm | `VC.14.52.ARM64` | 97 s | no `vcvarsall.bat` installed | none |
+
+**Findings.**
+
+- The fixed-version bootstrapper installs its own release's build, 19.52.37032, on both runners,
+  while the runner's Visual Studio stays on its own. The x64 bootstrapper runs on Windows arm64.
+- The 14.52.37032 packages install into the directory `14.52.37025`. The compiler's packages are
+  serviced in place: `cl.exe`, `c1xx.dll` and `c2.dll` in
+  `Microsoft.VC.14.52.Tools.HostX64.TargetX64.base` 14.52.37032 carry file version 19.52.37032.0
+  and product version 14.52.37032.0. `VCToolsVersion` is the directory, so it cannot tell builds
+  apart, and `-vcvars_ver=14.52.37032` finds no toolset; `cl`'s version is the one to check.
+- `VC.Tools.ARM64` alone installs no `Microsoft.VCToolsVersion.default.txt`, which vcvarsall reads
+  to find the default toolset; `VC.Tools.x86.x64` ships it.
+- The versioned components `VC.14.52.*` install no `vcvarsall.bat` without the default one.
+- Install time on a job: about 1.5 minutes on windows-2025 and about 2 minutes on windows-11-arm.
+- Microsoft's channel manifest gives the Visual Studio manifest's SHA-256 and size for another form
+  of the file than the one served (32,009,872 bytes given, 18,823,772 served), so the served file
+  cannot be checked against it.
+

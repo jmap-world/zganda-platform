@@ -14,14 +14,12 @@ export {
 } from "./apt-probe";
 
 /**
- * The MSVC toolset, Windows SDK and compiler a Windows runner provides. They are not pinned, so
- * they are read on the runner and become part of every Windows layer's identity.
+ * What a Windows job's MSVC environment holds that is not pinned: the Windows SDK, which the
+ * runner image provides. It is read on the runner and becomes part of every Windows layer's
+ * identity. The compiler is pinned, as `[msvc]` of pins/environment.toml.
  */
 export interface MsvcProbe {
-  readonly vcToolsVersion: string;
   readonly windowsSdkVersion: string;
-  /** The compiler's `_MSC_FULL_VER`, such as `195237029`. */
-  readonly msvcFullVersion: string;
 }
 
 /** What the probe jobs read on the runners before the identities are computed. */
@@ -30,7 +28,12 @@ export interface Probed {
   readonly apt: Readonly<Partial<Record<"linux-x64" | "linux-arm64", AptProbe>>>;
 }
 
-/** The keys of the three MSVC versions in an identity's environment and in a layer record. */
+/**
+ * The keys of the MSVC versions in an identity's environment and in a layer record. An identity
+ * holds the compiler's full version and the SDK; the toolset's directory is recorded alone, since
+ * a serviced compiler keeps the directory of the first build of its line (the 19.52.37032
+ * compiler installs into `14.52.37025`).
+ */
 export const MSVC_KEYS = {
   fullVersion: "msvc_full_version",
   sdk: "windows_sdk",
@@ -38,8 +41,9 @@ export const MSVC_KEYS = {
 } as const;
 
 // `cl` with no arguments prints, for example,
-// "Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029.1 for x64".
-const CL_VERSION = /\bVersion (?<major>\d+)\.(?<minor>\d+)\.(?<build>\d+)/u;
+// "Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64".
+const CL_VERSION = /\bVersion (?<version>\d+\.\d+\.\d+)/u;
+const COMPILER_VERSION = /^(?<major>\d+)\.(?<minor>\d+)\.(?<build>\d+)$/u;
 const MINOR_DIGITS = 2;
 const BUILD_DIGITS = 5;
 const TRAILING_BACKSLASHES = /\\+$/u;
@@ -48,45 +52,68 @@ const TRAILING_BACKSLASHES = /\\+$/u;
  * A variable that vcvarsall sets, without the trailing backslash it gives directory-like values.
  * vcvarsall reports success even when it set nothing, so an empty value is refused.
  */
-const vcvar = (env: Readonly<Record<string, string | undefined>>, name: string): string => {
+export const vcvar = (env: Readonly<Record<string, string | undefined>>, name: string): string => {
   const value = (env[name] ?? "").trim().replace(TRAILING_BACKSLASHES, "");
   if (value === "") {
     throw new RefusalError(
-      `\`${name}\` is not set: run \`vcvarsall.bat <x64|arm64>\` before the probe, and check that the runner has the C++ build tools`,
+      `\`${name}\` is not set: enter the MSVC environment of the pinned Build Tools with its vcvarsall.bat <x64|arm64> first`,
     );
   }
   return value;
 };
 
-/**
- * `_MSC_FULL_VER` from `cl`'s banner: the major version, the minor in two digits and the build in
- * five, as the compiler defines the macro.
- */
-const msvcFullVersionOf = (banner: string): string => {
+/** The version `cl` printed in its banner: `<major>.<minor>.<build>`, such as `19.52.37032`. */
+export const compilerOf = (banner: string): string => {
   const match = CL_VERSION.exec(banner);
   if (!match) {
     throw new RefusalError(
       "`cl` printed no `Version <major>.<minor>.<build>`: run `cl` with no arguments after vcvarsall, with an English locale",
     );
   }
+  const { version = "" } = match.groups ?? {};
+  return version;
+};
+
+/**
+ * `_MSC_FULL_VER` of a compiler version: the major version, the minor in two digits and the build
+ * in five, as the compiler defines the macro.
+ */
+export const fullVersionOf = (compiler: string): string => {
+  const match = COMPILER_VERSION.exec(compiler);
+  if (!match) {
+    throw new TypeError(`${compiler} is not a compiler version <major>.<minor>.<build>`);
+  }
   const { build = "", major = "", minor = "" } = match.groups ?? {};
   return `${major}${minor.padStart(MINOR_DIGITS, "0")}${build.padStart(BUILD_DIGITS, "0")}`;
 };
 
 /**
- * The MSVC versions of a Windows runner: `VCToolsVersion` and `WindowsSDKVersion` as vcvarsall
- * sets them, and `_MSC_FULL_VER` from the banner `cl` prints with no arguments.
+ * Refuses a `cl` other than the pinned one. Each Windows job installs the pinned Build Tools and
+ * enters its environment, so a different compiler means the install or the environment went
+ * wrong, and objects compiled with `/GL` would not link with the pinned compiler's.
+ */
+export const checkCompiler = (banner: string, pinned: string): void => {
+  const found = compilerOf(banner);
+  if (found !== pinned) {
+    throw new RefusalError(
+      `\`cl\` is ${found}, but \`[msvc]\` of pins/environment.toml pins ${pinned}: enter the environment of the pinned Build Tools, not the runner's own Visual Studio`,
+    );
+  }
+};
+
+/**
+ * What a Windows job's MSVC environment holds that the identity needs and the pin does not give:
+ * the Windows SDK, as vcvarsall sets `WindowsSDKVersion`. The compiler is checked to be the
+ * pinned one first.
  */
 export const readProbe = (
   env: Readonly<Record<string, string | undefined>>,
   clBanner: string,
-): MsvcProbe => ({
-  msvcFullVersion: msvcFullVersionOf(clBanner),
-  vcToolsVersion: vcvar(env, "VCToolsVersion"),
-  windowsSdkVersion: vcvar(env, "WindowsSDKVersion"),
-});
-
-const MSVC_FIELDS = ["vcToolsVersion", "windowsSdkVersion", "msvcFullVersion"] as const;
+  pinned: string,
+): MsvcProbe => {
+  checkCompiler(clBanner, pinned);
+  return { windowsSdkVersion: vcvar(env, "WindowsSDKVersion") };
+};
 
 const refuseProbed = (where: string, problem: string): never => {
   throw new RefusalError(`${where} is not a probe: ${problem}`);
@@ -109,10 +136,9 @@ const stringsOf = (value: unknown, where: string, what: string): Record<string, 
 
 const msvcOf = (value: unknown, where: string): MsvcProbe => {
   const fields = stringsOf(value, where, "an MSVC probe");
-  const [vcToolsVersion = "", windowsSdkVersion = "", msvcFullVersion = ""] = MSVC_FIELDS.map(
-    (field) => fields[field] ?? refuseProbed(where, `an MSVC probe needs \`${field}\``),
-  );
-  return { msvcFullVersion, vcToolsVersion, windowsSdkVersion };
+  const windowsSdkVersion =
+    fields["windowsSdkVersion"] ?? refuseProbed(where, "an MSVC probe needs `windowsSdkVersion`");
+  return { windowsSdkVersion };
 };
 
 const isNames = (value: unknown): value is readonly string[] =>

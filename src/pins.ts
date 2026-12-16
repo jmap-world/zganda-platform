@@ -16,6 +16,7 @@ export { type Asset, type AssetKey, type Source, expandUrl, sourceOf } from "./s
 export {
   type AptJob,
   type AptPackage,
+  type BuildTools,
   type Environment,
   type Schema,
   type Tool,

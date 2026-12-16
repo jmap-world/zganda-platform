@@ -144,11 +144,7 @@ const plannedProbe = (probed: Probed): Probed => {
   if (!msvc) {
     throw new Error(`the host probe of ${platform} reads neither apt nor MSVC`);
   }
-  const { msvcFullVersion, windowsSdkVersion } = msvc;
-  return {
-    apt: {},
-    msvc: { [platform]: { msvcFullVersion, vcToolsVersion: PLANNED, windowsSdkVersion } },
-  };
+  return { apt: {}, msvc: { [platform]: { windowsSdkVersion: PLANNED } } };
 };
 
 test("an identity other than the one computed is refused, naming both", async () => {

@@ -13,6 +13,7 @@ const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
 const NO_TOOLS: Environment = {
   apt: ENV.apt,
   linuxContainer: ENV.linuxContainer,
+  msvc: ENV.msvc,
   schemas: ENV.schemas,
   sourceDateEpoch: ENV.sourceDateEpoch,
   tools: [],

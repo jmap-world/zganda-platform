@@ -193,11 +193,7 @@ test("a layer left out has an empty list, and the others are planned as before",
   }
 });
 
-const MSVC = {
-  msvcFullVersion: "195237029",
-  vcToolsVersion: "14.52.37029",
-  windowsSdkVersion: "10.0.26100.0",
-};
+const MSVC = { windowsSdkVersion: "10.0.26100.0" };
 const APT = {
   closures: { "libc6-dev": ["libc6", "libc6-dev"] },
   packages: { libc6: "2.39", "libc6-dev": "2.39" },

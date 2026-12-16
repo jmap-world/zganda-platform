@@ -9,47 +9,50 @@ import {
   readProbe,
 } from "../src/identity";
 import { DPKG, LIBC6_DEV_CLOSURE } from "./apt-fixture";
+import { compilerOf, fullVersionOf, parseProbed } from "../src/probe";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
-import { parseProbed } from "../src/probe";
 
 // What `cl` prints with no arguments, after vcvarsall, on windows-2025.
-const BANNER = `Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37029 for x64
+const BANNER = `Microsoft (R) C/C++ Optimizing Compiler Version 19.52.37032 for x64
 Copyright (C) Microsoft Corporation.  All rights reserved.
 
 usage: cl [ option... ] filename... [ /link linkoption... ]
 `;
+const PINNED = "19.52.37032";
 const SDK = "10.0.26100.0\\";
 
-test("readProbe reads the toolset, the SDK without its backslash, and _MSC_FULL_VER", () => {
-  expect(readProbe({ VCToolsVersion: "14.52.37029", WindowsSDKVersion: SDK }, BANNER)).toEqual({
-    msvcFullVersion: "195237029",
-    vcToolsVersion: "14.52.37029",
+test("readProbe reads the SDK without its backslash once cl is the pinned compiler", () => {
+  expect(readProbe({ WindowsSDKVersion: SDK }, BANNER, PINNED)).toEqual({
     windowsSdkVersion: "10.0.26100.0",
   });
 });
 
-test("readProbe pads the minor version and the build as _MSC_FULL_VER does", () => {
-  const banner = "Microsoft (R) C/C++ Optimizing Compiler Version 19.0.4215.1 for ARM64";
-  const probe = readProbe({ VCToolsVersion: "14.0.4215", WindowsSDKVersion: SDK }, banner);
-  expect(probe.msvcFullVersion).toBe("190004215");
-});
-
-test("readProbe refuses an empty VCToolsVersion", () => {
-  expect(() => readProbe({ VCToolsVersion: "", WindowsSDKVersion: SDK }, BANNER)).toThrow(
-    RefusalError,
+test("readProbe refuses a cl other than the pinned one, naming both", () => {
+  const banner = BANNER.replace("37032", "37029");
+  expect(() => readProbe({ WindowsSDKVersion: SDK }, banner, PINNED)).toThrow(RefusalError);
+  expect(() => readProbe({ WindowsSDKVersion: SDK }, banner, PINNED)).toThrow(
+    /19\.52\.37029.*19\.52\.37032/u,
   );
 });
 
 test("readProbe refuses a missing WindowsSDKVersion", () => {
-  expect(() => readProbe({ VCToolsVersion: "14.52.37029" }, BANNER)).toThrow("WindowsSDKVersion");
+  expect(() => readProbe({}, BANNER, PINNED)).toThrow("WindowsSDKVersion");
 });
 
 test("readProbe refuses a banner with no version", () => {
-  const env = { VCToolsVersion: "14.52.37029", WindowsSDKVersion: SDK };
-  expect(() => readProbe(env, "'cl' is not recognized as an internal or external command")).toThrow(
-    RefusalError,
-  );
+  const banner = "'cl' is not recognized as an internal or external command";
+  expect(() => readProbe({ WindowsSDKVersion: SDK }, banner, PINNED)).toThrow(RefusalError);
+});
+
+test("compilerOf reads the version cl prints, without the revision some builds add", () => {
+  expect(compilerOf(BANNER)).toBe(PINNED);
+  expect(compilerOf("Compiler Version 19.0.4215.1 for ARM64")).toBe("19.0.4215");
+});
+
+test("fullVersionOf pads the minor version and the build as _MSC_FULL_VER does", () => {
+  expect(fullVersionOf(PINNED)).toBe("195237032");
+  expect(fullVersionOf("19.0.4215")).toBe("190004215");
 });
 
 const LIBC6_DEV = { jobs: ["toolchain" as const], name: "libc6-dev" };
@@ -116,7 +119,7 @@ test("parseProbed reads back the JSON of the probes it was written from", () => 
   const probed = {
     apt: { "linux-arm64": readAptProbe(DPKG, [LIBC6_DEV, LIBDBUS_DEV]) },
     msvc: {
-      "windows-x64": readProbe({ VCToolsVersion: "14.52.37029", WindowsSDKVersion: SDK }, BANNER),
+      "windows-x64": readProbe({ WindowsSDKVersion: SDK }, BANNER, PINNED),
     },
   };
   expect(parseProbed(JSON.stringify(probed), "probed.json")).toEqual(probed);
@@ -135,7 +138,7 @@ test.each([
   ],
   [
     "an MSVC probe without its SDK",
-    { apt: {}, msvc: { "windows-arm64": { msvcFullVersion: "1", vcToolsVersion: "1" } } },
+    { apt: {}, msvc: { "windows-arm64": { msvcFullVersion: "1" } } },
   ],
 ] as const)("parseProbed refuses %s", (_what, value) => {
   expect(() => parseProbed(JSON.stringify(value), "probed.json")).toThrow(RefusalError);

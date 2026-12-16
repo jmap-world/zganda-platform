@@ -33,6 +33,7 @@ const server = serve({
       "/files/two-6.140.0-windows-x64.tar.zst",
       "/files/tool-3.0.11.tar.xz",
       "/files/schema.json",
+      "/files/vs_BuildTools.exe",
     ].map((path) => [path, new HttpResponse(TARBALL)]),
   ),
 });

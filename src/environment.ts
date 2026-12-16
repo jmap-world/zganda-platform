@@ -12,6 +12,7 @@ import {
   readTable,
   refuse,
   refuseRepeats,
+  tableAt,
   tablesAt,
   text,
   texts,
@@ -55,10 +56,28 @@ export interface Schema {
   readonly sha256: string;
 }
 
+/**
+ * The release of Visual Studio Build Tools whose MSVC every Windows job installs and compiles
+ * with. A release installs one build of each MSVC package, so the release fixes the compiler.
+ */
+export interface BuildTools {
+  /** The release, such as `18.13.1`. */
+  readonly version: string;
+  /**
+   * The version `cl` prints, such as `19.52.37032`: the build the release installs, which each
+   * Windows job checks after the install.
+   */
+  readonly compiler: string;
+  /** The release's fixed-version bootstrapper. */
+  readonly url: string;
+  readonly sha256: string;
+}
+
 export interface Environment {
   /** The image every Linux job runs in, named by its digest. */
   readonly linuxContainer: string;
   readonly xcode: string;
+  readonly msvc: BuildTools;
   readonly sourceDateEpoch: number;
   readonly tools: readonly Tool[];
   readonly apt: readonly AptPackage[];
@@ -68,6 +87,7 @@ export interface Environment {
 const layerOf = oneOf(LAYER_NAMES, "layer");
 const aptJobOf = oneOf([...CONTAINER_LAYERS, "smoke", "verify-llvm"], "apt job");
 const CONTAINER = /^[^\s@]+@sha256:[0-9a-f]{64}$/u;
+const THREE_NUMBERS = /^\d+\.\d+\.\d+$/u;
 const NO_TIME = 0;
 const NONE = 0;
 const TOOL_KEYS = ["name", "component", "version", "url", "sha256", "assets", "platforms", "jobs"];
@@ -159,6 +179,27 @@ const containerOf = (table: Table, path: string): string => {
   return container;
 };
 
+/** A version of three dot-separated numbers, such as a Build Tools release or `cl`'s version. */
+const threeNumbers = (table: Table, key: string, where: string): string => {
+  const value = text(table, key, where);
+  if (!THREE_NUMBERS.test(value)) {
+    refuse(where, `\`${key}\` must be three numbers joined by dots, such as \`18.13.1\``);
+  }
+  return value;
+};
+
+const buildToolsOf = (table: Table, path: string): BuildTools => {
+  const where = `${path} [msvc]`;
+  const msvc = tableAt(table, "msvc", path);
+  onlyKeys(msvc, ["version", "compiler", "url", "sha256"], where);
+  return {
+    compiler: threeNumbers(msvc, "compiler", where),
+    sha256: checksum(msvc, where, true),
+    url: address(text(msvc, "url", where), where, false),
+    version: threeNumbers(msvc, "version", where),
+  };
+};
+
 const epochOf = (table: Table, path: string): number => {
   const { source_date_epoch: epoch } = table;
   if (typeof epoch !== "number" || !Number.isSafeInteger(epoch) || epoch < NO_TIME) {
@@ -177,10 +218,15 @@ export const readEnvironment = async (dir = "pins"): Promise<Environment> => {
     readTable(path),
     readPins(dir, { forBuild: true }),
   ]);
-  onlyKeys(table, ["linux_container", "xcode", "source_date_epoch", "tool", "apt", "schema"], path);
+  onlyKeys(
+    table,
+    ["linux_container", "xcode", "source_date_epoch", "msvc", "tool", "apt", "schema"],
+    path,
+  );
   const found: Environment = {
     apt: tablesAt(table, "apt", path).map((entry) => aptOf(entry, path)),
     linuxContainer: containerOf(table, path),
+    msvc: buildToolsOf(table, path),
     schemas: tablesAt(table, "schema", path).map((entry) => schemaOf(entry, path)),
     sourceDateEpoch: epochOf(table, path),
     tools: tablesAt(table, "tool", path).map((entry) => toolOf(entry, path, components)),

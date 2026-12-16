@@ -87,7 +87,10 @@ test("the apt probe of linux-x64 changes no other platform's identity", async ()
 });
 
 test("the MSVC probe of windows-x64 changes no other platform's identity", async () => {
-  const keys = await differing(BASE_WORLD, withMsvc(BASE_WORLD, { msvcFullVersion: "195237030" }));
+  const keys = await differing(
+    BASE_WORLD,
+    withMsvc(BASE_WORLD, { windowsSdkVersion: "10.0.26200.0" }),
+  );
   expect(keys).toContain("toolchain@windows-x64");
   expect(keys).toContain("kde@windows-x64-release-x86-64-v3");
   for (const key of keys) {

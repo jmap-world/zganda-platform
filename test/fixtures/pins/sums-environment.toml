@@ -8,6 +8,13 @@ linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b
 xcode = "26.6"
 source_date_epoch = 1767225600
 
+[msvc]
+# renovate: datasource=custom.visual-studio-build-tools depName=Microsoft.VisualStudio.BuildTools
+version = "18.13.1"
+compiler = "19.52.37032"
+url = "@BASE@/files/vs_BuildTools.exe"
+sha256 = ""
+
 [[tool]]
 name = "tool"
 # renovate: datasource=github-tags depName=example/tool

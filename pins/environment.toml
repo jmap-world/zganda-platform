@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # The build environment: what every build runs in and with, apart from the tools mise.toml pins.
-# src/environment.ts reads it. The MSVC toolset and the Windows SDK are not written here: each
-# Windows job reads the versions its runner provides, and records them.
+# src/environment.ts reads it. The Windows SDK is not written here: each Windows job reads the
+# version its runner provides, and records it.
 
 # The image every Linux job runs in (glibc 2.39), named by its digest.
 # renovate: datasource=docker depName=ubuntu
@@ -15,6 +15,22 @@ xcode = "26.6"
 
 # The time every build writes into its outputs in place of the clock's: 2026-01-01T00:00:00Z.
 source_date_epoch = 1767225600
+
+# The release of Visual Studio Build Tools whose MSVC every Windows job installs, beside the
+# runner's own Visual Studio, and compiles with. `/GL` objects link only with the compiler build
+# that made them, and a release installs one build of each MSVC package, so the release fixes the
+# compiler for every job and for zganda. `version` is the release, `url` and `sha256` its
+# fixed-version bootstrapper, and `compiler` the version `cl` prints after the install, which
+# each job checks and which enters every Windows layer's identity. Renovate moves `version` and
+# empties the three keys beneath it: `bun src/build-tools-pin.ts` fills `compiler` and `url` from
+# Microsoft's manifests of that release, and `bun src/pin-sums.ts pins` the `sha256`. The four
+# keys must stay adjacent and in this order.
+[msvc]
+# renovate: datasource=custom.visual-studio-build-tools depName=Microsoft.VisualStudio.BuildTools
+version = "18.13.1"
+compiler = "19.52.37032"
+url = "https://download.visualstudio.microsoft.com/download/pr/18746c57-ad0d-4e09-afa4-bf2531c3244f/28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78/vs_BuildTools.exe"
+sha256 = "28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78"
 
 # Build tools that mise does not provide on every platform. `platforms` names the platforms whose
 # jobs install the tool, every platform when it is left out, and `jobs` the layers. A tool built

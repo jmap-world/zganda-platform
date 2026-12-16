@@ -9,6 +9,7 @@ import {
   removeRepos,
   withAlpha,
   withBuildTool,
+  withBuildTools,
   withComponent,
   withDpkg,
   withFile,
@@ -162,20 +163,16 @@ const CHANGES: readonly Change[] = [
     variant: MACOS,
     what: "the version of a [[tool]] of the layer's platform",
   },
-  {
-    change: (world) => withMsvc(world, { vcToolsVersion: "14.52.37030" }),
-    variant: WINDOWS,
-    what: "vcToolsVersion",
-  },
+
   {
     change: (world) => withMsvc(world, { windowsSdkVersion: "10.0.26200.0" }),
     variant: WINDOWS,
     what: "windowsSdkVersion",
   },
   {
-    change: (world) => withMsvc(world, { msvcFullVersion: "195237030" }),
+    change: (world) => withBuildTools(world, { compiler: "19.52.37040" }),
     variant: WINDOWS,
-    what: "msvcFullVersion",
+    what: "the pinned compiler",
   },
   {
     change: (world) => withDpkg(world, "libc6-dev", "2.39-0ubuntu8.5"),

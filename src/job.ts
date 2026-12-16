@@ -29,6 +29,7 @@ import { recipeOf } from "./recipes";
 const USAGE = [
   "usage: bun src/job.ts apt-install [<layer>]",
   "       bun src/job.ts probe-apt | probe-msvc",
+  "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts pattern <below.json>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
@@ -71,10 +72,38 @@ const probeApt = async (): Promise<string> => {
   return JSON.stringify(readAptProbe(installed, env.apt));
 };
 
-/** The MSVC versions vcvarsall set up, as one line of JSON. */
+/**
+ * The Windows SDK vcvarsall set up, as one line of JSON, once `cl` is checked to be the pinned
+ * compiler.
+ */
 const probeMsvc = async (): Promise<string> => {
-  const banner = await bannerOf("cl");
-  return JSON.stringify(readProbe(process.env, banner));
+  const [env, banner] = await Promise.all([readEnvironment(), bannerOf("cl")]);
+  return JSON.stringify(readProbe(process.env, banner, env.msvc.compiler));
+};
+
+/**
+ * Downloads the pinned Build Tools bootstrapper, checked against its pinned sha256, and prints
+ * its path and the compiler it installs as `bootstrapper=` and `compiler=` lines, for a step's
+ * outputs.
+ */
+const fetchMsvc = async (args: readonly string[]): Promise<string> => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args: [...args],
+    options: { cache: { type: "string" } },
+  });
+  if (positionals.length > NONE) {
+    throw new RefusalError(USAGE);
+  }
+  const { msvc } = await readEnvironment();
+  const source = {
+    name: "vs-buildtools",
+    sha256: msvc.sha256,
+    url: msvc.url,
+    version: msvc.version,
+  };
+  const bootstrapper = await fetchSource(source, "source", values.cache ?? "build/sources");
+  return `bootstrapper=${bootstrapper}\ncompiler=${msvc.compiler}`;
 };
 
 /** The layer and variant `fetch` names, and the cache it downloads into. */
@@ -188,6 +217,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   },
   fetch: async (args) => {
     const fetched = await fetchLayer(args);
+    return fetched;
+  },
+  "fetch-msvc": async (args) => {
+    const fetched = await fetchMsvc(args);
     return fetched;
   },
   pattern: async (args) => {

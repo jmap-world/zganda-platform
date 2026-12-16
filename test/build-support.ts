@@ -79,7 +79,24 @@ const keepSource = async (): Promise<void> => {
     await file(source.archive).write(source.bytes);
   }
 };
-const environment = await readFile(join(REPO_ROOT, "test/fixtures/layer/environment.toml"));
+/**
+ * The fixture's environment with the repository's own `[msvc]` pin: on Windows the build checks
+ * that the `cl` of the job's environment is the pinned compiler.
+ */
+const environmentOf = async (): Promise<string> => {
+  const [fixture, { msvc }] = await Promise.all([
+    readFile(join(REPO_ROOT, "test/fixtures/layer/environment.toml"), "utf8"),
+    readEnvironment(join(REPO_ROOT, "pins")),
+  ]);
+  return `${fixture}
+[msvc]
+version = "${msvc.version}"
+compiler = "${msvc.compiler}"
+url = "${msvc.url}"
+sha256 = "${msvc.sha256}"
+`;
+};
+const environment = await environmentOf();
 
 /**
  * A pins directory of the fixture's environment and one component built with `build`, with the

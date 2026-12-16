@@ -115,18 +115,19 @@ jobs:
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
 
-      - name: Enter the MSVC environment
-        if: ${{ runner.os == 'Windows' }}
-        uses: ./.github/actions/msvc
-        with:
-          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
-
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
 
       - run: mise exec -- bun install --frozen-lockfile
+
+      # The pinned Build Tools' MSVC, installed for this job; the action reads the pin with bun.
+      - name: Enter the MSVC environment
+        if: ${{ runner.os == 'Windows' }}
+        uses: ./.github/actions/msvc
+        with:
+          arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
       # The layer's own packages, by name, after every package of the image is upgraded, as the
       # probe installed them. build.ts compares the dependency closure of what they installed

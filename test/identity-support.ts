@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { ALPHA, DELTA, EXCLUDED_MODULES, QT } from "./component-fixture";
-import type { Component, Environment, LayerName, Tool } from "../src/pins";
+import type { BuildTools, Component, Environment, LayerName, Tool } from "../src/pins";
 import { DPKG, withVersion } from "./apt-fixture";
 import {
   type IdentityInputs,
@@ -70,6 +70,12 @@ const BASE_ENV: Environment = {
   ],
   linuxContainer:
     "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+  msvc: {
+    compiler: "19.52.37032",
+    sha256: sumOf("5"),
+    url: "https://example.org/vs_BuildTools.exe",
+    version: "18.13.1",
+  },
   schemas: [],
   sourceDateEpoch: 1_767_225_600,
   tools: [
@@ -115,16 +121,8 @@ export const BASE_WORLD: World = {
   probed: {
     apt: { "linux-arm64": BASE_APT, "linux-x64": BASE_APT },
     msvc: {
-      "windows-arm64": {
-        msvcFullVersion: "195237029",
-        vcToolsVersion: "14.52.37029",
-        windowsSdkVersion: "10.0.26100.0",
-      },
-      "windows-x64": {
-        msvcFullVersion: "195237029",
-        vcToolsVersion: "14.52.37029",
-        windowsSdkVersion: "10.0.26100.0",
-      },
+      "windows-arm64": { windowsSdkVersion: "10.0.26100.0" },
+      "windows-x64": { windowsSdkVersion: "10.0.26100.0" },
     },
   },
   untracked: {},
@@ -242,6 +240,10 @@ export const withTool = (world: World, name: string, change: Readonly<Partial<To
       }),
     }),
   });
+
+/** The world with the pinned Build Tools release changed. */
+export const withBuildTools = (world: World, change: Readonly<Partial<BuildTools>>): World =>
+  merged(world, { env: merged(world.env, { msvc: merged(world.env.msvc, change) }) });
 
 /** The world with the MSVC probe of windows-x64 changed. */
 export const withMsvc = (world: World, change: Readonly<Partial<MsvcProbe>>): World => {

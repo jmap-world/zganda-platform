@@ -27,8 +27,11 @@ env:
   MISE_HTTP_RETRIES: "5"
 
 jobs:
-  # The MSVC toolset, Windows SDK and compiler of each Windows runner. They are the image's, not
-  # pinned, and only a Windows runner can read them, so each Windows runner has its own probe.
+  # The Windows SDK of each Windows runner. It is the image's, not pinned, and only a Windows
+  # runner can read it, so each Windows runner has its own probe. The probe enters the MSVC
+  # environment as every Windows layer job does, installing the pinned Build Tools, so the SDK is
+  # the one those jobs find, and the probe refuses before any layer is built if `cl` is not the
+  # pinned compiler.
   probe-windows-x64:
     name: probe (windows-x64)
     runs-on: windows-2025
@@ -41,15 +44,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/msvc
-        with:
-          arch: x64
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
           install_args: bun
       - run: mise exec -- bun install --frozen-lockfile
+      - uses: ./.github/actions/msvc
+        with:
+          arch: x64
       - id: probe
         shell: bash
         run: |
@@ -68,15 +71,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/msvc
-        with:
-          arch: arm64
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
           install_args: bun
       - run: mise exec -- bun install --frozen-lockfile
+      - uses: ./.github/actions/msvc
+        with:
+          arch: arm64
       - id: probe
         shell: bash
         run: |
@@ -156,9 +159,9 @@ jobs:
           probe=$(mise exec -- bun src/job.ts probe-apt)
           echo "probe=$probe" >> "$GITHUB_OUTPUT"
 
-  # Every identity, from the four probes, and the jobs of each layer, as the matrices below. The
-  # probes are uploaded once, as the artifact `probed`, for every layer job, whose build checks
-  # that it computes the same identity.
+  # Every identity, from the pins and the four probes, and the jobs of each layer, as the matrices
+  # below. The probes are uploaded once, as the artifact `probed`, for every layer job, whose
+  # build checks that it computes the same identity.
   plan:
     name: plan
     needs: [probe-windows-x64, probe-windows-arm64, probe-linux-x64, probe-linux-arm64]

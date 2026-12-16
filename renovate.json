@@ -27,6 +27,13 @@
         "{\"releases\": [$[$not(draft) and $not(prerelease) and $contains(tag_name, /^[A-Za-z_-]*\\d+(?:[._-]\\d+)+$/)].{\"version\": $join($match(tag_name, /\\d+/).match, \".\"), \"releaseTimestamp\": published_at}]}"
       ]
     },
+    "visual-studio-build-tools": {
+      "description": "The releases of Visual Studio Build Tools: the version directories of its manifests in microsoft/winget-pkgs, where Microsoft adds every release. The tree carries no dates, so minimumReleaseAge does not hold the pin back.",
+      "defaultRegistryUrlTemplate": "https://api.github.com/repos/microsoft/winget-pkgs/git/trees/master:manifests/m/Microsoft/VisualStudio/BuildTools",
+      "transformTemplates": [
+        "{\"releases\": [tree[type = \"tree\" and $contains(path, /^\\d+\\.\\d+\\.\\d+$/)].{\"version\": path}]}"
+      ]
+    },
     "freedesktop-tags": {
       "description": "The tags of a project on gitlab.freedesktop.org whose tags separate the version's numbers with something other than dots, such as VER-2-15-0: the numbers are joined with dots, and tags with letters after the first number are left out. The tagged commit's date is the release date.",
       "defaultRegistryUrlTemplate": "https://gitlab.freedesktop.org/api/v4/projects/{{encodeURIComponent packageName}}/repository/tags?per_page=100",
@@ -43,11 +50,11 @@
       "commitMessagePrefix": "ci:"
     },
     {
-      "description": "A pin in pins/ moves its checksums with it: the update empties them, and pin-sums downloads the new files and writes their checksums in the same pull request.",
+      "description": "A pin in pins/ moves its checksums with it: the update empties them, and pin-sums downloads the new files and writes their checksums in the same pull request. Before it, build-tools-pin fills the compiler and bootstrapper of a moved Build Tools release, and does nothing otherwise.",
       "matchFileNames": ["pins/*.toml"],
       "commitMessagePrefix": "pins:",
       "postUpgradeTasks": {
-        "commands": ["bun src/pin-sums.ts pins"],
+        "commands": ["bun src/build-tools-pin.ts", "bun src/pin-sums.ts pins"],
         "fileFilters": ["pins/*.toml"],
         "executionMode": "branch",
         "installTools": { "bun": {} }
@@ -115,6 +122,16 @@
       ],
       "datasourceTemplate": "git-refs",
       "autoReplaceStringTemplate": "version = \"{{{newDigest}}}\"\nsha256 = \"\"\n"
+    },
+    {
+      "customType": "regex",
+      "description": "The Visual Studio Build Tools release in pins/environment.toml, and the compiler, bootstrapper and checksum beneath it, which the update empties: build-tools-pin fills the compiler and the bootstrapper from Microsoft's manifests of the release, and pin-sums the checksum. The four keys must stay adjacent and in this order.",
+      "managerFilePatterns": ["/^pins/environment\\.toml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\nversion = \"(?<currentValue>[^\"\\n]+)\"\\ncompiler = \"[^\"\\n]*\"\\nurl = \"[^\"\\n]*\"\\nsha256 = \"[0-9a-f]*\"\\n"
+      ],
+      "versioningTemplate": "semver",
+      "autoReplaceStringTemplate": "# renovate: datasource={{{datasource}}} depName={{{depName}}}\nversion = \"{{{newValue}}}\"\ncompiler = \"\"\nurl = \"\"\nsha256 = \"\"\n"
     },
     {
       "customType": "regex",

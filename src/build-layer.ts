@@ -52,7 +52,7 @@ export interface LayerRecord {
   }[];
   /** The variant's flags; empty for a layer of every platform, which compiles nothing. */
   readonly flags: FlagsView;
-  /** The identity's environment, the installed apt and MSVC versions included. */
+  /** The identity's environment, the installed apt packages and the MSVC versions included. */
   readonly environment: Readonly<Record<string, string>>;
   /** The compilers, `cc` and `cxx`, each as the version it reports. */
   readonly tools: Readonly<Record<string, string>>;
@@ -142,8 +142,8 @@ const plannedOf = async (
 
 /**
  * The identity of the layer and its environment. Given the plan, it must be the plan's identity;
- * one that differs is refused, naming the apt or MSVC versions that differ from what the plan's
- * probe saw.
+ * one that differs is refused, naming the apt packages or Windows SDK that differ from what the
+ * plan's probe saw.
  */
 const identityFor = async (
   request: BuildRequest,

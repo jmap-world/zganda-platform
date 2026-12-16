@@ -232,7 +232,8 @@ Build tools, apart from the repository's own (Bun, just, uv, REUSE, actionlint, 
 betterleaks, jq, CMake 4.5.1 and Ninja 1.13.2, already in `mise.toml` and approved with Task 1).
 "Pinned in" says where the version is written: `mise.toml` when mise provides the tool on all
 five platforms, otherwise a `[[tool]]` entry in `pins/environment.toml`, or an `[[apt]]` entry
-there for the Linux container (without a version: see the next section).
+there for the Linux container (without a version: see the next section). MSVC is pinned through
+the Build Tools release in `[msvc]` of `pins/environment.toml`.
 
 | Tool | Version judged | Upstream | Licence | Used by | Platforms | Pinned in | Alternatives; status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -252,6 +253,7 @@ there for the Linux container (without a version: see the next section).
 | oras | 1.4.0, 2026-11-17 | <https://github.com/oras-project/oras> | Apache-2.0 | Pushing and pulling the layers as OCI artefacts in GHCR (§5.7) | all | `mise.toml` | Approved 2026-12-10 |
 | Rust | 1.100.1, 2026-11-27 | <https://www.rust-lang.org/> | MIT OR Apache-2.0 | The smoke program, the platform's own stable toolchain (§5.1) | all | `mise.toml` | Approved 2026-12-10 |
 | MSYS2, with its `make`, `diffutils` and `perl` | base release 2026-11-20 | <https://www.msys2.org/> | GPL-2.0-or-later and others, per package | FFmpeg's `configure` and `make` with MSVC (SPIKES.md, item 3), libintl's, libiconv's, ICU's and LibRaw's builds on Windows; Perl runs gas-preprocessor; the base's own gettext gives `msgfmt` and `msgmerge` to the layers with translations | Windows | `[[tool]]`: the dated base archive, and each package file by URL and sha256 | **Decided 2026-12-10:** on Windows arm64 its programs are x64 and run under Windows' emulation, accepted because they only run build scripts; every compiled object comes from the native MSVC. Its use for the ICU and LibRaw builds: approved 2026-12-11 |
+| Visual Studio Build Tools: its MSVC toolset (`VC.Tools.x86.x64`; with `VC.Tools.ARM64` on arm64) | 18.13.1, 2026-12-14, with MSVC 19.52.37032 | <https://learn.microsoft.com/en-us/visualstudio/releases/2026/release-history> | Microsoft Visual Studio Build Tools licence, which allows building open-source projects | Every Windows build: the compiler, linker, librarian and MSVC's C++ library (§5.1) | Windows | `[msvc]`, by release, with the fixed-version bootstrapper's SHA-256 and the version `cl` prints; Renovate moves it through winget-pkgs | **Decided 2026-12-16:** pin the newest release, installed beside the runner's Visual Studio, so every Windows job of a run has one compiler; it replaces the runner's own MSVC, unpinned, decided 2026-12-09 |
 | gas-preprocessor | commit `ac1836309c2e77023c228b7184485597286289d3`, 2026-04-01 | <https://github.com/FFmpeg/gas-preprocessor> | GPL-2.0-or-later | Translates FFmpeg's arm64 assembly for `armasm64` | Windows arm64 | `[[tool]]`, by commit | Approved 2026-12-10 |
 
 Tools taken from the runner image, unpinned: Git for Windows' bash, `patch` and `tar` (the Windows
@@ -268,7 +270,7 @@ still known and still decides reuse:
 
 - a probe job reads the versions apt resolves for every `[[apt]]` package with `dpkg-query`
   before the identities are computed, and those versions enter each Linux layer's identity, as
-  the MSVC toolset does on Windows; a security update in the archive rebuilds the layers that
+  the Windows SDK does on Windows; a security update in the archive rebuilds the layers that
   install the package;
 - each Linux layer records the versions it installed in its layer record's environment, and the
   SBOM carries them in its build environment (CycloneDX's `formulation`, SPDX's build element).

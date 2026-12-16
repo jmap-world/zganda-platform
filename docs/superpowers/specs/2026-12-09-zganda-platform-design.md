@@ -32,7 +32,8 @@ platform build by digest and links it.
 
 - Every native library, every Qt and KDE module, and every data file zganda needs is built (or,
   for data, fetched) by the platform's own workflows from pinned, checksummed sources. The runner
-  supplies only the operating system, its SDK and, on Windows, MSVC.
+  supplies only the operating system and its SDK; on Windows each job installs MSVC from a pinned
+  Build Tools release.
 - Five platforms, each built natively on its own GitHub-hosted runner: macOS arm64, Linux x64,
   Linux arm64, Windows x64, Windows arm64.
 - As much as possible is linked statically; whatever cannot be is listed, with the reason.
@@ -85,9 +86,14 @@ platform build by digest and links it.
 - **Windows C runtime:** Rust always links MSVC's release C runtime, so every Windows variant,
   Debug included, uses it. MSVC's `/GL` objects link only with the exact toolset that compiled
   them.
-- **MSVC cannot be pinned to the newest toolset.** Visual Studio's installer offers versioned
-  components only for older toolsets; the runner image's default toolset (14.52 today) comes from
-  an unversioned component that moves with each Visual Studio update.
+- **MSVC is pinned through a Visual Studio release.** A versioned component (`VC.14.52.x86.x64`)
+  names only a minor line, and its build is whatever the installing release carries. A
+  fixed-version Build Tools bootstrapper installs from its own release's manifest, which holds
+  one build of each MSVC package, so the release pins the compiler exactly. The runner images
+  roll out Visual Studio updates over weeks, so two jobs of one run can otherwise get different
+  compilers (19.52.37029 and 19.52.37032 were both seen). A serviced compiler keeps the toolset
+  directory of the first build of its line: the 19.52.37032 compiler installs into `14.52.37025`,
+  so `VCToolsVersion` does not tell builds apart and `cl`'s version does.
 - **Disallowed by the umbrella's rules:**
   - No dependency is adopted without the developer's approval (rule 3).
   - Nothing private is logged (rule 10).
@@ -142,7 +148,7 @@ platform build by digest and links it.
 | --- | --- | --- | --- |
 | macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64`. QtPdf alone is built with the pinned Xcode's AppleClang | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
 | Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, built from the same release's source with the platform's hardening, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
-| Windows x64, arm64 | MSVC and the Windows SDK as the runner image provides them, unpinned; the versions found are recorded per build | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner |
+| Windows x64, arm64 | MSVC from a pinned Visual Studio Build Tools release, installed by each job beside the runner's Visual Studio; the Windows SDK as the runner image provides it, unpinned and recorded per build | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner |
 
 - LLVM comes in pinned by checksum and verified against upstream's OpenPGP signature and
   Sigstore attestation, as rustup's Rust already is. Renovate moves it. A check fails if rustc's
@@ -155,16 +161,28 @@ platform build by digest and links it.
   compiler-rt's builtins and its C start and end objects. The ones in LLVM's release archive
   carry no control-flow protection marks and no stack protector, and a binary that links any of
   their objects loses its IBT/SHSTK or BTI/PAC marking.
-- **On Windows, MSVC and the Windows SDK are the runner image's own, unpinned,** because the
-  newest toolset cannot be pinned (§3). Each Windows job records the toolset, the SDK and the
-  compiler's full version (`_MSC_FULL_VER`) it found. They are part of every Windows layer's
-  identity, so an image update rebuilds those layers at the next nightly, and they are written to
-  the layer record, the SBOM and the toolchain layer's `toolchain.json`.
+- **On Windows, MSVC comes from one pinned Visual Studio Build Tools release** (§3), the newest,
+  which Renovate moves. `[msvc]` of `pins/environment.toml` holds the release, its fixed-version
+  bootstrapper with its SHA-256, and the version `cl` prints for it. Each Windows job installs
+  the release's default MSVC toolset into a directory of its own, beside the runner's Visual
+  Studio, enters it with that installation's `vcvarsall.bat`, and refuses to build unless `cl` is
+  the pinned version. The compiler's full version (`_MSC_FULL_VER`) in every Windows layer's
+  identity comes from the pin, so every Windows job of a run uses the same compiler by
+  construction. Renovate reads the releases from Microsoft's manifests in `microsoft/winget-pkgs`;
+  its update fills the bootstrapper and the compiler from Microsoft's manifests of the new release
+  (`src/build-tools-pin.ts`) and the SHA-256 from the bootstrapper itself. A release that keeps the
+  compiler leaves every identity as it was. Installing takes about 1.5 minutes on Windows x64 and
+  2 minutes on Windows arm64.
+- **The Windows SDK is the runner image's own, unpinned.** Each Windows runner's probe reads it
+  before the identities are computed; it is part of every Windows layer's identity, so an image
+  update that changes it rebuilds those layers at the next nightly. The SDK, the toolset
+  directory and `_MSC_FULL_VER` each job found are written to the layer record, the SBOM and the
+  toolchain layer's `toolchain.json`.
 - **Windows release variants keep `/GL`.** `/GL` objects link only with the compiler that made
-  them, and MSVC cannot be redistributed, so zganda's Windows build compares its runner's
+  them, and MSVC cannot be redistributed, so zganda's Windows build compares its own
   `_MSC_FULL_VER` with the one `toolchain.json` records, and stops with a message naming both
-  when they differ. The nightly after the image update rebuilds the Windows layers, and zganda's
-  next platform bump brings the two back in line.
+  when they differ. zganda installs the same Build Tools release, so the two agree, and a
+  platform bump that moves the compiler moves zganda's with it.
 - **On macOS, QtPdf is built with the pinned Xcode's AppleClang** *(builder's call)*. QtPdf's
   build accepts no other compiler on macOS. Its archives hold ordinary objects, not LLVM 23
   bitcode, so QtPdf takes no part in cross-language LTO there.
@@ -464,15 +482,15 @@ A layer's **identity** is a hash of:
 - its pin-table entries, patches and recipe code;
 - the identities of the layers beneath it;
 - the variant;
-- the environment: the container digest and the Xcode version, which are pinned; on Windows
-  the MSVC toolset and Windows SDK versions the runner provides; and on Linux the versions of
-  the packages the layer installs with apt. The apt packages carry no version in the pin table:
-  apt installs what the pinned image's archive offers that day. Like the MSVC versions, they are
-  read on a runner before the identities are computed, so a changed package rebuilds the layers
-  that use it instead of reusing a stale one.
+- the environment: the container digest, the Xcode version and, on Windows, the pinned
+  compiler's `_MSC_FULL_VER`, which are pinned; on Windows the Windows SDK version the runner
+  provides; and on Linux the versions of the packages the layer installs with apt. The apt
+  packages carry no version in the pin table: apt installs what the pinned image's archive offers
+  that day. Like the Windows SDK, they are read on a runner before the identities are computed,
+  so a changed package rebuilds the layers that use it instead of reusing a stale one.
 
 The runner image's own version is left out, because it changes weekly; anything it supplies that
-matters is pinned, or read and recorded (MSVC on Windows, apt packages on Linux), and so part
+matters is pinned, or read and recorded (the Windows SDK, apt packages on Linux), and so part
 of the identity. Every layer is
 planned to finish well under the 6-hour limit on its slowest runner, with a job timeout set below
 it. The slowest runner is Windows x64, two to four times slower than the others on Qt. There Qt's
@@ -646,7 +664,8 @@ developer to check while reading:
 - building QtPdf on macOS with AppleClang, without LTO bitcode (§5.1);
 - porting KWindowSystem's Wayland back end and `KIconEnginePlugin` to static plugins (§5.4).
 
-Decided by the developer: MSVC and the Windows SDK unpinned (§5.1), OpenSSL on
+Decided by the developer: MSVC pinned through the newest Build Tools release, which Renovate
+moves, and the Windows SDK unpinned (§5.1), OpenSSL on
 Linux only (§5.4), the Kirigami patch that keeps QML's network access off (§5.4), and every
 entry of the dependency register that involved a choice, among them the system's GLib, libmount
 and libpulse and the directly linked libva on Linux (§5.3), apt packages without versions
@@ -658,8 +677,8 @@ and libpulse and the directly linked libva on Linux (§5.3), apt packages withou
 - How layers are cut, provided each finishes well within 6 hours on its slowest runner.
 - The exact OCI media types, tags and annotations; the layout of the index.
 - The full set of reproducibility flags per toolchain.
-- How the pinned Xcode is selected, and how the runner's MSVC toolset and Windows SDK are entered
-  and recorded.
+- How the pinned Xcode is selected, how the pinned MSVC is installed and entered, and how the
+  runner's Windows SDK is recorded.
 - How each build tool is pinned, within the places the register names (`mise.toml`, a
   `[[tool]]` entry, or an `[[apt]]` package in the Linux container).
 - The mapping table from CISA's 2026 elements to fields in each format.

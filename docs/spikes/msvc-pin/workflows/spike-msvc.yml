@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Installs the MSVC toolset of one fixed Visual Studio Build Tools release beside the runner's own
+# Visual Studio, enters it with vcvarsall, and prints the versions found and the time taken.
+name: spike-msvc
+
+on:
+  push:
+    branches: ["spike/**"]
+
+permissions: {}
+
+jobs:
+  install:
+    name: install (${{ matrix.runner }}, ${{ matrix.component }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-11-arm
+            arch: arm64
+            component: Microsoft.VisualStudio.Component.VC.Tools.ARM64
+          - runner: windows-11-arm
+            arch: arm64
+            component: Microsoft.VisualStudio.Component.VC.Tools.ARM64 Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+    env:
+      URL: https://download.visualstudio.microsoft.com/download/pr/18746c57-ad0d-4e09-afa4-bf2531c3244f/28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78/vs_BuildTools.exe
+      SHA256: 28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78
+      COMPILER: 19.52.37032
+      ARCH: ${{ matrix.arch }}
+      COMPONENT: ${{ matrix.component }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Runner state
+        run: |
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free -AutoSize
+          Write-Output "RUNNER_TEMP=$env:RUNNER_TEMP GITHUB_WORKSPACE=$env:GITHUB_WORKSPACE PROCESSOR_ARCHITECTURE=$env:PROCESSOR_ARCHITECTURE"
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products * -format text | Select-String -Pattern 'installationPath|installationVersion|displayName|catalog_productDisplayVersion'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Get-ChildItem (Join-Path $vs 'VC\Tools\MSVC') | Select-Object -ExpandProperty Name
+          Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Include" | Select-Object -ExpandProperty Name
+          Get-Item "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\setup.exe" | Select-Object -ExpandProperty VersionInfo | Format-List FileVersion
+
+      - name: Download and check the bootstrapper
+        run: |
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $exe = Join-Path $env:RUNNER_TEMP 'vs_BuildTools.exe'
+          Invoke-WebRequest -Uri $env:URL -OutFile $exe
+          $sum = (Get-FileHash -Algorithm SHA256 $exe).Hash.ToLowerInvariant()
+          if ($sum -ne $env:SHA256) { throw "checksum $sum, expected $env:SHA256" }
+          Write-Output "download took $($sw.Elapsed.TotalSeconds) s"
+
+      - name: Install the toolset
+        run: |
+          $dir = 'D:\vs-buildtools'
+          $exe = Join-Path $env:RUNNER_TEMP 'vs_BuildTools.exe'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $argList = @('--quiet', '--wait', '--norestart', '--nocache', '--installPath', $dir) + ($env:COMPONENT -split ' ' | ForEach-Object { '--add', $_ })
+          $p = Start-Process -FilePath $exe -ArgumentList $argList -Wait -PassThru
+          Write-Output "installer exit code $($p.ExitCode), took $($sw.Elapsed.TotalSeconds) s"
+          Get-ChildItem (Join-Path $dir 'VC\Tools\MSVC') -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -all -products * -format text | Select-String -Pattern 'installationPath|installationVersion|catalog_productDisplayVersion'
+          if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) {
+            Get-ChildItem $env:TEMP -Filter 'dd_*.log' | Sort-Object LastWriteTime | Select-Object -Last 3 | ForEach-Object { Write-Output "== $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+            throw "installer failed with exit code $($p.ExitCode)"
+          }
+
+      - name: Diagnose
+        run: |
+          Get-ChildItem 'D:\vs-buildtools\VC\Auxiliary\Build' -Recurse -Depth 1 | Select-Object -ExpandProperty FullName
+          Get-Content 'D:\vs-buildtools\VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt' -ErrorAction SilentlyContinue
+          Get-ChildItem 'D:\vs-buildtools\VC\Tools\MSVC\14.52.37025\bin' -Recurse -Depth 1 | Select-Object -ExpandProperty FullName
+          $env:VSCMD_DEBUG = '2'
+          cmd /c "`"D:\vs-buildtools\VC\Auxiliary\Build\vcvarsall.bat`" $env:ARCH" | Select-Object -Last 80
+
+      - name: Enter the toolset with vcvarsall
+        run: |
+          $vcvars = 'D:\vs-buildtools\VC\Auxiliary\Build\vcvarsall.bat'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          $after = @{}
+          cmd /c "`"$vcvars`" $env:ARCH >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { $after[$Matches[1]] = $Matches[2] }
+          }
+          Write-Output "vcvarsall exit $LASTEXITCODE, took $($sw.Elapsed.TotalSeconds) s"
+          foreach ($n in 'VCToolsVersion', 'WindowsSDKVersion', 'VCToolsInstallDir', 'VSCMD_ARG_HOST_ARCH', 'VSCMD_ARG_TGT_ARCH') { Write-Output "$n=$($after[$n])" }
+          $env:PATH = $after['PATH']
+          (Get-Command cl.exe).Source
+          (Get-Command link.exe).Source
+          $banner = cmd /c "cl 2>&1" | Select-Object -First 1
+          Write-Output $banner
+          cmd /c "link 2>&1" | Select-Object -First 1
+          if ($banner -notmatch "Version $([regex]::Escape($env:COMPILER))\b") { throw "cl is not $env:COMPILER" }
