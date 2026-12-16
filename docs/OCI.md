@@ -69,9 +69,43 @@ The variant's SBOMs, CycloneDX and SPDX, are attached to its index as referrers.
 
 ## Status records
 
-Two records live under their own tags, each a JSON manifest of its media type above:
-`repro-status`, which the weekly cold rebuild pushes and the nightly reads, and `nightly-status`,
-which every nightly pushes and the stall check reads.
+Two records live under their own tags, each an artefact of its media type above whose one file,
+`<tag>.json`, holds the record. A newer record moves the tag; older ones stay. `src/publish/status.ts`
+reads and writes both.
+
+- `repro-status`, which the weekly cold rebuild (`cold.yml`) pushes and the nightly reads:
+  `{ "state": "clear" | "hold", "run": <run URL>, "differing": [{ "layer", "key", "paths": [...] }] }`.
+  While it is `hold`, no nightly publishes. Before the first cold run there is none, which holds
+  nothing.
+- `nightly-status`, which every nightly pushes, also when nothing changed, and the stall check
+  (`stall.yml`) reads: `{ "state": "published" | "unchanged" | "held", "run": <run URL>, "at":
+  <RFC 3339>, "reason": <text> }`. The stall check fails when it is older than 36 hours or
+  `held`: the variants' tags do not move on a night that changed nothing, so their age says
+  nothing.
+
+## The nightly
+
+`nightly.yml` builds, through `build.yml`, every layer whose identity has no verified artefact in
+GHCR, then, on `main` only:
+
+1. pushes each layer built, attests it and verifies the attestation;
+2. runs the smoke test on every variant, against this run's artifacts and the published layers,
+   and writes each variant's SBOMs from its layers' records;
+3. decides (`decidePublish` in `src/publish.ts`): every variant of every platform not in
+   `blocked.toml` must have built, passed its smoke test, had its SBOMs written and every layer
+   attested, and `repro-status` must not hold; otherwise nothing is published. A variant whose
+   layers are those of its current index is unchanged and gets no new index;
+4. pushes each changed variant's index under its dated tag, with its SBOMs attached, attests and
+   verifies it, and only once every one is pushed moves each `<variant>` tag;
+5. pushes `nightly-status`. A held night fails its run.
+
+The tags move one after another: GHCR has no way to move several at once. Should the registry fail
+part way, the run is held and the job that moves them is run again.
+
+Every read of GHCR needs the package to exist and the job to be logged in to `ghcr.io`; GHCR
+refuses to list the tags of a package that does not exist, and the package is created by hand
+before the first nightly. A pull request's `build.yml` reads GHCR the same way, to reuse the
+published layers, and pushes nothing.
 
 ## Provenance
 

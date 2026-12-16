@@ -21,6 +21,7 @@ export const BUILD_CODE: readonly string[] = [
   "!src/sbom/**",
   "!src/oci.ts",
   "!src/publish.ts",
+  "!src/publish/**",
   "!src/compare.ts",
   "!src/smoke.ts",
   "!src/smoke-build.ts",

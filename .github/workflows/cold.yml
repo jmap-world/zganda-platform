@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Rebuilds every layer from nothing, reusing none, and compares each archive with the one GHCR
+# holds for the same identity, byte for byte. Any difference is pushed as `repro-status: hold`,
+# and every nightly holds its set until a later cold run is clear; what is already published
+# stays usable. A layer whose identity has nothing published, because an input moved since, has
+# nothing to be compared with. When a layer fails to build or to compare, the verdict stays as it
+# was and the run fails.
+name: cold
+
+on:
+  schedule:
+    - cron: "17 1 * * 0"
+  workflow_dispatch:
+
+permissions: {}
+
+# One cold run at a time; a second waits rather than cancel hours of building.
+concurrency:
+  group: publish-cold-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  build:
+    name: build
+    permissions:
+      contents: read
+      packages: read # asked for by the layer jobs; with nothing reused, none reads GHCR
+      attestations: read # asked for by the layer jobs, as above
+    uses: ./.github/workflows/build.yml
+    with:
+      reuse: false
+      skip-smoke: true
+
+  # One job per layer, each with one archive of this run and one pulled from GHCR on its disk.
+  compare:
+    name: compare ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [build]
+    if: ${{ !cancelled() && needs.build.outputs.built != '' && needs.build.outputs.built != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.built) }}
+    permissions:
+      contents: read
+      packages: read # the published layer of the same identity
+      attestations: read # gh attestation verify, on it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras aqua:cli/cli
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: layer-${{ matrix.layer }}-${{ matrix.key }}-${{ matrix.identity }}
+          path: ${{ runner.temp }}/layer
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          LAYER: ${{ matrix.layer }}
+          KEY: ${{ matrix.key }}
+          IDENTITY: ${{ matrix.identity }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/compared"
+          mise exec -- bun src/publish/cli.ts compare --layer "$LAYER" --key "$KEY" \
+            --identity "$IDENTITY" --artifacts "$RUNNER_TEMP/layer" \
+            --out "$RUNNER_TEMP/compared/$LAYER-$KEY.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compare-${{ matrix.layer }}-${{ matrix.key }}
+          path: ${{ runner.temp }}/compared
+          if-no-files-found: error
+
+  # The verdict, from every comparison, pushed only when every layer was built and compared. The
+  # job summary lists every path that differs.
+  verdict:
+    name: verdict
+    needs: [build, compare]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.compare.result == 'success' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # oras push of repro-status
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: compare-*
+          path: ${{ runner.temp }}/compared
+          merge-multiple: true
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+      - run: |
+          mise exec -- bun src/publish/cli.ts verdict --compared "$RUNNER_TEMP/compared" \
+            --summary "$GITHUB_STEP_SUMMARY"

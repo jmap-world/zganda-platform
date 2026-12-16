@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Fails, so that GitHub sends a notification, when the platform has stopped moving without a run
+# failing loudly: no nightly status for more than 36 hours or a held one, a cold rebuild that
+# holds every nightly, or a platform listed in blocked.toml. The variants' tags say nothing here:
+# they do not move on a night that changed nothing. A scheduled run's failure goes to whoever last
+# edited the cron line. Each step writes what it found to the job summary.
+name: stall
+
+on:
+  # Long after the nightly's start, so that a slow nightly has written its status.
+  schedule:
+    - cron: "17 17 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One run at a time; a run is cheap and a second would only repeat the first.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  stall:
+    name: stall
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read # nightly-status and repro-status
+    # Every step runs, so that one run names every stall.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+
+      - name: The nightly is late or held
+        if: ${{ !cancelled() }}
+        run: mise exec -- bun src/publish/cli.ts stall --check nightly --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: The cold rebuild holds the nightly
+        if: ${{ !cancelled() }}
+        run: mise exec -- bun src/publish/cli.ts stall --check repro --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: A platform is blocked
+        if: ${{ !cancelled() }}
+        run: mise exec -- bun src/publish/cli.ts stall --check blocked --summary "$GITHUB_STEP_SUMMARY"

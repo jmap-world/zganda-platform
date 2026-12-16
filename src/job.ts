@@ -4,12 +4,13 @@
 import { type Component, type Environment, readEnvironment, readPins } from "./pins";
 import { DPKG_QUERY_FORMAT, readAptProbe, readProbe } from "./probe";
 import { type LayerSpec, builtAs, layerNamed } from "./layers";
+import { type Placed, pullPublished, readPlaced } from "./publish/pull";
 import { RefusalError, eachInOrder, messageOf, run } from "./lib";
 import { type Variant, hostPlatform, variantById } from "./platform";
 import { aptInstall, aptPackagesOf } from "./apt-install";
 import { assetKeyOf, layerComponents } from "./build-steps";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
-import { patternOf, readBelow, unpackBelow } from "./below";
+import { patternOf, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
@@ -23,8 +24,8 @@ import { recipeOf } from "./recipes";
 /**
  * The commands the build workflow's jobs run around `build.ts`: the apt install and the probes
  * the plan computes the identities from, the downloads made before the build, and the unpacking
- * of the layers below. Nothing here decides a byte the build produces: what does lives in the
- * modules it calls.
+ * of the layers below, from this run's artifacts or from GHCR. Nothing here decides a byte the
+ * build produces: what does lives in the modules it calls.
  */
 const USAGE = [
   "usage: bun src/job.ts apt-install [<layer>]",
@@ -32,6 +33,7 @@ const USAGE = [
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts pattern <below.json>",
+  "       bun src/job.ts pull <below.json> <directory>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
   "       bun src/job.ts verify-llvm <toolchain entries.json> [--cache <dir>]",
 ].join("\n");
@@ -201,6 +203,19 @@ const verifyLlvm = async (args: readonly string[]): Promise<string> => {
   return checked.join("\n");
 };
 
+/**
+ * The step outputs that say where the layers listed come from: `pattern`, the artifacts of this
+ * run to download, empty when there are none, and `published`, how many come from GHCR.
+ */
+const artifactsOf = (placed: readonly Placed[]): string => {
+  const built = placed.filter((entry) => entry.build);
+  const published = `published=${String(placed.length - built.length)}`;
+  if (built.length === NONE) {
+    return `pattern=\n${published}`;
+  }
+  return `pattern=${patternOf(built)}\n${published}`;
+};
+
 /** Refuses arguments that do not fit a command, with the usage of every command. */
 const expectArgs = (args: readonly string[], least: number, most: number): void => {
   if (args.length < least || args.length > most || args.includes("")) {
@@ -225,8 +240,8 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   },
   pattern: async (args) => {
     expectArgs(args, ONE, ONE);
-    const below = await readBelow(args.join(""));
-    return patternOf(below);
+    const placed = await readPlaced(args.join(""));
+    return artifactsOf(placed);
   },
   "probe-apt": async (args) => {
     expectArgs(args, NONE, NONE);
@@ -237,6 +252,12 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     expectArgs(args, NONE, NONE);
     const probed = await probeMsvc();
     return probed;
+  },
+  pull: async (args) => {
+    expectArgs(args, TWO, TWO);
+    const [placed = "", dir = ""] = args;
+    const pulled = await pullPublished(await readPlaced(placed), dir);
+    return pulled;
   },
   unpack: async (args) => {
     expectArgs(args, TWO, TWO);

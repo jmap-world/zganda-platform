@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Builds the smoke program against every layer of one variant, which earlier jobs of the same run
-# uploaded, checks the binary and runs it. build.yml calls it once for each variant whose every
-# layer the plan holds.
+# Builds the smoke program against every layer of one variant, checks the binary and runs it. A
+# layer this run builds comes from an earlier job's artifact; one the plan found published comes
+# from GHCR, once its attestation verifies. build.yml and nightly.yml call it once for each variant
+# whose every layer the plan holds. A job that passes leaves the file `passed` in its artifact,
+# which the nightly's decision reads.
 name: smoke
 
 on:
@@ -23,7 +25,7 @@ on:
         required: false
         default: ""
       layers:
-        description: JSON list of every layer of the variant, each with its layer, key and identity.
+        description: JSON list of every layer of the variant, each with its layer, key, identity and whether this run builds it.
         type: string
         required: true
 
@@ -48,6 +50,8 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     defaults:
       run:
         shell: bash
@@ -138,18 +142,33 @@ jobs:
           LAYERS: ${{ inputs.layers }}
         run: printf '%s' "$LAYERS" > "$RUNNER_TEMP/layers.json"
 
+      # `pattern` names the artifacts of the layers this run builds, and is empty when it builds
+      # none of them; `published` counts those the plan found in GHCR.
       - name: Name the artifacts of the layers
         id: layers
-        run: |
-          pattern=$(mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/layers.json")
-          echo "pattern=$pattern" >> "$GITHUB_OUTPUT"
+        run: mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/layers.json" >> "$GITHUB_OUTPUT"
 
       - name: Download the layers
+        if: ${{ steps.layers.outputs.pattern != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: ${{ steps.layers.outputs.pattern }}
           path: ${{ runner.temp }}/layers
           merge-multiple: true
+
+      - name: Log in to GHCR
+        if: ${{ steps.layers.outputs.published != '0' }}
+        uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+
+      - name: Pull the published layers from GHCR
+        if: ${{ steps.layers.outputs.published != '0' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/layers"
+          mise exec -- bun src/job.ts pull "$RUNNER_TEMP/layers.json" "$RUNNER_TEMP/layers"
 
       - name: Build, check and run the smoke program
         run: |
@@ -166,6 +185,10 @@ jobs:
           mise exec -- bun src/desktop.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" 2>&1 \
             | tee "$RUNNER_TEMP/desktop.txt"
 
+      # Written only when every step before it passed.
+      - name: Record that the smoke test passed
+        run: touch "$RUNNER_TEMP/passed"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
@@ -174,6 +197,7 @@ jobs:
             ${{ runner.temp }}/smoke.txt
             ${{ runner.temp }}/desktop.txt
             ${{ runner.temp }}/dpkg.txt
+            ${{ runner.temp }}/passed
           if-no-files-found: warn
 
   runner:
@@ -183,6 +207,8 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     defaults:
       run:
         shell: bash

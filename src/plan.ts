@@ -11,6 +11,8 @@ import { allIdentities } from "./identity";
 import { file } from "bun";
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { publishedIdentities } from "./oci";
+import { readingGhcr } from "./publish/ghcr";
 
 /** One job of the build workflow: one layer, built for one key on one runner. */
 export interface PlanEntry {
@@ -22,11 +24,15 @@ export interface PlanEntry {
   /** The image a Linux job runs in, by digest; absent on the other systems. */
   readonly container?: string;
   readonly identity: string;
-  /** Every layer the build unpacks first, directly beneath or not, in build order. */
+  /**
+   * Every layer the build unpacks first, directly beneath or not, in build order, each with
+   * whether this run builds it or takes it from GHCR.
+   */
   readonly below: readonly {
     readonly layer: LayerName;
     readonly key: string;
     readonly identity: string;
+    readonly build: boolean;
   }[];
   /** False when a layer of this identity is published already, and is reused. */
   readonly build: boolean;
@@ -34,7 +40,7 @@ export interface PlanEntry {
 
 /** The runner of the layers built once for every platform, which run outside any container. */
 const SHARED_RUNNER = PLATFORMS["linux-arm64"].runner;
-const USAGE = "usage: bun src/plan.ts --probed <file holding the probes' JSON>";
+const USAGE = "usage: bun src/plan.ts --probed <file holding the probes' JSON> [--published]";
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
 
@@ -105,8 +111,10 @@ const entryOf = (layer: LayerSpec, context: Readonly<Context>, variant?: Variant
   const shared = {
     below: closureOf(layer.name).map((name) => {
       const lowerKey = layerKey(layerNamed(name), variant);
+      const lowerIdentity = identityAt(context.identities, `${name}@${lowerKey}`);
       return {
-        identity: identityAt(context.identities, `${name}@${lowerKey}`),
+        build: !context.published.has(`${name}@${lowerKey}#${lowerIdentity}`),
+        identity: lowerIdentity,
         key: lowerKey,
         layer: name,
       };
@@ -187,14 +195,42 @@ export const checkProbed = (probed: Readonly<Probed>, where: string): void => {
   }
 };
 
+/**
+ * `<layer>@<key>#<identity>` of each layer GHCR holds at the identity the plan computed for it,
+ * with an attestation that verifies, when the plan reuses published layers; none otherwise. Only
+ * the tags of those identities are read: the registry keeps every layer ever pushed.
+ */
+const publishedOf = async (
+  identities: Readonly<Map<string, string>>,
+  wanted: boolean,
+): Promise<Set<string>> => {
+  if (!wanted) {
+    return new Set();
+  }
+  const published = await readingGhcr("finding the published layers", async () => {
+    const found = await publishedIdentities({ wanted: identities });
+    return found;
+  });
+  return published;
+};
+
+/** The probes in a file, refused unless every runner's is there. */
+const readChecked = async (path: string): Promise<Probed> => {
+  const probed = parseProbed(await file(path).text(), path);
+  checkProbed(probed, path);
+  return probed;
+};
+
 const main = async (args: readonly string[]): Promise<Record<LayerName, PlanEntry[]>> => {
-  const { values } = parseArgs({ args: [...args], options: { probed: { type: "string" } } });
+  const { values } = parseArgs({
+    args: [...args],
+    options: { probed: { type: "string" }, published: { type: "boolean" } },
+  });
   const { probed: path } = values;
   if (typeof path !== "string") {
     throw new RefusalError(USAGE);
   }
-  const probed = parseProbed(await file(path).text(), path);
-  checkProbed(probed, path);
+  const probed = await readChecked(path);
   const [pins, env, blocked] = await Promise.all([
     readPins("pins", { forBuild: true }),
     readEnvironment(),
@@ -202,7 +238,8 @@ const main = async (args: readonly string[]): Promise<Record<LayerName, PlanEntr
   ]);
   const identities = await allIdentities({ env, pins, probed, repoRoot: "." });
   const leftOut = reportLeftOut(pins);
-  return plan(identities, new Set(), { blocked, container: env.linuxContainer, leftOut });
+  const published = await publishedOf(identities, values.published === true);
+  return plan(identities, published, { blocked, container: env.linuxContainer, leftOut });
 };
 
 if (import.meta.main) {

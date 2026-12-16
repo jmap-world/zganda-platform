@@ -40,12 +40,18 @@ test("x11Symbols finds the Xkb extension's functions", () => {
   expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
 });
 
+/** The layer a plan of `planOf` takes from GHCR rather than building it. */
+const PUBLISHED = "toolchain";
+
 /** A plan with an entry for every layer of `variant`, but those named in `without`. */
 const planOf = (variant: string, without: readonly string[] = []): Record<string, unknown[]> => {
   const plan: Record<string, unknown[]> = {};
   for (const { key, layer } of layersOfVariant(variantById(variant))) {
     if (!without.includes(layer)) {
-      plan[layer] = [{ container: IMAGE, identity: IDENTITY, key, layer, runner: "x", variant }];
+      const build = layer !== PUBLISHED;
+      plan[layer] = [
+        { build, container: IMAGE, identity: IDENTITY, key, layer, runner: "x", variant },
+      ];
     }
   }
   return plan;
@@ -53,6 +59,7 @@ const planOf = (variant: string, without: readonly string[] = []): Record<string
 
 test("smokeMatrix gives a variant with every layer one job, with its layers in build order", () => {
   const layers = layersOfVariant(variantById("linux-x64-debug")).map(({ key, layer }) => ({
+    build: layer !== PUBLISHED,
     identity: IDENTITY,
     key,
     layer,

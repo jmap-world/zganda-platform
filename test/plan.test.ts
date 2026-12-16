@@ -65,6 +65,7 @@ test("a published layer is not built again, and its dependants still unpack it",
   expect(entryOf(planned.toolchain, "macos-arm64").build).toBe(false);
   expect(entryOf(planned.toolchain, "linux-x64").build).toBe(true);
   expect(entryOf(planned.base, "macos-arm64-debug").below).toContainEqual({
+    build: false,
     identity: toolchain,
     key: "macos-arm64",
     layer: "toolchain",

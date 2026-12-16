@@ -5,17 +5,42 @@
 # identities depend on and is not pinned; the plan computes every identity from it and lists the
 # jobs; then each layer is built, after the layers below it, by layer.yml. A layer's jobs run
 # whatever became of other platforms' jobs: each leg finds the layers below it among the run's
-# artifacts, and refuses at once, naming them, when one is missing.
+# artifacts, or in GHCR, and refuses at once, naming them, when one is missing.
+#
+# Nothing here pushes to GHCR. On a pull request the plan reuses every layer GHCR holds at its
+# identity, so a bump builds and smoke-tests only what it changes, on every platform. Its layers
+# are not pushed: an attestation names the workflow file whose job made it, and consumers accept
+# only those of nightly.yml, which builds them again.
 name: build
 
 on:
   workflow_dispatch:
   push:
     branches: ["work/**"]
+  pull_request:
+  # nightly.yml and cold.yml run the whole chain through this.
+  workflow_call:
+    inputs:
+      reuse:
+        description: Reuse every layer GHCR holds at its identity, rather than build every layer.
+        type: boolean
+        default: false
+      skip-smoke:
+        description: Leave the smoke test out; the caller runs it after pushing the layers.
+        type: boolean
+        default: false
+    outputs:
+      built:
+        description: JSON list of the layers this run built, each with its layer, key and identity.
+        value: ${{ jobs.plan.outputs.built }}
+      smoke:
+        description: The smoke jobs' matrix, one entry for each variant whose every layer the plan holds.
+        value: ${{ jobs.plan.outputs.smoke }}
 
 permissions: {}
 
-# A newer run on the same ref replaces an older one that has not finished.
+# A newer run on the same ref replaces an older one that has not finished. Called from another
+# workflow, `github.workflow` is the caller's, which serialises its own runs under another group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -161,14 +186,20 @@ jobs:
 
   # Every identity, from the pins and the four probes, and the jobs of each layer, as the matrices
   # below. The probes are uploaded once, as the artifact `probed`, for every layer job, whose
-  # build checks that it computes the same identity.
+  # build checks that it computes the same identity; the plan is uploaded as `plan`, for the
+  # nightly's decision. When the plan reuses published layers it reads GHCR, and a layer counts
+  # as published only when its attestation verifies.
   plan:
     name: plan
     needs: [probe-windows-x64, probe-windows-arm64, probe-linux-x64, probe-linux-arm64]
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
+      packages: read # the published layers' tags and manifests
+      attestations: read # gh attestation verify, on each of them
+    env:
+      REUSE: ${{ github.event_name == 'pull_request' || inputs.reuse }}
     outputs:
       toolchain: ${{ steps.plan.outputs.toolchain }}
       base: ${{ steps.plan.outputs.base }}
@@ -184,6 +215,7 @@ jobs:
       fonts: ${{ steps.plan.outputs.fonts }}
       dictionaries: ${{ steps.plan.outputs.dictionaries }}
       smoke: ${{ steps.plan.outputs.smoke }}
+      built: ${{ steps.plan.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -193,8 +225,14 @@ jobs:
           version: ${{ env.MISE_VERSION }}
           cache: false
       - run: mise exec -- bun install --frozen-lockfile
+      - name: Log in to GHCR
+        if: ${{ env.REUSE == 'true' }}
+        uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
       - id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           WINDOWS_X64: ${{ needs.probe-windows-x64.outputs.probe }}
           WINDOWS_ARM64: ${{ needs.probe-windows-arm64.outputs.probe }}
           LINUX_X64: ${{ needs.probe-linux-x64.outputs.probe }}
@@ -205,7 +243,9 @@ jobs:
             --argjson lx "$LINUX_X64" --argjson la "$LINUX_ARM64" \
             '{msvc: {"windows-x64": $wx, "windows-arm64": $wa}, apt: {"linux-x64": $lx, "linux-arm64": $la}}' \
             > "$RUNNER_TEMP/probed.json"
-          bun src/plan.ts --probed "$RUNNER_TEMP/probed.json" > "$RUNNER_TEMP/plan.json"
+          args=(--probed "$RUNNER_TEMP/probed.json")
+          if [ "$REUSE" = true ]; then args+=(--published); fi
+          mise exec -- bun src/plan.ts "${args[@]}" > "$RUNNER_TEMP/plan.json"
           layers=$(jq -r 'keys_unsorted[]' "$RUNNER_TEMP/plan.json")
           for layer in $layers; do
             matrix=$(jq -c --arg layer "$layer" '.[$layer]' "$RUNNER_TEMP/plan.json")
@@ -213,11 +253,18 @@ jobs:
           done
           smoke=$(mise exec -- bun src/smoke.ts matrix "$RUNNER_TEMP/plan.json")
           echo "smoke=$smoke" >> "$GITHUB_OUTPUT"
+          built=$(jq -c '[.[][] | select(.build) | {layer, key, identity}]' "$RUNNER_TEMP/plan.json")
+          echo "built=$built" >> "$GITHUB_OUTPUT"
           wc -c "$RUNNER_TEMP/probed.json" "$RUNNER_TEMP/plan.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: probed
           path: ${{ runner.temp }}/probed.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plan
+          path: ${{ runner.temp }}/plan.json
           if-no-files-found: error
 
   # The OpenPGP signature and the Sigstore bundle of every LLVM release file that this run's
@@ -283,6 +330,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.toolchain) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -304,6 +353,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.base) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -325,6 +376,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.icu) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -346,6 +399,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.media) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -367,6 +422,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qt-tools-base) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -388,6 +445,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qt-tools-rest) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -409,6 +468,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qt-base) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -430,6 +491,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qt-declarative) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -451,6 +514,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qt-rest) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -472,6 +537,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.qtpdf) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -493,6 +560,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.kde) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -514,6 +583,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.fonts) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -535,6 +606,8 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.dictionaries) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/layer.yml
     with:
       layer: ${{ matrix.layer }}
@@ -547,17 +620,22 @@ jobs:
       build: ${{ matrix.build }}
 
   # The smoke program, once for each variant whose every layer the plan holds, after the last of
-  # them. A variant whose layer failed refuses at once, for want of that layer's archive.
+  # them. A variant whose layer failed refuses at once, for want of that layer's archive. The
+  # nightly leaves it out here and runs it once the layers are pushed.
   smoke:
     name: smoke@${{ matrix.variant }}
     needs: [plan, qtpdf, kde, fonts, dictionaries]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.smoke != '[]' }}
+    if: >-
+      ${{ !cancelled() && !inputs.skip-smoke && needs.plan.result == 'success' &&
+      needs.plan.outputs.smoke != '[]' }}
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.smoke) }}
     permissions:
       contents: read
+      packages: read # the published layers, from GHCR
+      attestations: read # gh attestation verify, on each of them
     uses: ./.github/workflows/smoke.yml
     with:
       variant: ${{ matrix.variant }}

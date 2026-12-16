@@ -7,13 +7,18 @@ import { isTable } from "./toml-table";
 import { layersOfVariant } from "./layers";
 import { variantById } from "./platform";
 
+/** A layer of a variant, with whether the run builds it or takes it from GHCR. */
+export interface SmokeLayer extends Below {
+  readonly build: boolean;
+}
+
 /** One job of the smoke workflow: a variant, its runner, and every layer it is made of. */
 export interface SmokeEntry {
   readonly variant: string;
   readonly runner: string;
   /** The image a Linux job runs in, by digest; absent on the other systems. */
   readonly container?: string;
-  readonly layers: readonly Below[];
+  readonly layers: readonly SmokeLayer[];
 }
 
 type Entry = Readonly<Record<string, unknown>>;
@@ -59,9 +64,19 @@ const identityOf = (entries: Readonly<Map<string, Entry>>, name: string): string
   return entry["identity"];
 };
 
-/** The variant's layers with their identities; a layer the plan lacks has an empty one. */
-const layersIn = (entries: Readonly<Map<string, Entry>>, id: string): Below[] =>
+/** Whether the run builds a layer of the plan: false only when the plan takes it from GHCR. */
+const buildOf = (entries: Readonly<Map<string, Entry>>, name: string): boolean => {
+  const entry: Entry = entries.get(name) ?? {};
+  return entry["build"] !== false;
+};
+
+/**
+ * The variant's layers with their identities, and whether the run builds each; a layer the plan
+ * lacks has an empty identity.
+ */
+const layersIn = (entries: Readonly<Map<string, Entry>>, id: string): SmokeLayer[] =>
   layersOfVariant(variantById(id)).map(({ key, layer }) => ({
+    build: buildOf(entries, `${layer}@${key}`),
     identity: identityOf(entries, `${layer}@${key}`),
     key,
     layer,

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+name: Log in to GHCR
+description: >-
+  Logs oras in to ghcr.io with the job's token. `gh attestation verify` and the attest actions read
+  their registry credentials from the Docker configuration that oras writes, so every job that
+  reads or pushes the platform's artefacts runs this first. mise must be installed first.
+
+inputs:
+  token:
+    description: The job's token, `github.token`, with `packages` read or write as the job needs.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Log in to ghcr.io
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+        ACTOR: ${{ github.actor }}
+      run: printf '%s' "$TOKEN" | mise exec -- oras login ghcr.io --username "$ACTOR" --password-stdin
