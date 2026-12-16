@@ -7,6 +7,7 @@ import {
   splitByExceptions,
 } from "../src/checks/compiled-path-exceptions";
 import { expect, test } from "bun:test";
+import { BUILD_PATHS } from "../src/build-paths";
 import type { LayerName } from "../src/layer-names";
 import type { Os } from "../src/platform";
 import { join } from "node:path/posix";
@@ -101,4 +102,24 @@ test("every exception gives a reason and names the files it covers", () => {
     expect(["linux", "macos", "windows"]).toContain(exception.os);
     expect(exception.component).not.toBe("");
   }
+});
+
+test("a Windows exception covers the prefix by its short and its long name, and no other", () => {
+  const scope: ExceptionScope = {
+    components: ["kconfig"],
+    layer: "kde",
+    os: "windows",
+    prefix: BUILD_PATHS.windows.prefix,
+  };
+  const file = "bin/kconf_update.exe";
+  const named = ["C:/PROGRA~1/zganda-platform/lib", "C:/Program Files/zganda-platform/lib"];
+  const others = [
+    "C:/Program Files (x86)/zganda-platform/lib",
+    "C:/PROGRA~2/zganda-platform/lib",
+    "D:/zp/prefix/lib",
+  ];
+  const found = [...named, ...others].map((needle) => ({ file, needle }));
+  const { refused, tolerated } = splitByExceptions(found, scope);
+  expect(tolerated.map((entry) => entry.needle)).toEqual(named);
+  expect(refused.map((entry) => entry.needle)).toEqual(others);
 });

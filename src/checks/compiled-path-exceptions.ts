@@ -4,6 +4,7 @@
 import type { BuildPath } from "./relocatable";
 import type { LayerName } from "../layer-names";
 import type { Os } from "../platform";
+import { namesOf } from "../build-paths";
 
 /**
  * The strings that hold the build's prefix and that a binary may still carry, each in the files
@@ -13,7 +14,10 @@ import type { Os } from "../platform";
  * layers runs. Any other string that holds a path of the build machine is still refused.
  */
 export interface CompiledPathException {
-  /** The whole string, with `{prefix}` for the prefix the layer was built in. */
+  /**
+   * The whole string, with `{prefix}` for the prefix the layer was built in, under either of its
+   * spellings: CMake builds are given the Windows prefix by its long name.
+   */
   readonly text: string;
   readonly layer: LayerName;
   /** The component the files come from; its entry can go stale only in a build that holds it. */
@@ -162,7 +166,7 @@ const covers = (
   exception.layer === where.layer &&
   exception.os === where.os &&
   exception.files.includes(found.file) &&
-  exception.text.replace(PREFIX, where.prefix) === found.needle;
+  namesOf(where.prefix).some((prefix) => exception.text.replace(PREFIX, prefix) === found.needle);
 
 /** A listed string in a listed file that the build did not find there. */
 export interface UnusedException {

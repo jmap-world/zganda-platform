@@ -5,6 +5,7 @@ import { mapInBatches, startsWithAny } from "../lib";
 import { availableParallelism } from "node:os";
 import { file } from "bun";
 import { join } from "node:path/posix";
+import { namesOf } from "../build-paths";
 
 /**
  * Makes the package files of the base layer find the prefix from where the layer is unpacked:
@@ -19,13 +20,13 @@ const CMAKE_PREFIX = "_IMPORT_PREFIX";
 const DRIVE = /^(?<letter>[A-Za-z]):(?<rest>\/.*)$/u;
 
 /**
- * Every spelling of the prefix a pkg-config file may hold: as given and, on Windows, with the
- * drive letter in either case and as MSYS2's `/d/...`.
+ * The spellings of one name of the prefix: as given and, on Windows, with the drive letter in
+ * either case and as MSYS2's `/d/...`.
  */
-export const spellingsOf = (prefix: string): string[] => {
-  const drive = DRIVE.exec(prefix);
+const driveSpellings = (name: string): string[] => {
+  const drive = DRIVE.exec(name);
   if (!drive) {
-    return [prefix];
+    return [name];
   }
   const { letter = "", rest = "" } = drive.groups ?? {};
   return [
@@ -34,6 +35,13 @@ export const spellingsOf = (prefix: string): string[] => {
     `/${letter.toLowerCase()}${rest}`,
   ];
 };
+
+/**
+ * Every spelling of the prefix a package file may hold: each of its names, the long one CMake
+ * builds are given on Windows included, in each spelling of its drive.
+ */
+export const spellingsOf = (prefix: string): string[] =>
+  namesOf(prefix).flatMap((name) => driveSpellings(name));
 
 /**
  * Text with every spelling of the prefix replaced by `${pcfiledir}/../..`, which pkg-config and

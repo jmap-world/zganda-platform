@@ -10,6 +10,7 @@ import { configure } from "./configure";
 import { dataRecipe } from "./data";
 import { kde } from "./kde";
 import { llvmRelease } from "./llvm-release";
+import { longSpelling } from "../build-paths";
 import { meson } from "./meson";
 import { openssl } from "./openssl";
 import { qt } from "./qt";
@@ -40,4 +41,19 @@ export const recipeOf = (component: Readonly<Component>): Recipe => {
     );
   }
   return recipe;
+};
+
+/** The build systems whose recipes run CMake. */
+const CMAKE_BUILDS: ReadonlySet<BuildSystem> = new Set<BuildSystem>(["cmake", "kde", "qt"]);
+
+/**
+ * The prefix as a component's recipe is given it: by its long name for a recipe that runs CMake,
+ * which does not keep a short name as given, and as it is for every other, autotools among them,
+ * which cannot take a space in it.
+ */
+export const prefixFor = (build: BuildSystem, prefix: string): string => {
+  if (CMAKE_BUILDS.has(build)) {
+    return longSpelling(prefix);
+  }
+  return prefix;
 };

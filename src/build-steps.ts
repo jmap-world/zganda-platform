@@ -10,7 +10,7 @@ import {
   optionsFor,
   sourceOf,
 } from "./pins";
-import { type BuildContext, type FlagsView, type Step, recipeOf } from "./recipes";
+import { type BuildContext, type FlagsView, type Step, prefixFor, recipeOf } from "./recipes";
 import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
 import { applyPatches, fetchSource, unpackSource } from "./fetch";
@@ -132,7 +132,7 @@ const contextOf = (
     epoch: build.epoch,
     jobs: build.jobs,
     layer: build.layer,
-    prefix: build.prefix,
+    prefix: prefixFor(component.build, build.prefix),
     repoRoot: build.repoRoot,
     source: dirs.source,
   };

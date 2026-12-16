@@ -15,6 +15,7 @@ import { PLATFORMS } from "./platform";
 import type { PackContext } from "./layers/index";
 import { findCompiledPaths } from "./checks/compiled-paths";
 import { join } from "node:path/posix";
+import { namesOf } from "./build-paths";
 import process from "node:process";
 import { refuseUnfoundLibraries } from "./checks/pkg-config-libs";
 import { uncheckedPaths } from "./checks/build-time";
@@ -72,13 +73,13 @@ const formsOf = async (dir: string, windows: boolean): Promise<string[]> => {
 };
 
 /**
- * The needles `findBuildPaths` looks for: each directory the build used (the prefix, the work
- * directory that holds every source and build tree, and the toolchain's), as given and as its
- * real path, in each form a tool may write it.
+ * The needles `findBuildPaths` looks for: each directory the build used (the prefix, under every
+ * spelling a recipe is given it, the work directory that holds every source and build tree, and
+ * the toolchain's), as given and as its real path, in each form a tool may write it.
  */
 const needlesOf = async (build: LayerBuild): Promise<string[]> => {
   const { built, prefix, toolchain, work } = build;
-  const dirs = [prefix, work];
+  const dirs = [...namesOf(prefix), work];
   if (toolchain) {
     dirs.push(toolchain.root);
   }
