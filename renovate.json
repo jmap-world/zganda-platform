@@ -76,6 +76,17 @@
       "groupName": "Qt WebEngine"
     },
     {
+      "description": "KDE Frameworks, Extra CMake Modules included, move together, in one pull request: they are released together, and each framework requires the others of its own version.",
+      "matchDepNames": ["frameworks/**"],
+      "groupName": "KDE Frameworks"
+    },
+    {
+      "description": "Plasma's packages, Breeze and plasma-integration, move together, releases only: patch levels 80 and up are betas, which download.kde.org/stable does not carry.",
+      "matchDepNames": ["plasma/**"],
+      "allowedVersions": "!/^\\d+\\.\\d+\\.(8|9)\\d$/",
+      "groupName": "Plasma"
+    },
+    {
       "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves. Its digest is written in pins/environment.toml and in the workflows' container lines (a test checks they are equal), so every copy moves in one pull request.",
       "matchDatasources": ["docker"],
       "matchDepNames": ["ubuntu"],

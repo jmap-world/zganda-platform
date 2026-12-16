@@ -1,0 +1,60 @@
+diff -ruN a/kirigami-6.32.0/src/primitives/icon.cpp b/kirigami-6.32.0/src/primitives/icon.cpp
+--- a/src/primitives/icon.cpp	2026-11-08 02:26:20.000000000 +1100
++++ b/src/primitives/icon.cpp	2026-12-09 14:51:45.670102202 +1100
+@@ -17,7 +17,10 @@
+ #include <QDebug>
+ #include <QGuiApplication>
+ #include <QIcon>
++#include <QtQml/qtqmlglobal.h>
++#if QT_CONFIG(qml_network)
+ #include <QNetworkReply>
++#endif
+ #include <QPainter>
+ #include <QPropertyAnimation>
+ #include <QQuickImageProvider>
+@@ -85,10 +88,12 @@
+         connect(m_theme, &Kirigami::Platform::PlatformTheme::colorsChanged, this, &QQuickItem::polish);
+     }
+ 
++#if QT_CONFIG(qml_network)
+     if (m_networkReply) {
+         // if there was a network query going on, interrupt it
+         m_networkReply->close();
+     }
++#endif
+     m_loadedImage = QImage();
+     setStatus(Loading);
+ 
+@@ -252,6 +257,7 @@
+     }
+ }
+ 
++#if QT_CONFIG(qml_network)
+ void Icon::handleRedirect(QNetworkReply *reply)
+ {
+     QNetworkAccessManager *qnam = reply->manager();
+@@ -299,6 +305,8 @@
+     polish();
+ }
+ 
++#endif
++
+ void Icon::updatePolish()
+ {
+     QQuickItem::updatePolish();
+@@ -463,6 +471,7 @@
+             setStatus(Ready);
+             return m_loadedImage.scaled(size, Qt::KeepAspectRatio, smooth() ? Qt::SmoothTransformation : Qt::FastTransformation);
+         }
++#if QT_CONFIG(qml_network)
+         const auto url = m_source.toUrl();
+         QQmlEngine *engine = qmlEngine(this);
+         QNetworkAccessManager *qnam;
+@@ -474,6 +483,7 @@
+                 handleFinished(m_networkReply);
+             });
+         }
++#endif
+         // Temporary icon while we wait for the real image to load...
+         img = iconPixmap(QIcon::fromTheme(m_placeholder));
+     } else {

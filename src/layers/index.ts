@@ -9,6 +9,7 @@ import type { Toolchain } from "../flags";
 import type { Variant } from "../platform";
 import { baseHook } from "./base";
 import { icuHook } from "./icu";
+import { kdeHook } from "./kde";
 import { mediaHook } from "./media";
 import { qtPdfHook } from "./qtpdf";
 
@@ -52,6 +53,7 @@ export interface LayerHook {
 export const HOOKS: Readonly<Partial<Record<LayerName, () => LayerHook>>> = {
   base: baseHook,
   icu: icuHook,
+  kde: kdeHook,
   media: mediaHook,
   "qt-base": () => qtHook("qt-base"),
   "qt-declarative": () => qtHook("qt-declarative"),

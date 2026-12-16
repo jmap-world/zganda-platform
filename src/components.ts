@@ -32,6 +32,7 @@ const BUILD_SYSTEMS = [
   "configure",
   "openssl",
   "qt",
+  "kde",
   "data",
 ] as const;
 export type BuildSystem = (typeof BUILD_SYSTEMS)[number];

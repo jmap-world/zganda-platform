@@ -7,6 +7,7 @@ import { RefusalError } from "../lib";
 import { autotools } from "./autotools";
 import { cmake } from "./cmake";
 import { configure } from "./configure";
+import { kde } from "./kde";
 import { llvmRelease } from "./llvm-release";
 import { meson } from "./meson";
 import { openssl } from "./openssl";
@@ -20,6 +21,7 @@ export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
   autotools,
   cmake,
   configure,
+  kde,
   "llvm-release": llvmRelease,
   meson,
   openssl,

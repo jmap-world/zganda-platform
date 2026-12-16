@@ -1,0 +1,681 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The KDE libraries, static, with their QML modules and their Qt plugins as static plugins, and the
+# desktop integration around them: the Breeze style and icons, notifications and the tray icon,
+# KImageFormats, and on Linux the Plasma platform theme and the Fcitx 5 input context. Every key
+# is described by src/components.ts, which reads this file. As in base.toml, the `# renovate:`
+# comment, `version` and `sha256` stay together, in that order.
+#
+# Components are built in the order of this file, each against those above it and the layers
+# below. The kde recipe (src/recipes/kde.ts) gives every build the options all of them share; the
+# options here are each project's own, and come after those. Upstream KDE supports no static build
+# of these packages: the patches export the QML plugins and Qt plugins a static program must link,
+# and name the link targets `qmldir` files and package files refer to. A patch is applied on every
+# platform it is listed for, in order; one that changes only Linux or Windows code is inert
+# elsewhere.
+
+[[component]]
+name = "extra-cmake-modules"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/extra-cmake-modules registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "305f4e2b82eb073be6ac3e50ace85578b3c0c409be262ccc51d445449e3d9312"
+url = "https://download.kde.org/stable/frameworks/{minor}/extra-cmake-modules-{version}.tar.xz"
+producer = "KDE"
+license = "BSD-3-Clause"
+purl = "pkg:generic/kde/extra-cmake-modules@{version}"
+build = "kde"
+options = []
+
+# The protocol files KGuiAddons, KWindowSystem and plasma-integration generate their Wayland code
+# from.
+[[component]]
+name = "plasma-wayland-protocols"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=libraries/plasma-wayland-protocols registryUrl=https://invent.kde.org
+version = "1.23.0"
+sha256 = "16c5ad917bde2ed795942dacba76654819ddc6a1566842325ef34e0b553ef138"
+url = "https://download.kde.org/stable/plasma-wayland-protocols/plasma-wayland-protocols-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.1-or-later AND MIT"
+purl = "pkg:generic/kde/plasma-wayland-protocols@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kconfig"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kconfig registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "5ec91eeb6b02db8a8c2e31e3ffdd85165bfa815729a45ca11922369098fd3fcf"
+url = "https://download.kde.org/stable/frameworks/{minor}/kconfig-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kconfig@{version}"
+build = "kde"
+options = []
+
+[[component]]
+name = "kcoreaddons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcoreaddons registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "f7373a77afae97099de4359fba13987b46618ccb952f94ddc11c9d31277fe651"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcoreaddons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcoreaddons@{version}"
+build = "kde"
+options = []
+
+# The patch takes the wrappers of the core Wayland protocol and of wlr-data-control from Qt's
+# WaylandClient module, which generates them too: a static program that links both would hold
+# two copies. It changes only the Wayland code, built on Linux alone.
+[[component]]
+name = "kguiaddons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kguiaddons registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "ea1bf879d181e498d1786451234a0e58827f35cfb4c667661412cd551741e81a"
+url = "https://download.kde.org/stable/frameworks/{minor}/kguiaddons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kguiaddons@{version}"
+build = "kde"
+# The geo: URI handler is a program for the desktop, not part of the library.
+options = ["-DBUILD_GEO_SCHEME_HANDLER=OFF"]
+patches = [
+  { file = "patches/kguiaddons/kguiaddons-01-qt-wayland-wrappers.patch", sha256 = "b14681070d10ad0a17f4cddf9975814c2ce0bfa967bf8216d4bd090c15f02f7f" },
+]
+omitted = ["the geo: URI handler"]
+
+# The first patch, from vcpkg, makes the static package find the QML packages its QML module links;
+# it is vcpkg's change, moved to the lines of this release. The second names the QML plugin's
+# link target with its namespace, as the package exports it.
+[[component]]
+name = "ki18n"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/ki18n registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "b574b381e7510cf3b14d6a16f6ed5670220f10df7f2494c21a579d20ca1d017f"
+url = "https://download.kde.org/stable/frameworks/{minor}/ki18n-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/ki18n@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/ki18n/ki18n-01-vcpkg-fix-qml-dependencies.patch", sha256 = "6c246b0c2155d86cf83c930f51cd9a7dcf35e32def9769c2d78bff49096ef5b2" },
+  { file = "patches/ki18n/ki18n-02-static-linktarget.patch", sha256 = "b5dd6ef2a711623d43fd43bc5457e1a224a744090b3e8748555405d57d447383" },
+]
+
+# The patch, from vcpkg, makes the static package find Qt's private GUI module, which it links.
+[[component]]
+name = "kcolorscheme"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcolorscheme registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "235c73afa46669c41cbe2e3a14c5a6ae1f8ad8cbb386b3f65261f65449d2b915"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcolorscheme-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcolorscheme@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/kcolorscheme/kcolorscheme-01-vcpkg-fix-static-dependencies.patch", sha256 = "e506a36728de666acc94a144ee8ef4fcb7181ae82fab98e1aeebedf8f8c3d0af" },
+]
+
+# KArchive reads zip and gzip archives alone: the formats KImageFormats' Krita and OpenRaster
+# plugins and the icon themes need.
+[[component]]
+name = "karchive"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/karchive registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "30687d9be0aea05a4ef887212abd91d7c4337cb9f166610f98eac2b01407fb1f"
+url = "https://download.kde.org/stable/frameworks/{minor}/karchive-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/karchive@{version}"
+build = "kde"
+options = [
+  "-DWITH_BZIP2=OFF",
+  "-DWITH_LIBLZMA=OFF",
+  "-DWITH_LIBZSTD=OFF",
+  "-DWITH_OPENSSL=OFF",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_BZip2=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_LibLZMA=ON",
+]
+omitted = ["bzip2, xz and zstd archives", "encrypted zip archives"]
+
+[[component]]
+name = "kwidgetsaddons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kwidgetsaddons registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "53b2f5a65df51be4c15ed14c936aad480ab3e3425a4ea6ed95897ee48e173de9"
+url = "https://download.kde.org/stable/frameworks/{minor}/kwidgetsaddons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kwidgetsaddons@{version}"
+build = "kde"
+options = []
+
+# The icons are built into a resource library, KF6BreezeIcons, and not installed as files: a
+# program links the library, and finds every icon on a desktop that has no Breeze. On Windows the
+# archive's symbolic links must unpack as links (src/layers/kde.ts), or the resource generator
+# stops on duplicate files; the patch leaves out a check of the dark icons there, whose links the
+# generator writes as Windows shortcuts the check cannot read.
+[[component]]
+name = "breeze-icons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/breeze-icons registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "3e14087f180ece104dbf9cb23f2c7140759b9dd7c35d8d9defdfcfdee538628f"
+url = "https://download.kde.org/stable/frameworks/{minor}/breeze-icons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-3.0-or-later"
+purl = "pkg:generic/kde/breeze-icons@{version}"
+build = "kde"
+# The 24-pixel icons are generated with Python, which the jobs do not have; the release's own
+# icons cover the size.
+options = ["-DWITH_ICONS_LIBRARY=ON", "-DSKIP_INSTALL_ICONS=ON", "-DWITH_ICON_GENERATION=OFF"]
+patches = [
+  { file = "patches/breeze-icons/breeze-icons-01-no-dark-check-on-windows.patch", sha256 = "98e5a3d54fcd749a5bc57f685cd8c153cf17466651a40d414a65cd11df7bca07" },
+]
+omitted = ["the icons as files", "the generated 24-pixel icons"]
+
+# The first patch, from vcpkg, makes the static package find the packages its QML module links. The
+# second names the QML plugin's link target with its namespace. The third builds the icon engine,
+# a loadable module upstream, as a static Qt plugin with its upstream class name,
+# `KIconEnginePlugin`, exported as `KF6::KIconEnginePlugin`: without it a static program has no KDE
+# icon engine.
+[[component]]
+name = "kiconthemes"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kiconthemes registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "1bd4fe3246af5527c136afc650703e5231b8b2de32ca1eac48fa310adece8db8"
+url = "https://download.kde.org/stable/frameworks/{minor}/kiconthemes-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kiconthemes@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/kiconthemes/kiconthemes-01-vcpkg-export-qml-modules.patch", sha256 = "73080a8c49e7a2d43fc24f51047eb13d15733ab186d081398874abf4401f4f23" },
+  { file = "patches/kiconthemes/kiconthemes-02-static-linktarget.patch", sha256 = "324c3a34bfdb1b525e86cc337b7a189aa99d6f3201dd7708fcb2761706936670" },
+  { file = "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch", sha256 = "27a5c8dc1147dc647bf8caaf8471bfcaafd95c06b72f170c613627135e4e2783" },
+]
+
+[[component]]
+name = "kcrash"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcrash registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "fe627df1797fa92a24e53a7f33de07111c7556070028d39f258035a0c3bdb5df"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcrash-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcrash@{version}"
+build = "kde"
+options = []
+
+# The desktop style's text fields import Sonnet's QML module, which the patch exports with its
+# plugin. Spelling is checked with Hunspell on Linux, where the base layer builds it, and with the
+# system's checker on macOS and Windows; the other back ends' libraries are never looked for.
+[[component]]
+name = "sonnet"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/sonnet registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "cae2686b18f41bde6494f353e1dccc5f045e9748b63175a9ff539b3bc93466f1"
+url = "https://download.kde.org/stable/frameworks/{minor}/sonnet-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/sonnet@{version}"
+build = "kde"
+options = [
+  "-DSONNET_USE_QML=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_ASPELL=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_HSPELL=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_VOIKKO=ON",
+]
+options_linux = ["-DCMAKE_REQUIRE_FIND_PACKAGE_HUNSPELL=ON"]
+options_macos = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
+options_windows = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
+patches = [
+  { file = "patches/sonnet/sonnet-01-static-qml-module.patch", sha256 = "544a14f1895953759c286985952ac450797af11db294ecd501082e749fc1005a" },
+]
+omitted = ["the Aspell, Hspell and Voikko back ends"]
+
+# The patch builds the Wayland back end, a loadable module upstream, as a static Qt plugin with its
+# upstream class name, `KWaylandPlugin`, exported as `KF6::WindowSystemKWaylandPlugin`: without it
+# a static program has no activation tokens, blur or shadows on Wayland. It takes the core
+# protocol's wrappers from Qt's WaylandClient module, and gives the names of its other wrappers a
+# prefix, since Qt's xdg-shell plugin defines wrappers of the same names. It changes only the
+# Wayland code, built on Linux alone.
+[[component]]
+name = "kwindowsystem"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kwindowsystem registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "43a32eb940c740f5acc917ce24c4939ba08b9e08c26091dbb5577ad0ef74f3a0"
+url = "https://download.kde.org/stable/frameworks/{minor}/kwindowsystem-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kwindowsystem@{version}"
+build = "kde"
+options = []
+options_linux = ["-DKWINDOWSYSTEM_X11=OFF", "-DKWINDOWSYSTEM_WAYLAND=ON"]
+patches = [
+  { file = "patches/kwindowsystem/kwindowsystem-01-static-wayland-plugin.patch", sha256 = "36dab5f93db705487c4ff0c8a506da545d435445769a46dd1a2edfccfec5ebf8" },
+]
+
+# The first patch, from vcpkg, makes the static package find the packages its plugins link. The
+# second builds Kirigami's icon without network images: Qt is built without `qml-network`, so QML
+# reaches no network and the icon has no network reply to wait for. OpenMP is never looked for:
+# a static program would have to link the machine's runtime.
+[[component]]
+name = "kirigami"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kirigami registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "1cb13ef3ad1885726c383bcd1a35c494db3e9c2cf87b49398ea34d63129cf6d7"
+url = "https://download.kde.org/stable/frameworks/{minor}/kirigami-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kirigami@{version}"
+build = "kde"
+options = ["-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON"]
+patches = [
+  { file = "patches/kirigami/kirigami-01-vcpkg-fix-static-dependencies.patch", sha256 = "23b603a6545a9a51327663a6071265d59346ce16e788bf6943e56da7cf398999" },
+  { file = "patches/kirigami/kirigami-02-no-qml-network.patch", sha256 = "c4fd3307ac7b0ea9aa4e15d63474bf4cf9f1b6ba65775becfe5e929b1061fe4d" },
+]
+
+# The patches build the desktop style's plugins and Kirigami's platform plugin,
+# `KirigamiPlasmaFactory`, exported as `KF6::org.kde.desktop`, as static plugins, and name their
+# link targets with their namespace.
+[[component]]
+name = "qqc2-desktop-style"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/qqc2-desktop-style registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "57269c662c25d0ccea96e128a54bc57c3abe0b6b97ef586ea1195c147afc3a38"
+url = "https://download.kde.org/stable/frameworks/{minor}/qqc2-desktop-style-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/qqc2-desktop-style@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/qqc2-desktop-style/qqc2-desktop-style-01-static.patch", sha256 = "8ff29f2d5a02981a9d80e0aec953dcd6514c7b6ec3a81d0c0a7fcd33584cc024" },
+  { file = "patches/qqc2-desktop-style/qqc2-desktop-style-02-static-linktarget.patch", sha256 = "de0c99aa965f641be98187c0cca1f47b97b8688328c264454ba93fb8690e6653" },
+]
+
+# From here to KCMUtils, Linux only: the libraries plasma-integration requires, KIO and its chain.
+[[component]]
+name = "kcodecs"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcodecs registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "2fc1ab6900df8488fe69811fde58ab37c7c6fdf6c1f1b32a01c20f3b3d9f6d9c"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcodecs-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcodecs@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kitemviews"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kitemviews registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "fcd869d9e7cea6e296ae0240a6fab07f31762afcc3f427381db703f9fddaef28"
+url = "https://download.kde.org/stable/frameworks/{minor}/kitemviews-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kitemviews@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+# KIO talks to its daemon over D-Bus through it.
+[[component]]
+name = "kdbusaddons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kdbusaddons registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "84dd9e0775ccff18eb751f6a86ea909bf9eb4a95596baef097684b6646e33764"
+url = "https://download.kde.org/stable/frameworks/{minor}/kdbusaddons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kdbusaddons@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+# For KXmlGui and Kirigami Addons.
+[[component]]
+name = "kglobalaccel"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kglobalaccel registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "d5ad10eb041ef8f46074bb1df4cf3475888421d849bc667a7afc6c5bf8cc1640"
+url = "https://download.kde.org/stable/frameworks/{minor}/kglobalaccel-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kglobalaccel@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kconfigwidgets"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kconfigwidgets registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "9d7f60aec2c8153e944d0916852942abb7a28459146b1383f3c540e49dd3da8d"
+url = "https://download.kde.org/stable/frameworks/{minor}/kconfigwidgets-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kconfigwidgets@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kxmlgui"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kxmlgui registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "3b9be65d4f30e372bc9b77321da5a31dec9fe997a946a6a8a03b64377856ab38"
+url = "https://download.kde.org/stable/frameworks/{minor}/kxmlgui-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kxmlgui@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kservice"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kservice registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "495545ac7120305e3c13d5d1c7760c5607527db5816c6ceedf8c9a623b051e2e"
+url = "https://download.kde.org/stable/frameworks/{minor}/kservice-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kservice@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+# UDev is optional, and a static program would load the machine's libudev through it.
+[[component]]
+name = "solid"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/solid registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "9620a6065403c5097fce0518abb7d4f038f4f11327e7ce94094ae9561bce0008"
+url = "https://download.kde.org/stable/frameworks/{minor}/solid-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/solid@{version}"
+build = "kde"
+options = []
+options_linux = ["-DUDEV_DISABLED=ON"]
+platforms = ["linux-x64", "linux-arm64"]
+omitted = ["UDev"]
+
+# KNotifications' Windows back end: a program KNotifications starts, installed in bin/ and
+# exported by its package. Its own switch to the static C runtime rewrites per-configuration flags
+# the recipe sets empty, and fails on them; the recipe chooses the runtime instead.
+[[component]]
+name = "snoretoast"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=libraries/snoretoast registryUrl=https://invent.kde.org
+version = "0.9.3"
+sha256 = "7051b85e97572cb215dbad7e959f0ccc57b2983ba052c031bff1250520791fbc"
+url = "https://download.kde.org/stable/snoretoast/snoretoast-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-3.0-only"
+purl = "pkg:generic/kde/snoretoast@{version}"
+build = "kde"
+options = ["-DBUILD_STATIC_RUNTIME=OFF"]
+platforms = ["windows-x64", "windows-arm64"]
+
+# Notifications through D-Bus on Linux, with sounds through libcanberra, which upstream requires
+# there; through SnoreToast on Windows; through the system's on macOS. The base layer's
+# libcanberra is static, so pkg-config is asked for the libraries it needs too.
+[[component]]
+name = "knotifications"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/knotifications registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "5da86674bfbe532427f2ea52c86e6d5220cdfb8d0fadb8cbec2ba53d48ec5be9"
+url = "https://download.kde.org/stable/frameworks/{minor}/knotifications-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/knotifications@{version}"
+build = "kde"
+options = []
+options_linux = ["-DPKG_CONFIG_ARGN=--static"]
+options_windows = ["-DWITH_SNORETOAST=ON"]
+
+[[component]]
+name = "kcompletion"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcompletion registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "1ec8c0f952af1b18b07c30265610c220acadf429ef1a16558d2c64679b93dcc7"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcompletion-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcompletion@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kbookmarks"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kbookmarks registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "a796db0d6f91bd8795ef3319f85f75074d76be315119335c339cf37c1552a472"
+url = "https://download.kde.org/stable/frameworks/{minor}/kbookmarks-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kbookmarks@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+[[component]]
+name = "kjobwidgets"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kjobwidgets registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "98eaee2846181b82b357067db00ac65e3bcf02c11322bb636aa6021a6eb65dd2"
+url = "https://download.kde.org/stable/frameworks/{minor}/kjobwidgets-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kjobwidgets@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+# KIO without libacl, whose shared library a static program would need, and without KDED, a
+# daemon of the Plasma desktop.
+[[component]]
+name = "kio"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kio registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "d16d302a3db7a140703082f0a9a7c7127a5bff795c497f2ae7f8cbb53b100b59"
+url = "https://download.kde.org/stable/frameworks/{minor}/kio-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kio@{version}"
+build = "kde"
+options = ["-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON", "-DCMAKE_DISABLE_FIND_PACKAGE_KF6KDED=ON"]
+platforms = ["linux-x64", "linux-arm64"]
+omitted = ["access control lists", "KDED"]
+
+[[component]]
+name = "kcmutils"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kcmutils registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "473395787e6921d37298e191cc1718f8818f630b98bdf312583ad25606f6a09e"
+url = "https://download.kde.org/stable/frameworks/{minor}/kcmutils-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kcmutils@{version}"
+build = "kde"
+options = []
+platforms = ["linux-x64", "linux-arm64"]
+
+# The tray icon, or the menu-bar icon on macOS. It finds the X11 headers itself unless told not to.
+[[component]]
+name = "kstatusnotifieritem"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kstatusnotifieritem registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "46c9ebf7d5319a2bde9123427edb277b871740f4f79f65e79a382dde7e1891d9"
+url = "https://download.kde.org/stable/frameworks/{minor}/kstatusnotifieritem-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later"
+purl = "pkg:generic/kde/kstatusnotifieritem@{version}"
+build = "kde"
+options = ["-DWITHOUT_X11=ON"]
+
+# Image formats beyond Qt's, read with the media layer's codecs: AVIF, HEIF, JPEG XL, JPEG 2000,
+# OpenEXR and camera raw, and the formats that need no library. JPEG XR stays off, as upstream
+# leaves it, for its known crashes. Each library found through a CMake package is required, so
+# that a format is never left out without the build failing.
+[[component]]
+name = "kimageformats"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=frameworks/kimageformats registryUrl=https://invent.kde.org
+version = "6.32.0"
+sha256 = "298069eab84d34b909fc271d818b0762c6c63cc8490f2d8b0fe48dc0d8804b5c"
+url = "https://download.kde.org/stable/frameworks/{minor}/kimageformats-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.1-or-later"
+purl = "pkg:generic/kde/kimageformats@{version}"
+build = "kde"
+options = [
+  "-DKIMAGEFORMATS_HEIF=ON",
+  "-DKIMAGEFORMATS_JXL=ON",
+  "-DKIMAGEFORMATS_JP2=ON",
+  "-DKIMAGEFORMATS_WITH_KNOWN_CRASHES_JXR=OFF",
+  "-DCMAKE_REQUIRE_FIND_PACKAGE_KF6Archive=ON",
+  "-DCMAKE_REQUIRE_FIND_PACKAGE_OpenEXR=ON",
+  "-DCMAKE_REQUIRE_FIND_PACKAGE_libavif=ON",
+  "-DCMAKE_REQUIRE_FIND_PACKAGE_OpenJPEG=ON",
+  "-DCMAKE_REQUIRE_FIND_PACKAGE_LibRaw=ON",
+]
+omitted = ["JPEG XR"]
+
+# The patch builds the Breeze style, a loadable module upstream, as a static Qt plugin,
+# `StylePlugin`, exported as `Breeze::breeze6`, and makes KCMUtils optional. The style's settings
+# module and the parts for the Plasma desktop are left out.
+[[component]]
+name = "breeze"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=plasma/breeze registryUrl=https://invent.kde.org
+version = "6.8.4"
+sha256 = "ebda867fc134719273291839ae05ea1e678989b5c822d724549d59612be907c5"
+url = "https://download.kde.org/stable/plasma/{version}/breeze-{version}.tar.xz"
+producer = "KDE"
+license = "GPL-2.0-or-later"
+purl = "pkg:generic/kde/breeze@{version}"
+build = "kde"
+options = [
+  "-DBUILD_QT5=OFF",
+  "-DBUILD_QT6=ON",
+  "-DBUILD_CURSOR=OFF",
+  "-DWITH_DECORATIONS=OFF",
+  "-DWITH_WALLPAPERS=OFF",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_KF6FrameworkIntegration=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_KF6KCMUtils=ON",
+]
+patches = [
+  { file = "patches/breeze/breeze-01-static-style.patch", sha256 = "7e635abfd7200ad1e9b514bc7899d030cc50a191ec55d20b02d4d11ba7706fd1" },
+]
+omitted = ["the style's settings module", "the cursor theme", "window decorations", "wallpapers"]
+
+# The patch gives a function internal linkage: Kirigami defines one with the same signature, and a
+# static program links both.
+[[component]]
+name = "kirigami-addons"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=libraries/kirigami-addons registryUrl=https://invent.kde.org
+version = "1.16.2"
+sha256 = "71e5c4dcadfb73547450bae0f8bfe3688832045aa7a84e5b9027fe9d810a9673"
+url = "https://download.kde.org/stable/kirigami-addons/kirigami-addons-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later"
+purl = "pkg:generic/kde/kirigami-addons@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch", sha256 = "31e56d953ffc4aaa6ea78096f57406b44ecb391786b4eb26b10066faecba98db" },
+]
+
+# The Plasma platform theme, which the patch builds as a static Qt plugin,
+# `KdePlatformThemePlugin`, exported as `KDE::KDEPlasmaPlatformTheme6`. The portal of Plasma's
+# desktop is a program of its own, never linked in.
+[[component]]
+name = "plasma-integration"
+layer = "kde"
+# renovate: datasource=gitlab-tags depName=plasma/plasma-integration registryUrl=https://invent.kde.org
+version = "6.8.4"
+sha256 = "5e276ef81c74d4dc3202e6b36f9080d8a2eb44408ec5a7f8f77fc116ca6c8c67"
+url = "https://download.kde.org/stable/plasma/{version}/plasma-integration-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later"
+purl = "pkg:generic/kde/plasma-integration@{version}"
+build = "kde"
+options = [
+  "-DBUILD_QT5=OFF",
+  "-DBUILD_QT6=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_XDGDesktopPortalKDE=ON",
+]
+platforms = ["linux-x64", "linux-arm64"]
+patches = [
+  { file = "patches/plasma-integration/plasma-integration-01-static-theme.patch", sha256 = "ab96f29ab63946884056568605935d3639227082a849b9e88d78fe4cfaa52b6e" },
+]
+omitted = ["the Qt 5 theme"]
+
+# Fcitx 5's Qt 6 input context alone, as a static plugin, for the input methods that text-input
+# does not reach, such as on GNOME. Upstream installs it in the plugin directory the Qt it finds
+# names, which is the host's; it goes beside Qt's own plugins instead.
+[[component]]
+name = "fcitx5-qt"
+layer = "kde"
+# renovate: datasource=github-tags depName=fcitx/fcitx5-qt
+version = "5.1.17"
+sha256 = "47e5ca4b93489b60e3f51c464b06c15bc9c2447d83a224c6709e5333f7a1df8a"
+url = "https://download.fcitx-im.org/fcitx5/fcitx5-qt/fcitx5-qt-{version}.tar.zst"
+producer = "The Fcitx project"
+license = "BSD-3-Clause AND LGPL-2.1-or-later"
+purl = "pkg:generic/fcitx5-qt@{version}"
+build = "kde"
+options = [
+  "-DBUILD_ONLY_PLUGIN=ON",
+  "-DBUILD_STATIC_PLUGIN=ON",
+  "-DENABLE_QT5=OFF",
+  "-DENABLE_QT6=ON",
+  "-DENABLE_X11=OFF",
+  "-DCMAKE_INSTALL_QT6PLUGINDIR=plugins",
+]
+platforms = ["linux-x64", "linux-arm64"]
+omitted = ["the Qt 5 plugin", "the libraries and tools for Fcitx's own programs", "X11"]

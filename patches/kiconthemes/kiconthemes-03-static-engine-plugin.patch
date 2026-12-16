@@ -1,0 +1,68 @@
+diff --git a/KF6IconThemesConfig.cmake.in b/KF6IconThemesConfig.cmake.in
+index 48b1b15..11e4e78 100644
+--- a/KF6IconThemesConfig.cmake.in
++++ b/KF6IconThemesConfig.cmake.in
+@@ -6,6 +6,8 @@ find_dependency(Qt6Widgets "@REQUIRED_QT_VERSION@")
+ if (NOT @BUILD_SHARED_LIBS@)
+     find_dependency(Qt6Widgets "@REQUIRED_QT_VERSION@")
+     find_dependency(Qt6Svg "@REQUIRED_QT_VERSION@")
++    # The static library links Qt's private GUI module, which its consumers must find too.
++    find_dependency(Qt6GuiPrivate "@REQUIRED_QT_VERSION@")
+ 
+     if (@HAVE_QTDBUS@)
+         find_dependency(Qt6DBus "@REQUIRED_QT_VERSION@")
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index cb85bd5..675ea11 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -28,7 +28,6 @@ target_sources(KF6IconThemes PRIVATE
+     kiconeffect.h
+     kiconengine.cpp
+     kiconengine.h
+-    kiconengineplugin.cpp
+     kiconloader.cpp
+     kiconloader.h
+     kicontheme.cpp
+@@ -38,6 +37,12 @@ target_sources(KF6IconThemes PRIVATE
+     hicolor.qrc
+     )
+ 
++# A static build compiles the engine's plugin class into its own static plugin alone, so that
++# the installed archives hold one copy of the class.
++if(BUILD_SHARED_LIBS OR IOS)
++    target_sources(KF6IconThemes PRIVATE kiconengineplugin.cpp)
++endif()
++
+ ecm_qt_declare_logging_category(KF6IconThemes
+     HEADER debug.h
+     IDENTIFIER KICONTHEMES
+@@ -103,7 +108,14 @@ install(FILES
+ )
+ 
+ if(NOT IOS)
+-    add_library(KIconEnginePlugin MODULE kiconengineplugin.cpp)
++    if(BUILD_SHARED_LIBS)
++        add_library(KIconEnginePlugin MODULE kiconengineplugin.cpp)
++    else()
++        # A static build cannot load a module: the engine is a static Qt plugin instead, which a
++        # program links as KF6::KIconEnginePlugin and imports with Q_IMPORT_PLUGIN(KIconEnginePlugin).
++        add_library(KIconEnginePlugin STATIC kiconengineplugin.cpp)
++        target_compile_definitions(KIconEnginePlugin PRIVATE QT_STATICPLUGIN)
++    endif()
+     target_link_libraries(KIconEnginePlugin
+         PRIVATE
+             Qt6::Gui
+@@ -114,7 +126,12 @@ endif()
+ # install in an extra directory we will add to the plugin path later just for this one engine
+ # we can overwrite the system one with that trick
+ if(NOT IOS)
+-    install(TARGETS KIconEnginePlugin DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/kiconthemes6/iconengines)
++    if(BUILD_SHARED_LIBS)
++        install(TARGETS KIconEnginePlugin DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/kiconthemes6/iconengines)
++    else()
++        install(TARGETS KIconEnginePlugin EXPORT KF6IconThemesTargets
++            ARCHIVE DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/kiconthemes6/iconengines)
++    endif()
+ endif()
+ 
+ ecm_qt_install_logging_categories(
