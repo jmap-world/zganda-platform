@@ -33,8 +33,8 @@ A layer's manifest holds its archive as its one blob, titled with the archive's 
 
 Its tag is `layer-<layer>-<key>-<the first 32 hex digits of the identity>`, for example
 `layer-qt-base-linux-x64-release-x86-64-v3-abababababababababababababababab`. Half the identity
-leaves headroom within a tag's 128 characters for longer layer names and keys, and the annotation
-is what counts: the plan reuses a layer only when the annotation holds an identity that starts with the
+leaves headroom within a tag's 128 characters for longer layer names and keys, and the annotation is
+what counts: the plan reuses a layer only when the annotation holds an identity that starts with the
 tag's digits, and its attestation verifies.
 
 Only a layer built by a planned run is pushed: its record says `"planned": true`, which `build.ts`
@@ -70,8 +70,8 @@ The variant's SBOMs, CycloneDX and SPDX, are attached to its index as referrers.
 ## Status records
 
 Two records live under their own tags, each an artefact of its media type above whose one file,
-`<tag>.json`, holds the record. A newer record moves the tag; older ones stay. `src/publish/status.ts`
-reads and writes both.
+`<tag>.json`, holds the record. A newer record moves the tag; older ones stay.
+`src/publish/status.ts` reads and writes both.
 
 - `repro-status`, which the weekly cold rebuild (`cold.yml`) pushes and the nightly reads:
   `{ "state": "clear" | "hold", "run": <run URL>, "differing": [{ "layer", "key", "paths": [...] }] }`.

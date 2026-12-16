@@ -8,9 +8,10 @@
 # Each `options` entry is a glob, relative to the unpacked source, of files to install; one that
 # starts with `!` takes files out, one that starts with `tree:` selects licence files, which keep
 # their path and go to share/zganda-platform/licenses/<name>, and one that starts with `fallback:`
-# selects files for a family (its first two directories) only when no other pattern selected one. Installed files are flat in the
-# layer's directory, and every glob must match a file, so that a change of upstream's layout stops
-# the build. A hyphenation or thesaurus file is not a spelling dictionary.
+# selects files for a family (its first two directories) only when no other pattern selected one.
+# Installed files are flat in the layer's directory, and every glob must match a file, so that a
+# change of upstream's layout stops the build. A hyphenation or thesaurus file is not a spelling
+# dictionary.
 
 # Every family of Noto Sans, Serif and the other scripts, but the CJK ones and emoji, which have
 # repositories of their own. A family with a variable font is installed as that font, which holds

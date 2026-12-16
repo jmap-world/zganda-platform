@@ -31,7 +31,8 @@ version.
   licence files. The pin's `license` records the expression for the exact tarball; an entry
   whose files carry several licences names the main ones.
 - **Layer** is one of the layers of the design's §5.6: `toolchain`, `base`, `icu`, `media`,
-  `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `fonts`, `dictionaries`.
+  `qt-tools-base`, `qt-tools-rest`, `qt-base`, `qt-declarative`, `qt-rest`, `qtpdf`, `kde`, `fonts`,
+  `dictionaries`.
 - **Platforms**: `all` is the five platforms; `Linux`, `macOS` and `Windows` name both
   processors of a system; `Windows x64` and the like name one.
 - **Status** is one of:

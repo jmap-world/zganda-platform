@@ -35,14 +35,15 @@ SHACL shapes, for SPDX.
 - **Patches**, in CycloneDX's `pedigree.patches`, with the patch file as `diff.url`. A CycloneDX
   patch has no hash, so each patch's SHA-256 is a component property
   `zganda-platform:patch-sha256`, as `sha256sum` prints it.
-- **The build environment**, in CycloneDX's `formulation` and in SPDX's `build_Build` elements,
-  one for each layer's build: the layer archive it packed, with its SHA-256 (a workflow output in
+- **The build environment**, in CycloneDX's `formulation` and in SPDX's `build_Build` elements, one
+  for each layer's build: the layer archive it packed, with its SHA-256 (a workflow output in
   CycloneDX, a `software_File` the build `hasOutput` in SPDX), the flags, each component's options,
-  the compilers that built it as each reports its version (`compiler:cc`, `compiler:cxx`), every
-  key of the layer record's environment (on Windows the pinned compiler's `_MSC_FULL_VER` and
-  the Windows SDK the runner provided; on macOS Xcode; the build tools and their checksums), and
-  on Linux every package apt installed, with the packages it pulled in, as a `pkg:deb/ubuntu/<name>@<version>` purl with its
-  `arch` and `distro`. These packages are not components: none is packed into a layer.
+  the compilers that built it as each reports its version (`compiler:cc`, `compiler:cxx`), every key
+  of the layer record's environment (on Windows the pinned compiler's `_MSC_FULL_VER` and the
+  Windows SDK the runner provided; on macOS Xcode; the build tools and their checksums), and on
+  Linux every package apt installed, with the packages it pulled in, as a
+  `pkg:deb/ubuntu/<name>@<version>` purl with its `arch` and `distro`. These packages are not
+  components: none is packed into a layer.
 - **VEX statements** in CycloneDX, one for each feature a pin leaves out (`omitted`), such as
   FFmpeg's encoders: state `not_affected`, justification `code_not_present`.
 - **FFmpeg's decoders, demuxers and parsers**, as its options enable them, in the properties
@@ -83,10 +84,11 @@ SBOM's metadata first; Appendix A lists them alphabetically.
 | Component License | The identifiers for the licenses under which the software component is available | `components[].licenses[]`: `expression`, or `license.name` `NOASSERTION` | `Relationship` `hasDeclaredLicense` → `simplelicensing_LicenseExpression`, or `expandedlicensing_NoAssertionLicense` |
 | Component Dependency Relationship | The relationship between two components, where one component is necessary for the operation of the other | `dependencies[]`: the platform `dependsOn` each component | `Relationship` `contains`, from the platform to each component |
 
-A layer archive holds every component its layer built, so no component has an executable artifact
-of its own; each component's hash is that of what the build fetched for it, which the pins check
-before every build, and the archive that ships it is hashed on the build that packed it. The SBOM Author Signature is the attestation `gh attestation verify` checks; the
-document cannot hold its own signature.
+A layer archive holds every component its layer built, so no component has an executable artifact of
+its own; each component's hash is that of what the build fetched for it, which the pins check before
+every build, and the archive that ships it is hashed on the build that packed it. The SBOM Author
+Signature is the attestation `gh attestation verify` checks; the document cannot hold its own
+signature.
 
 ## Validation
 

@@ -289,14 +289,13 @@ The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in
 ### rustc's LLVM
 
 In a release variant on macOS and Linux the C and C++ libraries are LLVM bitcode, which the final
-link optimises with the application's Rust. The linker reads the bitcode of both, and an older
-LLVM cannot read a newer one's, so a rustc whose LLVM is newer than the toolchain's cannot link
-the layers. Before
-building, a consumer compares the `LLVM version:` line of `rustc -vV` with `toolchain.json`'s
-`llvm`, each part as a number, and stops, naming both, when rustc's is newer. An older or equal
-LLVM is accepted. `checkLlvm` in [`src/checks/llvm.ts`](../src/checks/llvm.ts) is the rule, and
-the smoke build runs it against its own rustc in every variant on macOS and Linux, so that one
-rule holds for all. Windows does not need it, since MSVC, not LLVM, compiles its layers.
+link optimises with the application's Rust. The linker reads the bitcode of both, and an older LLVM
+cannot read a newer one's, so a rustc whose LLVM is newer than the toolchain's cannot link the
+layers. Before building, a consumer compares the `LLVM version:` line of `rustc -vV` with
+`toolchain.json`'s `llvm`, each part as a number, and stops, naming both, when rustc's is newer. An
+older or equal LLVM is accepted. `checkLlvm` in [`src/checks/llvm.ts`](../src/checks/llvm.ts) is the
+rule, and the smoke build runs it against its own rustc in every variant on macOS and Linux, so that
+one rule holds for all. Windows does not need it, since MSVC, not LLVM, compiles its layers.
 
 ### MSVC's compiler on Windows
 
