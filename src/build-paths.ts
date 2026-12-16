@@ -23,7 +23,8 @@ export interface BuildPaths {
  * `C:/Program Files`, where only an administrator can create a directory: a compiled-in path
  * under the prefix, such as a plugin directory a library searches, then names a directory no
  * other user of the machine can plant. The prefix is spelled by its 8.3 short name,
- * `C:/PROGRA~1`, because autotools builds do not handle a space in the prefix.
+ * `C:/PROGRA~1`, because autotools builds do not handle a space in the prefix. That holds only
+ * where `C:/Program Files` has a short name; the Windows job checks that it does.
  */
 export const BUILD_PATHS: Readonly<Record<Os, BuildPaths>> = {
   linux: { prefix: "/zp/prefix", tools: "/zp/tools", work: "/zp/work" },

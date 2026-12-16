@@ -127,4 +127,6 @@ plugin are installed as archives that no KDE package exports. The KDE layer adds
 them: `find_package(ZgandaPlatformPlugins)` defines `ZgandaPlatform::<name>` for each plugin built
 for the system, such as `ZgandaPlatform::kimg_avif` or `ZgandaPlatform::sonnet_hunspell`, linking
 what the plugin needs. Its `QT_PLUGIN_CLASS_NAME` property holds the class that
-`Q_IMPORT_PLUGIN(<class>)` takes in the program, such as `QAVIFPlugin`.
+`Q_IMPORT_PLUGIN(<class>)` takes in the program, such as `QAVIFPlugin`. The package finds libheif, libjxl and
+libraw through pkg-config, as KImageFormats does, so every consumer that loads it needs
+pkg-config, on Windows too, even to link only a Sonnet back end.

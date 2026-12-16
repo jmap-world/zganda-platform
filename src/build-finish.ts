@@ -124,7 +124,9 @@ const refuseCompiledPaths = (scope: ExceptionScope, found: readonly BuildPath[])
   const { layer } = scope;
   const { refused, tolerated, unused } = splitByExceptions(found, scope);
   for (const { file, needle } of tolerated) {
-    process.stdout.write(`tolerated: ${file} holds ${needle}, which it relocates at run time\n`);
+    process.stdout.write(
+      `tolerated: ${file} holds ${needle}, which COMPILED_PATH_EXCEPTIONS lists with its reason\n`,
+    );
   }
   refuseBuildPaths(layer, refused);
   if (unused.length > NONE) {

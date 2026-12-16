@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
 # The KDE libraries, static, with their QML modules and their Qt plugins as static plugins, and the
 # desktop integration around them: the Breeze style and icons, notifications and the tray icon,
 # KImageFormats, and on Linux the Plasma platform theme and the Fcitx 5 input context. Every key
