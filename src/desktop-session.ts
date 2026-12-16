@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { copyFile, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
-import { env, file, sleep, spawn } from "bun";
-import { RefusalError } from "./lib";
+import { type Started, startLogged, waitFor } from "./desktop-process";
+import { copyFile, mkdir, readdir, stat, writeFile } from "node:fs/promises";
 import { SMOKE_DIR } from "./smoke-build";
 import { join } from "node:path/posix";
+import { spawn } from "bun";
 
 /**
- * The processes of one desktop session: the mock portal and the headless compositor, each
- * started and then waited for until it can be used, never for a fixed time.
+ * The processes of one desktop session: the mock portal and the headless compositor, and the
+ * directories they and the checks use.
  */
 
 /** The compositors the checks run under: weston offers no `xdg-decoration`, sway does. */
@@ -18,114 +18,12 @@ export type Compositor = "weston" | "sway";
 const NONE = 0;
 const SWAY_SOCKET = /^wayland-\d+$/u;
 const PRIVATE_DIR = 0o700;
-/** How long a compositor or the mock portal may take to be ready before the session fails. */
-const READY_MS = 30_000;
-/** How often readiness is asked again while waiting for it. */
-const POLL_MS = 50;
 /** The colour scheme the portal starts with, in the portal's numbering: 1 prefers dark. */
 const PREFER_DARK = 1;
 /** Sway's configuration: no Xwayland, which the checks do not use and the job does not install. */
 const SWAY_CONFIG = "xwayland disable\n";
 /** The fontconfig file the fonts check reads as the user's own. */
 const FONTS_CONF = join(SMOKE_DIR, "desktop", "fonts.conf");
-
-/** Variables of the job's own environment that would change what Qt chooses, never passed on. */
-const QT_CHOICES: ReadonlySet<string> = new Set([
-  "DESKTOP_SESSION",
-  "DISPLAY",
-  "GNOME_DESKTOP_SESSION_ID",
-  "KDE_FULL_SESSION",
-  "QT_QPA_PLATFORMTHEME",
-  "QT_WAYLAND_DECORATION",
-  "QT_WAYLAND_DISABLE_WINDOWDECORATION",
-  "SNAP",
-  "WAYLAND_DISPLAY",
-  "XDG_CURRENT_DESKTOP",
-]);
-
-/** The job's environment without the variables that would change what Qt chooses. */
-export const cleanEnv = (): Record<string, string> => {
-  const kept: Record<string, string> = {};
-  for (const [name, value] of Object.entries(env)) {
-    if (typeof value === "string" && !QT_CHOICES.has(name)) {
-      kept[name] = value;
-    }
-  }
-  return kept;
-};
-
-/** A process the session started: its name in messages, the file its output goes to. */
-export interface Started {
-  readonly name: string;
-  readonly log: string;
-  readonly running: () => boolean;
-  readonly stop: () => Promise<void>;
-}
-
-/** A process to start: its name in messages, its command, what it adds to the environment. */
-interface Command {
-  readonly name: string;
-  readonly cmd: readonly string[];
-  readonly extra: Readonly<Record<string, string>>;
-}
-
-const startLogged = (command: Command, log: string): Started => {
-  const output = file(log);
-  const child = spawn({
-    cmd: [...command.cmd],
-    env: Object.assign(cleanEnv(), command.extra),
-    stderr: output,
-    stdout: output,
-  });
-  return {
-    log,
-    name: command.name,
-    running: () => child.exitCode === null && child.signalCode === null,
-    stop: async (): Promise<void> => {
-      child.kill();
-      await child.exited;
-    },
-  };
-};
-
-/** The output a process left in its log, or nothing when there is none. */
-const logOf = async (started: Started): Promise<string> => {
-  const output = await readFile(started.log, "utf8").catch(() => "");
-  return output;
-};
-
-/** What a session waits for, and what it says when the wait fails. */
-interface Wait {
-  readonly ready: () => Promise<boolean>;
-  readonly what: string;
-  readonly started: Started;
-  readonly deadline: number;
-}
-
-/**
- * Asks `ready` again until it holds, and fails, naming what did not happen and showing the
- * process's output, when the process ends first or the limit passes.
- */
-const waitUntil = async (wait: Wait): Promise<void> => {
-  if (await wait.ready()) {
-    return;
-  }
-  if (!wait.started.running() || Date.now() > wait.deadline) {
-    throw new RefusalError(
-      `${wait.what}; ${wait.started.name} printed:\n${await logOf(wait.started)}`,
-    );
-  }
-  await sleep(POLL_MS);
-  await waitUntil(wait);
-};
-
-const waitFor = async (
-  ready: () => Promise<boolean>,
-  what: string,
-  started: Started,
-): Promise<void> => {
-  await waitUntil({ deadline: Date.now() + READY_MS, ready, started, what });
-};
 
 /** Whether `path` is a Unix socket. */
 const isSocket = async (path: string): Promise<boolean> => {
@@ -269,21 +167,4 @@ export const makeSessionDirs = async (root: string): Promise<SessionDirs> => {
   await mkdir(join(config, "fontconfig"), { recursive: true });
   await copyFile(FONTS_CONF, join(config, "fontconfig", "fonts.conf"));
   return { config, root, runtime };
-};
-
-/** Ends each process the session started, and waits for it. */
-export const stopAll = async (started: readonly Started[]): Promise<void> => {
-  await Promise.all(
-    started.map(async ({ stop }) => {
-      await stop();
-    }),
-  );
-};
-
-/** The output of each process the session started, under its name. */
-export const logsOf = async (started: readonly Started[]): Promise<string> => {
-  const outputs = await Promise.all(
-    started.map(async (each) => `--- ${each.name}:\n${await logOf(each)}`),
-  );
-  return outputs.join("\n");
 };

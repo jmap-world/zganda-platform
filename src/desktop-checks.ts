@@ -21,6 +21,11 @@ const READING = /^reading (?<check>\S+) (?<value>.*)$/u;
  */
 const CHECK_MS = 120_000;
 const MS_PER_SECOND = 1000;
+/**
+ * The signal that ends a check at its time limit. The program never sends it to itself, and a
+ * crash ends it with another signal or an exit code, so this signal alone means the limit passed.
+ */
+const TIMEOUT_SIGNAL = "SIGTERM";
 
 /** What each check reported, by check: the lines `reading <check> <value>` of its output. */
 export const readingsOf = (printed: string): Record<string, string> => {
@@ -45,8 +50,17 @@ interface Ran {
   readonly check: string;
   readonly printed: string;
   readonly code: number;
-  readonly stopped: boolean;
+  /** The signal that ended the process, empty when it exited on its own. */
+  readonly signal: string;
 }
+
+/** The reason a check failed when a signal ended its process. */
+const signalled = (signal: string): string => {
+  if (signal === TIMEOUT_SIGNAL) {
+    return `stopped after ${String(CHECK_MS / MS_PER_SECOND)} s`;
+  }
+  return `the program was killed by ${signal}`;
+};
 
 /** The reason a check's process failed, from what it printed and how it ended; empty when none. */
 const failureOf = (ran: Ran): string => {
@@ -55,8 +69,8 @@ const failureOf = (ran: Ran): string => {
   if (failure) {
     return failure.reason;
   }
-  if (ran.stopped) {
-    return `stopped after ${String(CHECK_MS / MS_PER_SECOND)} s`;
+  if (ran.signal !== "") {
+    return signalled(ran.signal);
   }
   if (ran.code !== NONE || !passed.includes(ran.check)) {
     return `the program exited with ${String(ran.code)}`;
@@ -89,12 +103,13 @@ const runCheck = async (run: CheckRun, check: string): Promise<Ran> => {
   const child = spawn({
     cmd: [run.program, check],
     env: Object.fromEntries(Object.entries(run.env)),
+    killSignal: TIMEOUT_SIGNAL,
     stderr: "inherit",
     stdout: "pipe",
     timeout: CHECK_MS,
   });
   const [printed, code] = await Promise.all([child.stdout.text(), child.exited]);
-  return { check, code, printed, stopped: child.signalCode !== null };
+  return { check, code, printed, signal: String(child.signalCode ?? "") };
 };
 
 /** Runs each check in turn, prints each outcome, and returns the failures. */

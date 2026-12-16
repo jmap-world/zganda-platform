@@ -22,10 +22,8 @@
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QFuture>
+#include <QCoreApplication>
 #include <QGuiApplication>
-#include <QJsonArray>
-#include <QJsonObject>
-#include <QPluginLoader>
 #include <QQmlApplicationEngine>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -34,8 +32,10 @@
 #include <QStyleHints>
 #include <QUrl>
 
+#include <QtGui/private/qguiapplication_p.h>
 #include <QtWaylandClient/private/qwaylandabstractdecoration_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
+#include <qpa/qplatformtheme.h>
 
 #include <memory>
 #include <typeinfo>
@@ -133,25 +133,6 @@ QString decorationName(const QtWaylandClient::QWaylandAbstractDecoration &decora
     return match.captured(1).toLower();
 }
 
-// Whether a static plugin of KWindowSystem for Wayland is linked and gives an instance, which is
-// what KWindowSystem looks for on the wayland platform before any plugin on disk.
-bool hasWindowSystemPlugin()
-{
-    for (const QStaticPlugin &plugin : QPluginLoader::staticPlugins()) {
-        const QJsonObject meta = plugin.metaData();
-        if (meta.value(QStringLiteral("IID")).toString() != QLatin1String("org.kde.kwindowsystem.KWindowSystemPluginInterface")) {
-            continue;
-        }
-        const QJsonArray platforms = meta.value(QStringLiteral("MetaData")).toObject().value(QStringLiteral("platforms")).toArray();
-        for (const QJsonValue &platform : platforms) {
-            if (platform.toString().compare(QLatin1String("wayland"), Qt::CaseInsensitive) == 0) {
-                return plugin.instance() != nullptr;
-            }
-        }
-    }
-    return false;
-}
-
 #endif
 
 #if !defined(Q_OS_LINUX)
@@ -201,6 +182,12 @@ rust::String smoke_desktop_file_dialog()
     if (cleared.type() != QDBusMessage::ReplyMessage) {
         return toRust(QStringLiteral("the mock portal's call log cannot be cleared: ") + cleared.errorMessage());
     }
+    // Qt's portal theme sends the dialog to the portal only once it knows the FileChooser's
+    // version, which it asks for without waiting when the application starts. That reply reached
+    // this connection before the reply to ClearCalls, sent later to the same mock, and was posted
+    // to this thread as an event when it arrived: handling the posted events now gives the theme
+    // the version before the dialog is opened.
+    QCoreApplication::sendPostedEvents();
     QQmlEngine engine;
     QQmlComponent component(&engine);
     component.setData("import QtQuick\nimport QtQuick.Dialogs\n"
@@ -252,16 +239,14 @@ rust::String smoke_desktop_fonts()
 rust::Vec<rust::String> smoke_desktop_theme()
 {
 #if defined(Q_OS_LINUX)
-    // Qt's own words when it has created the platform theme it uses, with the theme's name quoted.
-    static const QRegularExpression created(QStringLiteral("Successfully created platform theme \"([^\"]+)\""));
-    for (const QString &message : smoke::themeMessages()) {
-        const QRegularExpressionMatch match = created.match(message);
-        if (match.hasMatch()) {
-            return reading(match.captured(1), {});
-        }
+    // Qt's plugin factory names a theme it creates after the plugin's key; a theme Qt builds in,
+    // such as its own KDE theme it falls back to when plasma-integration's plugin fails, has no
+    // name. Both themes a desktop should get are plugins, so an empty name is a failure.
+    const QPlatformTheme *theme = QGuiApplicationPrivate::platformTheme();
+    if (theme == nullptr || theme->name().isEmpty()) {
+        return reading({}, QStringLiteral("Qt created no platform theme from a plugin"));
     }
-    return reading({}, QStringLiteral("no message of qt.qpa.theme names the platform theme Qt created; "
-                                      "QT_LOGGING_RULES must enable qt.qpa.theme.debug"));
+    return reading(theme->name(), {});
 #else
     return reading({}, LINUX_ONLY);
 #endif
@@ -294,9 +279,6 @@ rust::Vec<rust::String> smoke_desktop_activation()
     if (!KWindowSystem::isPlatformWayland()) {
         return reading({}, QStringLiteral("KWindowSystem does not see the wayland platform"));
     }
-    if (!hasWindowSystemPlugin()) {
-        return reading({}, QStringLiteral("KWindowSystem's Wayland back end is not linked or gives no instance"));
-    }
     const Shown shown = showMain();
     if (!shown.reason.isEmpty()) {
         return reading({}, shown.reason);
@@ -305,6 +287,8 @@ rust::Vec<rust::String> smoke_desktop_activation()
     if (!waitFor([&token]() { return token.isFinished(); })) {
         return reading({}, QStringLiteral("no activation token arrived, not even an empty one"));
     }
+    // Only KWindowSystem's Wayland back end gives a token, and only where the compositor offers
+    // xdg-activation; elsewhere the future holds an empty string.
     if (token.resultCount() > 0 && !token.result().isEmpty()) {
         return reading(QStringLiteral("token"), {});
     }

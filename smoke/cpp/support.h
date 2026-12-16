@@ -4,7 +4,7 @@
 #pragma once
 
 // What the checks of app.cpp and desktop.cpp share: the conversions between Qt's and Rust's
-// strings, the wait on the event loop, and the messages Qt logged.
+// strings, and the wait on the event loop.
 
 #include "rust/cxx.h"
 
@@ -27,10 +27,6 @@ constexpr int WAIT_MS = 30000;
 rust::String toRust(const QString &text);
 QString qstring(rust::Str text);
 QString qmlErrors(const QList<QQmlError> &errors);
-
-// The messages Qt logged in the category `qt.qpa.theme`, which says which platform theme it
-// created when that category's debug messages are enabled.
-QStringList themeMessages();
 
 // Runs the event loop until `done` holds, or the limit passes. Returns whether `done` held.
 template <typename Done> bool waitFor(Done done)

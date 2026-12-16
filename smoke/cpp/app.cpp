@@ -88,17 +88,8 @@ QString qmlErrors(const QList<QQmlError> &errors)
 }
 
 namespace {
-QStringList g_themeMessages;
-} // namespace
 
-QStringList themeMessages()
-{
-    return g_themeMessages;
-}
-
-namespace {
-
-void messageHandler(QtMsgType type, const QMessageLogContext &context, const QString &message)
+void messageHandler(QtMsgType type, const QMessageLogContext &, const QString &message)
 {
     const char *kind = "info";
     switch (type) {
@@ -107,9 +98,6 @@ void messageHandler(QtMsgType type, const QMessageLogContext &context, const QSt
     case QtWarningMsg: kind = "warning"; break;
     case QtCriticalMsg: kind = "critical"; break;
     case QtFatalMsg: kind = "fatal"; break;
-    }
-    if (context.category != nullptr && std::strcmp(context.category, "qt.qpa.theme") == 0) {
-        g_themeMessages.append(message);
     }
     std::fprintf(stderr, "[%s] %s\n", kind, message.toLocal8Bit().constData());
     std::fflush(stderr);

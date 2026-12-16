@@ -6,16 +6,13 @@ import {
   type Compositor,
   type SessionDirs,
   type Shown,
-  type Started,
-  cleanEnv,
-  logsOf,
   makeSessionDirs,
   startCompositor,
   startPortal,
-  stopAll,
 } from "./desktop-session";
 import { PLATFORMS, type Variant, variantById } from "./platform";
 import { RefusalError, inOrder, messageOf } from "./lib";
+import { type Started, cleanEnv, logsOf, stopAll } from "./desktop-process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { programPath, targetDirOf } from "./smoke-build";
 import { join } from "node:path/posix";
@@ -145,7 +142,6 @@ const isCompositor = (name: string): name is Compositor =>
 /** What a check reads besides the program's own environment: the session it runs in. */
 const checkEnvOf = (request: Request, dirs: SessionDirs, shown: Shown): Record<string, string> =>
   Object.assign(cleanEnv(), programEnvOf(request.variant, request.dir), {
-    QT_LOGGING_RULES: "qt.qpa.theme.debug=true",
     QT_QPA_PLATFORM: "wayland",
     WAYLAND_DISPLAY: shown.display,
     XDG_CONFIG_HOME: dirs.config,
@@ -166,8 +162,9 @@ const checkRunOf = (
 });
 
 /**
- * Starts the mock portal, then the compositor, and gives each to `keep` as it starts, so that the
- * caller ends whatever started when a later step fails.
+ * Starts the mock portal, then the compositor, and gives each to `keep` once it is ready, so that
+ * the caller ends whatever is running when a later step fails. A process that fails to become
+ * ready is stopped by its own start.
  */
 const startSession = async (
   compositor: Compositor,

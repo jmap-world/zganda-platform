@@ -2338,9 +2338,12 @@ theme elsewhere (developer's ruling, 2026-12-16).
     `QGuiApplication::styleHints()->colorScheme()` `Dark`, and a later `SettingChanged` to 2
     makes it `Light`;
   - `desktop-file-dialog`, on every desktop but `KDE`: a QML `FileDialog` opened by the program
-    reaches the mock portal's `OpenFile`;
-  - `desktop-theme`: under `QT_LOGGING_RULES=qt.qpa.theme.debug=true`, prints the platform
-    theme name Qt created;
+    reaches the mock portal's `OpenFile`. Qt's portal theme hands a dialog to the portal only
+    once its asynchronous request for the FileChooser `version` has been answered, so the check
+    first makes a synchronous call to the mock (clearing its call log), whose reply follows that
+    answer on the same connection, and handles the posted events before it opens the dialog;
+  - `desktop-theme`: prints `QGuiApplicationPrivate::platformTheme()->name()`, the plugin key
+    Qt's theme factory gives a theme it creates; a theme Qt builds in has no name and fails;
   - `desktop-decoration`: prints the decoration plugin qtwayland loaded, or `none` when the
     compositor draws server-side decorations;
   - `desktop-fonts`: `QFontDatabase::families()` contains `DejaVu Sans` (installed in the
@@ -2348,9 +2351,11 @@ theme elsewhere (developer's ruling, 2026-12-16).
     `smoke/desktop/fonts.conf`, placed under a temporary `XDG_CONFIG_HOME`) is `DejaVu Serif`.
     fontconfig gives an unknown family the default sans-serif face, DejaVu Sans in the container,
     so only an alias to another face shows that the user's file was read;
-  - `desktop-activation`: `KWindowSystem::isPlatformWayland()` is true and KWindowSystem's
-    Wayland back end, the static plugin Task 18 ported, is linked and gives an instance; under
-    sway, which offers `xdg-activation-v1`, a requested activation token arrives non-empty.
+  - `desktop-activation`: `KWindowSystem::isPlatformWayland()` is true, and the activation
+    token `KWaylandExtras::xdgActivationToken()` requests arrives, its reading `token` or `empty`;
+    under sway, which offers `xdg-activation-v1`, the reading must be `token`, which only
+    KWindowSystem's Wayland back end (the static plugin Task 18 ported) gives. The `plugins`
+    check shows that the back end is linked.
     Weston 13 offers neither `xdg-activation-v1` nor `xdg-decoration`.
 
   `expectedDesktop(desktop: string, compositor: "weston" | "sway"): { theme: string; decoration: string }`
