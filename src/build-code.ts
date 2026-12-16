@@ -10,12 +10,14 @@ import { runtimePackages } from "./runtime-packages";
 /**
  * The files whose content decides the bytes a layer's build produces: every file git tracks under
  * `src/` but those that publish, describe, plan, prepare or check the builds without changing
- * them, and those that compute the identities. An entry that starts with `!` takes files out. A change to
+ * them, and those that compute the identities, and the CMake scripts under `cmake/` that builds
+ * include. An entry that starts with `!` takes files out. A change to
  * how identities are computed changes them by itself where it changes their inputs; where it must
  * rebuild without that, it raises `IDENTITY_SCHEME`.
  */
 export const BUILD_CODE: readonly string[] = [
   "src/**",
+  "cmake/**",
   "!src/sbom/**",
   "!src/oci.ts",
   "!src/publish.ts",
@@ -77,11 +79,11 @@ const LAST = -1;
 const matches = (pattern: string, path: string): boolean => new Glob(pattern).match(path);
 
 /**
- * The paths git tracks under `src/` that `BUILD_CODE` selects, sorted. Only tracked files count:
+ * The paths git tracks under `src/` and `cmake/` that `BUILD_CODE` selects, sorted. Only tracked files count:
  * a file left in the worktree by an editor or a test is not part of any build that CI runs.
  */
 const codePaths = async (root: string): Promise<string[]> => {
-  const listed = await run(["git", "ls-files", "-z", "--", "src"], { cwd: root }).catch(
+  const listed = await run(["git", "ls-files", "-z", "--", "src", "cmake"], { cwd: root }).catch(
     (error: unknown) => {
       throw new RefusalError(`${root} is not a git checkout: pass the repository's root`, {
         cause: error,

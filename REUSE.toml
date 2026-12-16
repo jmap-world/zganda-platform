@@ -327,6 +327,7 @@ path = [
   "patches/qqc2-desktop-style/**",
   "patches/sonnet/**",
   "patches/plasma-integration/**",
+  "patches/knotifications/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]

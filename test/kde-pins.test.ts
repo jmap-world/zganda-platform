@@ -54,6 +54,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   ],
   kirigami: ["kirigami-01-vcpkg-fix-static-dependencies.patch", "kirigami-02-no-qml-network.patch"],
   "kirigami-addons": ["kirigami-addons-01-internal-contains.patch"],
+  knotifications: ["knotifications-01-static-canberra.patch"],
   kwindowsystem: ["kwindowsystem-01-static-wayland-plugin.patch"],
   "plasma-integration": ["plasma-integration-01-static-theme.patch"],
   "qqc2-desktop-style": [
@@ -89,8 +90,8 @@ describe.each(cases(VARIANTS))("%s: every KDE build", (_id, variant) => {
     for (const entry of builtFor(variant)) {
       expectAll(kdeOptions(entry, variant, PLACES), [
         "-DKDE_INSTALL_USE_QT_SYS_PATHS=ON",
-        "-DKDE_INSTALL_QTPLUGINDIR=plugins",
-        "-DKDE_INSTALL_QMLDIR=qml",
+        "-DKDE_INSTALL_QTPLUGINDIR:PATH=plugins",
+        "-DKDE_INSTALL_QMLDIR:PATH=qml",
       ]);
     }
   });
@@ -160,10 +161,10 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
     expect(optionsOf("sonnet", variant)).toContain("-DCMAKE_REQUIRE_FIND_PACKAGE_HUNSPELL=ON");
   });
 
-  test("KNotifications links the base layer's static libcanberra with what it needs", () => {
-    const options = optionsOf("knotifications", variant);
-    expect(options).toContain("-DPKG_CONFIG_ARGN=--static");
-    expect(options).not.toContain("-DCMAKE_DISABLE_FIND_PACKAGE_Canberra=ON");
+  test("KNotifications plays sounds through libcanberra", () => {
+    expect(optionsOf("knotifications", variant)).not.toContain(
+      "-DCMAKE_DISABLE_FIND_PACKAGE_Canberra=ON",
+    );
   });
 
   test("Solid uses no UDev, and KIO no libacl", () => {
@@ -177,7 +178,7 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
       "-DBUILD_STATIC_PLUGIN=ON",
       "-DENABLE_QT5=OFF",
       "-DENABLE_X11=OFF",
-      "-DCMAKE_INSTALL_QT6PLUGINDIR=plugins",
+      "-DCMAKE_INSTALL_QT6PLUGINDIR:PATH=plugins",
     ]);
   });
 

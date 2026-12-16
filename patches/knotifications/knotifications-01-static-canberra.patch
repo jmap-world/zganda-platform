@@ -1,0 +1,17 @@
+--- a/KF6NotificationsConfig.cmake.in
++++ b/KF6NotificationsConfig.cmake.in
+@@ -20,7 +20,14 @@
+         find_dependency(ECM @ECM_VERSION@)
+         list(APPEND CMAKE_MODULE_PATH ${ECM_FIND_MODULE_DIR})
+ 
++        # The library links what libcanberra links in turn, which pkg-config
++        # names only when asked for a static link.
++        find_package(PkgConfig QUIET)
++        set(_popped_PKG_CONFIG_ARGN "${PKG_CONFIG_ARGN}")
++        set(PKG_CONFIG_ARGN ${PKG_CONFIG_ARGN} --static)
+         find_dependency(Canberra)
++        set(PKG_CONFIG_ARGN "${_popped_PKG_CONFIG_ARGN}")
++        unset(_popped_PKG_CONFIG_ARGN)
+ 
+         set(CMAKE_MODULE_PATH ${_popped_CMAKE_MODULE_PATH})
+     endif()

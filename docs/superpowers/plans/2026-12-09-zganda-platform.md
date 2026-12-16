@@ -2024,7 +2024,8 @@ linked them statically on all three systems with a patch set (`docs/SPIKES.md`, 
 
 **Files:**
 - Create: `pins/kde.toml`. Start from zganda's `kde/pins.toml` (the 31 libraries, versions and
-  checksums) and add:
+  checksums), leave out KConfigWidgets, KXmlGui and KCMUtils, which nothing kept requires, and
+  add:
   - KImageFormats, built with AVIF, HEIF, JPEG XL, JPEG 2000 (OpenJPEG), OpenEXR and LibRaw
     against the `media` layer, and JPEG XR off;
   - KNotifications and KStatusNotifierItem;

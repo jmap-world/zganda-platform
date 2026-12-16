@@ -342,10 +342,15 @@ Fifteen variants per build:
 
 **KDE:**
 
-- **Libraries:** the 31 libraries of `kde/pins.toml`, plus KImageFormats (AVIF, HEIF, JPEG XL,
-  JPEG 2000, OpenEXR and camera raw), KNotifications (with SnoreToast on Windows and libcanberra
-  for sounds on Linux) and KStatusNotifierItem on every platform, and plasma-integration's platform
-  theme on Linux. All are static, with the patch set of §5.3.
+- **Libraries:** those the interface needs directly (Kirigami, Kirigami Addons, KI18n,
+  KCoreAddons, KConfig, KIconThemes, qqc2-desktop-style, the Breeze style and its icons, Sonnet,
+  and KImageFormats with AVIF, HEIF, JPEG XL, JPEG 2000, OpenEXR and camera raw), KNotifications
+  (with SnoreToast on Windows and libcanberra for sounds on Linux) and KStatusNotifierItem on every
+  platform, plasma-integration's platform theme and fcitx5-qt on Linux, and what these require on
+  each platform: 34 components with Extra CMake Modules, of which 20 build on macOS, 21 on
+  Windows and 33 on Linux.
+  Of `kde/pins.toml`'s 31, KConfigWidgets, KXmlGui and KCMUtils are left out, since nothing kept
+  requires them. All are static, with the patch set of §5.3.
 - **Two KDE back ends are loadable modules upstream:** KWindowSystem's Wayland back end and
   `KIconEnginePlugin`. A static build would lose them, and with them Wayland window activation and
   KDE's icon theming. The platform's patches port both to static Qt plugins *(builder's call)*.

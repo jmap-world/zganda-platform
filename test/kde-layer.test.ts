@@ -2,8 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { describe, expect, test } from "bun:test";
-import { linkedUnpackCommand, linksListed, unexportedPrograms } from "../src/layers/kde";
-import { HOOKS } from "../src/layers/index";
+import { linksListed, missingImageFormats, unexportedPrograms } from "../src/layers/kde";
 
 const TWO = 2;
 
@@ -41,18 +40,6 @@ describe("the programs the layer ships", () => {
 });
 
 describe("breeze-icons on Windows", () => {
-  test("each pass unpacks with MSYS2's GNU tar, keeping what an earlier pass made", () => {
-    expect(linkedUnpackCommand("D:/cache/b.tar.xz", "D:/work/source")).toEqual([
-      "D:/zp/tools/msys2/msys64/usr/bin/tar.exe",
-      "--force-local",
-      "--skip-old-files",
-      "-C",
-      "D:/work/source",
-      "-xJf",
-      "D:/cache/b.tar.xz",
-    ]);
-  });
-
   test("the links an archive holds are counted from its listing", () => {
     const listing = [
       "drwxr-xr-x user/group 0 2026-12-01 10:00 breeze-icons-6.32.0/icons/actions/22/",
@@ -65,8 +52,23 @@ describe("breeze-icons on Windows", () => {
   });
 });
 
-describe("the kde layer's hooks", () => {
-  test("the layer has hooks of its own", () => {
-    expect(HOOKS.kde).toBeDefined();
+describe("KImageFormats", () => {
+  test("a build that left out the HEIF plugin is named for it", () => {
+    const added = [
+      "plugins/imageformats/libkimg_avif.a",
+      "plugins/imageformats/libkimg_exr.a",
+      "plugins/imageformats/libkimg_jp2.a",
+      "plugins/imageformats/libkimg_jxl.a",
+      "plugins/imageformats/libkimg_raw.a",
+      "plugins/imageformats/libkimg_qoi.a",
+    ];
+    expect(missingImageFormats(added)).toEqual(["heif"]);
+  });
+
+  test("Windows plugin libraries count", () => {
+    const formats = ["avif", "exr", "heif", "jp2", "jxl", "raw"];
+    expect(
+      missingImageFormats(formats.map((format) => `plugins/imageformats/kimg_${format}.lib`)),
+    ).toEqual([]);
   });
 });

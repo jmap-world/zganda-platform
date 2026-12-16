@@ -22,7 +22,9 @@ export interface KdePlaces {
  * QML modules and Qt plugins go where the variant's Qt keeps its own, so that one import path
  * and one plugin path cover both. ECM asks Qt's `qtpaths` for those directories, but the
  * `qtpaths` a cross-built Qt names is the host's, in `host/`, whose answers would install them
- * there; the directories are given instead, as Qt lays them out under the prefix.
+ * there; the directories are given instead, as Qt lays them out under the prefix. They are typed
+ * `PATH` on the command line: CMake turns an untyped relative value of a `PATH` cache variable
+ * into an absolute path below the directory configure runs in.
  */
 const COMMON: readonly string[] = [
   "-DBUILD_SHARED_LIBS=OFF",
@@ -35,10 +37,10 @@ const COMMON: readonly string[] = [
   "-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Designer=ON",
   "-DKDE_INSTALL_USE_QT_SYS_PATHS=ON",
-  "-DKDE_INSTALL_QTPLUGINDIR=plugins",
-  "-DKDE_INSTALL_QMLDIR=qml",
-  "-DKDE_INSTALL_QTMETATYPESDIR=metatypes",
-  "-DECM_MKSPECS_INSTALL_DIR=mkspecs/modules",
+  "-DKDE_INSTALL_QTPLUGINDIR:PATH=plugins",
+  "-DKDE_INSTALL_QMLDIR:PATH=qml",
+  "-DKDE_INSTALL_QTMETATYPESDIR:PATH=metatypes",
+  "-DECM_MKSPECS_INSTALL_DIR:PATH=mkspecs/modules",
 ];
 
 /**

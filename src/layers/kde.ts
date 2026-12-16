@@ -54,6 +54,7 @@ const KDE_RULES: PruneRules = {
   unshipped: KDE_UNSHIPPED,
 };
 
+const NONE = 0;
 const PROGRAM_DIRS: readonly string[] = ["bin/", "libexec/"];
 const CMAKE_PACKAGE_FILE = /^lib\/cmake\/.+\.cmake$/u;
 const IMPORT_PREFIX = `\${_IMPORT_PREFIX}/`;
@@ -72,13 +73,35 @@ export const unexportedPrograms = (
       !packages.some((text) => text.includes(`${IMPORT_PREFIX}${path}"`)),
   );
 
+/**
+ * The formats whose plugin KImageFormats must install, as its pin asks. HEIF and JPEG XL are
+ * found through pkg-config, which no option can make required, so a missing library would
+ * otherwise leave a plugin out without failing the build.
+ */
+const IMAGE_FORMATS: readonly string[] = ["avif", "exr", "heif", "jp2", "jxl", "raw"];
+
+/** The formats of `IMAGE_FORMATS` with no static plugin among `added`. */
+export const missingImageFormats = (added: readonly string[]): string[] =>
+  IMAGE_FORMATS.filter(
+    (format) =>
+      !added.some((path) =>
+        new RegExp(`^plugins/imageformats/(?:lib)?kimg_${format}d?\\.(?:a|lib)$`, "u").test(path),
+      ),
+  );
+
+/** Refuses a KImageFormats build that left out the plugin of a format it must read. */
+const checkImageFormats = (added: readonly string[]): void => {
+  const missing = missingImageFormats(added);
+  if (missing.length > NONE) {
+    throw new RefusalError(`KImageFormats installed no plugin for: ${missing.join(", ")}`);
+  }
+};
+
 /** Deletes the programs a component installed that its package does not export. */
 const dropUnexportedPrograms = async (
   ctx: BuildContext,
-  before: Readonly<Set<string>>,
+  added: readonly string[],
 ): Promise<void> => {
-  const now = await filesIn(ctx.prefix);
-  const added = [...now].filter((path) => !before.has(path));
   const packages = await Promise.all(
     added
       .filter((path) => CMAKE_PACKAGE_FILE.test(path))
@@ -122,7 +145,7 @@ const UNPACK_PASSES = 3;
 const FIRST_PASS = 1;
 
 /** The tar command of an unpacking pass: one that leaves the files already there. */
-export const linkedUnpackCommand = (archive: string, dest: string): string[] => [
+const linkedUnpackCommand = (archive: string, dest: string): string[] => [
   ...MSYS2_TAR,
   "--skip-old-files",
   "-C",
@@ -182,7 +205,12 @@ export const kdeHook = (): LayerHook => {
   let before: Readonly<Set<string>> = new Set();
   return {
     afterComponent: async (ctx): Promise<void> => {
-      await dropUnexportedPrograms(ctx, before);
+      const now = await filesIn(ctx.prefix);
+      const added = [...now].filter((path) => !before.has(path));
+      if (ctx.component.name === "kimageformats") {
+        checkImageFormats(added);
+      }
+      await dropUnexportedPrograms(ctx, added);
       await tracker.afterComponent(ctx);
     },
     beforeComponent: async (ctx): Promise<void> => {

@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
-
 # The KDE libraries, static, with their QML modules and their Qt plugins as static plugins, and the
 # desktop integration around them: the Breeze style and icons, notifications and the tray icon,
 # KImageFormats, and on Linux the Plasma platform theme and the Fcitx 5 input context. Every key
@@ -11,10 +10,11 @@
 # below. The kde recipe (src/recipes/kde.ts) gives every build the options all of them share; the
 # options here are each project's own, and come after those. Upstream KDE supports no static build
 # of these packages: the patches export the QML plugins and Qt plugins a static program must link,
-# and name the link targets `qmldir` files and package files refer to. A patch is applied on every
-# platform it is listed for, in order; one that changes only Linux or Windows code is inert
-# elsewhere.
+# and name the link targets `qmldir` files and package files refer to. Every patch of a component
+# is applied on every platform the component is built for, in order; one that changes only Linux
+# or Windows code is inert elsewhere.
 
+# Build: the CMake modules every KDE project is built with.
 [[component]]
 name = "extra-cmake-modules"
 layer = "kde"
@@ -28,8 +28,7 @@ purl = "pkg:generic/kde/extra-cmake-modules@{version}"
 build = "kde"
 options = []
 
-# The protocol files KGuiAddons, KWindowSystem and plasma-integration generate their Wayland code
-# from.
+# Linux build: Wayland protocols for KGuiAddons, KWindowSystem and plasma-integration.
 [[component]]
 name = "plasma-wayland-protocols"
 layer = "kde"
@@ -44,6 +43,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Needed by the interface, Kirigami Addons, qqc2-desktop-style, Breeze and plasma-integration.
 [[component]]
 name = "kconfig"
 layer = "kde"
@@ -57,6 +57,7 @@ purl = "pkg:generic/kde/kconfig@{version}"
 build = "kde"
 options = []
 
+# Needed by the interface, Kirigami Addons and Breeze.
 [[component]]
 name = "kcoreaddons"
 layer = "kde"
@@ -70,6 +71,7 @@ purl = "pkg:generic/kde/kcoreaddons@{version}"
 build = "kde"
 options = []
 
+# Needed by KColorScheme, Kirigami Addons, Breeze and plasma-integration.
 # The patch takes the wrappers of the core Wayland protocol and of wlr-data-control from Qt's
 # WaylandClient module, which generates them too: a static program that links both would hold
 # two copies. It changes only the Wayland code, built on Linux alone.
@@ -91,6 +93,7 @@ patches = [
 ]
 omitted = ["the geo: URI handler"]
 
+# Needed by the interface for translated strings, and by most of the libraries below.
 # The first patch, from vcpkg, makes the static package find the QML packages its QML module links;
 # it is vcpkg's change, moved to the lines of this release. The second names the QML plugin's
 # link target with its namespace, as the package exports it.
@@ -111,6 +114,7 @@ patches = [
   { file = "patches/ki18n/ki18n-02-static-linktarget.patch", sha256 = "b5dd6ef2a711623d43fd43bc5457e1a224a744090b3e8748555405d57d447383" },
 ]
 
+# Needed by KIconThemes, Kirigami Addons, Breeze and plasma-integration.
 # The patch, from vcpkg, makes the static package find Qt's private GUI module, which it links.
 [[component]]
 name = "kcolorscheme"
@@ -128,6 +132,7 @@ patches = [
   { file = "patches/kcolorscheme/kcolorscheme-01-vcpkg-fix-static-dependencies.patch", sha256 = "e506a36728de666acc94a144ee8ef4fcb7181ae82fab98e1aeebedf8f8c3d0af" },
 ]
 
+# Needed by KIconThemes, and by KImageFormats for Krita and OpenRaster images.
 # KArchive reads zip and gzip archives alone: the formats KImageFormats' Krita and OpenRaster
 # plugins and the icon themes need.
 [[component]]
@@ -151,6 +156,7 @@ options = [
 ]
 omitted = ["bzip2, xz and zstd archives", "encrypted zip archives"]
 
+# Needed by KIconThemes.
 [[component]]
 name = "kwidgetsaddons"
 layer = "kde"
@@ -164,6 +170,7 @@ purl = "pkg:generic/kde/kwidgetsaddons@{version}"
 build = "kde"
 options = []
 
+# Needed by KIconThemes: the icon theme, built in.
 # The icons are built into a resource library, KF6BreezeIcons, and not installed as files: a
 # program links the library, and finds every icon on a desktop that has no Breeze. On Windows the
 # archive's symbolic links must unpack as links (src/layers/kde.ts), or the resource generator
@@ -188,6 +195,7 @@ patches = [
 ]
 omitted = ["the icons as files", "the generated 24-pixel icons"]
 
+# Needed by the interface for icons, and by Kirigami Addons, Breeze and plasma-integration.
 # The first patch, from vcpkg, makes the static package find the packages its QML module links. The
 # second names the QML plugin's link target with its namespace. The third builds the icon engine,
 # a loadable module upstream, as a static Qt plugin with its upstream class name,
@@ -211,6 +219,7 @@ patches = [
   { file = "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch", sha256 = "27a5c8dc1147dc647bf8caaf8471bfcaafd95c06b72f170c613627135e4e2783" },
 ]
 
+# Needed by Kirigami Addons.
 [[component]]
 name = "kcrash"
 layer = "kde"
@@ -224,6 +233,7 @@ purl = "pkg:generic/kde/kcrash@{version}"
 build = "kde"
 options = []
 
+# Needed by the interface: spell checking in text fields.
 # The desktop style's text fields import Sonnet's QML module, which the patch exports with its
 # plugin. Spelling is checked with Hunspell on Linux, where the base layer builds it, and with the
 # system's checker on macOS and Windows; the other back ends' libraries are never looked for.
@@ -252,6 +262,7 @@ patches = [
 ]
 omitted = ["the Aspell, Hspell and Voikko back ends"]
 
+# Needed by Breeze and plasma-integration.
 # The patch builds the Wayland back end, a loadable module upstream, as a static Qt plugin with its
 # upstream class name, `KWaylandPlugin`, exported as `KF6::WindowSystemKWaylandPlugin`: without it
 # a static program has no activation tokens, blur or shadows on Wayland. It takes the core
@@ -275,6 +286,7 @@ patches = [
   { file = "patches/kwindowsystem/kwindowsystem-01-static-wayland-plugin.patch", sha256 = "36dab5f93db705487c4ff0c8a506da545d435445769a46dd1a2edfccfec5ebf8" },
 ]
 
+# Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The
 # second builds Kirigami's icon without network images: Qt is built without `qml-network`, so QML
 # reaches no network and the icon has no network reply to wait for. OpenMP is never looked for:
@@ -296,6 +308,7 @@ patches = [
   { file = "patches/kirigami/kirigami-02-no-qml-network.patch", sha256 = "c4fd3307ac7b0ea9aa4e15d63474bf4cf9f1b6ba65775becfe5e929b1061fe4d" },
 ]
 
+# Needed by the interface: the desktop style of Qt Quick Controls.
 # The patches build the desktop style's plugins and Kirigami's platform plugin,
 # `KirigamiPlasmaFactory`, exported as `KF6::org.kde.desktop`, as static plugins, and name their
 # link targets with their namespace.
@@ -316,7 +329,7 @@ patches = [
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-02-static-linktarget.patch", sha256 = "de0c99aa965f641be98187c0cca1f47b97b8688328c264454ba93fb8690e6653" },
 ]
 
-# From here to KCMUtils, Linux only: the libraries plasma-integration requires, KIO and its chain.
+# Linux: needed by KCompletion.
 [[component]]
 name = "kcodecs"
 layer = "kde"
@@ -331,6 +344,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Linux: needed by KIO.
 [[component]]
 name = "kitemviews"
 layer = "kde"
@@ -345,7 +359,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
-# KIO talks to its daemon over D-Bus through it.
+# Linux: needed by KIO, which talks to its daemon over D-Bus through it.
 [[component]]
 name = "kdbusaddons"
 layer = "kde"
@@ -360,7 +374,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
-# For KXmlGui and Kirigami Addons.
+# Linux: needed by Kirigami Addons.
 [[component]]
 name = "kglobalaccel"
 layer = "kde"
@@ -375,34 +389,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
-[[component]]
-name = "kconfigwidgets"
-layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kconfigwidgets registryUrl=https://invent.kde.org
-version = "6.32.0"
-sha256 = "9d7f60aec2c8153e944d0916852942abb7a28459146b1383f3c540e49dd3da8d"
-url = "https://download.kde.org/stable/frameworks/{minor}/kconfigwidgets-{version}.tar.xz"
-producer = "KDE"
-license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
-purl = "pkg:generic/kde/kconfigwidgets@{version}"
-build = "kde"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
-[[component]]
-name = "kxmlgui"
-layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kxmlgui registryUrl=https://invent.kde.org
-version = "6.32.0"
-sha256 = "3b9be65d4f30e372bc9b77321da5a31dec9fe997a946a6a8a03b64377856ab38"
-url = "https://download.kde.org/stable/frameworks/{minor}/kxmlgui-{version}.tar.xz"
-producer = "KDE"
-license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
-purl = "pkg:generic/kde/kxmlgui@{version}"
-build = "kde"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
+# Linux: needed by KIO.
 [[component]]
 name = "kservice"
 layer = "kde"
@@ -417,6 +404,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Linux: needed by KIO.
 # UDev is optional, and a static program would load the machine's libudev through it.
 [[component]]
 name = "solid"
@@ -434,6 +422,7 @@ options_linux = ["-DUDEV_DISABLED=ON"]
 platforms = ["linux-x64", "linux-arm64"]
 omitted = ["UDev"]
 
+# Windows: KNotifications' back end.
 # KNotifications' Windows back end: a program KNotifications starts, installed in bin/ and
 # exported by its package. Its own switch to the static C runtime rewrites per-configuration flags
 # the recipe sets empty, and fails on them; the recipe chooses the runtime instead.
@@ -451,9 +440,11 @@ build = "kde"
 options = ["-DBUILD_STATIC_RUNTIME=OFF"]
 platforms = ["windows-x64", "windows-arm64"]
 
+# Notifications with actions; on Linux also needed by KJobWidgets and plasma-integration.
 # Notifications through D-Bus on Linux, with sounds through libcanberra, which upstream requires
-# there; through SnoreToast on Windows; through the system's on macOS. The base layer's
-# libcanberra is static, so pkg-config is asked for the libraries it needs too.
+# there; through SnoreToast on Windows; through the system's on macOS. The patch makes the package
+# ask pkg-config for the libraries the base layer's static libcanberra links, so that a program
+# linking KNotifications links them too.
 [[component]]
 name = "knotifications"
 layer = "kde"
@@ -466,9 +457,12 @@ license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/knotifications@{version}"
 build = "kde"
 options = []
-options_linux = ["-DPKG_CONFIG_ARGN=--static"]
 options_windows = ["-DWITH_SNORETOAST=ON"]
+patches = [
+  { file = "patches/knotifications/knotifications-01-static-canberra.patch", sha256 = "7b61d668f4f1533e9f1ffd225e3d2770def8b70fefe819453261c0f5b592bf7d" },
+]
 
+# Linux: needed by KIO.
 [[component]]
 name = "kcompletion"
 layer = "kde"
@@ -483,6 +477,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Linux: needed by KIO.
 [[component]]
 name = "kbookmarks"
 layer = "kde"
@@ -497,6 +492,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Linux: needed by KIO.
 [[component]]
 name = "kjobwidgets"
 layer = "kde"
@@ -511,6 +507,7 @@ build = "kde"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
 
+# Linux: needed by plasma-integration.
 # KIO without libacl, whose shared library a static program would need, and without KDED, a
 # daemon of the Plasma desktop.
 [[component]]
@@ -528,20 +525,7 @@ options = ["-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON", "-DCMAKE_DISABLE_FIND_PACKAGE_
 platforms = ["linux-x64", "linux-arm64"]
 omitted = ["access control lists", "KDED"]
 
-[[component]]
-name = "kcmutils"
-layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kcmutils registryUrl=https://invent.kde.org
-version = "6.32.0"
-sha256 = "473395787e6921d37298e191cc1718f8818f630b98bdf312583ad25606f6a09e"
-url = "https://download.kde.org/stable/frameworks/{minor}/kcmutils-{version}.tar.xz"
-producer = "KDE"
-license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
-purl = "pkg:generic/kde/kcmutils@{version}"
-build = "kde"
-options = []
-platforms = ["linux-x64", "linux-arm64"]
-
+# The tray or menu-bar icon; on Linux also needed by plasma-integration.
 # The tray icon, or the menu-bar icon on macOS. It finds the X11 headers itself unless told not to.
 [[component]]
 name = "kstatusnotifieritem"
@@ -556,10 +540,12 @@ purl = "pkg:generic/kde/kstatusnotifieritem@{version}"
 build = "kde"
 options = ["-DWITHOUT_X11=ON"]
 
+# Needed by the interface: image formats beyond those of Qt.
 # Image formats beyond Qt's, read with the media layer's codecs: AVIF, HEIF, JPEG XL, JPEG 2000,
 # OpenEXR and camera raw, and the formats that need no library. JPEG XR stays off, as upstream
-# leaves it, for its known crashes. Each library found through a CMake package is required, so
-# that a format is never left out without the build failing.
+# leaves it, for its known crashes. The libraries found through CMake packages are required here;
+# HEIF and JPEG XL are found through pkg-config, which no option can require, so the layer refuses
+# a build that installed no plugin for one of the six formats (src/layers/kde.ts).
 [[component]]
 name = "kimageformats"
 layer = "kde"
@@ -584,6 +570,7 @@ options = [
 ]
 omitted = ["JPEG XR"]
 
+# Needed by qqc2-desktop-style on the desktop: the style it paints with.
 # The patch builds the Breeze style, a loadable module upstream, as a static Qt plugin,
 # `StylePlugin`, exported as `Breeze::breeze6`, and makes KCMUtils optional. The style's settings
 # module and the parts for the Plasma desktop are left out.
@@ -612,6 +599,7 @@ patches = [
 ]
 omitted = ["the style's settings module", "the cursor theme", "window decorations", "wallpapers"]
 
+# Needed by the interface: components Kirigami lacks.
 # The patch gives a function internal linkage: Kirigami defines one with the same signature, and a
 # static program links both.
 [[component]]
@@ -630,6 +618,7 @@ patches = [
   { file = "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch", sha256 = "31e56d953ffc4aaa6ea78096f57406b44ecb391786b4eb26b10066faecba98db" },
 ]
 
+# Linux: the Plasma platform theme.
 # The Plasma platform theme, which the patch builds as a static Qt plugin,
 # `KdePlatformThemePlugin`, exported as `KDE::KDEPlasmaPlatformTheme6`. The portal of Plasma's
 # desktop is a program of its own, never linked in.
@@ -655,6 +644,7 @@ patches = [
 ]
 omitted = ["the Qt 5 theme"]
 
+# Linux: the Fcitx 5 input context.
 # Fcitx 5's Qt 6 input context alone, as a static plugin, for the input methods that text-input
 # does not reach, such as on GNOME. Upstream installs it in the plugin directory the Qt it finds
 # names, which is the host's; it goes beside Qt's own plugins instead.
@@ -675,7 +665,7 @@ options = [
   "-DENABLE_QT5=OFF",
   "-DENABLE_QT6=ON",
   "-DENABLE_X11=OFF",
-  "-DCMAKE_INSTALL_QT6PLUGINDIR=plugins",
+  "-DCMAKE_INSTALL_QT6PLUGINDIR:PATH=plugins",
 ]
 platforms = ["linux-x64", "linux-arm64"]
 omitted = ["the Qt 5 plugin", "the libraries and tools for Fcitx's own programs", "X11"]
