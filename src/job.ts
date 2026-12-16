@@ -9,10 +9,10 @@ import { RefusalError, eachInOrder, messageOf, run } from "./lib";
 import { type Variant, hostPlatform, variantById } from "./platform";
 import { aptInstall, aptPackagesOf } from "./apt-install";
 import { assetKeyOf, layerComponents } from "./build-steps";
+import { buildPathsOf, pathsOutput } from "./build-paths";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
 import { patternOf, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
-import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
 import { file } from "bun";
 import { join } from "node:path/posix";
@@ -23,15 +23,17 @@ import { recipeOf } from "./recipes";
 
 /**
  * The commands the build workflow's jobs run around `build.ts`: the apt install and the probes
- * the plan computes the identities from, the downloads made before the build, and the unpacking
- * of the layers below, from this run's artifacts or from GHCR. Nothing here decides a byte the
- * build produces: what does lives in the modules it calls.
+ * the plan computes the identities from, the fixed directories the build uses, for the workflow
+ * to make, the downloads made before the build, and the unpacking of the layers below, from this
+ * run's artifacts or from GHCR. Nothing here decides a byte the build produces: what does lives
+ * in the modules it calls.
  */
 const USAGE = [
   "usage: bun src/job.ts apt-install [<layer>]",
   "       bun src/job.ts probe-apt | probe-msvc",
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
+  "       bun src/job.ts paths",
   "       bun src/job.ts pattern <below.json>",
   "       bun src/job.ts pull <below.json> <directory>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
@@ -224,7 +226,7 @@ const expectArgs = (args: readonly string[], least: number, most: number): void 
 };
 
 /** Each command, given the arguments after its name. */
-const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string>>> = {
+const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string> | string>> = {
   "apt-install": async (args) => {
     expectArgs(args, NONE, ONE);
     const installed = await installApt(args.at(NONE));
@@ -237,6 +239,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   "fetch-msvc": async (args) => {
     const fetched = await fetchMsvc(args);
     return fetched;
+  },
+  paths: (args) => {
+    expectArgs(args, NONE, NONE);
+    return pathsOutput(hostPlatform());
   },
   pattern: async (args) => {
     expectArgs(args, ONE, ONE);

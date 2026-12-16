@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { BUILD_PATHS, namesOf } from "../src/build-paths";
+import { BUILD_PATHS, buildPathsOf, namesOf, pathsOutput } from "../src/build-paths";
 import { describe, expect, test } from "bun:test";
 import type { BuildSystem } from "../src/pins";
+import { PLATFORMS } from "../src/platform";
 import { prefixFor } from "../src/recipes";
 import { relocateCmake } from "../src/layers/base-relocate";
 
@@ -22,10 +23,6 @@ describe("the prefix a recipe is given on Windows", () => {
       expect(prefixFor(build, WINDOWS)).not.toContain(" ");
     });
   }
-});
-
-test("the Windows prefix's short name names C:/Program Files", () => {
-  expect(WINDOWS.startsWith("C:/PROGRA~1/")).toBe(true);
 });
 
 test("a recipe that runs CMake gets a prefix of macOS or Linux as it is", () => {
@@ -51,4 +48,30 @@ test("the prefix has the same two names whichever of them it is given by", () =>
   expect(namesOf(WINDOWS).toSorted()).toEqual([LONG, WINDOWS].toSorted());
   expect(namesOf(LONG).toSorted()).toEqual([LONG, WINDOWS].toSorted());
   expect(namesOf(BUILD_PATHS.linux.prefix)).toEqual([BUILD_PATHS.linux.prefix]);
+});
+
+const BEFORE = 0;
+const AFTER_SIGN = 1;
+
+/** The `name=value` lines of a step's outputs, as a record. */
+const outputsOf = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    text.split("\n").map((line) => {
+      const at = line.indexOf("=");
+      return [line.slice(BEFORE, at), line.slice(at + AFTER_SIGN)];
+    }),
+  );
+
+test.each(Object.values(PLATFORMS).map((platform) => platform.id))(
+  "the workflow is given the fixed directories of %s",
+  (platform) => {
+    const { prefix, tools, work } = buildPathsOf(platform);
+    expect(outputsOf(pathsOutput(platform))).toMatchObject({ prefix, tools, work });
+  },
+);
+
+test("the names the Windows job compares are the prefix's directory by both its names", () => {
+  const outputs = outputsOf(pathsOutput("windows-x64"));
+  expect(WINDOWS.startsWith(`${outputs["short-name"]}/`)).toBe(true);
+  expect(prefixFor("cmake", WINDOWS).startsWith(`${outputs["long-name"]}/`)).toBe(true);
 });

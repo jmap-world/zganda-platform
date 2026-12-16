@@ -140,29 +140,35 @@ jobs:
         if: ${{ inputs.container != '' }}
         run: mise exec -- bun src/job.ts apt-install "$LAYER"
 
-      # build.ts builds at fixed paths on each system, BUILD_PATHS in src/build-paths.ts: under
-      # /zp in the container, /opt/zp on macOS and D:/zp on Windows, the build tools' directory
-      # included. The Windows prefix is C:/PROGRA~1/zganda-platform, the short name of a
-      # directory under C:/Program Files, which only an administrator can create, as the
-      # runner's user is. Where C:/Program Files has no 8.3 short name, C:/PROGRA~1 would be an
-      # ordinary directory at the root of C:, which any user may create, so the job stops.
-      # Outside the container the job's user is given the directories.
+      # build.ts builds at fixed paths on each system, BUILD_PATHS in src/build-paths.ts, which
+      # names them here too: the prefix, the work directory and the build tools' directory. On
+      # Windows the prefix is under C:/Program Files, which only an administrator can create, as
+      # the runner's user is; autotools builds are given it by its 8.3 short name and CMake builds
+      # by its long name. Where C:/Program Files has no short name, the short name would be an
+      # ordinary directory at the root of C:, which any user may create, so the job stops unless
+      # the short name names the long one. Outside the container the job's user is given the
+      # directories.
+      - name: Name the build directories
+        id: paths
+        run: mise exec -- bun src/job.ts paths >> "$GITHUB_OUTPUT"
+
       - name: Create the build directories
+        env:
+          PREFIX: ${{ steps.paths.outputs.prefix }}
+          WORK: ${{ steps.paths.outputs.work }}
+          TOOLS: ${{ steps.paths.outputs.tools }}
+          SHORT_NAME: ${{ steps.paths.outputs.short-name }}
+          LONG_NAME: ${{ steps.paths.outputs.long-name }}
         run: |
-          if [ "$RUNNER_OS" = Windows ] && [ "$(cygpath -m -l C:/PROGRA~1)" != "C:/Program Files" ]; then
-            echo "C:/PROGRA~1 is not the short name of C:/Program Files on this runner" >&2
+          if [ "$RUNNER_OS" = Windows ] && [ "$(cygpath -m -l "$SHORT_NAME")" != "$LONG_NAME" ]; then
+            echo "$SHORT_NAME is not the short name of $LONG_NAME on this runner" >&2
             exit 1
           fi
-          case "$RUNNER_OS" in
-            Linux) root=/zp prefix=/zp/prefix ;;
-            macOS) root=/opt/zp prefix=/opt/zp/prefix ;;
-            Windows) root=D:/zp prefix=C:/PROGRA~1/zganda-platform ;;
-          esac
           if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
-            mkdir -p "$prefix" "$root/work" "$root/tools"
+            mkdir -p "$PREFIX" "$WORK" "$TOOLS"
           else
-            sudo mkdir -p "$prefix" "$root/work" "$root/tools"
-            sudo chown -R "$(id -u):$(id -g)" "$root"
+            sudo mkdir -p "$PREFIX" "$WORK" "$TOOLS"
+            sudo chown -R "$(id -u):$(id -g)" "$PREFIX" "$WORK" "$TOOLS"
           fi
 
       # The [[tool]] entries of pins/environment.toml whose jobs include the layer, on this

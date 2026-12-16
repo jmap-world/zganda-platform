@@ -70,3 +70,20 @@ export const longSpelling = (path: string): string =>
 export const namesOf = (path: string): string[] => [
   ...new Set([path, longSpelling(path), respelled(path, PROGRAM_FILES.long, PROGRAM_FILES.short)]),
 ];
+
+/**
+ * The fixed directories of a platform's builds, as `name=value` lines for a workflow step's
+ * outputs, so that the workflow makes the directories the build uses without naming them again.
+ * The two names of `C:/Program Files` come too: the Windows job checks that the short one names
+ * the long one before it builds in the prefix.
+ */
+export const pathsOutput = (platform: PlatformId): string => {
+  const { prefix, tools, work } = buildPathsOf(platform);
+  return [
+    `prefix=${prefix}`,
+    `work=${work}`,
+    `tools=${tools}`,
+    `short-name=${PROGRAM_FILES.short}`,
+    `long-name=${PROGRAM_FILES.long}`,
+  ].join("\n");
+};

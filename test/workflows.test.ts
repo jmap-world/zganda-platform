@@ -3,6 +3,7 @@
 
 import { Glob, YAML, file } from "bun";
 import { expect, test } from "bun:test";
+import { BUILD_PATHS } from "../src/build-paths";
 import { PLATFORMS } from "../src/platform";
 import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
@@ -116,4 +117,19 @@ test("every job named for a platform runs on that platform's runner", async () =
   for (const { job, runner, want } of named) {
     expect(`${job}: ${runner}`).toBe(`${job}: ${want}`);
   }
+});
+
+test("no workflow spells a fixed build directory: the jobs read them from the build code", async () => {
+  const paths = await Array.fromAsync(new Glob(".github/workflows/*.yml").scan({ cwd: ROOT }));
+  const texts = await Promise.all(
+    paths.map(async (path) => {
+      const text = await file(join(ROOT, path)).text();
+      return text;
+    }),
+  );
+  const fixed = Object.values(BUILD_PATHS).flatMap((dirs) => [dirs.prefix, dirs.tools, dirs.work]);
+  const spelled = paths.flatMap((path, index) =>
+    fixed.filter((dir) => (texts[index] ?? "").includes(dir)).map((dir) => `${path}: ${dir}`),
+  );
+  expect(spelled).toEqual([]);
 });
