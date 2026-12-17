@@ -32,6 +32,11 @@ on:
         type: string
         required: false
         default: ""
+      cold:
+        description: Take each layer only from what this run rebuilt, as a cold build does.
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -161,11 +166,16 @@ jobs:
         with:
           token: ${{ github.token }}
 
+      # A cold run tests what it rebuilt, never a layer stored before it.
       - name: Locate the layers
         id: layers
         env:
           GH_TOKEN: ${{ github.token }}
-        run: mise exec -- bun src/job.ts locate "$RUNNER_TEMP/layers.json" >> "$GITHUB_OUTPUT"
+          COLD: ${{ inputs.cold }}
+        run: |
+          args=(locate "$RUNNER_TEMP/layers.json")
+          if [ "$COLD" = true ]; then args+=(--cold); fi
+          mise exec -- bun src/job.ts "${args[@]}" >> "$GITHUB_OUTPUT"
 
       - name: Download the layers from artifacts
         uses: ./.github/actions/artifacts

@@ -223,6 +223,7 @@ jobs:
       container: ${{ fromJSON(inputs.plan).container }}
       layers: ${{ toJSON(fromJSON(inputs.plan).smoke) }}
       snapshot: ${{ inputs.snapshot }}
+      cold: ${{ inputs.cold }}
 
   # The variant's SBOMs, written from the records of the layers the smoke program linked, and
   # checked by both formats' validators.
