@@ -185,7 +185,7 @@ const checkOsOnly = (
   paths: readonly string[],
 ): void => {
   const listed = Object.values(osOnly).flat();
-  const twice = listed.filter((path, index) => listed.indexOf(path) !== index);
+  const twice = [...new Set(listed.filter((path, index) => listed.indexOf(path) !== index))];
   if (twice.length > NONE) {
     throw new RefusalError(
       `build code can serve one system alone, but is listed more than once: ${twice.join(", ")}`,

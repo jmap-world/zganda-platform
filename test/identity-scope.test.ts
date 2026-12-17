@@ -25,6 +25,7 @@ import type { Os } from "../src/platform";
 import { file } from "bun";
 import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
+import { messageOf } from "../src/lib";
 import { readRepository } from "../src/build-code";
 import { runtimePackages } from "../src/runtime-packages";
 
@@ -34,6 +35,7 @@ const IDENTITY_COUNT = 137;
 const NONE = 0;
 const LAST = -1;
 const ONE = 1;
+const TWO = 2;
 
 /** The `<layer>@<key>` entries whose identity differs between the two worlds. */
 const differing = async (first: World, second: World): Promise<string[]> => {
@@ -160,10 +162,19 @@ test("a file one system owns that git does not track is refused, by its path", a
   await expectRefusal(identitiesOf(world), [path]);
 });
 
-test("a file that two systems own is refused, by its path", async () => {
+test("a file that more than one system owns is refused, naming it once", async () => {
   const root = await repoOf(BASE_WORLD.files);
   const path = "src/flags.ts";
-  await expectRefusal(readRepository(root, { linux: [path], macos: [], windows: [path] }), [path]);
+  const reading = readRepository(root, { linux: [path], macos: [path], windows: [path] });
+  await expectRefusal(reading, [path]);
+  const message = await reading.then(() => "", messageOf);
+  expect(message.split(path)).toHaveLength(TWO);
+});
+
+test("a file git tracks that is not build code is refused when listed for one system", async () => {
+  const root = await repoOf(BASE_WORLD.files);
+  const [path = ""] = EXCLUDED_MODULES;
+  await expectRefusal(readRepository(root, { linux: [], macos: [path], windows: [] }), [path]);
 });
 
 test("every file listed for one system is build code of this repository", async () => {
