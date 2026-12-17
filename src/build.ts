@@ -121,7 +121,7 @@ export const requestOf = async (args: readonly string[]): Promise<BuildRequest> 
     layer,
     out: absolute(values.out),
     pinsDir: "pins",
-    repoRoot: ".",
+    repoRoot: absolute("."),
     work: fixed(values.work, "work", paths.work),
   });
 };

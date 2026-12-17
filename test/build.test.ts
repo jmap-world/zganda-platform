@@ -29,6 +29,7 @@ import type { BuildContext } from "../src/recipes";
 import type { BuildRequest } from "../src/build-layer";
 import { file } from "bun";
 import { join } from "node:path/posix";
+import path from "node:path";
 import process from "node:process";
 
 afterAll(removeRoot);
@@ -192,6 +193,12 @@ test("the command line builds at the fixed prefix and work directory of the syst
   const named = ["--deps", paths.prefix, "--work", paths.work];
   const same = await requestOf(["layer", "base", "--variant", variant.id, ...OUT, ...named]);
   expect(same.deps).toBe(paths.prefix);
+});
+
+test("the request names the repository by an absolute path, whatever a tool's working directory", async () => {
+  const request = await requestOf(["layer", "base", "--variant", variant.id, ...OUT]);
+  expect(request.repoRoot).toBe(process.cwd().replaceAll("\\", "/"));
+  expect(path.isAbsolute(request.repoRoot)).toBe(true);
 });
 
 test.each([
