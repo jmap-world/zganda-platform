@@ -9,8 +9,9 @@ import {
   isWindows,
   toolEnv,
 } from "./common";
+import { PLATFORMS, type Variant } from "../platform";
 import { URL, fileURLToPath } from "node:url";
-import type { Variant } from "../platform";
+import { mesonFence } from "../homebrew-fence";
 import { optionsFor } from "../pins";
 import process from "node:process";
 
@@ -72,6 +73,7 @@ export const meson = (ctx: BuildContext): Step[] => {
         "-Db_pie=true",
         "--wrap-mode=nodownload",
         `--cmake-prefix-path=${ctx.prefix}`,
+        ...mesonFence(PLATFORMS[compiled.variant.platform].os),
         ...windowsOptions(compiled.variant),
         ...optionsFor(ctx.component, compiled.variant),
       ],

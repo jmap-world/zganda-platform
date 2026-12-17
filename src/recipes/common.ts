@@ -5,6 +5,7 @@ import type { Component, LayerName } from "../pins";
 import type { Flags, Toolchain } from "../flags";
 import { type Kind, type Os, PLATFORMS, type Variant } from "../platform";
 import { RefusalError } from "../lib";
+import { pkgConfigFence } from "../homebrew-fence";
 
 /** `Flags`, as a build reads it: nothing may change the variant's flags on the way. */
 export type FlagsView = { readonly [Key in keyof Flags]: Readonly<Flags[Key]> };
@@ -34,6 +35,8 @@ export interface BuildContext {
   readonly repoRoot: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
+  /** The Python of mise.toml, by absolute path, which a macOS CMake build is told to run. */
+  readonly python?: string;
 }
 
 /** One command of a build, run directly and not through a shell, with variables added. */
@@ -86,18 +89,24 @@ const PATH_SEPARATOR: Readonly<Record<Os, string>> = { linux: ":", macos: ":", w
  */
 export const NASM_OPTIONS = "--reproducible";
 
-/** The variables every step of a compiling recipe has: the variant's, the fixed time, and nasm's. */
-export const baseEnv = (ctx: BuildContext, { flags }: Compiled): Record<string, string> =>
-  Object.fromEntries([
-    ...Object.entries(flags.env),
-    ["SOURCE_DATE_EPOCH", String(ctx.epoch)],
-    ["NASMENV", NASM_OPTIONS],
-  ]);
-
 /** The pkg-config directories of the layers below, searched before the system's. */
-export const pkgConfigPath = (ctx: BuildContext, { variant }: Compiled): string =>
+export const pkgConfigPath = (ctx: BuildContext, { variant }: Pick<Compiled, "variant">): string =>
   [`${ctx.prefix}/lib/pkgconfig`, `${ctx.prefix}/share/pkgconfig`].join(
     PATH_SEPARATOR[PLATFORMS[variant.platform].os],
+  );
+
+/**
+ * The variables every step of a compiling recipe has: the variant's, the fixed time, nasm's, and
+ * on macOS the pkg-config directories of the layers below in place of the system's.
+ */
+export const baseEnv = (ctx: BuildContext, compiled: Compiled): Record<string, string> =>
+  Object.assign(
+    Object.fromEntries([
+      ...Object.entries(compiled.flags.env),
+      ["SOURCE_DATE_EPOCH", String(ctx.epoch)],
+      ["NASMENV", NASM_OPTIONS],
+    ]),
+    pkgConfigFence(PLATFORMS[compiled.variant.platform].os, pkgConfigPath(ctx, compiled)),
   );
 
 /**

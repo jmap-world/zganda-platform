@@ -33,7 +33,7 @@ import { RefusalError, jsonText } from "./lib";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
-import { checkHost, sdkOf } from "./host-checks";
+import { checkHost, pythonOf, sdkOf } from "./host-checks";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
 import { mkdir } from "node:fs/promises";
@@ -210,7 +210,8 @@ const layerBuildOf = async (
   const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
   const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
   const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
-  return Object.assign(shared, { built }, compiledFor(shared.layer, built, { flags, toolchain }));
+  const compiled = compiledFor(shared.layer, built, { flags, toolchain });
+  return Object.assign(shared, { built }, pythonOf(built.platform), compiled);
 };
 
 /** Packs the files the build added to the prefix and returns the archive's SHA-256. */

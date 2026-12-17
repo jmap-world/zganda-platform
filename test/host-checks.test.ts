@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 import { type Environment, type Tool, readEnvironment } from "../src/pins";
 import { type HostView, checkTools, namesFor, providesOf } from "../src/tool-checks";
-import { checkHost, checkXcode } from "../src/host-checks";
+import { checkHost, checkXcode, pythonWith } from "../src/host-checks";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
 import { expectRefusal } from "./pins-support";
@@ -269,4 +269,24 @@ test("a PATHEXT without dots still finds the batch file that hides the program",
     ),
     ["pkg-config.exe", "C:/Strawberry/perl/bin"],
   );
+});
+
+const MISE_PYTHON = "/mise/bin/python3";
+const searchesNothing = (): string => {
+  throw new Error("PATH is not searched");
+};
+
+test("a macOS build runs the python3 that PATH finds first", () => {
+  const asked: string[] = [];
+  const finds = (name: string): string => {
+    asked.push(name);
+    return MISE_PYTHON;
+  };
+  expect(pythonWith(finds)("macos-arm64")).toEqual({ python: MISE_PYTHON });
+  expect(asked).toEqual(["python3"]);
+});
+
+test("builds on other systems are given no Python", () => {
+  expect(pythonWith(searchesNothing)("linux-x64")).toEqual({});
+  expect(pythonWith(searchesNothing)("windows-arm64")).toEqual({});
 });

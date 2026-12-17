@@ -3,6 +3,7 @@
 
 import type { LayerName, Tool } from "./pins";
 import { PLATFORMS, type PlatformId } from "./platform";
+import { cmakeFence, mesonFence } from "./homebrew-fence";
 import { RefusalError } from "./lib";
 import { join } from "node:path/posix";
 import process from "node:process";
@@ -138,6 +139,7 @@ const pkgconf = (context: ToolContext): ToolInstall => {
           `--prefix=${prefix}`,
           "--buildtype=release",
           "--default-library=static",
+          ...mesonFence(PLATFORMS[context.platform].os),
         ],
         env,
       },
@@ -168,6 +170,7 @@ const zstd = (context: ToolContext): ToolInstall => {
           join(work, "build"),
           "-G",
           "Ninja",
+          ...cmakeFence(PLATFORMS[context.platform].os),
           "-DCMAKE_BUILD_TYPE=Release",
           `-DCMAKE_INSTALL_PREFIX=${prefix}`,
           "-DZSTD_BUILD_PROGRAMS=ON",

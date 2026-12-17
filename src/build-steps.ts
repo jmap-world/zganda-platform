@@ -23,6 +23,7 @@ import { bannerOf } from "./build-inputs";
 import { file } from "bun";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
+import { pythonIn } from "./host-checks";
 import { respellPcFiles } from "./layers/base-relocate";
 
 /** What every component of one layer's build shares. */
@@ -39,6 +40,8 @@ export interface LayerBuild {
   readonly epoch: number;
   readonly jobs: number;
   readonly hook: LayerHook;
+  /** The Python of mise.toml, by absolute path, which a macOS layer's CMake builds run. */
+  readonly python?: string;
 }
 
 const LINE_BREAK = /\r?\n/u;
@@ -139,7 +142,7 @@ const contextOf = (
   };
   const { built: variant, flags, toolchain } = build;
   if (variant && flags && toolchain) {
-    return Object.assign(shared, { flags, toolchain, variant });
+    return Object.assign(shared, { flags, toolchain, variant }, pythonIn(build));
   }
   return shared;
 };

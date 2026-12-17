@@ -10,6 +10,7 @@ import type { Variant } from "../src/platform";
 export const EPOCH = 1_767_225_600;
 export const JOBS = 6;
 export const PREFIX = "/deps";
+export const PYTHON = "/tools/python/bin/python3";
 
 export const TOOLCHAIN: Toolchain = {
   ar: "/deps/bin/llvm-ar",
@@ -51,6 +52,7 @@ export const contextOf = (variant: Variant, component: Component = ALPHA): Build
     jobs,
     layer,
     prefix,
+    python: PYTHON,
     repoRoot,
     source,
     toolchain: TOOLCHAIN,

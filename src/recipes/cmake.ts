@@ -10,7 +10,8 @@ import {
   compiledOf,
   isWindows,
 } from "./common";
-import type { Kind } from "../platform";
+import { type Kind, PLATFORMS } from "../platform";
+import { cmakeFence, cmakePython } from "../homebrew-fence";
 import { optionsFor } from "../pins";
 
 /** The build type of each kind, for the projects that read it to choose code paths. */
@@ -128,6 +129,7 @@ export const cmakeSteps = (ctx: BuildContext, project: CmakeProject): Step[] => 
   const envOf = project.envOf ?? noEnv;
   const env = Object.assign(baseEnv(ctx, compiled), envOf(compiled));
   const { build, source } = ctx;
+  const { os } = PLATFORMS[compiled.variant.platform];
   return [
     {
       cmd: [
@@ -138,7 +140,9 @@ export const cmakeSteps = (ctx: BuildContext, project: CmakeProject): Step[] => 
         build,
         "-G",
         "Ninja",
+        ...cmakeFence(os),
         ...definitions(project, compiled),
+        ...cmakePython(os, ctx.python, `\`${ctx.component.name}\``),
         ...project.optionsOf(compiled),
       ],
       cwd: build,

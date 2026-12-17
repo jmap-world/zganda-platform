@@ -5,8 +5,8 @@ import type { Environment, LayerName } from "./pins";
 import { type HostView, checkTools } from "./tool-checks";
 import { PLATFORMS, type PlatformId, type Variant } from "./platform";
 import { RefusalError, run } from "./lib";
+import { file, which } from "bun";
 import { buildPathsOf } from "./build-paths";
-import { file } from "bun";
 import path from "node:path";
 import process from "node:process";
 import { toolsFor } from "./tool-installs";
@@ -51,6 +51,35 @@ export const sdkOf = async (platform: PlatformId): Promise<Readonly<{ sdk?: stri
   }
   const printed = await run(["xcrun", "--sdk", "macosx", "--show-sdk-path"]);
   return { sdk: printed.trim() };
+};
+
+/**
+ * `pythonOf`, with the way it searches PATH. A macOS build tells CMake to run the `python3` that
+ * PATH finds first, which under `mise exec` is the Python mise.toml pins. Other platforms are given
+ * none.
+ */
+export const pythonWith =
+  (find: (name: string) => string | null) =>
+  (platform: PlatformId): Readonly<{ python?: string }> => {
+    if (PLATFORMS[platform].os !== "macos") {
+      return {};
+    }
+    const python = find("python3");
+    if (typeof python !== "string") {
+      throw new RefusalError("`python3` is not on PATH: run the build under `mise exec`");
+    }
+    return { python };
+  };
+
+/** The Python a layer's CMake builds run, by absolute path: on macOS alone. */
+export const pythonOf = pythonWith((name) => which(name));
+
+/** The Python a build was given, as an object to merge into a context: empty when none was. */
+export const pythonIn = ({ python }: Readonly<{ python?: string }>): { python?: string } => {
+  if (typeof python === "string") {
+    return { python };
+  }
+  return {};
 };
 
 /** This machine's PATH, variables and files, as a tool check reads them. */

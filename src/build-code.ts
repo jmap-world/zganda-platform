@@ -63,7 +63,7 @@ export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
     "src/crt.ts",
     "src/layers/base-openssl.ts",
   ],
-  macos: [],
+  macos: ["cmake/homebrew-fence.cmake", "cmake/homebrew-fence.ini"],
   windows: [
     "src/checks/c-runtime.ts",
     "src/meson-names.ts",
