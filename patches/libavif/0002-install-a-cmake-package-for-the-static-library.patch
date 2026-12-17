@@ -1,0 +1,89 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b0f0166..efb271b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -807,9 +807,48 @@ if(NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
+         LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+     )
+ 
++    # A static library is installed with a CMake package too when dav1d is the only codec it
++    # links. merge_static_libs does not carry the link libraries over to avif_static, so they are
++    # named here, and the package file finds them before it defines the target.
++    set(AVIF_STATIC_PACKAGE OFF)
++    if(NOT BUILD_SHARED_LIBS
++       AND NOT AVIF_LIBYUV_ENABLED
++       AND NOT AVIF_LIBSHARPYUV_ENABLED
++       AND NOT AVIF_CODEC_AOM_ENABLED
++       AND NOT AVIF_CODEC_LIBGAV1_ENABLED
++       AND NOT AVIF_CODEC_RAV1E_ENABLED
++       AND NOT AVIF_CODEC_SVT_ENABLED
++       AND NOT AVIF_CODEC_AVM_ENABLED
++    )
++        set(AVIF_STATIC_PACKAGE ON)
++        set(AVIF_PACKAGE_FINDS_DAV1D OFF)
++        set(AVIF_PACKAGE_FINDS_THREADS OFF)
++        if(AVIF_CODEC_DAV1D_ENABLED)
++            set(AVIF_PACKAGE_FINDS_DAV1D ON)
++            target_link_libraries(avif_static INTERFACE $<INSTALL_INTERFACE:dav1d::dav1d>)
++            install(FILES cmake/Modules/Finddav1d.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
++        endif()
++        if(UNIX OR MINGW)
++            set(AVIF_PACKAGE_FINDS_THREADS ON)
++            target_link_libraries(avif_static INTERFACE $<INSTALL_INTERFACE:Threads::Threads>)
++        endif()
++        if(NOT WIN32 AND NOT APPLE)
++            target_link_libraries(avif_static INTERFACE $<INSTALL_INTERFACE:m>)
++        endif()
++        install(EXPORT ${PROJECT_NAME}-config DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
++                FILE ${PROJECT_NAME}-targets.cmake
++        )
++        configure_file(cmake/libavif-static-config.cmake.in ${PROJECT_NAME}-config.cmake @ONLY)
++        install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${PROJECT_NAME}-config.cmake
++                DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME}
++        )
++    endif()
++
+     # Enable CMake configs in VCPKG mode
+-    if(BUILD_SHARED_LIBS OR VCPKG_TARGET_TRIPLET)
+-        install(EXPORT ${PROJECT_NAME}-config DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
++    if(BUILD_SHARED_LIBS OR VCPKG_TARGET_TRIPLET OR AVIF_STATIC_PACKAGE)
++        if(NOT AVIF_STATIC_PACKAGE)
++            install(EXPORT ${PROJECT_NAME}-config DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${PROJECT_NAME})
++        endif()
+ 
+         include(CMakePackageConfigHelpers)
+         write_basic_package_version_file(
+diff --git a/cmake/libavif-static-config.cmake.in b/cmake/libavif-static-config.cmake.in
+new file mode 100644
+index 0000000..243daa1
+--- /dev/null
++++ b/cmake/libavif-static-config.cmake.in
+@@ -0,0 +1,28 @@
++# The package of a static libavif. Its target links dav1d and the thread library, which are found
++# here first; libavif's own find module finds dav1d.
++
++include(CMakeFindDependencyMacro)
++
++if(@AVIF_PACKAGE_FINDS_THREADS@)
++    set(THREADS_PREFER_PTHREAD_FLAG ON)
++    find_dependency(Threads)
++endif()
++
++if(@AVIF_PACKAGE_FINDS_DAV1D@ AND NOT TARGET dav1d::dav1d)
++    set(_libavif_module_path "${CMAKE_MODULE_PATH}")
++    list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
++    find_package(dav1d QUIET)
++    set(CMAKE_MODULE_PATH "${_libavif_module_path}")
++    unset(_libavif_module_path)
++    if(NOT TARGET dav1d::dav1d)
++        set(libavif_FOUND FALSE)
++        set(libavif_NOT_FOUND_MESSAGE "dav1d, which the static libavif links, was not found")
++        return()
++    endif()
++    # dav1d looks up symbols at run time.
++    if(UNIX AND NOT APPLE)
++        set_property(TARGET dav1d::dav1d APPEND PROPERTY INTERFACE_LINK_LIBRARIES ${CMAKE_DL_LIBS})
++    endif()
++endif()
++
++include("${CMAKE_CURRENT_LIST_DIR}/libavif-targets.cmake")
