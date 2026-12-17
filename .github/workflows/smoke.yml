@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Builds the smoke program against every layer of one variant, checks the binary and runs it. A
-# layer this run builds comes from an earlier job's artifact; one the plan found published comes
-# from GHCR, once its attestation verifies. build.yml and nightly.yml call it once for each variant
-# whose every layer the plan holds. A job that passes leaves the file `passed` in its artifact,
-# which the nightly's decision reads.
+# Builds the smoke program against every layer of one variant, checks the binary and runs it.
+# Each layer is taken from wherever `job.ts locate` finds it, as in layer.yml. variant.yml calls
+# it once its layers are built. A job that passes leaves the file `passed` in its artifact, which
+# the variant's decision reads; the layers' records are uploaded on their own, for the SBOMs.
 name: smoke
 
 on:
@@ -25,9 +24,14 @@ on:
         required: false
         default: ""
       layers:
-        description: JSON list of every layer of the variant, each with its layer, key, identity and whether this run builds it.
+        description: JSON list of every layer of the variant, each with its layer, key and identity.
         type: string
         required: true
+      snapshot:
+        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
+        type: string
+        required: false
+        default: ""
 
 permissions: {}
 
@@ -37,6 +41,7 @@ env:
   # mise retries a failed download this many times, backing off between tries.
   MISE_HTTP_RETRIES: "5"
   VARIANT: ${{ inputs.variant }}
+  SNAPSHOT: ${{ inputs.snapshot }}
 
 # Two jobs, of which one runs, as in layer.yml: the Linux image is written here with its digest,
 # equal to `linux_container` in pins/environment.toml (a test checks it), and the other systems
@@ -46,23 +51,34 @@ jobs:
     name: smoke
     if: ${{ inputs.container != '' }}
     runs-on: ${{ inputs.runner }}
-    container: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
+      volumes:
+        - /etc/ssl/certs:/runner-certs:ro
     timeout-minutes: 120
-    permissions:
+    permissions: &permissions
       contents: read
-      packages: read # the published layers, from GHCR
+      actions: read # the layers, from artifacts of this run and of the branch's earlier runs
+      packages: read # the layers, from GHCR
       attestations: read # gh attestation verify, on each of them
     defaults:
       run:
         shell: bash
+    # git, curl and the certificates come from the run's snapshot, as in layer.yml, so that no
+    # package keeps a newer version.
     steps: &steps
       - name: Install git, curl and the certificates
         if: ${{ inputs.container != '' }}
         env:
           DEBIAN_FRONTEND: noninteractive
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates curl git
+          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
+            > /etc/apt/apt.conf.d/90runner
+          snapshot=(--snapshot "$SNAPSHOT"
+            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
+          apt-get update --error-on=any "${snapshot[@]}"
+          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,16 +87,6 @@ jobs:
       - name: Trust the checkout
         if: ${{ inputs.container != '' }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
-
-      # The flags name the macOS SDK of the active Xcode.
-      - name: Select the pinned Xcode
-        if: ${{ runner.os == 'macOS' }}
-        run: |
-          xcode=$(sed -n 's/^xcode = "\(.*\)"$/\1/p' pins/environment.toml)
-          sudo xcode-select -s "/Applications/Xcode_${xcode}.app"
-          version=$(xcodebuild -version)
-          echo "$version"
-          grep -qx "Xcode ${xcode}" <<< "$version"
 
       - name: Put the temporary directory on drive D
         if: ${{ runner.os == 'Windows' }}
@@ -97,6 +103,17 @@ jobs:
 
       - run: mise exec -- bun install --frozen-lockfile
 
+      # The flags name the macOS SDK of the active Xcode. The pin is read by the code that reads
+      # every pin.
+      - name: Select the pinned Xcode
+        if: ${{ runner.os == 'macOS' }}
+        run: |
+          xcode=$(mise exec -- bun -e 'import { readEnvironment } from "./src/pins"; console.log((await readEnvironment()).xcode)')
+          sudo xcode-select -s "/Applications/Xcode_${xcode}.app"
+          version=$(xcodebuild -version)
+          echo "$version"
+          grep -qx "Xcode ${xcode}" <<< "$version"
+
       # The action runs the repository's own code to fetch the pinned Build Tools, so it comes after
       # mise and the packages.
       - name: Enter the MSVC environment
@@ -111,7 +128,7 @@ jobs:
       - name: Install the smoke job's apt packages
         if: ${{ inputs.container != '' }}
         run: |
-          mise exec -- bun src/job.ts apt-install smoke
+          mise exec -- bun src/job.ts apt-install smoke --snapshot "$SNAPSHOT"
           dpkg-query -W -f '${Package} ${Version}\n' | tee "$RUNNER_TEMP/dpkg.txt"
 
       # The layers are unpacked into a directory of their own, not the prefix they were built
@@ -142,33 +159,58 @@ jobs:
           LAYERS: ${{ inputs.layers }}
         run: printf '%s' "$LAYERS" > "$RUNNER_TEMP/layers.json"
 
-      # `pattern` names the artifacts of the layers this run builds, and is empty when it builds
-      # none of them; `published` counts those the plan found in GHCR.
-      - name: Name the artifacts of the layers
-        id: layers
-        run: mise exec -- bun src/job.ts pattern "$RUNNER_TEMP/layers.json" >> "$GITHUB_OUTPUT"
-
-      - name: Download the layers
-        if: ${{ steps.layers.outputs.pattern != '' }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: ${{ steps.layers.outputs.pattern }}
-          path: ${{ runner.temp }}/layers
-          merge-multiple: true
-
+      # Reading GHCR, to locate a layer and to pull it, needs the job to be logged in.
       - name: Log in to GHCR
-        if: ${{ steps.layers.outputs.published != '0' }}
         uses: ./.github/actions/ghcr
         with:
           token: ${{ github.token }}
 
-      - name: Pull the published layers from GHCR
-        if: ${{ steps.layers.outputs.published != '0' }}
+      - name: Locate the layers
+        id: layers
         env:
           GH_TOKEN: ${{ github.token }}
+        run: mise exec -- bun src/job.ts locate "$RUNNER_TEMP/layers.json" >> "$GITHUB_OUTPUT"
+
+      # One artifact at a time, through a directory of its own, as in layer.yml.
+      - name: Download the layers from artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ steps.layers.outputs.runs }}
         run: |
           mkdir -p "$RUNNER_TEMP/layers"
-          mise exec -- bun src/job.ts pull "$RUNNER_TEMP/layers.json" "$RUNNER_TEMP/layers"
+          while read -r run name; do
+            for wait in 30 60 120 stop; do
+              rm -rf "$RUNNER_TEMP/download"
+              if mise exec -- gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/download" < /dev/null; then
+                cp -R "$RUNNER_TEMP/download/." "$RUNNER_TEMP/layers/"
+                break
+              fi
+              if [ "$wait" = stop ]; then
+                echo "the artifact $name of run $run cannot be downloaded" >&2
+                exit 1
+              fi
+              sleep "$wait"
+            done
+          done < <(mise exec -- jq -r '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS")
+
+      - name: Pull the layers from GHCR
+        if: ${{ steps.layers.outputs.ghcr == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOCATED: ${{ steps.layers.outputs.located }}
+        run: |
+          printf '%s' "$LOCATED" > "$RUNNER_TEMP/located.json"
+          mise exec -- bun src/job.ts pull "$RUNNER_TEMP/located.json" "$RUNNER_TEMP/layers"
+
+      # The SBOMs are written from these records alone, on a runner that has the validators. They
+      # are the records of the layers the smoke program links, wherever each layer came from.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: records-${{ inputs.variant }}
+          path: ${{ runner.temp }}/layers/*.record.json
+          if-no-files-found: error
+          # A job run again replaces what an earlier attempt uploaded.
+          overwrite: true
 
       - name: Build, check and run the smoke program
         run: |
@@ -199,16 +241,14 @@ jobs:
             ${{ runner.temp }}/dpkg.txt
             ${{ runner.temp }}/passed
           if-no-files-found: warn
+          overwrite: true
 
   runner:
     name: smoke
     if: ${{ inputs.container == '' }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 120
-    permissions:
-      contents: read
-      packages: read # the published layers, from GHCR
-      attestations: read # gh attestation verify, on each of them
+    permissions: *permissions
     defaults:
       run:
         shell: bash

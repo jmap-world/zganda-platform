@@ -1,0 +1,163 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Pushes, signs and verifies one layer, or one variant's index, from an artifact of this run. A
+# Sigstore certificate names the workflow file that defines the signing job, also when another
+# workflow calls it, so this file on `refs/heads/main` is the one signer consumers accept for
+# layers and indexes alike, and no job that builds holds the right to push or sign. Nothing is
+# pushed from another ref. Every read of GHCR needs the package ghcr.io/jmap-world/zganda-platform
+# to exist, which is created by hand before the first run.
+name: publish
+
+on:
+  workflow_call:
+    inputs:
+      kind:
+        description: What to publish, `layer` or `index`.
+        type: string
+        required: true
+      layer:
+        description: For a layer, its name.
+        type: string
+        required: false
+        default: ""
+      key:
+        description: For a layer, the key it is stored under.
+        type: string
+        required: false
+        default: ""
+      identity:
+        description: For a layer, its identity.
+        type: string
+        required: false
+        default: ""
+      variant:
+        description: For an index, the variant, whose decision and SBOMs this run uploaded.
+        type: string
+        required: false
+        default: ""
+
+permissions: {}
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+jobs:
+  # The layer, pushed under its tag, attested and verified as a consumer verifies it.
+  layer:
+    name: publish ${{ inputs.layer }}@${{ inputs.key }}
+    if: ${{ inputs.kind == 'layer' && github.ref == 'refs/heads/main' }}
+    # The layer's paths are joined with forward slashes, as on Linux.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write # oras push, and the attestation pushed beside the layer
+      id-token: write # the Sigstore certificate of the attestation
+      attestations: write # the attestation, stored with GitHub
+      artifact-metadata: write # the storage record the attestation of a pushed artefact makes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras aqua:cli/cli
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: layer-${{ inputs.layer }}-${{ inputs.key }}-${{ inputs.identity }}
+          path: ${{ runner.temp }}/layer
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+      - id: push
+        env:
+          LAYER: ${{ inputs.layer }}
+          KEY: ${{ inputs.key }}
+          IDENTITY: ${{ inputs.identity }}
+        run: |
+          mise exec -- bun src/publish/cli.ts push-layer --dir "$RUNNER_TEMP/layer" \
+            --layer "$LAYER" --key "$KEY" --identity "$IDENTITY" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - name: Verify the attestation as a consumer does
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: mise exec -- bun src/publish/cli.ts verify "$DIGEST"
+
+  # The variant's index, which its decision wrote, pushed under its dated tag with the SBOMs
+  # attached, attested with them, and verified. The variant's own tag moves in the last step, once
+  # the index proves to be this variant's and its attestation verifies, so that the job succeeds
+  # only when the variant is released.
+  index:
+    name: release ${{ inputs.variant }}
+    if: ${{ inputs.kind == 'index' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # oras push, attach and tag, and the attestations pushed beside the index
+      id-token: write # the Sigstore certificates of the attestations
+      attestations: write # the attestations, stored with GitHub
+      artifact-metadata: write # the storage record the attestation of a pushed artefact makes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras aqua:cli/cli
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: decision-${{ inputs.variant }}
+          path: ${{ runner.temp }}/decision
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sbom-${{ inputs.variant }}
+          path: ${{ runner.temp }}/sbom
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+      - id: push
+        run: |
+          mise exec -- bun src/publish/cli.ts push-index --index "$RUNNER_TEMP/decision/index.json" \
+            --sbom "$RUNNER_TEMP/sbom" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom/sbom.cdx.json
+          push-to-registry: true
+      # The SBOM mode accepts SPDX 2 alone, recognised by `spdxVersion` and `SPDXID`; the SPDX
+      # 3.0.1 document is attested as a custom predicate, under in-toto's type for SPDX 3.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          predicate-type: https://spdx.dev/Document/v3
+          predicate-path: ${{ runner.temp }}/sbom/sbom.spdx.json
+          push-to-registry: true
+      - name: Verify the index and move the variant's tag to it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VARIANT: ${{ inputs.variant }}
+        run: mise exec -- bun src/publish/cli.ts verify "$DIGEST" --tag "$VARIANT"

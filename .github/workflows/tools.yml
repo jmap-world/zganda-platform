@@ -1,0 +1,165 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds one platform's host tools, in order: `toolchain`, then `base` and `icu` of the baseline
+# release variant, then `qt-tools-base` and `qt-tools-rest`, each through layer.yml. The LLVM
+# release files the toolchain unpacks are checked against their signatures before it starts.
+# platform.yml calls it when any of them is to be built.
+name: tools
+
+on:
+  workflow_call:
+    inputs:
+      tools:
+        description: >-
+          JSON object holding, under each of the five layers, a list of its plan entry when this run
+          builds it, and an empty list otherwise.
+        type: string
+        required: true
+      probed:
+        description: The name of the artifact holding the probes the plan computed every identity from.
+        type: string
+        required: true
+      snapshot:
+        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
+        type: string
+        required: true
+      cold:
+        description: Build even what is stored, and push nothing.
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+env:
+  # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
+  MISE_VERSION: 2026.12.3
+  # mise retries a failed download this many times, backing off between tries.
+  MISE_HTTP_RETRIES: "5"
+
+# Each layer's list holds at most one entry. A matrix over it names the entry `matrix`, so every
+# job passes it to layer.yml in the same words, and an empty list skips the job. A job runs only
+# when no layer before it failed: a tool cannot be built without the ones below it.
+jobs:
+  # The OpenPGP signature and the Sigstore bundle of every LLVM release file the toolchain build
+  # unpacks. gpgv is installed only in the Linux image, so this job checks the files of any
+  # platform there. Each file is downloaded, checked and deleted in turn, so that the runner's
+  # disk holds one at a time.
+  verify-llvm:
+    name: verify-llvm
+    if: ${{ fromJSON(inputs.tools).toolchain[0] != null }}
+    runs-on: ubuntu-26.04-arm
+    container:
+      image: ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
+      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
+      volumes:
+        - /etc/ssl/certs:/runner-certs:ro
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      SNAPSHOT: ${{ inputs.snapshot }}
+    steps:
+      # From the run's snapshot, as in layer.yml, so that no package keeps a newer version.
+      - name: Install git, curl and the certificates
+        run: |
+          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
+            > /etc/apt/apt.conf.d/90runner
+          snapshot=(--snapshot "$SNAPSHOT"
+            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
+          apt-get update --error-on=any "${snapshot[@]}"
+          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:cli/cli
+      - run: mise exec -- bun install --frozen-lockfile
+      - run: mise exec -- bun src/job.ts apt-install verify-llvm --snapshot "$SNAPSHOT"
+      - name: Check every LLVM release file the toolchain build unpacks
+        env:
+          TOOLCHAIN: ${{ toJSON(fromJSON(inputs.tools).toolchain) }}
+        run: |
+          printf '%s' "$TOOLCHAIN" > "$RUNNER_TEMP/toolchain.json"
+          mise exec -- bun src/job.ts verify-llvm "$RUNNER_TEMP/toolchain.json" --cache "$RUNNER_TEMP/llvm"
+
+  toolchain:
+    name: &name ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [verify-llvm]
+    # The signature check must have passed, not been skipped.
+    if: ${{ !cancelled() && needs.verify-llvm.result == 'success' }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.tools).toolchain }}
+    permissions: &permissions
+      contents: read
+      actions: read # the layers below, from artifacts
+      packages: write # oras push of the layer, by publish.yml
+      id-token: write # the Sigstore certificate of its attestation, by publish.yml
+      attestations: write # its attestation, by publish.yml
+      artifact-metadata: write # the storage record of its attestation, by publish.yml
+    uses: ./.github/workflows/layer.yml
+    with: &with
+      layer: ${{ matrix.layer }}
+      key: ${{ matrix.key }}
+      variant: ${{ matrix.variant }}
+      runner: ${{ matrix.runner }}
+      container: ${{ matrix.container }}
+      identity: ${{ matrix.identity }}
+      below: ${{ toJSON(matrix.below) }}
+      build: ${{ matrix.build }}
+      probed: ${{ inputs.probed }}
+      snapshot: ${{ inputs.snapshot }}
+      cold: ${{ inputs.cold }}
+
+  base:
+    name: *name
+    needs: [toolchain]
+    if: ${{ !cancelled() && !failure() && fromJSON(inputs.tools).base[0] != null }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.tools).base }}
+    permissions: *permissions
+    uses: ./.github/workflows/layer.yml
+    with: *with
+
+  icu:
+    name: *name
+    needs: [base]
+    if: ${{ !cancelled() && !failure() && fromJSON(inputs.tools).icu[0] != null }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.tools).icu }}
+    permissions: *permissions
+    uses: ./.github/workflows/layer.yml
+    with: *with
+
+  qt-tools-base:
+    name: *name
+    needs: [icu]
+    if: ${{ !cancelled() && !failure() && fromJSON(inputs.tools).qt-tools-base[0] != null }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.tools).qt-tools-base }}
+    permissions: *permissions
+    uses: ./.github/workflows/layer.yml
+    with: *with
+
+  qt-tools-rest:
+    name: *name
+    needs: [qt-tools-base]
+    if: ${{ !cancelled() && !failure() && fromJSON(inputs.tools).qt-tools-rest[0] != null }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.tools).qt-tools-rest }}
+    permissions: *permissions
+    uses: ./.github/workflows/layer.yml
+    with: *with

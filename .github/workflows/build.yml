@@ -342,6 +342,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -365,6 +366,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   icu:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -388,6 +390,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   media:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -411,6 +414,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qt-tools-base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -434,6 +438,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qt-tools-rest:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -457,6 +462,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qt-base:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -480,6 +486,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qt-declarative:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -503,6 +510,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qt-rest:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -526,6 +534,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   qtpdf:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -549,6 +558,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   kde:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -572,6 +582,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   fonts:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -595,6 +606,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   dictionaries:
     name: ${{ matrix.layer }}@${{ matrix.key }}
@@ -618,6 +630,7 @@ jobs:
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
+      probed: probed
 
   # The smoke program, once for each variant whose every layer the plan holds, after the last of
   # them. A variant whose layer failed refuses at once, for want of that layer's archive. The
