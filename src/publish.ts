@@ -2,15 +2,20 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * Whether a nightly makes its set current. A set is published only when every variant of every
- * platform that is not blocked succeeded: a partial set would leave zganda's variants built from
- * different pins. A blocked platform is left out, keeps what it last published, and is named.
+ * Whether one variant is released. Each variant is decided alone, from its own run and the cold
+ * rebuild's holds: a platform or a variant that cannot build keeps its last release, and the
+ * stall check names it, while every other variant moves on.
  */
 
-import type { BlockedPlatform } from "./blocked";
-import { VARIANTS } from "./platform";
+/** A layer as GHCR holds it at the identity the plan computed. */
+export interface StoredLayer {
+  readonly layer: string;
+  readonly key: string;
+  readonly identity: string;
+  readonly digest: string;
+}
 
-/** What one variant came to in a nightly. */
+/** What one variant's run came to. */
 export interface VariantResult {
   readonly variant: string;
   /** Every layer of the variant is in GHCR at the identity the plan computed. */
@@ -21,21 +26,30 @@ export interface VariantResult {
   readonly sbom: boolean;
   /** Every layer the variant's index lists has a build provenance attestation that verifies. */
   readonly attested: boolean;
-  /** The digests of the layers the variant's index would list, in build order. */
-  readonly layers: readonly string[];
+  /** The layers the variant's index would list, in build order. */
+  readonly layers: readonly StoredLayer[];
 }
 
-/** Which variants to publish, which are held, which have not changed, and why. */
-export interface Decision {
-  readonly publish: string[];
-  readonly hold: string[];
-  readonly unchanged: string[];
+/**
+ * A layer that a cold rebuild did not reproduce at one identity, with the paths that differ and
+ * the run that found it. It holds every variant made of that layer at that identity; once the
+ * layer's identity changes it holds nothing.
+ */
+export interface Hold {
+  readonly layer: string;
+  readonly key: string;
+  readonly identity: string;
+  readonly paths: readonly string[];
+  readonly run: string;
+}
+
+/** What is done with a variant, and why. */
+export interface VariantDecision {
+  readonly state: "publish" | "unchanged" | "held" | "failed";
   readonly reason: string;
 }
 
 const NONE = 0;
-const REPRO_HOLD =
-  "the weekly cold rebuild did not reproduce the published layers and holds the nightly";
 
 /** What a variant failed at, as phrases; none when it passed every step. */
 const failuresOf = (result: Readonly<VariantResult>): string[] => {
@@ -48,108 +62,72 @@ const failuresOf = (result: Readonly<VariantResult>): string[] => {
   return steps.filter(([ok]) => !ok).map(([, why]) => why);
 };
 
-/** Why a variant cannot be published, as a list of one `<variant>: <why>`, or none. */
-const problemOf = (variant: string, results: readonly Readonly<VariantResult>[]): string[] => {
-  const result = results.find((each) => each.variant === variant);
-  if (!result) {
-    return [`${variant}: it has no result`];
-  }
-  const failures = failuresOf(result);
-  if (failures.length === NONE) {
-    return [];
-  }
-  return [`${variant}: ${failures.join(", ")}`];
-};
-
 /** Whether two lists of digests are the same, in the same order. */
 const sameLayers = (one: readonly string[], other: readonly string[]): boolean =>
   one.length === other.length && one.every((digest, index) => other[index] === digest);
 
-/** The sentences that name each blocked platform, its component and why, for every reason. */
-const blockedText = (blocked: readonly Readonly<BlockedPlatform>[]): string =>
-  blocked
-    .map(
-      (entry) =>
-        ` ${entry.platform} is blocked by ${entry.component} since ${entry.since} (${entry.reason}), and keeps what it last published.`,
-    )
-    .join("");
+/** The holds on the variant's own layers, each at the identity the variant is made of. */
+const holdsOn = (result: Readonly<VariantResult>, holds: readonly Hold[]): Hold[] =>
+  holds.filter((hold) =>
+    result.layers.some(
+      (layer) =>
+        layer.layer === hold.layer && layer.key === hold.key && layer.identity === hold.identity,
+    ),
+  );
 
-/** What a nightly's decision is taken from. */
-export interface PublishInputs {
-  readonly results: readonly Readonly<VariantResult>[];
-  /** The platforms blocked.toml lists. */
-  readonly blocked: readonly Readonly<BlockedPlatform>[];
-  /** Whether the weekly cold rebuild's last verdict holds the nightly. */
-  readonly reproHold: boolean;
-  /**
-   * Each variant → the layer digests of its current index. A variant that has never been
-   * published is absent.
-   */
-  readonly current: Readonly<Map<string, readonly string[]>>;
+/** The reason a variant is held: each layer that holds it, and the cold run that found it. */
+const heldText = (holding: readonly Hold[]): string =>
+  holding
+    .map(
+      (hold) =>
+        `the cold rebuild ${hold.run} did not reproduce ${hold.layer}@${hold.key} at ${hold.identity}`,
+    )
+    .join("; ");
+
+/** What a variant is weighed against: what GHCR already holds for it, and the cold holds. */
+export interface Standing {
+  /** The layer digests of the variant's current index, or none when it was never published. */
+  readonly current: readonly string[] | undefined;
+  readonly holds: readonly Hold[];
 }
 
-/** Every reason the set cannot be published: the cold rebuild's hold, then each variant's. */
-const problemsOf = (inputs: Readonly<PublishInputs>, considered: readonly string[]): string[] => {
-  const problems = considered.flatMap((variant) => problemOf(variant, inputs.results));
-  if (inputs.reproHold) {
-    return [REPRO_HOLD, ...problems];
+/** Whether a passing variant changed: published when it did, or when it has no current index. */
+const changeOf = (
+  result: Readonly<VariantResult>,
+  current: readonly string[] | undefined,
+): VariantDecision => {
+  const digests = result.layers.map((layer) => layer.digest);
+  if (current && sameLayers(digests, current)) {
+    return { reason: "its layers are those of its current index", state: "unchanged" };
   }
-  return problems;
-};
-
-/** The sentence naming the variants left as they were, or nothing when every one changed. */
-const unchangedText = (unchanged: readonly string[]): string => {
-  if (unchanged.length === NONE) {
-    return "";
+  if (current) {
+    return { reason: "its layers changed", state: "publish" };
   }
-  return ` Unchanged: ${unchanged.join(", ")}.`;
-};
-
-/** The decision when every considered variant passed: publish those whose layers changed. */
-const changedOf = (inputs: Readonly<PublishInputs>, considered: readonly string[]): Decision => {
-  const unchanged = considered.filter((variant) => {
-    const found = inputs.results.find((each) => each.variant === variant);
-    const current = inputs.current.get(variant);
-    return Boolean(found && current && sameLayers(found.layers, current));
-  });
-  const publish = considered.filter((variant) => !unchanged.includes(variant));
-  const blocked = blockedText(inputs.blocked);
-  if (publish.length === NONE) {
-    return {
-      hold: [],
-      publish,
-      reason: `Published nothing: nothing changed, every variant's layers are those of its current index.${blocked}`,
-      unchanged,
-    };
-  }
-  return {
-    hold: [],
-    publish,
-    reason: `Published ${publish.join(", ")}.${unchangedText(unchanged)}${blocked}`,
-    unchanged,
-  };
+  return { reason: "it has no current index", state: "publish" };
 };
 
 /**
- * Decides what a nightly publishes. Every variant of a platform that is not blocked must have
- * built, passed its smoke test, had its SBOM written and every layer attested; while the weekly
- * cold rebuild holds, or when any variant falls short, every variant is held. A variant whose
- * layers are those its current index lists is unchanged: no index is pushed for it, so a night
- * that changed nothing publishes no new digest.
+ * Decides one variant. It is released only when every layer is stored and attested, its smoke
+ * test passed and its SBOMs were written, and no cold rebuild holds one of its layers at the
+ * identity it is made of. A failure is named before a hold, since it is what needs fixing first;
+ * a hold is named even when nothing changed, so that the stall check sees it. A variant whose
+ * layers are those its current index lists is unchanged, and gets no new index.
  */
-export const decidePublish = (inputs: Readonly<PublishInputs>): Decision => {
-  const stopped = new Set<string>(inputs.blocked.map((entry) => entry.platform));
-  const considered = VARIANTS.filter((variant) => !stopped.has(variant.platform)).map(
-    (variant) => variant.id,
-  );
-  const problems = problemsOf(inputs, considered);
-  if (problems.length > NONE) {
-    return {
-      hold: considered,
-      publish: [],
-      reason: `Held, nothing is published: ${problems.join("; ")}.${blockedText(inputs.blocked)}`,
-      unchanged: [],
-    };
+export const decideVariant = (
+  variant: string,
+  result: Readonly<VariantResult> | undefined,
+  standing: Readonly<Standing>,
+): VariantDecision => {
+  if (!result || result.variant !== variant) {
+    return { reason: "it has no result", state: "failed" };
   }
-  return changedOf(inputs, considered);
+  const failures = failuresOf(result);
+  if (failures.length > NONE) {
+    return { reason: failures.join(", "), state: "failed" };
+  }
+  const holding = holdsOn(result, standing.holds);
+  if (holding.length > NONE) {
+    return { reason: heldText(holding), state: "held" };
+  }
+  return changeOf(result, standing.current);
 };

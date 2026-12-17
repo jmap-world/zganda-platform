@@ -2,91 +2,43 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * The commands the scheduled workflows run: the nightly's pushes, decision and status, the cold
- * rebuild's comparisons and verdict, and the stall check. The workflows hold no logic of their
- * own beyond calling these.
+ * The commands the workflows run to release: pushing a layer, deciding and releasing one
+ * variant, recording what each variant and platform came to, the cold rebuild's comparisons and
+ * holds, and the stall check. The workflows hold no logic of their own beyond calling these.
  */
 
+import { PLATFORMS, variantById } from "../platform";
 import { REPO, layerTag, pushLayer, verifyAttestation } from "../oci";
 import { RefusalError, inOrder, messageOf } from "../lib";
+import { USAGE, actionsVariable, optionsOf, repositoryUrl, runUrl, summarise } from "./cli-args";
 import { archiveName, recordName } from "../build-inputs";
-import { blockedStall, nightlyStall, reproStall } from "./stall";
-import { compareLayer, pushVerdict, writeCompared } from "./cold";
-import { decideNightly, moveVariantTags, outcomeOf, pushVariantIndex } from "./nightly";
-import { pushNightlyStatus, readNightlyStatus, readReproStatus } from "./status";
-import { appendFile } from "node:fs/promises";
-import { file } from "bun";
+import { compareLayer, pushHolds, writeCompared } from "./cold";
+import { decideVariantRun, readDecision } from "./variant";
+import { moveVariantTag, pushVariantIndex } from "./release";
+import { openHolds, platformStall, variantStall } from "./stall";
+import {
+  outcomeOf,
+  pushPlatformStatus,
+  pushVariantStatus,
+  readPlatformStatuses,
+  readReproStatus,
+  readVariantStatus,
+  readVariantStatuses,
+  variantRecord,
+} from "./status";
+import { checkLayers } from "../smoke/matrix";
 import { join } from "node:path/posix";
 import { layerNameOf } from "../layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { pullLayer } from "./pull";
 import { readBelow } from "../below";
-import { readBlocked } from "../blocked";
 
-const USAGE = [
-  "usage: bun src/publish/cli.ts push-layer --dir <artifact> --layer <name> --key <key> --identity <id>",
-  "       bun src/publish/cli.ts verify <digest>",
-  "       bun src/publish/cli.ts records <layers.json> <directory>",
-  "       bun src/publish/cli.ts decide --plan <plan.json> --smoke <dir> --sbom <dir> --out <dir>",
-  "       bun src/publish/cli.ts push-index --index <file> --sbom <dir>",
-  "       bun src/publish/cli.ts move-tags <indexes directory>",
-  "       bun src/publish/cli.ts nightly-status --decided <state> --tagged <job result> --decision <file>",
-  "       bun src/publish/cli.ts compare --layer <name> --key <key> --identity <id> --artifacts <dir> --out <file>",
-  "       bun src/publish/cli.ts verdict --compared <dir> --summary <file>",
-  "       bun src/publish/cli.ts stall --check nightly|repro|blocked --summary <file>",
-].join("\n");
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
 const NONE = 0;
 const ONE = 1;
 const TWO = 2;
-
-/** A variable the Actions runner sets, refused when absent. */
-const actionsVariable = (name: string): string => {
-  const value = process.env[name] ?? "";
-  if (value === "") {
-    throw new RefusalError(`${name} is not set: run this in a GitHub Actions job`);
-  }
-  return value;
-};
-
-/** The URL of the repository the run belongs to. */
-const repositoryUrl = (): string =>
-  `${actionsVariable("GITHUB_SERVER_URL")}/${actionsVariable("GITHUB_REPOSITORY")}`;
-
-/** The URL of the workflow run this job belongs to. */
-const runUrl = (): string => `${repositoryUrl()}/actions/runs/${actionsVariable("GITHUB_RUN_ID")}`;
-
-/** Where a command writes its job summary: the file the runner names, appended to. */
-const summarise = async (path: string, text: string): Promise<void> => {
-  await appendFile(path, text);
-};
-
-/** The options a command takes, every one required, by name. */
-const optionsOf = (
-  args: readonly string[],
-  names: readonly string[],
-): Readonly<Map<string, string>> => {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    args: [...args],
-    options: Object.fromEntries(names.map((name) => [name, { type: "string" as const }])),
-  });
-  const found = new Map(
-    names.flatMap((name) => {
-      const { [name]: value } = values;
-      if (typeof value === "string" && value !== "") {
-        return [[name, value] as const];
-      }
-      return [];
-    }),
-  );
-  if (positionals.length > NONE || names.some((name) => !found.has(name))) {
-    throw new RefusalError(USAGE);
-  }
-  return found;
-};
 
 /** The positional arguments of a command that takes exactly `count`. */
 const positionalsOf = (args: readonly string[], count: number): string[] => {
@@ -139,65 +91,128 @@ const pullRecords = async (args: readonly string[]): Promise<string> => {
   return pulled.join("\n");
 };
 
-/** The text of a file, or nothing when it does not exist. */
-const textIfAny = async (path: string): Promise<string> => {
-  const found = file(path);
-  if (!(await found.exists())) {
-    return "";
-  }
-  const text = await found.text();
-  return text.trim();
+/** Decides one variant from its layers, smoke test and SBOMs, refusing layers not its own. */
+const decide = async (args: readonly string[]): Promise<string> => {
+  const options = optionsOf(args, ["variant", "layers", "smoke", "sbom", "out"]);
+  const variant = variantById(options.get("variant") ?? "").id;
+  const layers = await readBelow(options.get("layers") ?? "");
+  checkLayers(layers, variant);
+  const outputs = await decideVariantRun({
+    layers,
+    out: options.get("out") ?? "",
+    revision: actionsVariable("GITHUB_SHA"),
+    sbom: options.get("sbom") ?? "",
+    smoke: options.get("smoke") ?? "",
+    source: repositoryUrl(),
+    variant,
+  });
+  return outputs;
 };
 
 /**
- * Pushes the nightly's outcome, from its decision and whether the tags moved; a held nightly then
- * fails, so that its run is red.
+ * Verifies an artefact's attestation; with `--tag <variant>`, then moves the variant's tag to
+ * it, which is the last step of a release.
  */
-const nightlyStatus = async (args: readonly string[]): Promise<string> => {
-  const options = optionsOf(args, ["decided", "tagged", "decision"]);
-  const { reason, state } = outcomeOf({
-    decided: options.get("decided") ?? "",
-    reason: await textIfAny(options.get("decision") ?? ""),
-    tagged: options.get("tagged") ?? "",
+const verify = async (args: readonly string[]): Promise<string> => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args: [...args],
+    options: { tag: { type: "string" } },
   });
-  await pushNightlyStatus({ at: new Date().toISOString(), reason, run: runUrl(), state });
-  if (state === "held") {
-    throw new RefusalError(`the nightly held the set: ${reason}`);
+  const [digest = ""] = positionalsOf(positionals, ONE);
+  if (typeof values.tag === "string") {
+    await moveVariantTag(digest, variantById(values.tag).id);
+    return `verified ${REPO}@${digest} and moved ${values.tag} to it`;
   }
-  return `nightly-status: ${state}: ${reason}`;
+  await verifyAttestation(`${REPO}@${digest}`);
+  return `verified ${REPO}@${digest}`;
 };
 
-/** Compares one rebuilt layer with the published one and writes the result. */
+/**
+ * Records what a variant's run came to, from its decision and its release job's result, keeping
+ * when it last passed; a variant held or failed then fails the job, so that its run is red.
+ */
+const variantStatus = async (args: readonly string[]): Promise<string> => {
+  const options = optionsOf(args, ["variant", "decision", "released"]);
+  const variant = variantById(options.get("variant") ?? "").id;
+  const [decision] = await readDecision(options.get("decision") ?? "", variant);
+  const { reason, state } = outcomeOf(decision, options.get("released") ?? "");
+  const record = variantRecord(await readVariantStatus(variant), {
+    at: new Date().toISOString(),
+    reason,
+    run: runUrl(),
+    state,
+    variant,
+  });
+  await pushVariantStatus(record);
+  if (state === "held" || state === "failed") {
+    throw new RefusalError(`${variant} is ${state}: ${reason}`);
+  }
+  return `variant-status-${variant}: ${state}: ${reason}`;
+};
+
+/** Records that a platform's run reached its end, whatever its variants came to. */
+const platformStatus = async (args: readonly string[]): Promise<string> => {
+  const options = optionsOf(args, ["platform"]);
+  const platform = Object.values(PLATFORMS).find((each) => each.id === options.get("platform"));
+  if (!platform) {
+    throw new RefusalError(USAGE);
+  }
+  await pushPlatformStatus({ at: new Date().toISOString(), platform: platform.id, run: runUrl() });
+  return `platform-status-${platform.id}: reported`;
+};
+
+/** Compares one rebuilt layer with the stored one and writes the result. */
 const compare = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["layer", "key", "identity", "artifacts", "out"]);
   const compared = await compareLayer(layerOf(options), options.get("artifacts") ?? "");
   await writeCompared(compared, options.get("out") ?? "");
   const name = `${compared.layer}@${compared.key}`;
   if (!compared.compared) {
-    return `${name}: nothing is published at ${compared.identity}`;
+    return `${name}: nothing is stored at ${compared.identity}`;
   }
   return [`${name}: ${String(compared.paths.length)} paths differ`, ...compared.paths].join("\n");
 };
 
-/** Pushes the cold run's verdict and summarises it; a hold then fails the run. */
-const verdict = async (args: readonly string[]): Promise<string> => {
+/** Pushes the holds after a cold run and summarises them; a layer that differs fails the run. */
+const holds = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["compared", "summary"]);
-  const pushed = await pushVerdict(options.get("compared") ?? "", runUrl());
+  const pushed = await pushHolds(options.get("compared") ?? "", runUrl());
   await summarise(options.get("summary") ?? "", pushed.summary);
-  if (pushed.verdict.state === "hold") {
-    throw new RefusalError(`the cold rebuild holds the nightly\n${pushed.summary}`);
+  if (pushed.differs) {
+    throw new RefusalError(`the cold rebuild did not reproduce every layer\n${pushed.summary}`);
   }
   return pushed.summary;
 };
 
 /** Each check of the stall workflow, by name: the lines that describe a stall. */
 const STALLS: Readonly<Record<string, () => Promise<string[]>>> = {
-  blocked: async () => blockedStall(await readBlocked()),
-  nightly: async () => nightlyStall(await readNightlyStatus(), new Date()),
-  repro: async () => reproStall(await readReproStatus()),
+  platform: async () => platformStall(await readPlatformStatuses(), new Date()),
+  variant: async () => variantStall(await readVariantStatuses(), new Date()),
 };
 
-/** One check of the stall workflow; a stall fails it, and is written to the summary. */
+/** The summary's list of the holds still open, which explain a variant held. */
+const holdsText = async (): Promise<string> => {
+  const open = openHolds(await readReproStatus());
+  if (open.length === NONE) {
+    return "";
+  }
+  return `### Open holds\n\n${open.map((line) => `- ${line}`).join("\n")}\n\n`;
+};
+
+/** The summary of a stall check: its stalls, and for variants the open holds. */
+const stallText = async (what: string, found: readonly string[]): Promise<string> => {
+  const text = `## Stall: ${what}\n\n${found.map((line) => `- ${line}`).join("\n")}\n\n`;
+  if (what !== "variant") {
+    return text;
+  }
+  return `${text}${await holdsText()}`;
+};
+
+/**
+ * One check of the stall workflow; a stall fails it and is written to the summary. The variant
+ * check also lists the cold rebuilds' open holds there, which explain a variant that is held.
+ */
 const stall = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["check", "summary"]);
   const what = options.get("check") ?? "";
@@ -206,11 +221,8 @@ const stall = async (args: readonly string[]): Promise<string> => {
     throw new RefusalError(USAGE);
   }
   const found = await check();
+  await summarise(options.get("summary") ?? "", await stallText(what, found));
   if (found.length > NONE) {
-    await summarise(
-      options.get("summary") ?? "",
-      `## Stall: ${what}\n\n${found.map((line) => `- ${line}`).join("\n")}\n\n`,
-    );
     throw new RefusalError(found.join("\n"));
   }
   return `no stall: ${what}`;
@@ -218,24 +230,9 @@ const stall = async (args: readonly string[]): Promise<string> => {
 
 const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string>>> = {
   compare,
-  decide: async (args) => {
-    const options = optionsOf(args, ["plan", "smoke", "sbom", "out"]);
-    const outputs = await decideNightly({
-      out: options.get("out") ?? "",
-      plan: options.get("plan") ?? "",
-      revision: actionsVariable("GITHUB_SHA"),
-      sbom: options.get("sbom") ?? "",
-      smoke: options.get("smoke") ?? "",
-      source: repositoryUrl(),
-    });
-    return outputs;
-  },
-  "move-tags": async (args) => {
-    const [dir = ""] = positionalsOf(args, ONE);
-    const moved = await moveVariantTags(dir);
-    return moved;
-  },
-  "nightly-status": nightlyStatus,
+  "decide-variant": decide,
+  holds,
+  "platform-status": platformStatus,
   "push-index": async (args) => {
     const options = optionsOf(args, ["index", "sbom"]);
     const digest = await pushVariantIndex(
@@ -248,12 +245,8 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   "push-layer": pushBuiltLayer,
   records: pullRecords,
   stall,
-  verdict,
-  verify: async (args) => {
-    const [digest = ""] = positionalsOf(args, ONE);
-    await verifyAttestation(`${REPO}@${digest}`);
-    return `verified ${REPO}@${digest}`;
-  },
+  "variant-status": variantStatus,
+  verify,
 };
 
 const main = async (args: readonly string[]): Promise<string> => {

@@ -153,7 +153,7 @@ const recorder = (): {
   return { commands, run };
 };
 
-test("an attestation is verified against the nightly workflow of this repository", async () => {
+test("an attestation is verified against the signing workflow of this repository", async () => {
   const { commands, run } = recorder();
   const ref = `${REPO}@${DIGEST}`;
   await verifyAttestation(ref, { run });

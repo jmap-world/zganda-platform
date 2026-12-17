@@ -23,14 +23,15 @@ import { CryptoHasher } from "bun";
 import process from "node:process";
 
 /**
- * The workflow every attestation must be signed by. A Sigstore certificate names the workflow
- * file that defines the signing job, and the job that pushes and attests is defined in the
- * nightly workflow itself, not in a reusable one.
+ * The workflow every attestation must be signed by: the one that pushes and attests every layer
+ * and every variant's index. A Sigstore certificate names the workflow file that defines the
+ * signing job, also when another workflow calls that file, so the calling workflows do not
+ * appear in it.
  */
-export const SIGNER_WORKFLOW = "jmap-world/zganda-platform/.github/workflows/nightly.yml";
+export const SIGNER_WORKFLOW = "jmap-world/zganda-platform/.github/workflows/publish.yml";
 /**
  * The ref every attestation must have been made on. gh matches `--signer-workflow` with any Git
- * ref after the workflow's path, so without this an attestation made by the nightly workflow run
+ * ref after the workflow's path, so without this an attestation made by the signing workflow run
  * from another branch would pass.
  */
 export const SOURCE_REF = "refs/heads/main";
@@ -53,7 +54,7 @@ export interface VerifyDeps {
 /**
  * Refuses an artefact of the platform's repository, `<repository>:<tag>` or
  * `<repository>@<digest>`, unless GitHub holds a build provenance attestation of it signed by the
- * nightly workflow. An artefact of another repository is refused outright: no workflow of this
+ * signing workflow. An artefact of another repository is refused outright: no workflow of this
  * repository vouches for it. gh exits with an error both when the attestation does not verify
  * and when it cannot reach GitHub's API, so every such failure is tried again, and an attestation
  * that does not verify is refused after the last attempt.

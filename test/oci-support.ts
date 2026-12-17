@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 export const LINUX = "linux-x64-release-x86-64-v3";
 export const MACOS = "macos-arm64-release-apple-m1";
 
-/** The annotations every variant's index needs, as a nightly run gives them. */
+/** The annotations every variant's index needs, as a release gives them. */
 export const ANNOTATIONS = {
   "org.opencontainers.image.created": "2026-12-16T05:17:00Z",
   "org.opencontainers.image.revision": "a82bdc9a82bdc9a82bdc9a82bdc9a82bdc9a82bd",

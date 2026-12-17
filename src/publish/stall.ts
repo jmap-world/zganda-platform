@@ -2,63 +2,81 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * What the stall check reports: the ways the platform can stop moving without any run failing
- * loudly. Each check gives the lines that describe a stall, and none when there is nothing to
- * report.
+ * What the stall check reports: the ways a variant or a platform can stop moving without any run
+ * failing loudly, as when a platform cannot build and keeps its last release. Each check gives
+ * the lines that describe a stall, and none when there is nothing to report.
  */
 
-import type { NightlyStatus, ReproStatus } from "./status";
-import type { BlockedPlatform } from "../blocked";
+import { PLATFORMS, VARIANTS } from "../platform";
+import type { PlatformStatus, ReproStatus, VariantStatus } from "./status";
 
 /**
- * How old the last nightly's outcome may be. The nightly runs every day, and a run can take
- * hours, so a day and a half allows for one slow run but not for a missed one.
+ * How long a variant may go without passing, and a platform without reporting. Each platform
+ * runs twice a day, and a run can take hours, so a day and a half allows for a slow or a failed
+ * run but not for a day of them.
  */
-export const NIGHTLY_HOURS = 36;
+export const STALL_HOURS = 36;
 const MS_PER_HOUR = 3_600_000;
-const NONE = 0;
 
-/**
- * The last nightly's outcome, when it is missing, older than `NIGHTLY_HOURS` or held. Its age is
- * what counts, not the variants' tags: on a night that changed nothing they do not move.
- */
-export const nightlyStall = (
-  found: readonly Readonly<NightlyStatus>[],
+/** Whether a time is more than `STALL_HOURS` before `now`. */
+const isStale = (at: string, now: Readonly<Date>): boolean =>
+  (now.getTime() - Date.parse(at)) / MS_PER_HOUR > STALL_HOURS;
+
+/** The line for a variant that has not passed in time, or none. */
+const variantLine = (
+  id: string,
+  found: readonly Readonly<VariantStatus>[],
   now: Readonly<Date>,
 ): string[] => {
-  if (found.length === NONE) {
-    return ["No nightly has written nightly-status."];
+  const status = found.find((each) => each.variant === id);
+  if (!status) {
+    return [`${id} has no variant-status: no run on main has recorded it.`];
   }
-  return found.flatMap((status) => {
-    const hours = (now.getTime() - Date.parse(status.at)) / MS_PER_HOUR;
-    const lines: string[] = [];
-    if (hours > NIGHTLY_HOURS) {
-      lines.push(
-        `The last nightly wrote its status at ${status.at}, more than ${String(NIGHTLY_HOURS)} hours ago: ${status.run}`,
-      );
-    }
-    if (status.state === "held") {
-      lines.push(`The last nightly held the set: ${status.reason} (${status.run})`);
-    }
-    return lines;
-  });
+  const last = `its last run ${status.run} was ${status.state} at ${status.at}: ${status.reason}`;
+  if (typeof status.passed !== "string") {
+    return [`${id} has never passed; ${last}`];
+  }
+  if (isStale(status.passed, now)) {
+    return [
+      `${id} last passed at ${status.passed}, more than ${String(STALL_HOURS)} hours ago; ${last}`,
+    ];
+  }
+  return [];
 };
 
-/** The cold rebuild's verdict, when it holds the nightly, with every path that differs. */
-export const reproStall = (found: readonly Readonly<ReproStatus>[]): string[] =>
-  found.flatMap((status) => {
-    if (status.state !== "hold") {
-      return [];
+/**
+ * Each variant that has no record, has never passed, or last passed more than `STALL_HOURS` ago.
+ * A pass is a release or a run that found nothing changed, so a variant whose tag stays where it
+ * is because nothing moved does not stall.
+ */
+export const variantStall = (
+  found: readonly Readonly<VariantStatus>[],
+  now: Readonly<Date>,
+): string[] => VARIANTS.flatMap((variant) => variantLine(variant.id, found, now));
+
+/** Each platform whose run has never reported, or last reported more than `STALL_HOURS` ago. */
+export const platformStall = (
+  found: readonly Readonly<PlatformStatus>[],
+  now: Readonly<Date>,
+): string[] =>
+  Object.values(PLATFORMS).flatMap((platform) => {
+    const status = found.find((each) => each.platform === platform.id);
+    if (!status) {
+      return [`${platform.id} has no platform-status: no run on main has reported.`];
     }
-    const paths = status.differing.map(
-      (entry) => `${entry.layer}@${entry.key}: ${entry.paths.join(", ")}`,
-    );
-    return [`The weekly cold rebuild holds every nightly: ${status.run}`, ...paths];
+    if (isStale(status.at, now)) {
+      return [
+        `${platform.id} last reported at ${status.at}, more than ${String(STALL_HOURS)} hours ago: ${status.run}`,
+      ];
+    }
+    return [];
   });
 
-/** Each platform blocked.toml lists, which publishes nothing until it builds again. */
-export const blockedStall = (blocked: readonly BlockedPlatform[]): string[] =>
-  blocked.map(
-    (entry) =>
-      `${entry.platform} is blocked by ${entry.component} since ${entry.since}: ${entry.reason}`,
+/** Each layer the cold rebuilds hold, with the run that found it and every path that differs. */
+export const openHolds = (found: readonly Readonly<ReproStatus>[]): string[] =>
+  found.flatMap((status) =>
+    status.holds.map(
+      (hold) =>
+        `${hold.layer}@${hold.key} at ${hold.identity}, found by ${hold.run}: ${hold.paths.join(", ")}`,
+    ),
   );

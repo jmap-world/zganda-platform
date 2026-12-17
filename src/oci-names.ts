@@ -17,11 +17,12 @@ export const MEDIA = {
   cyclonedx: "application/vnd.cyclonedx+json",
   layerArtifact: "application/vnd.zganda.platform.layer.v1",
   layerBlob: "application/vnd.zganda.platform.layer.v1.tar+gzip",
-  nightlyStatus: "application/vnd.zganda.platform.nightly-status.v1+json",
+  platformStatus: "application/vnd.zganda.platform.platform-status.v1+json",
   record: "application/vnd.zganda.platform.record.v1+json",
   reproStatus: "application/vnd.zganda.platform.repro-status.v1+json",
   spdx: "application/spdx+json",
   variantIndex: "application/vnd.zganda.platform.variant.v1",
+  variantStatus: "application/vnd.zganda.platform.variant-status.v1+json",
 } as const;
 
 /** The annotation of a layer's manifest that holds its full identity; its tag holds half. */
@@ -121,7 +122,7 @@ export const layerTag = (layer: LayerName, key: string, identity: string): strin
 /**
  * The tag a variant's index is pushed under and that never moves: the variant, the day in UTC
  * of `created` (RFC 3339, as the index's annotation holds it) and the workflow run. The variant's
- * own id is the tag the nightly moves to it.
+ * own id is the tag that moves to it once it is pushed and its attestation verifies.
  */
 export const datedTag = (variant: string, created: string, runId: string): string => {
   variantById(variant);

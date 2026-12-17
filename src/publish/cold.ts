@@ -2,18 +2,20 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * The weekly cold rebuild: each layer built from nothing is compared with the layer published
- * for the same identity, and any difference holds every nightly until a later cold run is clear.
- * A layer whose identity has nothing published, because an input moved since, has nothing to be
- * compared with and holds nothing.
+ * The cold rebuild: each layer built from nothing is compared with the layer stored for the same
+ * identity. A layer that differs holds the variants made of it at that identity until a later
+ * cold run reproduces it, or until its identity changes. A layer whose identity has nothing
+ * stored, because an input moved since, has nothing to be compared with: it neither holds nor
+ * clears.
  */
 
-import { type Differing, type ReproStatus, pushReproStatus } from "./status";
 import { GHCR, type Registry, layerTag } from "../oci";
+import { type ReproStatus, pushReproStatus, readReproStatus } from "./status";
 import { fieldOf, itemsOf, textAt, textOf } from "../sbom/json";
 import { file, write } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import type { Below } from "../below";
+import type { Hold } from "../publish";
 import { RefusalError } from "../lib";
 import { archiveName } from "../build-inputs";
 import { compareArchives } from "../compare";
@@ -73,7 +75,7 @@ export const compareLayer = async (
   }
 };
 
-/** Writes a comparison where the verdict job finds it. */
+/** Writes a comparison where the job that pushes the holds finds it. */
 export const writeCompared = async (compared: Readonly<Compared>, path: string): Promise<void> => {
   await write(path, JSON.stringify(compared));
 };
@@ -97,54 +99,104 @@ const readCompared = async (dir: string): Promise<Compared[]> => {
   return found;
 };
 
-/** The verdict of a cold run's comparisons: `hold` when any layer differs. */
-export const verdictOf = (compared: readonly Compared[], runUrl: string): ReproStatus => {
-  const differing: Differing[] = compared
+/** Whether a hold and a comparison are of the same layer at the same identity. */
+const sameLayer = (hold: Readonly<Hold>, compared: Readonly<Compared>): boolean =>
+  hold.layer === compared.layer && hold.key === compared.key && hold.identity === compared.identity;
+
+/**
+ * The holds after a cold run: each layer it compared clears its hold when it matches and holds,
+ * with this run and its paths, when it differs. A layer with nothing stored to compare with, and
+ * every layer the run did not compare, of whatever platform, keeps the hold it had.
+ */
+export const nextHolds = (
+  previous: readonly Hold[],
+  compared: readonly Compared[],
+  run: string,
+): Hold[] => {
+  const done = compared.filter((entry) => entry.compared);
+  const kept = previous.filter((hold) => !done.some((entry) => sameLayer(hold, entry)));
+  const added = done
     .filter((entry) => entry.paths.length > NONE)
-    .map(({ key, layer, paths }) => ({ key, layer, paths }));
-  if (differing.length > NONE) {
-    return { differing, run: runUrl, state: "hold" };
-  }
-  return { differing, run: runUrl, state: "clear" };
+    .map(({ identity, key, layer, paths }) => ({ identity, key, layer, paths, run }));
+  return [...kept, ...added];
 };
 
-/** The job summary of a verdict, in Markdown: what was compared and every path that differs. */
-export const summaryOf = (
-  compared: readonly Compared[],
-  verdict: Readonly<ReproStatus>,
-): string => {
+/** A layer at its identity, as a Markdown list item. */
+const itemOf = (entry: Readonly<{ layer: string; key: string; identity: string }>): string =>
+  `- ${entry.layer}@${entry.key} at ${entry.identity}`;
+
+/** A section of the summary: a heading and its lines, or nothing when there are no lines. */
+const sectionOf = (heading: string, lines: readonly string[]): string[] => {
+  if (lines.length === NONE) {
+    return [];
+  }
+  return ["", `### ${heading}`, "", ...lines];
+};
+
+/**
+ * The job summary of a cold run, in Markdown: what reproduced, every path that differs, each layer
+ * with nothing stored to compare with, and the holds that remain.
+ */
+export const summaryOf = (compared: readonly Compared[], status: Readonly<ReproStatus>): string => {
   const same = compared.filter((entry) => entry.compared && entry.paths.length === NONE).length;
-  const skipped = compared.filter((entry) => !entry.compared).length;
+  const differing = compared.filter((entry) => entry.paths.length > NONE);
+  const skipped = compared.filter((entry) => !entry.compared);
   const lines = [
-    `## Cold rebuild: ${verdict.state}`,
+    "## Cold rebuild",
     "",
-    `${String(same)} layers reproduce; ${String(verdict.differing.length)} differ; ${String(skipped)} have nothing published at their identity.`,
-    ...verdict.differing.flatMap((entry) => [
-      "",
-      `### ${entry.layer}@${entry.key}`,
-      "",
-      ...entry.paths.map((path) => `- \`${path}\``),
-    ]),
+    `${String(same)} layers reproduce; ${String(differing.length)} differ; ${String(skipped.length)} have nothing stored at their identity.`,
+    ...differing.flatMap((entry) =>
+      sectionOf(
+        `${entry.layer}@${entry.key}`,
+        entry.paths.map((path) => `- \`${path}\``),
+      ),
+    ),
+    ...sectionOf(
+      "Nothing stored to compare with",
+      skipped.map((entry) => itemOf(entry)),
+    ),
+    ...sectionOf(
+      "Holds",
+      status.holds.map((hold) => `${itemOf(hold)}, found by ${hold.run}`),
+    ),
   ];
   return `${lines.join("\n")}\n`;
 };
 
+/** What a cold run's holds came to: the record pushed, its summary, and whether a layer differs. */
+export interface Pushed {
+  readonly status: ReproStatus;
+  readonly summary: string;
+  readonly differs: boolean;
+}
+
 /**
- * Pushes the verdict of every comparison in `dir` as `repro-status`, and returns the summary.
- * A run that compared nothing is refused: a verdict of `clear` must rest on a comparison.
+ * Pushes the holds after every comparison in `dir` as `repro-status`, and returns them with the
+ * summary. A run that compared nothing is refused: clearing or keeping a hold must rest on a
+ * comparison.
  */
-export const pushVerdict = async (
+export const pushHolds = async (
   dir: string,
-  runUrl: string,
+  run: string,
   registry: Registry = GHCR,
-): Promise<{ summary: string; verdict: ReproStatus }> => {
+): Promise<Pushed> => {
   const compared = await readCompared(dir);
   if (!compared.some((entry) => entry.compared)) {
     throw new RefusalError(
-      `${dir} holds no comparison with a published layer: the verdict is left as it was`,
+      `${dir} holds no comparison with a stored layer: the holds are left as they were`,
     );
   }
-  const verdict = verdictOf(compared, runUrl);
-  await pushReproStatus(verdict, registry);
-  return { summary: summaryOf(compared, verdict), verdict };
+  const previous = await readReproStatus(registry);
+  const holds = nextHolds(
+    previous.flatMap((each) => each.holds),
+    compared,
+    run,
+  );
+  const status = { at: new Date().toISOString(), holds, run };
+  await pushReproStatus(status, registry);
+  return {
+    differs: compared.some((entry) => entry.paths.length > NONE),
+    status,
+    summary: summaryOf(compared, status),
+  };
 };

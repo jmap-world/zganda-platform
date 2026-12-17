@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+/**
+ * Releasing one variant once it is decided: its index is pushed under a dated tag with its SBOMs
+ * attached, then attested, and the variant's own tag moves to it last, only once its attestation
+ * verifies, so that a consumer following the tag never meets an index without one.
+ */
+
+import {
+  GHCR,
+  LAYER_ANNOTATION,
+  MEDIA,
+  type Registry,
+  VARIANT_ANNOTATION,
+  type VariantIndex,
+  attach,
+  datedTag,
+  moveTag,
+  pushIndex,
+  variantIndex,
+  verifyAttestation,
+} from "../oci";
+import { fieldOf, isObject, itemsOf, textAt, textOf } from "../sbom/json";
+import { CREATED } from "./variant";
+import { RefusalError } from "../lib";
+import { fetchManifest } from "./ghcr";
+import { file } from "bun";
+import { join } from "node:path/posix";
+import { layerNameOf } from "../layer-names";
+
+/** The SBOM files the SBOM job writes for a variant, each with its media type. */
+const SBOMS = [
+  { mediaType: MEDIA.cyclonedx, name: "sbom.cdx.json" },
+  { mediaType: MEDIA.spdx, name: "sbom.spdx.json" },
+] as const;
+
+/** An object's values as text, for the annotations of an index read back. */
+const textsOf = (value: unknown): Record<string, string> => {
+  if (!isObject(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).map(([name, each]: readonly [string, unknown]) => [name, textOf(each)]),
+  );
+};
+
+/** The index in a file the decision wrote, rebuilt and checked to be byte for byte the same. */
+const readIndex = async (path: string): Promise<VariantIndex> => {
+  const text = await file(path).text();
+  const parsed: unknown = JSON.parse(text);
+  const annotations = textsOf(fieldOf(parsed, "annotations"));
+  const layers = itemsOf(fieldOf(parsed, "manifests")).map((entry) => ({
+    digest: textAt(entry, "digest"),
+    layer: layerNameOf(textAt(fieldOf(entry, "annotations"), LAYER_ANNOTATION)),
+    size: Number(fieldOf(entry, "size")),
+  }));
+  const index = variantIndex(annotations[VARIANT_ANNOTATION] ?? "", layers, annotations);
+  if (JSON.stringify(index) !== text) {
+    throw new RefusalError(`${path} is not an index as a variant's decision writes one`);
+  }
+  return index;
+};
+
+/**
+ * Pushes a variant's index under its dated tag, which never moves, attaches its SBOMs from
+ * `sboms`, and returns the index's digest. The variant's own tag is left where it is.
+ */
+export const pushVariantIndex = async (
+  path: string,
+  sboms: string,
+  runId: string,
+): Promise<string> => {
+  const index = await readIndex(path);
+  const variant = index.annotations[VARIANT_ANNOTATION] ?? "";
+  const created = index.annotations[CREATED] ?? "";
+  const digest = await pushIndex(index, datedTag(variant, created, runId));
+  await Promise.all(
+    SBOMS.map(async ({ mediaType, name }) => {
+      await attach({ mediaType, path: join(sboms, name), subject: digest });
+    }),
+  );
+  return digest;
+};
+
+/** How the tag of a released variant is moved: where, and how the attestation is verified. */
+export interface MoveDeps {
+  readonly registry?: Registry;
+  readonly verify?: (ref: string) => Promise<void>;
+}
+
+/**
+ * Moves a variant's tag to its index at `digest`, once the index's attestation verifies, and
+ * refuses an artefact that is not an index of that variant: a tag moved to the wrong index would
+ * hand consumers another variant's libraries.
+ */
+export const moveVariantTag = async (
+  digest: string,
+  variant: string,
+  deps: Readonly<MoveDeps> = {},
+): Promise<void> => {
+  const { registry = GHCR, verify = verifyAttestation } = deps;
+  const { manifest } = await fetchManifest(registry, `@${digest}`);
+  if (
+    textAt(manifest, "artifactType") !== MEDIA.variantIndex ||
+    textAt(fieldOf(manifest, "annotations"), VARIANT_ANNOTATION) !== variant
+  ) {
+    throw new RefusalError(`${registry.name}@${digest} is not an index of ${variant}`);
+  }
+  await verify(`${registry.name}@${digest}`);
+  await moveTag(digest, variant, registry);
+};

@@ -1,170 +1,119 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type VariantResult, decidePublish } from "../src/publish";
+import { type Hold, type StoredLayer, type VariantResult, decideVariant } from "../src/publish";
 import { expect, test } from "bun:test";
-import type { BlockedPlatform } from "../src/blocked";
-import { VARIANTS } from "../src/platform";
 
-const ALL = VARIANTS.map((variant) => variant.id);
+const VARIANT = "linux-arm64-release-armv8-a";
+const OTHER = "linux-arm64-debug";
 const DIGEST_LENGTH = 64;
-const ONE = 1;
+const RUN = "https://github.com/jmap-world/zganda-platform/actions/runs/7";
 
 /** A digest made of one repeated hexadecimal digit. */
 const digest = (digit: string): string => `sha256:${digit.repeat(DIGEST_LENGTH)}`;
+/** An identity made of one repeated hexadecimal digit. */
+const identity = (digit: string): string => digit.repeat(DIGEST_LENGTH);
 
-/** A variant that passed every step, with layers that differ from the current index's. */
-const passed = (variant: string): VariantResult => ({
-  attested: true,
-  built: true,
-  layers: [digest("a"), digest("b")],
-  sbom: true,
-  smoke: true,
-  variant,
+const BASE: StoredLayer = {
+  digest: digest("a"),
+  identity: identity("1"),
+  key: VARIANT,
+  layer: "base",
+};
+const QT_BASE: StoredLayer = {
+  digest: digest("b"),
+  identity: identity("2"),
+  key: VARIANT,
+  layer: "qt-base",
+};
+
+/** A variant that passed every step, with layers that differ from its current index's. */
+const passed = (change: Partial<VariantResult> = {}): VariantResult => {
+  const result: VariantResult = {
+    attested: true,
+    built: true,
+    layers: [BASE, QT_BASE],
+    sbom: true,
+    smoke: true,
+    variant: VARIANT,
+  };
+  return Object.assign(result, change);
+};
+
+const OLD = [digest("a"), digest("c")];
+const NO_RESULTS: readonly VariantResult[] = [];
+/** What a variant that has never been published has as its current index. */
+const NEVER: readonly (readonly string[])[] = [];
+const [NO_RESULT] = NO_RESULTS;
+const [NO_INDEX] = NEVER;
+const SAME = [digest("a"), digest("b")];
+
+/** A hold of `qt-base` of a key at an identity. */
+const hold = (key: string, at: string): Hold => ({
+  identity: at,
+  key,
+  layer: "qt-base",
+  paths: ["lib/libQt6Core.a"],
+  run: RUN,
 });
 
-/** Every variant given, each passed, with `change` made to the one named. */
-const passedBut = (
-  variants: readonly string[],
-  variant: string,
-  change: Partial<VariantResult>,
-): VariantResult[] =>
-  variants.map((id) => {
-    if (id === variant) {
-      return Object.assign(passed(id), change);
-    }
-    return passed(id);
-  });
-
-const ALL_PASSED = ALL.map((id) => passed(id));
-/** The current index of every variant: other layers than those `passed` gives. */
-const OLD: Readonly<Map<string, readonly string[]>> = new Map(
-  ALL.map((variant) => [variant, [digest("a"), digest("c")]]),
-);
-const NONE_BLOCKED: BlockedPlatform[] = [];
-const WINDOWS_ARM64_BLOCKED: BlockedPlatform[] = [
-  { component: "qtpdf", platform: "windows-arm64", reason: "the build fails", since: "2026-12-10" },
-];
-const LINUX_ARM64_RELEASE = "linux-arm64-release-armv8-a";
-const WINDOWS_ARM64 = VARIANTS.filter((variant) => variant.platform === "windows-arm64").map(
-  (variant) => variant.id,
-);
-const ELSEWHERE = ALL.filter((variant) => !WINDOWS_ARM64.includes(variant));
-
-test("every variant is published when every one passed and changed", () => {
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current: OLD,
-    reproHold: false,
-    results: ALL_PASSED,
-  });
-  expect(decision.publish.toSorted()).toEqual(ALL.toSorted());
-  expect(decision.hold).toEqual([]);
-  expect(decision.unchanged).toEqual([]);
+test("a variant that passed every step and changed is published", () => {
+  expect(decideVariant(VARIANT, passed(), { current: OLD, holds: [] }).state).toBe("publish");
 });
 
-test("a variant that has no current index is published", () => {
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current: new Map(),
-    reproHold: false,
-    results: ALL_PASSED,
-  });
-  expect(decision.publish.toSorted()).toEqual(ALL.toSorted());
+test("a variant whose layers are those of its current index is unchanged", () => {
+  expect(decideVariant(VARIANT, passed(), { current: SAME, holds: [] }).state).toBe("unchanged");
+});
+
+test("a variant with no current index is published", () => {
+  expect(decideVariant(VARIANT, passed(), { current: NO_INDEX, holds: [] }).state).toBe("publish");
 });
 
 test.each([
+  ["built", "build"],
   ["smoke", "smoke test"],
   ["sbom", "SBOM"],
   ["attested", "attestation"],
-  ["built", "build"],
-] as const)("every variant is held when one's %s is false", (field, said) => {
-  const results = passedBut(ALL, LINUX_ARM64_RELEASE, { [field]: false });
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
+] as const)("a variant whose %s is false fails, naming the step", (step, named) => {
+  const decision = decideVariant(VARIANT, passed({ [step]: false }), { current: OLD, holds: [] });
+  expect(decision.state).toBe("failed");
+  expect(decision.reason).toContain(named);
+});
+
+test("a variant with no result fails", () => {
+  expect(decideVariant(VARIANT, NO_RESULT, { current: OLD, holds: [] })).toEqual({
+    reason: "it has no result",
+    state: "failed",
+  });
+});
+
+test("a hold on one of the variant's layers at its identity holds it, naming the layer and run", () => {
+  const decision = decideVariant(VARIANT, passed(), {
     current: OLD,
-    reproHold: false,
-    results,
+    holds: [hold(VARIANT, QT_BASE.identity)],
   });
-  expect(decision.publish).toEqual([]);
-  expect(decision.unchanged).toEqual([]);
-  expect(decision.hold.toSorted()).toEqual(ALL.toSorted());
-  expect(decision.reason).toContain(LINUX_ARM64_RELEASE);
-  expect(decision.reason).toContain(said);
+  expect(decision.state).toBe("held");
+  expect(decision.reason).toContain(`qt-base@${VARIANT}`);
+  expect(decision.reason).toContain(RUN);
 });
 
-test("a blocked platform is left out and the rest is published", () => {
-  const decision = decidePublish({
-    blocked: WINDOWS_ARM64_BLOCKED,
-    current: OLD,
-    reproHold: false,
-    results: ELSEWHERE.map((id) => passed(id)),
-  });
-  expect(decision.publish.toSorted()).toEqual(ELSEWHERE.toSorted());
-  expect(decision.publish).toHaveLength(ALL.length - WINDOWS_ARM64.length);
-  expect(decision.hold).toEqual([]);
-  expect(decision.reason).toContain("windows-arm64");
-  expect(decision.reason).toContain("qtpdf");
+test("a hold that is also unchanged is still held", () => {
+  expect(
+    decideVariant(VARIANT, passed(), { current: SAME, holds: [hold(VARIANT, QT_BASE.identity)] })
+      .state,
+  ).toBe("held");
 });
 
-test("a blocked platform and a failure elsewhere hold everything", () => {
-  const decision = decidePublish({
-    blocked: WINDOWS_ARM64_BLOCKED,
-    current: OLD,
-    reproHold: false,
-    results: passedBut(ELSEWHERE, LINUX_ARM64_RELEASE, { smoke: false }),
-  });
-  expect(decision.publish).toEqual([]);
-  expect(decision.hold.toSorted()).toEqual(ELSEWHERE.toSorted());
+test("a hold on the same layer at another identity is ignored", () => {
+  const elsewhere = hold(VARIANT, identity("9"));
+  expect(decideVariant(VARIANT, passed(), { current: OLD, holds: [elsewhere] }).state).toBe(
+    "publish",
+  );
 });
 
-test("an unblocked variant with no result holds everything", () => {
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current: OLD,
-    reproHold: false,
-    results: ALL_PASSED.filter((result) => result.variant !== LINUX_ARM64_RELEASE),
-  });
-  expect(decision.publish).toEqual([]);
-  expect(decision.reason).toContain(LINUX_ARM64_RELEASE);
-});
-
-test("the cold rebuild's hold holds every variant", () => {
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current: OLD,
-    reproHold: true,
-    results: ALL_PASSED,
-  });
-  expect(decision.publish).toEqual([]);
-  expect(decision.hold.toSorted()).toEqual(ALL.toSorted());
-  expect(decision.reason).toContain("cold rebuild");
-});
-
-test("nothing is published and nothing held when no variant changed", () => {
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current: new Map(ALL_PASSED.map((result) => [result.variant, result.layers])),
-    reproHold: false,
-    results: ALL_PASSED,
-  });
-  expect(decision.publish).toEqual([]);
-  expect(decision.hold).toEqual([]);
-  expect(decision.unchanged.toSorted()).toEqual(ALL.toSorted());
-  expect(decision.reason).toContain("nothing changed");
-});
-
-test("only the variants that changed are published", () => {
-  const current = new Map([
-    ...OLD,
-    [LINUX_ARM64_RELEASE, passed(LINUX_ARM64_RELEASE).layers] as const,
-  ]);
-  const decision = decidePublish({
-    blocked: NONE_BLOCKED,
-    current,
-    reproHold: false,
-    results: ALL_PASSED,
-  });
-  expect(decision.unchanged).toEqual([LINUX_ARM64_RELEASE]);
-  expect(decision.publish).toHaveLength(ALL.length - ONE);
+test("a hold on another variant's key is ignored", () => {
+  expect(
+    decideVariant(VARIANT, passed(), { current: OLD, holds: [hold(OTHER, QT_BASE.identity)] })
+      .state,
+  ).toBe("publish");
 });

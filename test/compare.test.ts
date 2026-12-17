@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { type Compared, nextHolds } from "../src/publish/cold";
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request, writeFiles } from "./archive-support";
 import { Buffer } from "node:buffer";
+import type { Hold } from "../src/publish";
 import { compareArchives } from "../src/compare";
 import { join } from "node:path/posix";
 import { packLayer } from "../src/archive";
@@ -136,4 +138,69 @@ test("in any other layer, a time stamp that differs is named", async () => {
   const later: Objects = { code: "code", inLibrary: LATER_STAMP, loose: FIRST_STAMP };
   const [published, rebuilt] = await Promise.all([packedObjects(FIRST), packedObjects(later)]);
   expect(await compareArchives(published, rebuilt, X64_MEDIA)).toEqual(["lib/avcodec.lib"]);
+});
+
+const EARLIER_RUN = "https://github.com/jmap-world/zganda-platform/actions/runs/1";
+const THIS_RUN = "https://github.com/jmap-world/zganda-platform/actions/runs/2";
+const IDENTITY_LENGTH = 64;
+const QT = {
+  identity: "2".repeat(IDENTITY_LENGTH),
+  key: "linux-x64-release-x86-64-v3",
+  layer: "qt-base",
+};
+const MACOS_ICU = {
+  identity: "3".repeat(IDENTITY_LENGTH),
+  key: "macos-arm64-release-apple-m1",
+  layer: "icu",
+};
+
+/** A hold an earlier cold run left on a layer. */
+const heldEarlier = (layer: Readonly<typeof QT>): Hold => ({
+  identity: layer.identity,
+  key: layer.key,
+  layer: layer.layer,
+  paths: ["lib/libQt6Core.a"],
+  run: EARLIER_RUN,
+});
+
+/** A comparison of a layer this run, with the paths that differ. */
+const comparedNow = (layer: Readonly<typeof QT>, paths: readonly string[]): Compared => ({
+  compared: true,
+  identity: layer.identity,
+  key: layer.key,
+  layer: layer.layer,
+  paths,
+});
+
+test("a compared layer that matches clears its hold", () => {
+  expect(nextHolds([heldEarlier(QT)], [comparedNow(QT, [])], THIS_RUN)).toEqual([]);
+});
+
+test("a compared layer that differs adds a hold with its paths and this run", () => {
+  expect(nextHolds([], [comparedNow(QT, ["lib/libQt6Gui.a"])], THIS_RUN)).toEqual([
+    {
+      identity: QT.identity,
+      key: QT.key,
+      layer: QT.layer,
+      paths: ["lib/libQt6Gui.a"],
+      run: THIS_RUN,
+    },
+  ]);
+});
+
+test("a layer with nothing stored to compare keeps an earlier hold and adds none", () => {
+  const nothing: Compared = {
+    compared: false,
+    identity: QT.identity,
+    key: QT.key,
+    layer: QT.layer,
+    paths: [],
+  };
+  expect(nextHolds([heldEarlier(QT)], [nothing], THIS_RUN)).toEqual([heldEarlier(QT)]);
+  expect(nextHolds([], [nothing], THIS_RUN)).toEqual([]);
+});
+
+test("holds of layers this run did not compare, of other platforms too, are kept", () => {
+  const otherPlatform = heldEarlier(MACOS_ICU);
+  expect(nextHolds([otherPlatform], [comparedNow(QT, [])], THIS_RUN)).toEqual([otherPlatform]);
 });
