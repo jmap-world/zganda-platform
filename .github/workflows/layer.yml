@@ -203,8 +203,8 @@ jobs:
       # directory the image no longer has is passed over, and one that cannot be deleted, as when a
       # service holds its files, is named in a warning. The job stops only if C: then has less than
       # 60 GiB free: a release variant's last layer holds an estimated 55 GiB of layers in the
-      # prefix, and the deletions leave about 70 GiB, an estimated 10 GiB more than it needs with a
-      # few GiB of margin. windows-11-arm has about 125 GB free on C: and needs none of this.
+      # prefix, and the deletions leave about 70 GiB, at least an estimated 10 GiB more than it needs
+      # with a few GiB of margin. windows-11-arm has about 125 GB free on C: and needs none of this.
       - name: Free the system drive
         if: ${{ runner.os == 'Windows' && runner.arch == 'X64' }}
         shell: pwsh
