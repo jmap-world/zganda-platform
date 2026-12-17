@@ -11,6 +11,8 @@ export { CommandFailedError } from "./command-failed";
 export { RefusalError } from "./refusal-error";
 
 const SUCCESS = 0;
+/** The file descriptor of standard error, which a child writes its standard output to. */
+const STDERR_FD = 2;
 /** How much of a file is hashed at a time. */
 const HASH_CHUNK = 1_048_576;
 const NO_OFFSET = 0;
@@ -19,15 +21,19 @@ export interface RunOptions {
   readonly cwd?: string;
   readonly env?: Readonly<Record<string, string>>;
   /**
-   * Passes the command's standard output on to ours instead of returning it: a build prints far
-   * more than is worth holding in memory, and its progress is what a failed job's log needs.
+   * Passes the command's standard output on to our standard error instead of returning it: a
+   * build prints far more than is worth holding in memory, and its progress is what a failed
+   * job's log needs. It goes to standard error because a command of ours may have its standard
+   * output captured as a result, such as a step's output file, which a tool's progress would
+   * corrupt.
    */
   readonly showOutput?: boolean;
 }
 
 /**
  * Runs a command, directly and not through a shell, so that a name such as `rm` is the system's
- * tool and not a shell builtin. Returns its standard output, unless `showOutput` passes it on.
+ * tool and not a shell builtin. Returns its standard output, unless `showOutput` passes it on to
+ * our standard error.
  * What the command writes to its error stream is passed on to ours, so a failing tool's own
  * message is seen. A command that cannot start, or that exits with a non-zero code, is refused
  * with an error naming it.
@@ -46,7 +52,7 @@ export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promis
         cwd,
         env: environment,
         stderr: "inherit",
-        stdout: "inherit",
+        stdout: STDERR_FD,
       });
       return { code: await shown.exited, stdout: "" };
     }

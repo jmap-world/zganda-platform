@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { CryptoHasher, sleep } from "bun";
+import { CryptoHasher, sleep, spawn } from "bun";
 import { RefusalError, mapInBatches, run, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -131,4 +131,18 @@ test("mapInBatches refuses a batch size that is not a whole number of at least 1
   for (const error of errors) {
     expect(error).toBeInstanceOf(RangeError);
   }
+});
+
+test("a command shown on request writes its output to standard error, not to standard output", async () => {
+  const script = `import { run } from ${JSON.stringify(join(import.meta.dir, "..", "src", "lib"))};
+await run(["echo", "from the child"], { showOutput: true });
+process.stdout.write("the result\\n");`;
+  const child = spawn({
+    cmd: [process.execPath, "-e", script],
+    stderr: "pipe",
+    stdout: "pipe",
+  });
+  const [out, err] = await Promise.all([child.stdout.text(), child.stderr.text(), child.exited]);
+  expect(out).toBe("the result\n");
+  expect(err).toBe("from the child\n");
 });
