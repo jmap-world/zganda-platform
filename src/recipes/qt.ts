@@ -147,10 +147,10 @@ const isVariantQt = (layer: LayerName): layer is keyof typeof QT_MODULES => laye
 /**
  * The options nasm is given in QtPdf's build. With `__CET__` defined, the NASM sources of
  * Chromium's libjpeg-turbo start their SIMD functions with `ENDBR64` and give each ELF object the
- * GNU property note that marks it IBT and SHSTK. libjpeg-turbo's own
- * CMake build defines it for x86-64 ELF whenever the C compiler has `-fcf-protection` on, but
- * Chromium's gn build of its copy never does. Without it these objects carry no note, and no
- * program that links QtPdf on x64 Linux keeps IBT or shadow stacks.
+ * GNU property note that marks it IBT and SHSTK. libjpeg-turbo's own CMake build defines it for
+ * x86-64 ELF whenever the C compiler has `-fcf-protection` on, but Chromium's gn build of its copy
+ * never does. Without it these objects carry no note, and no program that links QtPdf on x64
+ * Linux keeps IBT or shadow stacks.
  */
 const nasmOptionsFor = ({ flags, variant }: Compiled): string => {
   const isElf = PLATFORMS[variant.platform].os === "linux";
