@@ -41,27 +41,29 @@ const artifactOf = (changes: Partial<ArtifactRef> = {}): ArtifactRef => ({
   sameRepository: changes.sameRepository ?? true,
 });
 
-/** A run of this repository on a branch other than `main`. */
+/** A run of this repository on a branch other than `main`, warm unless `cold` says otherwise. */
 const onBranch = (
   artifacts: readonly ArtifactRef[],
   published: readonly string[] = [],
+  cold = false,
 ): LocateContext => ({
   artifacts,
   branch: BRANCH,
-  cold: false,
+  cold,
   onMain: false,
   published: new Set(published),
   run: THIS_RUN,
 });
 
-/** A run of this repository on `main`. */
+/** A run of this repository on `main`, warm unless `cold` says otherwise. */
 const onMain = (
   artifacts: readonly ArtifactRef[],
   published: readonly string[] = [],
+  cold = false,
 ): LocateContext => ({
   artifacts,
   branch: "main",
-  cold: false,
+  cold,
   onMain: true,
   published: new Set(published),
   run: THIS_RUN,
@@ -126,13 +128,17 @@ test("a layer found nowhere is undefined, and refused among the layers below", (
 
 test("a cold run takes only what this run built, never an earlier run's artifact or GHCR", () => {
   const earlier = [artifactOf({ run: EARLIER_RUN }), artifactOf({ branch: "main" })];
-  for (const warm of [onBranch(earlier, [PUBLISHED_BASE]), onMain(earlier, [PUBLISHED_BASE])]) {
-    const cold = { ...warm, cold: true };
-    expect(locate(BASE, warm)).toBeDefined();
-    expect(locate(BASE, cold)).toBeUndefined();
-    expect(() => locateAll([BASE], cold)).toThrow(artifactName(BASE));
-    const built = { ...cold, artifacts: [...earlier, artifactOf({ run: THIS_RUN })] };
-    expect(locate(BASE, built)).toEqual({ from: "artifact", run: THIS_RUN });
+  const built = [...earlier, artifactOf({ run: THIS_RUN })];
+  for (const runOn of [onBranch, onMain]) {
+    expect(locate(BASE, runOn(earlier, [PUBLISHED_BASE]))).toBeDefined();
+    expect(locate(BASE, runOn(earlier, [PUBLISHED_BASE], true))).toBeUndefined();
+    expect(() => locateAll([BASE], runOn(earlier, [PUBLISHED_BASE], true))).toThrow(
+      artifactName(BASE),
+    );
+    expect(locate(BASE, runOn(built, [PUBLISHED_BASE], true))).toEqual({
+      from: "artifact",
+      run: THIS_RUN,
+    });
   }
 });
 

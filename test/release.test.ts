@@ -19,12 +19,12 @@ import {
   pushLayer,
   variantIndex,
 } from "../src/oci";
+import { RefusalError, run, sha256File } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
 import { fieldOf, itemsOf, textAt } from "../src/sbom/json";
-import { RefusalError, run, sha256File } from "../src/lib";
 import { file, write } from "bun";
-import { join } from "node:path/posix";
 import { expectRefusal } from "./pins-support";
+import { join } from "node:path/posix";
 import { moveVariantTag } from "../src/publish/release";
 
 afterAll(removeRoot);
@@ -98,12 +98,10 @@ const pushNamingVariant = async (registry: Registry): Promise<string> => {
 test("a variant's tag never moves to an artefact that is not a variant's index", async () => {
   const registry = await layout();
   const { asked, verify } = verifier();
-  for (const digest of [
-    await pushNamingVariant(registry),
-    await pushLayer(await built("fonts", "all"), registry),
-  ]) {
-    await expectRefusal(moveVariantTag(digest, MACOS, { registry, verify }), [digest, MACOS]);
-  }
+  const naming = await pushNamingVariant(registry);
+  await expectRefusal(moveVariantTag(naming, MACOS, { registry, verify }), [naming, MACOS]);
+  const layer = await pushLayer(await built("fonts", "all"), registry);
+  await expectRefusal(moveVariantTag(layer, MACOS, { registry, verify }), [layer, MACOS]);
   expect(asked).toEqual([]);
   expect(await tagged(registry, MACOS)).toBe(false);
 });
@@ -125,6 +123,9 @@ test("a variant's tag stays where it is when the index's attestation does not ve
   const verify = async (): Promise<void> => {
     await Promise.reject(refused);
   };
-  await expect(moveVariantTag(digest, MACOS, { registry, verify })).rejects.toBe(refused);
+  const failed = await moveVariantTag(digest, MACOS, { registry, verify }).catch(
+    (error: unknown) => error,
+  );
+  expect(failed).toBe(refused);
   expect(await tagged(registry, MACOS)).toBe(false);
 });

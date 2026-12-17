@@ -268,7 +268,7 @@ export const locateBelow = async (
   cold: boolean,
 ): Promise<Located[]> => {
   const context = await contextFor(below, running, { artifacts: true, published: !cold });
-  return locateAll(below, { ...context, cold });
+  return locateAll(below, Object.assign(context, { cold }));
 };
 
 /**

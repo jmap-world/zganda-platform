@@ -227,17 +227,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     return fetched;
   },
   locate: async (args) => {
-    const { positionals, values } = parseArgs({
-      allowPositionals: true,
-      args: [...args],
-      options: { cold: { type: "boolean" } },
-    });
-    expectArgs(positionals, ONE, ONE);
-    const located = await locateBelow(
-      await readBelow(positionals.join("")),
-      runOf(process.env),
-      values.cold === true,
-    );
+    const [below = "", ...flags] = args;
+    const cold = flags.join(" ") === "--cold";
+    expectArgs(args, ONE, ONE + Number(cold));
+    const located = await locateBelow(await readBelow(below), runOf(process.env), cold);
     return locatedOutput(located);
   },
   paths: (args) => {
