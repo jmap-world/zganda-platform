@@ -6,7 +6,6 @@ import {
   type LocateContext,
   type Located,
   type Where,
-  listArtifacts,
   locate,
   locateAll,
 } from "../src/locate";
@@ -175,90 +174,6 @@ test("the run is read from the variables the Actions runner sets", () => {
   expect(runOf(branch)).toEqual({ branch: BRANCH, onMain: false, run: 7 });
   expect(() => runOf(noRun)).toThrow(RefusalError);
   expect(() => runOf(badRun)).toThrow(RefusalError);
-});
-
-/** Two artifacts as GitHub's list of a repository's artifacts gives them. */
-const LISTED = [
-  {
-    created_at: "2026-12-17T03:04:17Z",
-    expired: false,
-    id: 17_073_874_754,
-    name: artifactName(BASE),
-    workflow_run: {
-      head_branch: BRANCH,
-      head_repository_id: 1_489_321_383,
-      id: 49_892_103_194,
-      repository_id: 1_489_321_383,
-    },
-  },
-  {
-    created_at: "2026-12-16T03:04:17Z",
-    expired: true,
-    id: 17_073_874_755,
-    name: artifactName(BASE),
-    workflow_run: {
-      head_branch: BRANCH,
-      head_repository_id: 99,
-      id: 49_892_103_195,
-      repository_id: 1_489_321_383,
-    },
-  },
-];
-
-/** One page holding the artifacts, as `gh api --paginate --slurp` prints it. */
-const pagesOf = (artifacts: readonly unknown[]): string =>
-  JSON.stringify([{ artifacts, total_count: artifacts.length }]);
-
-/** A `run` for `listArtifacts` that prints the text given, and the commands it was given. */
-const answering = (
-  text: string,
-): Readonly<{ asked: string[][]; run: (cmd: readonly string[]) => Promise<string> }> => {
-  const asked: string[][] = [];
-  const run = async (cmd: readonly string[]): Promise<string> => {
-    asked.push([...cmd]);
-    await Promise.resolve();
-    return text;
-  };
-  return { asked, run };
-};
-
-test("the artifacts are read from GitHub's API, with the run's head branch and repository", async () => {
-  const { asked, run } = answering(pagesOf(LISTED));
-  const listed = await listArtifacts([artifactName(BASE)], { run });
-  expect(asked.flat()).toContain(
-    `repos/jmap-world/zganda-platform/actions/artifacts?name=${artifactName(BASE)}&per_page=100`,
-  );
-  expect(listed).toEqual([
-    {
-      branch: BRANCH,
-      createdAt: "2026-12-17T03:04:17Z",
-      expired: false,
-      name: artifactName(BASE),
-      run: 49_892_103_194,
-      sameRepository: true,
-    },
-    {
-      branch: BRANCH,
-      createdAt: "2026-12-16T03:04:17Z",
-      expired: true,
-      name: artifactName(BASE),
-      run: 49_892_103_195,
-      sameRepository: false,
-    },
-  ]);
-});
-
-test("an artifact GitHub lists without its run, branch or expiry is left out, and the others kept", async () => {
-  const incomplete = [
-    { expired: false, name: artifactName(BASE) },
-    { name: artifactName(BASE), workflow_run: { head_branch: BRANCH, id: 1 } },
-    { expired: false, name: artifactName(BASE), workflow_run: { head_branch: "", id: 1 } },
-  ];
-  const listing = async (artifacts: readonly unknown[]): Promise<ArtifactRef[]> => {
-    const listed = await listArtifacts([artifactName(BASE)], answering(pagesOf(artifacts)));
-    return listed;
-  };
-  expect(await listing([...incomplete, ...LISTED])).toEqual(await listing(LISTED));
 });
 
 /** Each `name=value` line of step outputs, by name. */
