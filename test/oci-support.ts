@@ -38,10 +38,13 @@ export const freshDir = async (name: string): Promise<string> => {
   return dir;
 };
 
-/** An empty OCI image layout, which oras reads and writes as it does a registry. */
+/**
+ * An empty OCI image layout, which oras reads and writes as it does a registry. It is a local
+ * directory, so a request that fails would fail the same way again: each is made once.
+ */
 export const layout = async (): Promise<Registry> => {
   const dir = await freshDir("layout");
-  return { flags: ["--oci-layout"], name: join(dir, "registry") };
+  return { flags: ["--oci-layout"], name: join(dir, "registry"), retry: { tries: 1 } };
 };
 
 /** A layer's archive and record as a planned build writes them, with fields changed as given. */

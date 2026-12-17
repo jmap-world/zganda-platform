@@ -88,7 +88,9 @@ test("fetchSource returns a cached, verified archive without a second request", 
 test("fetchSource refuses a differing hash, names both and removes the download", async () => {
   const cache = await tempDir();
   const wanted = "a".repeat(SUM_LENGTH);
+  requests.length = 0;
   const error = await rejection(fetchSource(sourceAt("/bad.tar.gz", wanted), "source", cache));
+  expect(requests).toEqual(["/bad.tar.gz"]);
   expect(error).toBeInstanceOf(RefusalError);
   expect(error).toHaveProperty("message", expect.stringContaining(wanted));
   expect(error).toHaveProperty("message", expect.stringContaining(sumOfText("archive bytes")));

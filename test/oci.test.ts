@@ -18,6 +18,7 @@ import {
 } from "../src/oci";
 import { expect, test } from "bun:test";
 import { expectRefusal, sumOf } from "./pins-support";
+import { CommandFailedError } from "../src/lib";
 import { layersOfVariant } from "../src/layers";
 import { variantById } from "../src/platform";
 
@@ -25,6 +26,11 @@ const DIGEST = `sha256:${sumOf("a")}`;
 const AB = "ab";
 const HALF_IDENTITY = 32;
 const ONE = 1;
+
+/** Waits for nothing: what matters is whether a step is tried again, not how long it waits. */
+const noWait = async (): Promise<void> => {
+  await Promise.resolve();
+};
 
 /** A command runner whose command always fails. */
 const failing = async (): Promise<string> => {
@@ -162,6 +168,31 @@ test("an attestation is verified against the nightly workflow of this repository
 test("an attestation that does not verify is refused, naming the artefact", async () => {
   const ref = `${REPO}@${DIGEST}`;
   await expectRefusal(verifyAttestation(ref, { run: failing }), [ref, SIGNER_WORKFLOW]);
+});
+
+test("a verification whose command fails is tried again, and one that cannot start is not", async () => {
+  const ref = `${REPO}@${DIGEST}`;
+  const tried: string[] = [];
+  const flaky = async (): Promise<string> => {
+    tried.push("verify");
+    await Promise.resolve();
+    if (tried.length === ONE) {
+      throw new CommandFailedError(
+        "`gh attestation verify` failed (exit 1): read its output above",
+      );
+    }
+    return "";
+  };
+  await verifyAttestation(ref, { retry: { sleep: noWait }, run: flaky });
+  expect(tried).toEqual(["verify", "verify"]);
+  tried.length = 0;
+  const missing = async (): Promise<string> => {
+    tried.push("verify");
+    await Promise.resolve();
+    throw new Error("could not start `gh`");
+  };
+  await expectRefusal(verifyAttestation(ref, { retry: { sleep: noWait }, run: missing }), [ref]);
+  expect(tried).toEqual(["verify"]);
 });
 
 test("an artefact outside the platform's repository is refused before anything runs", async () => {

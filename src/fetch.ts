@@ -3,9 +3,10 @@
 
 import { type Asset, type Component, type Patch, sourceOf } from "./pins";
 import { RefusalError, messageOf, run, sha256File } from "./lib";
+import { type RetryOptions, retrying, retryingOnly } from "./retry";
 import { ZIP_ARCHIVE, unpackZip } from "./unpack-zip";
 import { basename, dirname, join } from "node:path/posix";
-import { fetch, sleep, write } from "bun";
+import { fetch, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
@@ -41,36 +42,37 @@ const sumIfPresent = async (path: string): Promise<string> => {
   }
 };
 
-/** How often a download is tried, and how long it waits before the second attempt. */
-export interface RetryPolicy {
-  readonly attempts: number;
-  readonly delayMs: number;
+/**
+ * A download that failed in a way a later attempt may not: the host answered a server error, or
+ * the connection failed before the body was whole. Any other refusal, such as a missing file or
+ * an archive whose sha256 differs from the pin, stays the same however often it is asked.
+ */
+export class DownloadError extends RefusalError {
+  public override name = "DownloadError";
 }
 
-/**
- * Five attempts, 2, 4, 8 and then 16 seconds apart: the hosts of some sources now and then answer
- * a server error, or refuse the connection, for a while, and a little later they do not.
- */
-export const RETRY: RetryPolicy = { attempts: 5, delayMs: 2000 };
+const isDownloadFailure = (error: unknown): boolean => error instanceof DownloadError;
+
 const SUCCESS = 200;
 const REDIRECTS = 300;
 const SERVER_ERRORS = 500;
-const DOUBLE = 2;
 
-/**
- * One attempt: the status of the answer, with a successful answer's body written to `part`, or
- * what broke the connection before the body was whole.
- */
-const attemptOf = async (url: string, part: string): Promise<number | Error> => {
-  try {
-    const response = await fetch(url, { redirect: "follow" });
-    if (response.ok) {
-      await write(part, response);
-    }
-    return response.status;
-  } catch (error) {
-    return new RefusalError(`${url} could not be downloaded: ${messageOf(error)}`);
+/** One attempt: a successful answer's body written to `part`, or the refusal of any other. */
+const attemptOf = async (url: string, part: string): Promise<void> => {
+  const broken = (error: unknown): never => {
+    throw new DownloadError(`${url} could not be downloaded: ${messageOf(error)}`, {
+      cause: error,
+    });
+  };
+  const response = await fetch(url, { redirect: "follow" }).catch(broken);
+  const { status } = response;
+  if (status >= SERVER_ERRORS) {
+    throw new DownloadError(`${url} answered ${String(status)}`);
   }
+  if (status < SUCCESS || status >= REDIRECTS) {
+    throw new RefusalError(`${url} answered ${String(status)}; check the pinned url`);
+  }
+  await write(part, response).catch(broken);
 };
 
 /**
@@ -81,22 +83,15 @@ const attemptOf = async (url: string, part: string): Promise<number | Error> => 
 export const download = async (
   url: string,
   part: string,
-  { attempts, delayMs }: RetryPolicy = RETRY,
+  retry: Readonly<RetryOptions> = {},
 ): Promise<void> => {
-  const answer = await attemptOf(url, part);
-  const last = attempts <= ONE;
-  if (answer instanceof Error) {
-    if (last) {
-      throw answer;
-    }
-  } else if (answer < SERVER_ERRORS || last) {
-    if (answer < SUCCESS || answer >= REDIRECTS) {
-      throw new RefusalError(`${url} answered ${String(answer)}; check the pinned url`);
-    }
-    return;
-  }
-  await sleep(delayMs);
-  await download(url, part, { attempts: attempts - ONE, delayMs: delayMs * DOUBLE });
+  await retrying(
+    `downloading ${url}`,
+    async () => {
+      await attemptOf(url, part);
+    },
+    retryingOnly(isDownloadFailure, retry),
+  );
 };
 
 /** Downloads to `part`, checks the hash, and moves the file to `final`, or removes it. */

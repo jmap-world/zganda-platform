@@ -6,6 +6,7 @@
  * attestation of it, signed by the workflow that pushes the platform.
  */
 
+import { CommandFailedError, RefusalError, mapInBatches, messageOf, run } from "./lib";
 import {
   GHCR,
   IDENTITY_ANNOTATION,
@@ -16,7 +17,7 @@ import {
   isIdentity,
   parseLayerTag,
 } from "./oci-names";
-import { RefusalError, mapInBatches, messageOf, run } from "./lib";
+import { type RetryOptions, retrying, retryingOnly, runRetrying } from "./retry";
 import { fieldOf, textAt } from "./sbom/json";
 import { CryptoHasher } from "bun";
 import process from "node:process";
@@ -38,16 +39,21 @@ const SOURCE_REPOSITORY = "jmap-world/zganda-platform";
 /** How many attestations are verified at once: each is a request to GitHub's API. */
 const VERIFY_AT_ONCE = 4;
 
+const isCommandFailure = (error: unknown): boolean => error instanceof CommandFailedError;
+
 /** What `verifyAttestation` runs its command with. */
 export interface VerifyDeps {
   readonly run?: (cmd: readonly string[]) => Promise<string>;
+  readonly retry?: Readonly<RetryOptions>;
 }
 
 /**
  * Refuses an artefact of the platform's repository, `<repository>:<tag>` or
  * `<repository>@<digest>`, unless GitHub holds a build provenance attestation of it signed by the
  * nightly workflow. An artefact of another repository is refused outright: no workflow of this
- * repository vouches for it.
+ * repository vouches for it. gh exits with an error both when the attestation does not verify
+ * and when it cannot reach GitHub's API, so every such failure is tried again, and an attestation
+ * that does not verify is refused after the last attempt.
  */
 export const verifyAttestation = async (ref: string, deps: VerifyDeps = {}): Promise<void> => {
   if (!ref.startsWith(`${REPO}:`) && !ref.startsWith(`${REPO}@`)) {
@@ -70,7 +76,15 @@ export const verifyAttestation = async (ref: string, deps: VerifyDeps = {}): Pro
     // Every job of the platform runs on GitHub's hosted runners.
     "--deny-self-hosted-runners",
   ];
-  await runner(command).catch((error: unknown) => {
+  const verifying = retrying(
+    `verifying the attestation of ${ref}`,
+    async () => {
+      const printed = await runner(command);
+      return printed;
+    },
+    retryingOnly(isCommandFailure, deps.retry),
+  );
+  await verifying.catch((error: unknown) => {
     throw new RefusalError(
       `the attestation of ${ref} does not verify as made by ${SIGNER_WORKFLOW} on ${SOURCE_REF}: ${messageOf(error)}`,
       { cause: error },
@@ -129,7 +143,11 @@ const verifiedIdentity = async (
   verify: (ref: string) => Promise<void>,
 ): Promise<string[]> => {
   const ref = `${registry.name}:${found.tag}`;
-  const text = await run(["oras", "manifest", "fetch", ...registry.flags, ref]);
+  const text = await runRetrying(
+    "oras manifest fetch",
+    ["oras", "manifest", "fetch", ...registry.flags, ref],
+    { retry: registry.retry },
+  );
   const digest = `sha256:${new CryptoHasher("sha256").update(text).digest("hex")}`;
   const { identity, why } = identityIn(JSON.parse(text), found.short);
   const reason = why || (await refusalOf(verify, `${registry.name}@${digest}`));
@@ -145,7 +163,11 @@ const layerTags = async (
   registry: Registry,
   wanted?: Readonly<Map<string, string>>,
 ): Promise<LayerTag[]> => {
-  const listed = await run(["oras", "repo", "tags", ...registry.flags, registry.name]);
+  const listed = await runRetrying(
+    "oras repo tags",
+    ["oras", "repo", "tags", ...registry.flags, registry.name],
+    { retry: registry.retry },
+  );
   const tags = listed.split("\n").flatMap((line) => parseLayerTag(line.trim()));
   if (!wanted) {
     return tags;

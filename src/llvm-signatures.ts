@@ -3,11 +3,12 @@
 
 import { type AssetKey, type Component, sourceOf } from "./pins";
 import { PLATFORMS, type PlatformId } from "./platform";
-import { RETRY, type RetryPolicy, download, fetchSource } from "./fetch";
 import { RefusalError, eachInOrder, run } from "./lib";
+import { download, fetchSource } from "./fetch";
 import { file, write } from "bun";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { Buffer } from "node:buffer";
+import type { RetryOptions } from "./retry";
 import { isTable } from "./toml-table";
 import { join } from "node:path/posix";
 
@@ -83,9 +84,9 @@ export const platformsToVerify = (entries: unknown, where: string): PlatformId[]
   });
 };
 
-/** `fetchBeside` with a retry policy of its own. */
+/** `fetchBeside` with retries of its own. */
 export const fetchBesideWith =
-  (retry: RetryPolicy) =>
+  (retry: Readonly<RetryOptions>) =>
   async (url: string, archive: string, suffix: string): Promise<string> => {
     const path = `${archive}${suffix}`;
     if (await file(path).exists()) {
@@ -106,7 +107,7 @@ export const fetchBesideWith =
  * Downloads `<url><suffix>` beside the cached file, once. The download goes to a `.part` file,
  * removed if the download fails, so that a later run never takes half a file for a signature.
  */
-export const fetchBeside = fetchBesideWith(RETRY);
+export const fetchBeside = fetchBesideWith({});
 
 /**
  * Downloads into the cache every file of the release a platform's toolchain build unpacks, each

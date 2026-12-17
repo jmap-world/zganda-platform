@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type RetryPolicy, download } from "../src/fetch";
+import { DownloadError, download } from "../src/fetch";
 import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { serve, sleep } from "bun";
 import { RefusalError } from "../src/lib";
+import type { RetryOptions } from "../src/retry";
 import { URL } from "node:url";
 import { join } from "node:path/posix";
 import { tmpdir } from "node:os";
@@ -14,7 +15,12 @@ const ONCE = 1;
 const TWICE = 2;
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
-const QUICK: RetryPolicy = { attempts: 3, delayMs: 1 };
+const TRIES = 3;
+/** Waits for nothing: the tests are about what is tried again, not about how long it waits. */
+const noWait = async (): Promise<void> => {
+  await Promise.resolve();
+};
+const QUICK: RetryOptions = { sleep: noWait, tries: TRIES };
 const LATE_MS = 100;
 const CHUNK = 65_536;
 
@@ -87,7 +93,7 @@ test("download refuses a server that keeps failing, after its last attempt", asy
   const error = await rejection(download(urlOf("/down.tar.gz"), join(dir, "down.part"), QUICK));
   expect(error).toBeInstanceOf(RefusalError);
   expect(error).toHaveProperty("message", expect.stringContaining("500"));
-  expect(requestsFor("/down.tar.gz")).toBe(QUICK.attempts);
+  expect(requestsFor("/down.tar.gz")).toBe(TRIES);
 });
 
 test("download refuses a missing file at once, since asking again cannot help", async () => {
@@ -112,14 +118,24 @@ const freePort = async (): Promise<number> => {
 test("download tries again when the host refuses the connection, and gets the file once it is up", async () => {
   const port = await freePort();
   const part = join(dir, "late.part");
-  const policy: RetryPolicy = { attempts: 3, delayMs: 300 };
-  const downloading = download(`http://127.0.0.1:${String(port)}/late.tar.gz`, part, policy);
-  await sleep(LATE_MS);
-  const late = serve({ fetch: () => new HttpResponse("late bytes"), hostname: "127.0.0.1", port });
+  const started: ReturnType<typeof serve>[] = [];
+  /** The host comes up while the download waits to try again. */
+  const comeUp = async (): Promise<void> => {
+    await Promise.resolve();
+    started.push(
+      serve({ fetch: () => new HttpResponse("late bytes"), hostname: "127.0.0.1", port }),
+    );
+  };
   try {
-    await downloading;
+    await download(`http://127.0.0.1:${String(port)}/late.tar.gz`, part, {
+      sleep: comeUp,
+      tries: TRIES,
+    });
   } finally {
-    await late.stop(true);
+    const [late] = started;
+    if (late) {
+      await late.stop(true);
+    }
   }
   expect(await readFile(part, "utf8")).toBe("late bytes");
 });
@@ -136,4 +152,15 @@ test("download tries again when the body breaks off, and keeps the whole file", 
   await download(urlOf("/cut.tar.gz"), part, QUICK);
   expect(await readFile(part, "utf8")).toBe("archive bytes");
   expect(requestsFor("/cut.tar.gz")).toBe(TWICE);
+});
+
+test("download tells a failure a retry may cure from one it cannot", async () => {
+  const missing = await rejection(
+    download(urlOf("/missing-once.tar.gz"), join(dir, "missing-once.part"), { tries: 1 }),
+  );
+  const down = await rejection(
+    download(urlOf("/down-once.tar.gz"), join(dir, "down-once.part"), { tries: 1 }),
+  );
+  expect(missing).not.toBeInstanceOf(DownloadError);
+  expect(down).toHaveProperty("cause", expect.any(DownloadError));
 });

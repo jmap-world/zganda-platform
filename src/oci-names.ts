@@ -7,6 +7,7 @@ import { LAYERS, layerKey, layerNamed } from "./layers";
 import { VARIANTS, variantById } from "./platform";
 import type { LayerName } from "./layer-names";
 import { RefusalError } from "./lib";
+import type { RetryOptions } from "./retry";
 
 /** The GHCR repository every artefact of the platform is pushed to. */
 export const REPO = "ghcr.io/jmap-world/zganda-platform";
@@ -38,6 +39,8 @@ export interface Registry {
   readonly name: string;
   /** The options oras needs to reach it. */
   readonly flags: readonly string[];
+  /** How a request that fails is tried again; the defaults of `retrying` when absent. */
+  readonly retry?: Readonly<RetryOptions>;
 }
 
 /** The platform's repository in GHCR. */

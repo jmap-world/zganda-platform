@@ -18,12 +18,13 @@ import {
   layerTag,
 } from "./oci-names";
 import { INDEX_MEDIA_TYPE, type VariantIndex } from "./oci-index";
-import { RefusalError, run, sha256File } from "./lib";
+import { RefusalError, sha256File } from "./lib";
 import { archiveName, recordName } from "./build-inputs";
 import { basename, dirname, join } from "node:path/posix";
 import { mkdtemp, rm } from "node:fs/promises";
 import type { LayerRecord } from "./build-layer";
 import { recordFrom } from "./sbom/records";
+import { runRetrying } from "./retry";
 import { tmpdir } from "node:os";
 
 /** A layer's files as its build wrote them, and the identity and tag it is pushed under. */
@@ -45,6 +46,7 @@ export interface Attachment {
 }
 
 const MS_PER_SECOND = 1000;
+const FIRST = 0;
 const MILLISECONDS = /\.\d{3}Z$/u;
 
 /**
@@ -69,12 +71,24 @@ const inTemporary = async <Result>(step: (dir: string) => Promise<Result>): Prom
 /**
  * Runs an oras command that pushes one manifest, from `cwd` so that each file's title is its name
  * and not its path, and returns the manifest's digest: the SHA-256 of the manifest oras wrote
- * out, which is the one it pushed.
+ * out, which is the one it pushed. A push that fails is tried again: the same files give the
+ * same manifest, so a push that reached the registry before it failed changes nothing.
  */
-const pushed = async (args: readonly string[], cwd: string): Promise<string> => {
+const pushed = async (
+  args: readonly string[],
+  cwd: string,
+  registry: Registry,
+): Promise<string> => {
   const digest = await inTemporary(async (dir) => {
     const manifest = join(dir, "manifest.json");
-    await run(["oras", ...args, "--export-manifest", manifest], { cwd });
+    await runRetrying(
+      `oras ${args.at(FIRST) ?? ""}`,
+      ["oras", ...args, "--export-manifest", manifest],
+      {
+        retry: registry.retry,
+        run: { cwd },
+      },
+    );
     const sum = await sha256File(manifest);
     return `sha256:${sum}`;
   });
@@ -153,6 +167,7 @@ export const attach = async (
       `${basename(path)}:${mediaType}`,
     ],
     dirname(path),
+    registry,
   );
   return digest;
 };
@@ -190,6 +205,7 @@ export const pushLayer = async (
       `${basename(archive)}:${MEDIA.layerBlob}`,
     ],
     dirname(archive),
+    registry,
   );
   await attach({ mediaType: MEDIA.record, path: record, subject: digest }, registry);
   return digest;
@@ -207,16 +223,11 @@ export const pushIndex = async (
     const path = join(dir, "index.json");
     await write(path, text);
     const ref = `${registry.name}:${tag}`;
-    await run([
-      "oras",
-      "manifest",
-      "push",
-      ...registry.flags,
-      "--media-type",
-      INDEX_MEDIA_TYPE,
-      ref,
-      path,
-    ]);
+    await runRetrying(
+      `pushing ${ref}`,
+      ["oras", "manifest", "push", ...registry.flags, "--media-type", INDEX_MEDIA_TYPE, ref, path],
+      { retry: registry.retry },
+    );
   });
   return `sha256:${new CryptoHasher("sha256").update(text).digest("hex")}`;
 };
@@ -229,5 +240,9 @@ export const moveTag = async (
 ): Promise<void> => {
   checkDigest(digest);
   checkTag(tag);
-  await run(["oras", "tag", ...registry.flags, `${registry.name}@${digest}`, tag]);
+  await runRetrying(
+    `tagging ${registry.name}@${digest} as ${tag}`,
+    ["oras", "tag", ...registry.flags, `${registry.name}@${digest}`, tag],
+    { retry: registry.retry },
+  );
 };

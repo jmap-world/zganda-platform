@@ -9,12 +9,13 @@
  */
 
 import { GHCR, MEDIA, type Registry } from "../oci";
-import { RefusalError, run } from "../lib";
 import { fieldOf, itemsOf, textAt, textOf } from "../sbom/json";
 import { file, write } from "bun";
 import { mkdtemp, rm } from "node:fs/promises";
 import { readingGhcr, tagsOf } from "./ghcr";
+import { RefusalError } from "../lib";
 import { join } from "node:path/posix";
+import { runRetrying } from "../retry";
 import { tmpdir } from "node:os";
 
 /** The layers whose rebuild differed from what was published, with the paths that differ. */
@@ -107,7 +108,8 @@ const pushRecord = async (kind: Kind, value: unknown, registry: Registry): Promi
   await inTemporary(async (dir) => {
     const name = `${kind.tag}.json`;
     await write(join(dir, name), JSON.stringify(value));
-    await run(
+    await runRetrying(
+      "oras push",
       [
         "oras",
         "push",
@@ -117,7 +119,7 @@ const pushRecord = async (kind: Kind, value: unknown, registry: Registry): Promi
         `${registry.name}:${kind.tag}`,
         `${name}:${kind.mediaType}`,
       ],
-      { cwd: dir },
+      { retry: registry.retry, run: { cwd: dir } },
     );
   });
 };
@@ -130,7 +132,11 @@ const readRecord = async (kind: Kind, registry: Registry): Promise<unknown[]> =>
   }
   const text = await readingGhcr(`reading ${registry.name}:${kind.tag}`, async () => {
     const read = await inTemporary(async (dir) => {
-      await run(["oras", "pull", ...registry.flags, "-o", dir, `${registry.name}:${kind.tag}`]);
+      await runRetrying(
+        "oras pull",
+        ["oras", "pull", ...registry.flags, "-o", dir, `${registry.name}:${kind.tag}`],
+        { retry: registry.retry },
+      );
       const found = await file(join(dir, `${kind.tag}.json`)).text();
       return found;
     });

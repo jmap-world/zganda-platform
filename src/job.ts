@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Component, type Environment, readEnvironment, readPins } from "./pins";
-import { DPKG_QUERY_FORMAT, readAptProbe, readProbe } from "./probe";
+import { type Component, readEnvironment, readPins } from "./pins";
 import { type LayerSpec, builtAs, layerNamed } from "./layers";
 import { type Placed, pullPublished, readPlaced } from "./publish/pull";
-import { RefusalError, eachInOrder, messageOf, run } from "./lib";
+import { RefusalError, eachInOrder, messageOf } from "./lib";
 import { type Variant, hostPlatform, variantById } from "./platform";
-import { aptInstall, aptPackagesOf } from "./apt-install";
 import { assetKeyOf, layerComponents } from "./build-steps";
 import { buildPathsOf, pathsOutput } from "./build-paths";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
+import { installFor, probeApt } from "./apt-install";
+import { isSnapshot, snapshotOf } from "./apt-snapshot";
 import { patternOf, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { fetchSource } from "./fetch";
@@ -19,18 +19,21 @@ import { join } from "node:path/posix";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { readProbe } from "./probe";
 import { recipeOf } from "./recipes";
 
 /**
- * The commands the build workflow's jobs run around `build.ts`: the apt install and the probes
- * the plan computes the identities from, the fixed directories the build uses, for the workflow
- * to make, the downloads made before the build, and the unpacking of the layers below, from this
- * run's artifacts or from GHCR. Nothing here decides a byte the build produces: what does lives
- * in the modules it calls.
+ * The commands the build workflow's jobs run around `build.ts`: the snapshot of Ubuntu's archive
+ * a run installs from, the apt install and the probes the plan computes the identities from, the
+ * fixed directories the build uses, for the workflow to make, the downloads made before the
+ * build, and the unpacking of the layers below, from this run's artifacts or from GHCR. Nothing
+ * here decides a byte the build produces: what does lives in the modules it calls.
  */
 const USAGE = [
-  "usage: bun src/job.ts apt-install [<layer>]",
-  "       bun src/job.ts probe-apt | probe-msvc",
+  "usage: bun src/job.ts snapshot",
+  "       bun src/job.ts apt-install [<layer>] --snapshot <id>",
+  "       bun src/job.ts probe-apt --snapshot <id>",
+  "       bun src/job.ts probe-msvc",
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts paths",
@@ -45,35 +48,26 @@ const NONE = 0;
 const ONE = 1;
 const TWO = 2;
 
-/** The `[[apt]]` packages of the job named, a layer or another, or every one of them. */
-const packagesOf = (env: Readonly<Environment>, job?: string): string[] => {
-  if (typeof job !== "string") {
-    return aptPackagesOf(env);
+/** The arguments of an apt command, `[<job>] --snapshot <id>`, with at most `most` positionals. */
+const aptArgsOf = (
+  args: readonly string[],
+  most: number,
+): { readonly job: string | undefined; readonly snapshot: string } => {
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    args: [...args],
+    options: { snapshot: { type: "string" } },
+  });
+  const { snapshot = "" } = values;
+  if (positionals.length > most || positionals.includes("")) {
+    throw new RefusalError(USAGE);
   }
-  if (job === "smoke" || job === "verify-llvm") {
-    return aptPackagesOf(env, job);
+  if (!isSnapshot(snapshot)) {
+    throw new RefusalError(
+      `\`--snapshot\` needs the id \`bun src/job.ts snapshot\` prints, such as ${snapshotOf(new Date())}, not ${JSON.stringify(snapshot)}`,
+    );
   }
-  return aptPackagesOf(env, layerNameOf(job));
-};
-
-/**
- * Installs the `[[apt]]` packages whose `jobs` include the layer, or every one of them for the
- * probe.
- */
-const installApt = async (layer?: string): Promise<string> => {
-  const env = await readEnvironment();
-  const packages = packagesOf(env, layer);
-  await aptInstall(packages);
-  return `installed ${packages.join(" ")}`;
-};
-
-/** The closure of every `[[apt]]` package and its installed versions, as one line of JSON. */
-const probeApt = async (): Promise<string> => {
-  const [env, installed] = await Promise.all([
-    readEnvironment(),
-    run(["dpkg-query", "-W", "-f", DPKG_QUERY_FORMAT]),
-  ]);
-  return JSON.stringify(readAptProbe(installed, env.apt));
+  return { job: positionals.at(NONE), snapshot };
 };
 
 /**
@@ -228,8 +222,8 @@ const expectArgs = (args: readonly string[], least: number, most: number): void 
 /** Each command, given the arguments after its name. */
 const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string> | string>> = {
   "apt-install": async (args) => {
-    expectArgs(args, NONE, ONE);
-    const installed = await installApt(args.at(NONE));
+    const { job, snapshot } = aptArgsOf(args, ONE);
+    const installed = await installFor(snapshot, job);
     return installed;
   },
   fetch: async (args) => {
@@ -250,8 +244,8 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     return artifactsOf(placed);
   },
   "probe-apt": async (args) => {
-    expectArgs(args, NONE, NONE);
-    const probed = await probeApt();
+    const { snapshot } = aptArgsOf(args, NONE);
+    const probed = await probeApt(snapshot);
     return probed;
   },
   "probe-msvc": async (args) => {
@@ -264,6 +258,10 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     const [placed = "", dir = ""] = args;
     const pulled = await pullPublished(await readPlaced(placed), dir);
     return pulled;
+  },
+  snapshot: (args) => {
+    expectArgs(args, NONE, NONE);
+    return `snapshot=${snapshotOf(new Date())}`;
   },
   unpack: async (args) => {
     expectArgs(args, TWO, TWO);

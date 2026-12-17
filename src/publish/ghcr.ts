@@ -4,9 +4,10 @@
 /** Reading GHCR for the scheduled workflows, with a failure that says what the read needs. */
 
 import { REPO, type Registry } from "../oci";
-import { RefusalError, messageOf, run } from "../lib";
+import { RefusalError, messageOf } from "../lib";
 import { Buffer } from "node:buffer";
 import { CryptoHasher } from "bun";
+import { runRetrying } from "../retry";
 
 /**
  * What every read of GHCR needs. GHCR refuses to list the tags of a package that does not exist,
@@ -31,7 +32,11 @@ export const readingGhcr = async <Result>(
 /** Every tag of the registry. */
 export const tagsOf = async (registry: Registry): Promise<Set<string>> => {
   const listed = await readingGhcr(`listing the tags of ${registry.name}`, async () => {
-    const text = await run(["oras", "repo", "tags", ...registry.flags, registry.name]);
+    const text = await runRetrying(
+      "oras repo tags",
+      ["oras", "repo", "tags", ...registry.flags, registry.name],
+      { retry: registry.retry },
+    );
     return text;
   });
   return new Set(
@@ -52,13 +57,11 @@ export interface Fetched {
 /** The manifest at a tag (`:<tag>`) or digest (`@<digest>`) of the registry. */
 export const fetchManifest = async (registry: Registry, at: string): Promise<Fetched> => {
   const text = await readingGhcr(`reading ${registry.name}${at}`, async () => {
-    const fetched = await run([
-      "oras",
-      "manifest",
-      "fetch",
-      ...registry.flags,
-      `${registry.name}${at}`,
-    ]);
+    const fetched = await runRetrying(
+      "oras manifest fetch",
+      ["oras", "manifest", "fetch", ...registry.flags, `${registry.name}${at}`],
+      { retry: registry.retry },
+    );
     return fetched;
   });
   return {

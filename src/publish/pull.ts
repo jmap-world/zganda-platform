@@ -17,13 +17,14 @@ import {
   layerTag,
   verifyAttestation,
 } from "../oci";
-import { RefusalError, eachInOrder, run } from "../lib";
+import { RefusalError, eachInOrder } from "../lib";
 import { archiveName, recordName } from "../build-inputs";
 import { fetchManifest, readingGhcr } from "./ghcr";
 import { fieldOf, itemsOf, textAt } from "../sbom/json";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import { recordFrom } from "../sbom/records";
+import { runRetrying } from "../retry";
 
 /** How a layer is taken from the registry. */
 export interface PullDeps {
@@ -72,16 +73,20 @@ const archiveDigestOf = (manifest: unknown, layer: Below): string => {
 /** The digest of the record attached to a layer's manifest, the first when there are several. */
 const recordDigestOf = async (registry: Registry, subject: string): Promise<string> => {
   const text = await readingGhcr(`listing the referrers of ${subject}`, async () => {
-    const listed = await run([
-      "oras",
-      "discover",
-      ...registry.flags,
-      "--format",
-      "json",
-      "--artifact-type",
-      MEDIA.record,
-      `${registry.name}@${subject}`,
-    ]);
+    const listed = await runRetrying(
+      "oras discover",
+      [
+        "oras",
+        "discover",
+        ...registry.flags,
+        "--format",
+        "json",
+        "--artifact-type",
+        MEDIA.record,
+        `${registry.name}@${subject}`,
+      ],
+      { retry: registry.retry },
+    );
     return listed;
   });
   const found = itemsOf(fieldOf(JSON.parse(text), "referrers")).map((entry) =>
@@ -140,9 +145,14 @@ export const pullLayer = async (
   await verify(`${registry.name}@${digest}`);
   const record = await recordDigestOf(registry, digest);
   await readingGhcr(`pulling ${registry.name}@${digest}`, async () => {
-    await run(["oras", "pull", ...registry.flags, "-o", dir, `${registry.name}@${record}`]);
+    const pull = async (ref: string): Promise<void> => {
+      await runRetrying("oras pull", ["oras", "pull", ...registry.flags, "-o", dir, ref], {
+        retry: registry.retry,
+      });
+    };
+    await pull(`${registry.name}@${record}`);
     if (deps.recordOnly !== true) {
-      await run(["oras", "pull", ...registry.flags, "-o", dir, `${registry.name}@${digest}`]);
+      await pull(`${registry.name}@${digest}`);
     }
   });
   await checkRecord(join(dir, recordName(layer.layer, layer.key)), layer, archive);

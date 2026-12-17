@@ -7,7 +7,7 @@ import { file, serve } from "bun";
 import { freshDir, removeAll } from "./release-stubs";
 import { Buffer } from "node:buffer";
 import { RefusalError } from "../src/lib";
-import type { RetryPolicy } from "../src/fetch";
+import type { RetryOptions } from "../src/retry";
 import { join } from "node:path/posix";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -32,7 +32,7 @@ const PAUSE_MS = 2;
 const NEXT = 1;
 const NOT_FOUND = 404;
 /** One attempt, so that the attempt that breaks off is the last. */
-const ONE_TRY: RetryPolicy = { attempts: 1, delayMs: 0 };
+const ONE_TRY: RetryOptions = { tries: 1 };
 
 /** What a promise rejects with; fails the test when it resolves. */
 const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {

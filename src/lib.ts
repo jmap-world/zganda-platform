@@ -2,22 +2,18 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { CryptoHasher, env, spawn } from "bun";
+import { CommandFailedError } from "./command-failed";
+import { RefusalError } from "./refusal-error";
 import { open } from "node:fs/promises";
 import process from "node:process";
+
+export { CommandFailedError } from "./command-failed";
+export { RefusalError } from "./refusal-error";
 
 const SUCCESS = 0;
 /** How much of a file is hashed at a time. */
 const HASH_CHUNK = 1_048_576;
 const NO_OFFSET = 0;
-
-/** A refusal the user can act on. The message names the fix. */
-export class RefusalError extends Error {
-  public override name = "RefusalError";
-
-  public constructor(message: string, options?: Readonly<{ cause?: unknown }>) {
-    super(message, options);
-  }
-}
 
 export interface RunOptions {
   readonly cwd?: string;
@@ -70,7 +66,9 @@ export const run = async (cmd: readonly string[], opts: RunOptions = {}): Promis
     });
   });
   if (code !== SUCCESS) {
-    throw new RefusalError(`\`${name}\` failed (exit ${String(code)}): read its output above`);
+    throw new CommandFailedError(
+      `\`${name}\` failed (exit ${String(code)}): read its output above`,
+    );
   }
   return stdout;
 };
