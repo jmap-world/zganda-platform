@@ -45,7 +45,7 @@ const sumIfPresent = async (path: string): Promise<string> => {
 /**
  * A download that failed in a way a later attempt may not: the host answered a server error, or
  * the connection failed before the body was whole. Any other refusal, such as a missing file or
- * an archive whose sha256 differs from the pin, stays the same however often it is asked.
+ * a full disk, stays the same however often it is asked.
  */
 export class DownloadError extends RefusalError {
   public override name = "DownloadError";
@@ -56,6 +56,10 @@ const isDownloadFailure = (error: unknown): boolean => error instanceof Download
 const SUCCESS = 200;
 const REDIRECTS = 300;
 const SERVER_ERRORS = 500;
+
+/** Whether a write failed in a file system call, which names the call, and not in transfer. */
+const isLocalFailure = (error: unknown): boolean =>
+  error instanceof Error && "syscall" in error && typeof error.syscall === "string";
 
 /** One attempt: a successful answer's body written to `part`, or the refusal of any other. */
 const attemptOf = async (url: string, part: string): Promise<void> => {
@@ -72,13 +76,18 @@ const attemptOf = async (url: string, part: string): Promise<void> => {
   if (status < SUCCESS || status >= REDIRECTS) {
     throw new RefusalError(`${url} answered ${String(status)}; check the pinned url`);
   }
-  await write(part, response).catch(broken);
+  await write(part, response).catch((error: unknown) => {
+    if (!isLocalFailure(error)) {
+      return broken(error);
+    }
+    throw new RefusalError(`${part} could not be written: ${messageOf(error)}`, { cause: error });
+  });
 };
 
 /**
  * Downloads a file to `part`, and refuses an answer that is not a success. A server error or a
  * connection that fails before the body is whole is tried again until the attempts run out; any
- * other answer is refused at once, since asking again cannot change it.
+ * other answer, or a failed write of `part`, is refused at once: asking again cannot change it.
  */
 export const download = async (
   url: string,

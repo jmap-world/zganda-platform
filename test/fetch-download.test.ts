@@ -3,7 +3,7 @@
 
 import { DownloadError, download } from "../src/fetch";
 import { afterAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { serve, sleep } from "bun";
 import { RefusalError } from "../src/lib";
 import type { RetryOptions } from "../src/retry";
@@ -163,4 +163,14 @@ test("download tells a failure a retry may cure from one it cannot", async () =>
   );
   expect(missing).not.toBeInstanceOf(DownloadError);
   expect(down).toHaveProperty("cause", expect.any(DownloadError));
+});
+
+test("download refuses at once a file it cannot write to the local disk", async () => {
+  const part = join(dir, "taken.part");
+  await mkdir(part);
+  const error = await rejection(download(urlOf("/local.tar.gz"), part, QUICK));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(error).not.toBeInstanceOf(DownloadError);
+  expect(error).toHaveProperty("message", expect.stringContaining(part));
+  expect(requestsFor("/local.tar.gz")).toBe(ONCE);
 });
