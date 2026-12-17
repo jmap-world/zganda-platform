@@ -1,56 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { LAYERS, baselineOf, layerKey } from "../src/layers";
-import { PLATFORMS, VARIANTS, variantsOf } from "../src/platform";
 import {
-  type Placement,
+  CONTAINER,
+  IDENTITIES,
+  NOTHING_STORED,
+  everyEntry,
+  fakeIdentity,
+  named,
+  sourcesWith,
+} from "./plan-support";
+import { PLATFORMS, variantsOf } from "../src/platform";
+import {
   type PlanEntry,
-  type PlanSources,
   type PlatformPlan,
-  type Stored,
   type VariantPlan,
-  layersLeftOut,
   planData,
   planPlatform,
 } from "../src/plan";
 import { expect, test } from "bun:test";
 import type { Below } from "../src/below";
-import { CryptoHasher } from "bun";
 import type { LayerName } from "../src/pins";
 import { RefusalError } from "../src/lib";
 
-const CONTAINER =
-  "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
-
-/** A made-up identity of one `<layer>@<key>`, distinct for each. */
-const fakeIdentity = (key: string): string => new CryptoHasher("sha256").update(key).digest("hex");
-
-/** An identity for every layer and key, as `allIdentities` returns them. */
-const IDENTITIES = new Map(
-  LAYERS.flatMap((layer) => {
-    if (layer.scope === "all") {
-      return [`${layer.name}@all`];
-    }
-    if (layer.scope === "platform") {
-      return Object.values(PLATFORMS).map(
-        (platform) => `${layer.name}@${layerKey(layer, baselineOf(platform.id))}`,
-      );
-    }
-    return VARIANTS.map((variant) => `${layer.name}@${variant.id}`);
-  }).map((key) => [key, fakeIdentity(key)]),
-);
-
-const NOTHING_STORED: Stored = () => false;
-const PLACEMENT = { container: CONTAINER, leftOut: [] };
 const NONE = 0;
 
-/** What a platform is planned from, with the stored layers and the placement given. */
-const sourcesWith = (stored: Stored, placement: Readonly<Placement> = PLACEMENT): PlanSources => ({
-  identities: IDENTITIES,
-  placement,
-  stored,
-});
 const SOURCES = sourcesWith(NOTHING_STORED);
 const VARIANT_LAYERS = [
   "base",
@@ -71,17 +45,6 @@ const toolsOf = (platform: string, release: string): string[] =>
     return `${layer}@${platform}`;
   });
 const TOOLCHAIN_OF_MACOS = fakeIdentity("toolchain@macos-arm64");
-
-/** Each entry as `<layer>@<key>`. */
-const named = (entries: readonly Readonly<{ layer: string; key: string }>[]): string[] =>
-  entries.map(({ key, layer }) => `${layer}@${key}`);
-
-/** Every entry of a platform's plan: the tools, the data and each variant's layers. */
-const everyEntry = (planned: Readonly<PlatformPlan>): PlanEntry[] => [
-  ...planned.tools,
-  ...planned.data,
-  ...planned.variants.flatMap((variant) => variant.layers),
-];
 
 /** The one variant of a plan for one variant. */
 const onlyVariant = (planned: Readonly<PlatformPlan>): VariantPlan => {
@@ -247,54 +210,4 @@ test("the data layers are planned once, with nothing below and no variant", () =
   }
   const stored = planData(IDENTITIES, (layer) => layer.layer === "fonts");
   expect(stored.map((entry) => entry.build)).toEqual([false, true]);
-});
-
-/** A pin of a layer: only its layer is read. */
-const pinOf = (layer: LayerName): { layers: LayerName[] } => ({ layers: [layer] });
-
-test("a layer with no pinned component is left out, and so is every layer built on it", () => {
-  const out = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("qt-base"), pinOf("fonts")]);
-  expect(out).toEqual([
-    "icu",
-    "media",
-    "qt-tools-base",
-    "qt-tools-rest",
-    "qt-base",
-    "qt-declarative",
-    "qt-rest",
-    "qtpdf",
-    "kde",
-    "dictionaries",
-  ]);
-});
-
-test("toolchain and base stay in while they have pins, and nothing is left out when all do", () => {
-  const out = layersLeftOut([pinOf("toolchain"), pinOf("base")]);
-  expect(out).not.toContain("toolchain");
-  expect(out).not.toContain("base");
-  expect(layersLeftOut(LAYERS.map((layer) => pinOf(layer.name)))).toEqual([]);
-});
-
-test("a layer left out appears nowhere in the plan, nor does a variant holding it", () => {
-  const leftOut = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("fonts")]);
-  const placement = { container: CONTAINER, leftOut };
-  const planned = planPlatform("linux-arm64", "all", sourcesWith(NOTHING_STORED, placement));
-  const entries = everyEntry(planned);
-  expect(named(entries)).toEqual(["toolchain@linux-arm64", "base@linux-arm64-release-armv8-a"]);
-  expect(
-    entries.flatMap((entry) => entry.below).filter((below) => leftOut.includes(below.layer)),
-  ).toEqual([]);
-  expect(planned.variants).toEqual([]);
-});
-
-test("a variant holding a left-out layer is not planned, and the others are", () => {
-  const placement = { container: CONTAINER, leftOut: ["dictionaries"] as const };
-  const sources = sourcesWith(NOTHING_STORED, placement);
-  const linux = planPlatform("linux-x64", "all", sources);
-  expect(linux.variants).toEqual([]);
-  expect(linux.data).toEqual([]);
-  const macos = planPlatform("macos-arm64", "all", sources).variants;
-  expect(macos.map((entry) => entry.variant)).toEqual(
-    variantsOf("macos-arm64").map((variant) => variant.id),
-  );
 });

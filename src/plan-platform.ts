@@ -199,6 +199,33 @@ const variantPlanOf = (variant: Variant, context: Readonly<Context>): VariantPla
 const isComplete = (variant: Variant, leftOut: readonly LayerName[]): boolean =>
   layersOfVariant(variant).every(({ layer }) => !leftOut.includes(layer));
 
+/**
+ * The chosen variants that can be planned. When `all` is chosen, a variant holding a left-out
+ * layer is passed over; one chosen by name is refused instead, since an empty plan would hide
+ * why nothing was built.
+ */
+const plannable = (
+  platform: PlatformId,
+  choice: VariantChoice,
+  leftOut: readonly LayerName[],
+): Variant[] => {
+  const variants = chosen(platform, choice);
+  if (choice === "all") {
+    return variants.filter((variant) => isComplete(variant, leftOut));
+  }
+  for (const variant of variants) {
+    const missing = layersOfVariant(variant)
+      .map(({ layer }) => layer)
+      .filter((layer) => leftOut.includes(layer));
+    if (missing.length > NONE) {
+      throw new RefusalError(
+        `${variant.id} holds layers the plan leaves out, so it cannot be planned: ${missing.join(", ")}`,
+      );
+    }
+  }
+  return variants;
+};
+
 /** The layers of every platform that any of the variants holds, in build order. */
 const dataOf = (variants: readonly Variant[]): LayerName[] => {
   const held = new Set(
@@ -229,7 +256,8 @@ const dataPlace = (): Place => ({ runner: SHARED_RUNNER });
  * The jobs of one platform: its host tools, built as its baseline release variant; the chosen
  * variants' chains; and the layers of every platform those variants hold, which a platform builds
  * itself when they are missing. A layer in the placement's `leftOut` appears nowhere, nor does a
- * variant that holds one, and `stored` says which layers are reused rather than built.
+ * variant that holds one, which is refused when chosen by name; `stored` says which layers are
+ * reused rather than built.
  */
 export const planPlatform = (
   platform: PlatformId,
@@ -237,9 +265,7 @@ export const planPlatform = (
   sources: Readonly<PlanSources>,
 ): PlatformPlan => {
   const { identities, placement, stored } = sources;
-  const variants = chosen(platform, choice).filter((variant) =>
-    isComplete(variant, placement.leftOut),
-  );
+  const variants = plannable(platform, choice, placement.leftOut);
   const shared = { identities, leftOut: placement.leftOut, stored };
   const context = Object.assign(platformPlace(platform, placement), shared);
   return {
