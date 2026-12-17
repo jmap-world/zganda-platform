@@ -45,6 +45,8 @@ taking Windows x64 to be like Windows arm64 where it has no figure.
 
 ## Not goals
 
+- Any change to zganda's own repository, its workflows or its rules for pull requests. This design
+  is for zganda-platform alone.
 - Every variant at the same versions at the same time.
 - Finding a broken build before it merges.
 - Paid or self-hosted runners.
