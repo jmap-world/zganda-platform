@@ -40,7 +40,7 @@ const USAGE = [
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts paths",
-  "       bun src/job.ts locate <below.json>",
+  "       bun src/job.ts locate <below.json> [--cold]",
   "       bun src/job.ts stored <layer> <key> <identity>",
   "       bun src/job.ts pull <located.json> <directory>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
@@ -227,8 +227,17 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     return fetched;
   },
   locate: async (args) => {
-    expectArgs(args, ONE, ONE);
-    const located = await locateBelow(await readBelow(args.join("")), runOf(process.env));
+    const { positionals, values } = parseArgs({
+      allowPositionals: true,
+      args: [...args],
+      options: { cold: { type: "boolean" } },
+    });
+    expectArgs(positionals, ONE, ONE);
+    const located = await locateBelow(
+      await readBelow(positionals.join("")),
+      runOf(process.env),
+      values.cold === true,
+    );
     return locatedOutput(located);
   },
   paths: (args) => {

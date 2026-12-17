@@ -179,7 +179,8 @@ pushed from another ref or from a cold rebuild.
   platform that has not reported within `STALL_HOURS` (`src/publish/stall.ts`). A platform that
   cannot build keeps its last releases, and the stall check names it.
 - **Cold rebuilds.** `cold.yml` rebuilds one platform from nothing, reusing no layer, and compares
-  each archive with the one stored at the same identity, byte for byte. A layer that differs holds
+  each archive with the one stored at the same identity, byte for byte. Each layer is built only
+  on the layers below as the same run rebuilt them, so a layer that fails stops those above it. A layer that differs holds
   only the variants made of it at that identity, until a later cold run reproduces it or its
   identity changes; what is already released stays usable. A layer whose identity has nothing
   stored is named in the summary, and neither holds nor clears. `fonts` and `dictionaries` are

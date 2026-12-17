@@ -48,6 +48,7 @@ const onBranch = (
 ): LocateContext => ({
   artifacts,
   branch: BRANCH,
+  cold: false,
   onMain: false,
   published: new Set(published),
   run: THIS_RUN,
@@ -60,6 +61,7 @@ const onMain = (
 ): LocateContext => ({
   artifacts,
   branch: "main",
+  cold: false,
   onMain: true,
   published: new Set(published),
   run: THIS_RUN,
@@ -120,6 +122,18 @@ test("a layer found nowhere is undefined, and refused among the layers below", (
   expect(locate(BASE, onBranch(otherLayer))).toBeUndefined();
   expect(locate(BASE, onMain(otherLayer, icuPublished))).toBeUndefined();
   expect(() => locateAll([ICU, BASE], onBranch(otherLayer))).toThrow(artifactName(BASE));
+});
+
+test("a cold run takes only what this run built, never an earlier run's artifact or GHCR", () => {
+  const earlier = [artifactOf({ run: EARLIER_RUN }), artifactOf({ branch: "main" })];
+  for (const warm of [onBranch(earlier, [PUBLISHED_BASE]), onMain(earlier, [PUBLISHED_BASE])]) {
+    const cold = { ...warm, cold: true };
+    expect(locate(BASE, warm)).toBeDefined();
+    expect(locate(BASE, cold)).toBeUndefined();
+    expect(() => locateAll([BASE], cold)).toThrow(artifactName(BASE));
+    const built = { ...cold, artifacts: [...earlier, artifactOf({ run: THIS_RUN })] };
+    expect(locate(BASE, built)).toEqual({ from: "artifact", run: THIS_RUN });
+  }
 });
 
 test("a pull request's run is on the branch it comes from, not on its merge ref", () => {

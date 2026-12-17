@@ -125,16 +125,20 @@ jobs:
         run: mise exec -- bun src/job.ts stored "$LAYER" "$KEY" "$IDENTITY" >> "$GITHUB_OUTPUT"
       # `runs` lists the artifacts to take from each run, this one included; `ghcr` says whether
       # any layer is taken from GHCR. The job stops here, naming them, when a layer is stored
-      # nowhere this run may take it from.
+      # nowhere this run may take it from. A cold build takes only what its own run rebuilt, so
+      # that a layer it failed to rebuild stops the layers above it.
       - name: Locate the layers below
         id: below
         if: ${{ inputs.below != '[]' && steps.stored.outputs.stored != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           BELOW: ${{ inputs.below }}
+          COLD: ${{ inputs.cold }}
         run: |
           printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
-          mise exec -- bun src/job.ts locate "$RUNNER_TEMP/below.json" >> "$GITHUB_OUTPUT"
+          args=(locate "$RUNNER_TEMP/below.json")
+          if [ "$COLD" = true ]; then args+=(--cold); fi
+          mise exec -- bun src/job.ts "${args[@]}" >> "$GITHUB_OUTPUT"
 
   # Two jobs, of which one runs: a job's image cannot be chosen by an expression and still be seen
   # to be pinned, so the Linux image is written here with its digest, equal to `linux_container`

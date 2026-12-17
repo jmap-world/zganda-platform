@@ -13,6 +13,10 @@
  * where nothing is pushed, an artifact of an earlier run comes before GHCR, and is taken only
  * when that run was on the same branch of this repository: a run of a fork's pull request has
  * its head in another repository, and must never supply a layer.
+ *
+ * A cold run rebuilds every layer to compare it with the one stored, so it takes a layer below
+ * only from its own artifacts: a layer it failed to rebuild stops the layers above it, rather
+ * than letting them build on the stored copy under suspicion.
  */
 
 import { type Below, artifactName } from "./below";
@@ -37,6 +41,8 @@ export interface ArtifactRef {
 /** The run that looks, and what it can see. */
 export interface LocateContext extends RunContext {
   readonly artifacts: readonly ArtifactRef[];
+  /** Whether the run is a cold rebuild, which takes only its own artifacts. */
+  readonly cold: boolean;
   /** `<layer>@<key>#<identity>` of each layer in GHCR whose attestation verifies. */
   readonly published: Readonly<Set<string>>;
 }
@@ -99,6 +105,9 @@ const placesOf = (layer: Below, context: Readonly<LocateContext>): Where[] => {
   const thisRun: Where[] = usable
     .filter((artifact) => artifact.run === context.run)
     .map(() => ({ from: "artifact", run: context.run }));
+  if (context.cold) {
+    return thisRun;
+  }
   return [...thisRun, ...elsewhere(layer, usable, context)];
 };
 
@@ -198,6 +207,7 @@ const contextOf = (
 ): LocateContext => ({
   artifacts,
   branch: running.branch,
+  cold: false,
   onMain: running.onMain,
   published,
   run: running.run,
@@ -248,13 +258,17 @@ export const locateAll = (
   );
 };
 
-/** Where each layer below is stored, looking everywhere; refused when any is stored nowhere. */
+/**
+ * Where each layer below is stored, refused when any is stored nowhere: looking everywhere, or in
+ * a cold run only at the run's own artifacts.
+ */
 export const locateBelow = async (
   below: readonly Below[],
   running: Readonly<RunContext>,
+  cold: boolean,
 ): Promise<Located[]> => {
-  const context = await contextFor(below, running, { artifacts: true, published: true });
-  return locateAll(below, context);
+  const context = await contextFor(below, running, { artifacts: true, published: !cold });
+  return locateAll(below, { ...context, cold });
 };
 
 /**
