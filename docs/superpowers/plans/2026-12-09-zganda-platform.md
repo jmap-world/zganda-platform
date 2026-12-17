@@ -2787,11 +2787,15 @@ export function compareArchives(published: string, rebuilt: string): Promise<str
   specified. Its SPEC and PLAN are written in the zganda repository, when the stage in progress
   there has closed.
 
+  This step continues in [`2026-12-17-ci-split.md`](2026-12-17-ci-split.md) as Task 37.
+
 ---
 
 ## After Milestone 4
 
 ### Task 26: The Renovate rehearsal
+
+This task continues in [`2026-12-17-ci-split.md`](2026-12-17-ci-split.md) as Task 38.
 
 Once pull request 4 has merged and Renovate runs from `main`, every pin is moved through Renovate
 once, on purpose, so that each manager, datasource and post-upgrade step is seen working before

@@ -19,9 +19,8 @@ this page states how the repository carries it out.
 | `cmake/` | CMake scripts the KDE builds and consumers include |
 | `smoke/` | The smoke program, a Rust and CXX-Qt program built against every variant the way zganda is |
 | `test/` | The driver's tests, run by `just test` |
-| `.github/workflows/` | The workflows below; `.github/actions/` holds the MSVC install and the GHCR login |
+| `.github/workflows/` | The workflows below; `.github/actions/` holds the MSVC install, the GHCR login, the Ubuntu container's first packages and the download of layer artifacts |
 | `mise.toml` | Every tool's version |
-| `blocked.toml` | Platforms the nightly leaves out, each naming the component that cannot be built there |
 
 ## Platforms, variants and layers
 
@@ -50,14 +49,32 @@ A layer's identity is the hash of everything its build depends on (`IdentityInpu
 it, and its environment, which holds the tool versions a build runs, the pinned container or
 Xcode or MSVC, and what the probe jobs read on the runners: the Windows SDK, and on Linux the
 versions apt resolves for the layer's packages and their dependencies. The plan reuses a layer
-GHCR holds at its identity, once its attestation verifies, and builds every other. A change
-therefore rebuilds exactly the layers it can affect, on every platform.
+stored at its identity ([Saving and resuming](#saving-and-resuming)) and builds every other. A
+change therefore rebuilds exactly the layers it can affect.
+
+A build-code file that plainly serves one operating system, listed in `OS_ONLY` of
+`src/build-code.ts`, counts only in the identities of that system's layers, so a fix for Windows
+rebuilds nothing on Linux or macOS. Every other file counts on every system, and a layer of every
+platform (`fonts`, `dictionaries`) counts every file: a file wrongly listed would let a stale layer
+be reused, so a file is listed only when it is plainly for one system.
 
 ### Builds
 
-`build.yml` runs the probes, computes the plan (`src/plan.ts`) and calls `layer.yml` once for each
-layer to build, after the layers beneath it. Each job builds at fixed paths
-([`src/build-paths.ts`](../src/build-paths.ts)), so that an archive's bytes do not depend on where
+Each platform has its own workflow, named for it: `macos-arm64.yml`, `linux-x64.yml`,
+`linux-arm64.yml`, `windows-x64.yml` and `windows-arm64.yml`. Each calls `platform.yml`, which runs
+the platform's probe, computes the plan (`src/plan.ts`) and builds what is not stored yet: the
+host tools through `tools.yml` when any is missing (`toolchain`, then `base` and `icu` of the
+baseline release variant, then `qt-tools-base` and `qt-tools-rest`, after the LLVM release files
+are checked against their signatures), the data layers, and each variant through `variant.yml`.
+A variant is a chain of `layer.yml` jobs: `base`; `icu` and `media` together; `qt-base`;
+`qt-declarative`; `qt-rest`; `qtpdf` and `kde` together; then its smoke test, its SBOMs and its
+release. No variant waits for another, and no platform for another. Started by hand, a platform's
+workflow builds one variant or all of them.
+
+Nothing builds on a push or a pull request: `checks.yml`, which runs `just ci`, is the whole of a
+pull request's CI, and the scheduled builds find an update that breaks a build.
+
+Each job builds at fixed paths ([`src/build-paths.ts`](../src/build-paths.ts)), so that an archive's bytes do not depend on where
 the repository is checked out, and the layers are relocated when packed.
 
 - **Linux** builds run in `ubuntu:24.04` pinned by digest (`linux_container` in
@@ -78,6 +95,60 @@ C runtime of every MSVC object, no path of the build machine in what the layer i
 libraries each program needs, and the configuration of FFmpeg. A layer that fails one is not
 uploaded. Each layer is packed as a deterministic archive with a record of its inputs.
 
+### Saving and resuming
+
+- **On `main`**, `layer.yml` has `publish.yml` push and sign each layer as soon as it is built,
+  so that a later job, run or day takes it from GHCR. `main` takes a layer from an artifact of the
+  same run or from GHCR, never from an artifact of an earlier run.
+- **On another branch** nothing is pushed or released. A workflow started there by hand takes a
+  layer from an artifact of the same run, then from an artifact of an earlier run of the same
+  branch in this repository, then from GHCR (`src/locate.ts`). A run of a pull request from a fork
+  has its head in another repository, so it never supplies a layer.
+- **GHCR** holds only layers that `publish.yml` on `main` pushed and signed, and a layer is taken
+  from it only once its attestation verifies on the digest of the manifest read.
+- **Just before building**, a layer job looks again (`job.ts stored`) and stops, successful, when
+  the layer has been stored since the plan was made. Jobs that would build one layer at one
+  identity on one ref share one concurrency group (`layer.yml`), so the later ones find it
+  stored. A cold rebuild does neither.
+- **`shared.yml`** builds `fonts`, `dictionaries` and each platform's host tools, which the
+  platforms' own runs would otherwise wait for. It is a head start, not a gate: Qt's host tools
+  must be of the Qt being built, so a platform whose new tools are missing builds them itself,
+  and the data layers too.
+- **Linux jobs take their apt packages from `snapshot.ubuntu.com`**, as Ubuntu's archive was at
+  the day's snapshot hour, the latest that has passed (`SNAPSHOT_HOUR_UTC` in
+  `src/apt-snapshot.ts`). `platform.yml` works the time out once and hands it to every job of its
+  run, so that a run which crosses the hour keeps its own. A Linux layer's identity holds the versions of its
+  packages, so packages that changed during the day would make the layers built before useless
+  to the jobs after; the identity holds the versions and not the time, so a day without updates
+  rebuilds nothing.
+- **Steps that use the network** (apt, mise, source downloads, GHCR, signing and verifying,
+  GitHub's API) try several times with a growing wait (`src/retry.ts`). Compilation is never
+  tried again, since a real failure would take several times as long to report, and a checksum
+  that does not match is never tried again.
+
+### The day
+
+The cron lines of the scheduled workflows give the day's times, in UTC, spread so that about ten
+runners are busy at most. In order:
+
+- `cold.yml` rebuilds one platform a day, Monday to Friday, before the day's builds.
+- `stall.yml` runs after every platform's second start has had time to finish a short retry.
+- `renovate.yml` runs before the first start of `shared.yml`, so that the day's builds take in
+  what merged. `shared.yml` starts again in the afternoon, for what a merge has changed
+  since.
+- The platforms start one after another. macOS and Linux start first, a few hours after the
+  shared run: their host tools take one to one and a half hours, so the shared run has stored them
+  by then. Windows starts last, since its host tools take up to five hours, and so needs the
+  longest head start.
+- Each platform's workflow has a second start later in the day. It builds only what is missing,
+  such as a layer whose job failed in a way no step can retry (pulling the job's container), or
+  one a later merge changed, and ends within minutes when nothing is.
+
+Two starts of one workflow on one ref never overlap and never cancel each other: each workflow
+has one concurrency group per ref, with `queue: max`, under which a start waits its turn however
+many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which would
+do it at once, is refused by zizmor, and the second start covers it.
+
 ### The smoke test
 
 `smoke.yml` builds the smoke program against every layer of a variant with the variant's flags,
@@ -88,16 +159,36 @@ variants run it under the sanitizers.
 
 ## Publishing
 
-`nightly.yml`, every night after Renovate's run, builds what GHCR does not hold, pushes and
-attests each new layer, runs the smoke test and writes the SBOMs of every variant, and publishes
-all or nothing: each variant's tag moves only once every variant of every platform not in
-`blocked.toml` has passed. `cold.yml` rebuilds every layer from nothing once a week and compares
-each with the published one; a difference holds every nightly until it is fixed. `stall.yml` fails
-when the platform stops moving without a run failing loudly. [`OCI.md`](OCI.md) gives the
-artefacts, tags, statuses and attestations, and [`SBOM.md`](SBOM.md) the two SBOMs.
+Each variant is released alone, at the end of its own chain on `main`, once every layer is stored
+and its attestation verifies, its smoke test passed, its SBOMs are valid, and no cold rebuild
+holds one of its layers at the identity it is made of (`decideVariant` in
+[`src/publish.ts`](../src/publish.ts)). `publish.yml` then pushes its index under a dated tag with
+the SBOMs attached, attests it, and moves the variant's tag last. Nothing about another variant
+counts: variants may be at different versions, and a variant that fails keeps its last release.
+A variant whose layers are those of its current index gets no new index, and a run that built
+none of its layers and finds its current release made of them skips the smoke test, the SBOMs and
+the decision (`src/publish/current.ts`).
 
-Only `nightly.yml` on `main` pushes or attests. A pull request's `build.yml` builds and
-smoke-tests the layers it changes, reusing every other from GHCR, and pushes nothing.
+`publish.yml` on `refs/heads/main` is the one signer, for layers and indexes alike: a Sigstore
+certificate names the workflow file that defines the signing job, also when another workflow
+calls it. The jobs that build never hold the right to push or sign, and no layer or index is
+pushed from another ref or from a cold rebuild.
+
+- **Status.** On `main`, each variant's run records what it came to, and each platform's run
+  that it reported. `stall.yml` fails, naming each, for a variant that has not passed and a
+  platform that has not reported within `STALL_HOURS` (`src/publish/stall.ts`). A platform that
+  cannot build keeps its last releases, and the stall check names it.
+- **Cold rebuilds.** `cold.yml` rebuilds one platform from nothing, reusing no layer, and compares
+  each archive with the one stored at the same identity, byte for byte. A layer that differs holds
+  only the variants made of it at that identity, until a later cold run reproduces it or its
+  identity changes; what is already released stays usable. A layer whose identity has nothing
+  stored is named in the summary, and neither holds nor clears. `fonts` and `dictionaries` are
+  compared in the `linux-x64` run.
+
+[`OCI.md`](OCI.md) gives the artefacts, tags, status records and attestations, and
+[`SBOM.md`](SBOM.md) the two SBOMs. The reasons for building and publishing each platform and
+variant apart are in
+[`superpowers/specs/2026-12-17-ci-split-design.md`](superpowers/specs/2026-12-17-ci-split-design.md).
 
 ## Pins and Renovate
 
@@ -113,8 +204,9 @@ fill them in the same pull request: `bun src/build-tools-pin.ts` fills the compi
 bootstrapper of a moved Build Tools release, and `bun src/pin-sums.ts pins` downloads every file
 whose checksum is empty and writes it. The Xcode pin moves among the Xcodes the `macos-26` runner
 image installs, read from the image's toolset file in actions/runner-images. That file can list
-an Xcode a few days before the image that installs it reaches every runner, so such a pull request
-fails at the macOS jobs' Xcode check until the image lands, and passes when it is rebased after.
+an Xcode a few days before the image that installs it reaches every runner, so once such a pull
+request merges, the macOS builds fail at their Xcode check until the image lands, and pass at a
+start after it.
 The marker's `packageName` names the toolset file of the macOS runner label (`toolset-26` for
 `macos-26`) and follows it by hand: when the label moves, the macOS jobs' Xcode check fails, naming
 the Xcode it did not find, until the marker names the new label's file.
@@ -148,14 +240,16 @@ What Renovate does not move, and why:
   no manager reads.
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
-a GitHub App, every day an hour before the nightly, after every push to `main`, when a person edits
-the dependency dashboard, and on request. A bump pull request builds through `build.yml` like any
-other, and Renovate merges it, with a squash through the API, once every check has passed and while
-the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate opens pull requests
-and merges none. A bump pull request holds one commit, which Renovate makes through the API and
-GitHub signs, so a squash loses no history, and GitHub signs the squashed commit on `main`; a rebase
-merge through GitHub would leave it unsigned. Every other pull request lands by a local fast-forward
-of `main` to its signed commits and is never squashed. The post-upgrade tasks may run only the two
+a GitHub App, every day before the shared run starts the day's builds, after every push to
+`main`, when a person edits the dependency dashboard, and on request. A Renovate pull request runs
+`checks.yml` like any other, and Renovate merges it, with a squash through the API, once every
+check has passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise
+Renovate opens pull requests and merges none. The scheduled builds after the merge find an update
+that breaks a build, and the variants it breaks keep their last release. A Renovate pull request
+holds one commit, which Renovate makes through the API and GitHub signs, so a squash loses no
+history, and GitHub signs the squashed commit on `main`; a rebase merge through GitHub would leave
+it unsigned. Every other pull request lands by a local fast-forward of `main` to its signed
+commits and is never squashed. The post-upgrade tasks may run only the two
 commands the workflow allows (`RENOVATE_ALLOWED_COMMANDS`).
 
 ### Repository settings

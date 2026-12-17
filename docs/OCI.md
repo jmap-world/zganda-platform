@@ -1,8 +1,8 @@
 # The platform in GHCR
 
 Every artefact of the platform is pushed with oras to one repository,
-`ghcr.io/jmap-world/zganda-platform`, as an OCI artefact. `src/oci.ts` holds every name this page
-lists. Nothing is ever deleted and no tag is ever removed, so every digest an application's
+`ghcr.io/jmap-world/zganda-platform`, as an OCI artefact. `src/oci-names.ts` holds every name this
+page lists. Nothing is ever deleted and no tag is ever removed, so every digest an application's
 history names stays fetchable.
 
 ## Media types
@@ -15,8 +15,9 @@ history names stays fetchable.
 | `application/vnd.zganda.platform.variant.v1` | The artifact type of a variant's index |
 | `application/vnd.cyclonedx+json` | A variant's CycloneDX 1.7 SBOM, attached to its index |
 | `application/spdx+json` | A variant's SPDX 3.0.1 SBOM, attached to its index |
-| `application/vnd.zganda.platform.repro-status.v1+json` | The weekly cold rebuild's verdict: `clear`, or `hold` with the paths that differ |
-| `application/vnd.zganda.platform.nightly-status.v1+json` | The last nightly's outcome: `published`, `unchanged` or `held` |
+| `application/vnd.zganda.platform.variant-status.v1+json` | What a variant's last run came to: `published`, `unchanged`, `held` or `failed` |
+| `application/vnd.zganda.platform.platform-status.v1+json` | When a platform's run last reported |
+| `application/vnd.zganda.platform.repro-status.v1+json` | The layers the cold rebuilds did not reproduce, each at its identity, with the paths that differ |
 
 The OCI types themselves are the spec's: a layer is an image manifest
 (`application/vnd.oci.image.manifest.v1+json`) with the empty config, and a variant is an image
@@ -54,7 +55,7 @@ layer it is:
 
 The index itself carries:
 
-- `org.opencontainers.image.created`: when the nightly built it, as RFC 3339;
+- `org.opencontainers.image.created`: when its run decided to release it, as RFC 3339;
 - `org.opencontainers.image.revision`: the commit of this repository it was built from;
 - `org.opencontainers.image.source`: this repository's URL;
 - `dev.zganda.platform.variant`: the variant.
@@ -63,82 +64,103 @@ A variant's index has two tags:
 
 - `<variant>-<YYYYMMDD>-<run id>`, the day in UTC and the workflow run that pushed it, which never
   moves;
-- `<variant>`, which the nightly moves to the new index once every variant has passed.
+- `<variant>`, which moves to the new index last, once the index is pushed and its attestation
+  verifies. Each variant's tag moves alone, whatever the other variants came to, so variants may
+  be at different versions.
 
 The variant's SBOMs, CycloneDX and SPDX, are attached to its index as referrers.
 
 ## Status records
 
-Two records live under their own tags, each an artefact of its media type above whose one file,
+Each record lives under its own tag, an artefact of its media type above whose one file,
 `<tag>.json`, holds the record. A newer record moves the tag; older ones stay.
-`src/publish/status.ts` reads and writes both.
+`src/publish/status.ts` reads and writes them, and every one is pushed from `main` alone.
 
-- `repro-status`, which the weekly cold rebuild (`cold.yml`) pushes and the nightly reads:
-  `{ "state": "clear" | "hold", "run": <run URL>, "differing": [{ "layer", "key", "paths": [...] }] }`.
-  While it is `hold`, no nightly publishes. Before the first cold run there is none, which holds
-  nothing. A layer reproduces when its rebuilt archive is the published one byte for byte, but
-  for `media@windows-arm64-*`, whose arm64 COFF objects are compared with their `TimeDateStamp`
-  zeroed (`docs/REGISTER.md`, Tolerances).
-- `nightly-status`, which every nightly pushes, also when nothing changed, and the stall check
-  (`stall.yml`) reads: `{ "state": "published" | "unchanged" | "held", "run": <run URL>, "at":
-  <RFC 3339>, "reason": <text> }`. The stall check fails when it is older than 36 hours or
-  `held`: the variants' tags do not move on a night that changed nothing, so their age says
-  nothing.
+- `variant-status-<variant>`, which each run of the variant on `main` pushes, whatever it came to:
+  `{ "variant", "state": "published" | "unchanged" | "held" | "failed", "reason": <text>, "run":
+  <run URL>, "at": <RFC 3339>, "passed": <RFC 3339> }`. `passed` is when the variant last
+  published or was found unchanged, carried over from the earlier record otherwise, and absent
+  while it has never passed. A variant whose tag stays where it is because nothing changed still
+  passes, so the tag's age says nothing.
+- `platform-status-<platform>`, which each run of the platform's own workflow on `main` pushes at
+  its end, also when a job before failed: `{ "platform", "run", "at" }`. A run of the host tools
+  alone, as `shared.yml` starts, does not report, so that it cannot hide a platform whose own runs
+  have stopped.
+- `repro-status`, which the cold rebuild (`cold.yml`) pushes once it has compared at least one
+  layer, and each variant's decision reads: `{ "run", "at", "holds": [{ "layer", "key",
+  "identity", "paths": [...], "run" }] }`. A hold holds every variant made of that layer at that
+  identity, and holds nothing once the layer's identity changes. A cold run that reproduces the
+  layer ends its hold, and so does one that compares the same layer and key at another identity;
+  a layer it did not compare, or that has nothing stored at its identity, keeps its hold. Before
+  the first cold run there is none, which holds nothing. A layer reproduces when its rebuilt
+  archive is the stored one byte for byte, but for `media@windows-arm64-*`, whose arm64 COFF
+  objects are compared with their `TimeDateStamp` zeroed (`docs/REGISTER.md`, Tolerances).
 
-## The nightly
+The stall check (`stall.yml`) fails for each variant that has not passed and each platform that
+has not reported within `STALL_HOURS` (`src/publish/stall.ts`), and lists the open holds.
 
-`nightly.yml` builds, through `build.yml`, every layer whose identity has no verified artefact in
-GHCR, and runs the smoke test on every variant, against this run's artifacts and the published
-layers. The smoke test only reads, so it runs on any ref. The other steps run on `main` only:
+## Publishing
 
-1. pushes each layer built, attests it and verifies the attestation;
-2. writes each variant's SBOMs from its layers' records;
-3. decides (`decidePublish` in `src/publish.ts`): every variant of every platform not in
-   `blocked.toml` must have built, passed its smoke test, had its SBOMs written and every layer
-   attested, and `repro-status` must not hold; otherwise nothing is published. A variant whose
-   layers are those of its current index is unchanged and gets no new index;
-4. pushes each changed variant's index under its dated tag, with its SBOMs attached, attests and
-   verifies it, and only once every one is pushed moves each `<variant>` tag;
-5. pushes `nightly-status`. A held night fails its run.
+Each layer is pushed as soon as it is built: on `main`, `layer.yml` calls `publish.yml`, which
+pushes the layer under its tag with its record attached, attests it and verifies the attestation
+as a consumer does. A later job, run or day takes it from there.
 
-The tags move one after another: GHCR has no way to move several at once. When a publish or tag
-step fails, the night is held and its reason points at the run, which names the step. The tags
-move only once every index is pushed, so a failed publish step moves none. A variant whose tag
-did move reads as unchanged the next night, which completes the set.
+Each variant is published alone, at the end of its chain in `variant.yml`. The smoke test runs
+against the variant's layers, built in this run or stored before it, and the SBOMs are written
+from the layers' records; both only read, so they run on any ref. The other steps run on `main`
+only:
+
+1. the decision (`decideVariant` in `src/publish.ts`) reads every layer back from GHCR and
+   verifies its attestation. The variant is released only when every layer is stored and
+   attested, its smoke test passed, its SBOMs were written, and `repro-status` holds none of its
+   layers at the identity it is made of. A variant whose layers are those of its current index is
+   unchanged and gets no new index;
+2. `publish.yml` pushes the variant's index under its dated tag, with its SBOMs attached, attests
+   it, verifies the attestation, and only then moves the `<variant>` tag
+   (`src/publish/release.ts`);
+3. the variant's status job pushes `variant-status-<variant>`. A variant held or failed fails its
+   run there.
+
+Nothing about another variant is considered. A run that built none of a variant's layers, and
+finds the variant's current index made of exactly the planned layers with no hold on them,
+records the variant as unchanged and skips the smoke test, the SBOMs and the decision
+(`src/publish/current.ts`): that index was released only after the same layers passed every step.
 
 Every read of GHCR needs the package to exist and the job to be logged in to `ghcr.io`; GHCR
 refuses to list the tags of a package that does not exist, and the package is created by hand
-before the first nightly. A pull request's `build.yml` reads GHCR the same way, to reuse the
+before the first run on `main`. A run on another branch reads GHCR the same way, to reuse the
 published layers, and pushes nothing.
 
 ## Provenance
 
 Each layer and each variant's index carries a GitHub build provenance attestation
-(`https://slsa.dev/provenance/v1`), signed through Sigstore by the job of `nightly.yml` that pushes
+(`https://slsa.dev/provenance/v1`), signed through Sigstore by the job of `publish.yml` that pushes
 it. Each variant's index also carries two SBOM attestations from the same job: the CycloneDX
 document under `https://cyclonedx.org/bom`, and the SPDX 3.0.1 document under
 `https://spdx.dev/Document/v3`, the in-toto predicate type for SPDX 3. `actions/attest` recognises
 only SPDX 2 as an SBOM, so the SPDX document is attested as a custom predicate of that type.
 
 The provenance is verified with the command below. `gh` checks the provenance type when no
-`--predicate-type` is given, which is what the plan and the nightly rely on; an SBOM attestation is
-checked by adding `--predicate-type https://cyclonedx.org/bom` or
+`--predicate-type` is given, which is what the platform's own checks rely on; an SBOM attestation
+is checked by adding `--predicate-type https://cyclonedx.org/bom` or
 `--predicate-type https://spdx.dev/Document/v3`.
 
 ```sh
 gh attestation verify oci://ghcr.io/jmap-world/zganda-platform@<digest> \
   --repo jmap-world/zganda-platform \
-  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml \
+  --signer-workflow jmap-world/zganda-platform/.github/workflows/publish.yml \
   --source-ref refs/heads/main \
   --deny-self-hosted-runners
 ```
 
 `gh` requires `--repo` or `--owner`. gh matches `--signer-workflow` with any Git ref after the
-workflow's path, so `--source-ref` is what refuses an attestation made by `nightly.yml` run from
+workflow's path, so `--source-ref` is what refuses an attestation made by `publish.yml` run from
 another branch; every attestation the platform relies on is made on `main`.
 `--deny-self-hosted-runners` refuses one made on a self-hosted runner, which the platform never
-uses. The signer is `nightly.yml` because a Sigstore certificate
-names the workflow file that defines the signing job, and the job that pushes and attests is
-defined in `nightly.yml` itself, not in a reusable workflow. The plan reuses a published layer
-only when its attestation verifies on the digest of the manifest it read; a layer that does not
-verify is built again.
+uses. The signer is `publish.yml` because a Sigstore certificate names the workflow file that
+defines the signing job, also when another workflow calls that file: the platform workflows,
+`platform.yml`, `variant.yml` and `layer.yml` do not appear in it. Every job that pushes or
+attests a layer or an index is defined in `publish.yml`, and no job that builds holds the right to
+push or sign. A
+layer is reused only when its attestation verifies on the digest of the manifest read; a layer
+that does not verify is built again.

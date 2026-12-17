@@ -1,4 +1,4 @@
-# zganda-platform: every native dependency, built from source, published nightly
+# zganda-platform: every native dependency, built from source, published daily
 
 Design, 2026-12-09. Written from a brainstorming session with the developer; every decision in §5
 is the developer's unless marked *(builder's call)*.
@@ -53,7 +53,7 @@ platform build by digest and links it.
 
 **Anti-goals** (failure even if everything builds)
 
-- A nightly that silently reuses a stale or unverified layer.
+- A build that silently reuses a stale or unverified layer.
 - A zganda commit whose platform can no longer be fetched.
 - A component's version written in two places (P6).
 - Work on this colliding with the umbrella's stage work in the zganda repository.
@@ -127,18 +127,29 @@ platform build by digest and links it.
 
 **How zganda chooses a build.**
 
-- **Pinned by digest, moved nightly by Renovate — chosen.** Every zganda commit rebuilds exactly,
+- **Pinned by digest, moved by Renovate — chosen.** Every zganda commit rebuilds exactly,
   bisecting works, and a platform build that breaks zganda is caught on its bump pull request.
 - **"The latest build of the last 24 hours"** was rejected. Two builds of one commit could differ,
   and one bad platform would break every branch at once.
 
-**What the nightly rebuilds.**
+**What the daily builds rebuild.**
 
-- **Changed layers, plus a weekly cold rebuild that must reproduce what was published bit for
-  bit — chosen.**
-- **Everything cold every night** was rejected: hours of scarce macOS runner time each night.
+- **Changed layers, plus a weekly cold rebuild of each platform that must reproduce what was
+  published bit for bit — chosen.**
+- **Everything cold every day** was rejected: hours of scarce macOS runner time each day.
 - **Changed layers only** was rejected: nothing would prove the chain still builds from nothing
   or reproduces.
+
+**How the builds are run.** The measurements and reasons are in
+[`2026-12-17-ci-split-design.md`](2026-12-17-ci-split-design.md).
+
+- **A workflow per platform, each variant a chain of layers saved as each finishes — chosen.**
+  One platform cannot hold back another, a failure costs one layer of one variant, and the next
+  try starts from that layer. It means more small jobs, each with its setup time.
+- **One long job per variant** was rejected: Windows comes near a job's 6-hour limit, and a late
+  failure builds everything again.
+- **One workflow for every platform** was rejected: a layer waited for the slowest platform, and
+  no platform could be run again until the whole run had ended.
 
 ## 5. Decisions
 
@@ -175,7 +186,7 @@ platform build by digest and links it.
   2 minutes on Windows arm64.
 - **The Windows SDK is the runner image's own, unpinned.** Each Windows runner's probe reads it
   before the identities are computed; it is part of every Windows layer's identity, so an image
-  update that changes it rebuilds those layers at the next nightly. The SDK, the toolset
+  update that changes it rebuilds those layers at that platform's next run. The SDK, the toolset
   directory and `_MSC_FULL_VER` each job found are written to the layer record, the SBOM and the
   toolchain layer's `toolchain.json`.
 - **Windows release variants keep `/GL`.** `/GL` objects link only with the compiler that made
@@ -460,7 +471,7 @@ dictionaries.
   ARM64 since Bun 1.3.10).
 - Actions are pinned by commit; actionlint, zizmor, pinact and REUSE run; `permissions: {}` is the
   default; Renovate runs self-hosted with a three-day minimum age and merges itself; a stall check
-  watches the nightly.
+  watches the scheduled builds.
 
 **The pin table** is the one place every component is named. Each entry gives:
 
@@ -490,7 +501,8 @@ level), roughly:
 13. dictionaries, built once and part of the Linux variants only
 
 The toolchain and both parts of Qt's build tools are built once per platform, the fonts and the
-dictionaries once, and the other eight per variant: 137 layer builds in a cold run.
+dictionaries once, and the other eight per variant: 137 layer builds when every platform is built
+from nothing.
 
 A layer's **identity** is a hash of:
 
@@ -516,31 +528,47 @@ tarballs rather than git checkouts, and build directories are removed between st
 the builds run on `D:`, because the static `qtdeclarative` build needs about 40 GB and Windows
 x64 has less than that free on `C:`.
 
-**The nightly**, after Renovate's run:
+**The workflows.** Each platform has its own workflow, which runs on a schedule and can be started
+by hand for one variant or all of them:
 
-1. Compute every layer's identity.
-2. Build only the layers whose identity has no published artefact.
-3. Run the smoke test (§5.8) on every variant.
-4. Write the SBOMs.
-5. Attest and publish.
+1. Compute every layer's identity for the platform.
+2. Build the platform's host tools when any is missing, then each variant as a chain of its
+   layers, building only the layers whose identity is not stored. No variant waits for another,
+   and no platform for another.
+3. Run the smoke test (§5.8) on each variant, then write its SBOMs.
+4. Attest and publish each variant on its own.
 
-zganda's Renovate then opens the bump pull request.
+A shared workflow builds the fonts, the dictionaries and each platform's host tools some hours
+before the platforms start, as a head start and not a gate: a platform builds whatever is still
+missing itself. The builds are spread over the day, with Windows last since its host tools take
+longest, and each workflow starts a second time later in the day to build what the first start
+did not finish; `docs/ARCHITECTURE.md` gives the day. zganda's Renovate then opens the bump pull
+request for each variant that moved.
 
-- **A nightly publishes all or nothing.** A set is published only when every variant succeeded.
-  On any failure the previous complete set stays current, and the stall check reports it.
-- **A bump pull request** (Renovate moving a pin) builds and smoke-tests every layer it changes,
-  on all five platforms, reusing every layer it does not change. It merges only when all pass, so
-  nothing that has not built reaches `main`.
-- **Weekly**, a cold run rebuilds every layer from nothing and compares each result with the
-  published artefact of the same identity. **A difference is a hard block:** no new set is
-  published until it is fixed. What is already published stays usable.
-- **A component that cannot be built at all on one platform** (not merely not statically) holds
-  that platform back, and only that platform. The platform is recorded as blocked, naming the
-  component, and the gap is brought to the developer. This is the one exception to all or nothing:
-  the nightly leaves a blocked platform out of the set and publishes the rest. The blocked
-  platform keeps its last published build, and zganda's pin for it stays where it is until the
-  gap is fixed. Ordinary failures (a flaky build, a failing test, a bad bump) still stop the whole
-  set.
+- **Saving.** On `main`, each layer is pushed and signed as soon as it is built, and a later job,
+  run or day takes it from there. On another branch nothing is pushed; a run there may also take
+  a layer from an artifact of an earlier run of the same branch, and `main` never does.
+- **Each variant publishes alone.** A variant is released when its layers are stored and signed,
+  its smoke test passed, its SBOMs are valid and no cold rebuild holds one of its layers; its tag
+  moves last. A variant whose layers did not change gets no new index. Nothing about any other
+  variant is considered, so variants may be at different versions. One that fails keeps its last
+  release, and the stall check reports it once it has gone too long without passing
+  (`STALL_HOURS` in `src/publish/stall.ts`). A component that cannot be built at all on one
+  platform therefore holds back only that platform's variants, which keep their last releases,
+  and zganda's pin for them stays where it is until the gap is fixed; the gap is brought to the
+  developer.
+- **A pull request runs the quick checks only** (`just ci`). A change that breaks a build, a
+  Renovate update among them, is found by the scheduled builds after it merges, and costs only
+  the variants it breaks, which keep their last releases.
+- **Linux packages.** Every Linux job takes its apt packages from one snapshot of Ubuntu's
+  archive per day, so that packages updated during the day do not make the layers built before
+  useless to the jobs after.
+- **Retries.** Steps that use the network are tried several times with a growing wait;
+  compilation is not. The second start covers what no step can retry.
+- **Weekly**, each platform is rebuilt from nothing, one platform a day, and each result is
+  compared with the stored artefact of the same identity. **A difference holds the variants made
+  of that layer at that identity:** none of them is released until a later cold rebuild
+  reproduces the layer or its identity changes. What is already published stays usable.
 
 **Reproducibility measures** *(builder's call on the full list)*:
 
@@ -575,8 +603,9 @@ harmless, as for gettext's relocatable prefix.
   - Components built but not run on hardware would be marked as such; with the levels chosen,
     there are none.
 - **Provenance:** GitHub artifact attestations for build provenance and for each SBOM, signed
-  through Sigstore by the platform's own workflow. Consumers verify them with `gh attestation
-  verify --signer-workflow`, as divbast does.
+  through Sigstore by `publish.yml` on `main`, the one workflow that pushes and signs layers and
+  indexes; the jobs that build hold no right to push or sign. Consumers verify them with
+  `gh attestation verify --signer-workflow`, as divbast does.
 
 ### 5.8 The smoke test
 
@@ -613,10 +642,11 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
 
 - **The developer creates** the repository, its GHCR package and the self-hosted Renovate app's
   credentials.
-- **The builder pushes freely to its own work branches** to run CI, since Linux x64 and both
-  Windows platforms can only be built on GitHub's runners. `main` changes only through a pull
-  request the developer approves, one per milestone (for example, the toolchain and base
-  libraries on all five platforms). Nothing is published to GHCR before the first such merge.
+- **The builder pushes freely to its own work branches**, and builds one by starting a platform's
+  workflow on it by hand, since Linux x64 and both Windows platforms can only be built on GitHub's
+  runners. `main` changes only through a pull request the developer approves, one per milestone
+  (for example, the toolchain and base libraries on all five platforms). Nothing is published to
+  GHCR before the first such merge.
 - **Dependencies:**
   - The repository keeps a dependency register, `docs/DEPENDENCIES.md`, in the manner of
     zganda's: every component, tool and apt package, worked out from each module's configure
@@ -665,7 +695,7 @@ Every variant runs it on its own runner; ASan variants run it under the sanitize
 
 ## 6. Coordination
 
-The platform's repository, nightly and Renovate are independent of zganda's. The only shared
+The platform's repository, builds and Renovate are independent of zganda's. The only shared
 moment is the adoption stage, which waits for the stage in progress to close. Windows variants
 are built and smoke-tested from the start, although zganda's own Windows work stays at stage 62.
 Only the platform moves early.
@@ -689,6 +719,10 @@ Linux only (§5.4), the Kirigami patch that keeps QML's network access off (§5.
 entry of the dependency register that involved a choice, among them the system's GLib, libmount
 and libpulse and the directly linked libva on Linux (§5.3), apt packages without versions
 (§5.6), and Chromium's own libraries inside QtPdf (§5.4). `docs/DEPENDENCIES.md` records each.
+The developer also decided how the builds are run (§4, §5.6): a workflow per platform, each
+variant published alone, a pull request that runs the quick checks only, the builds spread over
+the day with a second start, retries, and one snapshot of Ubuntu's archive a day
+([`2026-12-17-ci-split-design.md`](2026-12-17-ci-split-design.md)).
 
 ## 8. Left to the builder
 

@@ -149,10 +149,13 @@ Every variant is an OCI image index in `ghcr.io/jmap-world/zganda-platform`, who
 its layers, in build order. [`docs/OCI.md`](OCI.md) gives the media types, annotations and tags in
 full. In short:
 
-- `<variant>`, such as `linux-x64-release-x86-64-v3`, is the current set. The nightly moves it
-  only when every variant of the night passed, but those of a platform `blocked.toml` lists, so
-  the tags of all variants name one set.
-- `<variant>-<YYYYMMDD>-<run id>` names one night's index and never moves.
+- `<variant>`, such as `linux-x64-release-x86-64-v3`, is the variant's current release. Each
+  variant's tag moves alone, once that variant's layers are stored and signed, its smoke test
+  passed, its SBOMs are valid and no cold rebuild holds one of its layers; no other variant is
+  considered. Variants may therefore be at different versions at one time, even on one platform:
+  a variant whose build fails keeps its last release while the others move on.
+- `<variant>-<YYYYMMDD>-<run id>` names one release of the variant, by the day in UTC and the
+  workflow run that made it, and never moves.
 - A consumer pins the index's digest, `ghcr.io/jmap-world/zganda-platform@sha256:…`, and moves it
   on purpose. Nothing is ever deleted from the package, so every digest a consumer's history
   names stays fetchable.
@@ -170,14 +173,15 @@ same flags, as the platform verifies its own layers (`verifyAttestation` in
 ```sh
 gh attestation verify oci://ghcr.io/jmap-world/zganda-platform@<index digest> \
   --repo jmap-world/zganda-platform \
-  --signer-workflow jmap-world/zganda-platform/.github/workflows/nightly.yml \
+  --signer-workflow jmap-world/zganda-platform/.github/workflows/publish.yml \
   --source-ref refs/heads/main \
   --deny-self-hosted-runners
 ```
 
-- `--signer-workflow` accepts only an attestation signed by `nightly.yml`, the one workflow that
-  pushes and attests.
-- `--source-ref refs/heads/main` refuses one made by `nightly.yml` run from another branch:
+- `--signer-workflow` accepts only an attestation signed by `publish.yml`, the one workflow that
+  pushes and attests layers and indexes. Other workflows call it, but a Sigstore certificate names
+  the file that defines the signing job, so `publish.yml` is the signer of every release.
+- `--source-ref refs/heads/main` refuses one made by `publish.yml` run from another branch:
   `--signer-workflow` alone matches any ref.
 - `--deny-self-hosted-runners` refuses one made on a self-hosted runner, which the platform never
   uses.
@@ -311,10 +315,10 @@ fixed by the Visual Studio Build Tools release that `[msvc]` of
 [`pins/environment.toml`](../pins/environment.toml) pins, which every Windows job installs beside
 the runner's own Visual Studio ([`.github/actions/msvc`](../.github/actions/msvc/action.yml)); a
 consumer installs the same release, read from that file at the commit the index's
-`org.opencontainers.image.revision` names. When Renovate moves `[msvc]`, the next nightly rebuilds
-every Windows layer with the new compiler, and the consumer's next platform bump moves its own Build
-Tools release in the same change, which makes the two equal again. Debug variants carry no `/GL`,
-but the check costs nothing and keeps one rule.
+`org.opencontainers.image.revision` names. When Renovate moves `[msvc]`, each Windows platform's
+next scheduled run rebuilds its layers with the new compiler, and the consumer's next platform
+bump moves its own Build Tools release in the same change, which makes the two equal again. Debug
+variants carry no `/GL`, but the check costs nothing and keeps one rule.
 
 ## Linking a program
 
