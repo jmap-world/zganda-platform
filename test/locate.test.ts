@@ -9,13 +9,13 @@ import {
   listArtifacts,
   locate,
   locateAll,
-  runOf,
 } from "../src/locate";
 import { afterAll, expect, test } from "bun:test";
 import { artifactName, locatedOutput, readLocated } from "../src/below";
 import { dirWith, expectRefusal, removeDirs, sumOf } from "./pins-support";
 import { RefusalError } from "../src/lib";
 import { join } from "node:path/posix";
+import { runOf } from "../src/run-context";
 
 afterAll(removeDirs);
 
@@ -120,6 +120,23 @@ test("a layer found nowhere is undefined, and refused among the layers below", (
   expect(locate(BASE, onBranch(otherLayer))).toBeUndefined();
   expect(locate(BASE, onMain(otherLayer, icuPublished))).toBeUndefined();
   expect(() => locateAll([ICU, BASE], onBranch(otherLayer))).toThrow(artifactName(BASE));
+});
+
+test("a pull request's run is on the branch it comes from, not on its merge ref", () => {
+  const pullRequest = {
+    GITHUB_HEAD_REF: BRANCH,
+    GITHUB_REF: "refs/pull/12/merge",
+    GITHUB_REF_NAME: "12/merge",
+    GITHUB_RUN_ID: "8",
+  };
+  const noHead = {
+    GITHUB_HEAD_REF: "",
+    GITHUB_REF: `refs/heads/${BRANCH}`,
+    GITHUB_REF_NAME: BRANCH,
+    GITHUB_RUN_ID: "9",
+  };
+  expect(runOf(pullRequest)).toEqual({ branch: BRANCH, onMain: false, run: 8 });
+  expect(runOf(noHead)).toEqual({ branch: BRANCH, onMain: false, run: 9 });
 });
 
 test("the run is read from the variables the Actions runner sets", () => {

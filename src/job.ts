@@ -10,7 +10,7 @@ import { buildPathsOf, pathsOutput } from "./build-paths";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
 import { installFor, probeApt } from "./apt-install";
 import { isSnapshot, snapshotOf } from "./apt-snapshot";
-import { locateBelow, runOf, storedNow } from "./locate";
+import { locateBelow, storedNow } from "./locate";
 import { locatedOutput, parseBelow, readBelow, readLocated, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { fetchSource } from "./fetch";
@@ -22,6 +22,7 @@ import process from "node:process";
 import { pullPublished } from "./publish/pull";
 import { readProbe } from "./probe";
 import { recipeOf } from "./recipes";
+import { runOf } from "./run-context";
 
 /**
  * The commands the build workflow's jobs run around `build.ts`: the snapshot of Ubuntu's archive

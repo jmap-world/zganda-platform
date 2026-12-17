@@ -8,7 +8,7 @@ import {
   readEnvironment,
   readPins,
 } from "./pins";
-import { type Looks, contextFor, isStored, runOf } from "./locate";
+import { type Looks, contextFor, isStored } from "./locate";
 import { PLATFORMS, type PlatformId } from "./platform";
 import {
   type PlanEntry,
@@ -26,6 +26,7 @@ import { file } from "bun";
 import { parseArgs } from "node:util";
 import { parseBelow } from "./below";
 import process from "node:process";
+import { runOf } from "./run-context";
 
 export {
   type PlanEntry,

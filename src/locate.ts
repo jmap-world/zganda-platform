@@ -20,6 +20,7 @@ import { CommandFailedError, RefusalError, mapInBatches, run as runCommand } fro
 import { type RetryOptions, retrying, retryingOnly } from "./retry";
 import { SOURCE_REPOSITORY, publishedIdentities } from "./oci";
 import { fieldOf, itemsOf, textAt } from "./sbom/json";
+import type { RunContext } from "./run-context";
 import { readingGhcr } from "./publish/ghcr";
 
 /** An artifact GitHub holds, with what is known of the run that uploaded it. */
@@ -34,10 +35,7 @@ export interface ArtifactRef {
 }
 
 /** The run that looks, and what it can see. */
-export interface LocateContext {
-  readonly onMain: boolean;
-  readonly run: number;
-  readonly branch: string;
+export interface LocateContext extends RunContext {
   readonly artifacts: readonly ArtifactRef[];
   /** `<layer>@<key>#<identity>` of each layer in GHCR whose attestation verifies. */
   readonly published: Readonly<Set<string>>;
@@ -52,9 +50,6 @@ export interface Located {
   readonly where: Where;
 }
 
-/** The run a job belongs to. */
-export type RunContext = Pick<LocateContext, "onMain" | "run" | "branch">;
-
 /** Where a run looks for layers: artifacts, GHCR, or both. */
 export interface Looks {
   readonly artifacts: boolean;
@@ -64,7 +59,6 @@ export interface Looks {
 const NONE = 0;
 const FIRST = 0;
 const ONE = 1;
-const RUN_ID = /^[1-9][0-9]*$/u;
 /** The most artifacts one page of GitHub's API lists. */
 const PER_PAGE = 100;
 /** How many names are looked up at once: each is a request to GitHub's API. */
@@ -115,31 +109,6 @@ export const locate = (layer: Below, context: Readonly<LocateContext>): Where | 
 /** Whether a layer is stored where the run that looks may take it from. */
 export const isStored = (layer: Below, context: Readonly<LocateContext>): boolean =>
   placesOf(layer, context).length > NONE;
-
-/** A variable the Actions runner sets, refused when absent. */
-const variableOf = (
-  variables: Readonly<Record<string, string | undefined>>,
-  name: string,
-): string => {
-  const value = variables[name] ?? "";
-  if (value === "") {
-    throw new RefusalError(`${name} is not set: run this in a GitHub Actions job, or set it`);
-  }
-  return value;
-};
-
-/** The run a job belongs to, from the variables the Actions runner sets. */
-export const runOf = (variables: Readonly<Record<string, string | undefined>>): RunContext => {
-  const id = variableOf(variables, "GITHUB_RUN_ID");
-  if (!RUN_ID.test(id)) {
-    throw new RefusalError(`GITHUB_RUN_ID must be a run's number, not ${JSON.stringify(id)}`);
-  }
-  return {
-    branch: variableOf(variables, "GITHUB_REF_NAME"),
-    onMain: variableOf(variables, "GITHUB_REF") === "refs/heads/main",
-    run: Number(id),
-  };
-};
 
 /** How `listArtifacts` reaches GitHub's API. */
 export interface ListDeps {
