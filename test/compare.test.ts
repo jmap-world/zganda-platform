@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Compared, nextHolds } from "../src/publish/cold";
+import { type Compared, nextHolds, pushHolds, writeCompared } from "../src/publish/cold";
 import { afterAll, expect, test } from "bun:test";
+import { layout, removeRoot } from "./oci-support";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { pushReproStatus, readReproStatus } from "../src/publish/status";
 import { request, writeFiles } from "./archive-support";
 import { Buffer } from "node:buffer";
 import type { Hold } from "../src/publish";
@@ -17,6 +19,7 @@ const root = await mkdtemp(join(tmpdir(), "compare-test-"));
 
 afterAll(async () => {
   await rm(root, { force: true, recursive: true });
+  await removeRoot();
 });
 
 const FILES: Readonly<Record<string, string>> = {
@@ -148,6 +151,11 @@ const QT = {
   key: "linux-x64-release-x86-64-v3",
   layer: "qt-base",
 };
+const WINDOWS_MEDIA = {
+  identity: "5".repeat(IDENTITY_LENGTH),
+  key: "windows-x64-release-x86-64-v2",
+  layer: "media",
+};
 const MACOS_ICU = {
   identity: "3".repeat(IDENTITY_LENGTH),
   key: "macos-arm64-release-apple-m1",
@@ -212,4 +220,40 @@ test("a hold at an old identity goes once this run compares the layer at a new i
     layer: QT.layer,
   };
   expect(nextHolds([heldEarlier(QT)], [comparedNow(moved, [])], THIS_RUN)).toEqual([]);
+});
+
+/** A directory of comparisons, one for each layer, each with nothing stored to compare with. */
+const nothingStored = async (layers: readonly Readonly<typeof QT>[]): Promise<string> => {
+  const dir = await mkdtemp(join(root, "compared-"));
+  await Promise.all(
+    layers.map(async (layer: Readonly<typeof QT>, at) => {
+      const nothing: Compared = {
+        compared: false,
+        identity: layer.identity,
+        key: layer.key,
+        layer: layer.layer,
+        paths: [],
+      };
+      await writeCompared(nothing, join(dir, `${String(at)}.json`));
+    }),
+  );
+  return dir;
+};
+
+test("a cold run with nothing stored for any layer pushes nothing, and its summary names each", async () => {
+  const layers = [QT, MACOS_ICU];
+  const registry = await layout();
+  const before = {
+    at: "2026-12-10T01:17:00Z",
+    holds: [heldEarlier(WINDOWS_MEDIA)],
+    run: EARLIER_RUN,
+  };
+  await pushReproStatus(before, registry);
+  const result = await pushHolds(await nothingStored(layers), THIS_RUN, registry);
+  expect(result.pushed).toBe(false);
+  expect(result.status.holds).toEqual(before.holds);
+  expect(await readReproStatus(registry)).toEqual([before]);
+  for (const layer of layers) {
+    expect(result.summary).toContain(`${layer.layer}@${layer.key} at ${layer.identity}`);
+  }
 });

@@ -16,7 +16,6 @@ import { file, write } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import type { Below } from "../below";
 import type { Hold } from "../publish";
-import { RefusalError } from "../lib";
 import { archiveName } from "../build-inputs";
 import { compareArchives } from "../compare";
 import { join } from "node:path/posix";
@@ -165,40 +164,36 @@ export const summaryOf = (compared: readonly Compared[], status: Readonly<ReproS
   return `${lines.join("\n")}\n`;
 };
 
-/** What a cold run's holds came to: the record pushed, its summary, and whether a layer differs. */
+/**
+ * What a cold run's holds came to: the holds after it, its summary, whether a layer differs, and
+ * whether `repro-status` was pushed.
+ */
 export interface Pushed {
   readonly status: ReproStatus;
   readonly summary: string;
   readonly differs: boolean;
+  readonly pushed: boolean;
 }
 
 /**
  * Pushes the holds after every comparison in `dir` as `repro-status`, and returns them with the
- * summary. A run that compared nothing is refused: clearing or keeping a hold must rest on a
- * comparison.
+ * summary. A run that compared nothing pushes nothing, since clearing or keeping a hold must rest
+ * on a comparison; its summary still names each layer with nothing stored, and the holds as they
+ * were.
  */
 export const pushHolds = async (
   dir: string,
   run: string,
   registry: Registry = GHCR,
 ): Promise<Pushed> => {
-  const compared = await readCompared(dir);
+  const [compared, previous] = await Promise.all([readCompared(dir), readReproStatus(registry)]);
+  const earlier = previous.flatMap((each) => each.holds);
+  const differs = compared.some((entry) => entry.paths.length > NONE);
   if (!compared.some((entry) => entry.compared)) {
-    throw new RefusalError(
-      `${dir} holds no comparison with a stored layer: the holds are left as they were`,
-    );
+    const kept = { at: new Date().toISOString(), holds: earlier, run };
+    return { differs, pushed: false, status: kept, summary: summaryOf(compared, kept) };
   }
-  const previous = await readReproStatus(registry);
-  const holds = nextHolds(
-    previous.flatMap((each) => each.holds),
-    compared,
-    run,
-  );
-  const status = { at: new Date().toISOString(), holds, run };
+  const status = { at: new Date().toISOString(), holds: nextHolds(earlier, compared, run), run };
   await pushReproStatus(status, registry);
-  return {
-    differs: compared.some((entry) => entry.paths.length > NONE),
-    status,
-    summary: summaryOf(compared, status),
-  };
+  return { differs, pushed: true, status, summary: summaryOf(compared, status) };
 };

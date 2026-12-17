@@ -174,11 +174,20 @@ const compare = async (args: readonly string[]): Promise<string> => {
   return [`${name}: ${String(compared.paths.length)} paths differ`, ...compared.paths].join("\n");
 };
 
-/** Pushes the holds after a cold run and summarises them; a layer that differs fails the run. */
+/**
+ * Pushes the holds after a cold run and summarises them. A run that compared nothing, or in which
+ * a layer differs, then fails; its summary is written first, so that it names every layer.
+ */
 const holds = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["compared", "summary"]);
-  const pushed = await pushHolds(options.get("compared") ?? "", runUrl());
+  const dir = options.get("compared") ?? "";
+  const pushed = await pushHolds(dir, runUrl());
   await summarise(options.get("summary") ?? "", pushed.summary);
+  if (!pushed.pushed) {
+    throw new RefusalError(
+      `${dir} holds no comparison with a stored layer: the holds are left as they were\n${pushed.summary}`,
+    );
+  }
   if (pushed.differs) {
     throw new RefusalError(`the cold rebuild did not reproduce every layer\n${pushed.summary}`);
   }
