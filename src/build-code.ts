@@ -4,6 +4,7 @@
 import { RefusalError, run, sha256File } from "./lib";
 import { isTable, readTable } from "./toml-table";
 import { Glob } from "bun";
+import type { Os } from "./platform";
 import { join } from "node:path/posix";
 import { runtimePackages } from "./runtime-packages";
 
@@ -50,6 +51,29 @@ export const BUILD_CODE: readonly string[] = [
 ];
 
 /**
+ * Build-code files that plainly serve one system: each counts only in that system's layers. A
+ * file listed here and changed rebuilds nothing of the other systems, so a file goes in a list
+ * only when its name or its whole content is for that system, and every place that calls it does
+ * so for that system alone. A file that decides by itself which systems it acts on stays out.
+ */
+export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
+  linux: [
+    "src/apt-install.ts",
+    "src/apt-snapshot.ts",
+    "src/checks/fortifiable.ts",
+    "src/crt.ts",
+    "src/layers/base-openssl.ts",
+  ],
+  macos: [],
+  windows: [
+    "src/checks/c-runtime.ts",
+    "src/meson-names.ts",
+    "src/msvc-flags.ts",
+    "src/recipes/msvc.ts",
+  ],
+};
+
+/**
  * The tools of mise.toml's `[tools]` that a build runs, each named by its key or by the last part
  * of its key, lowercased (`aqua:Kitware/CMake` is `cmake`). The other tools check the repository
  * and never touch a build, so a new version of one rebuilds nothing.
@@ -69,8 +93,10 @@ export const BUILD_TOOLS: readonly string[] = [
  */
 export interface Repository {
   readonly root: string;
-  /** Repository path → sha256, for each file `BUILD_CODE` selects. */
+  /** Repository path → sha256, for each file `BUILD_CODE` selects: what an `all` layer counts. */
   readonly code: Readonly<Record<string, string>>;
+  /** For each system, the entries of `code` but those `OS_ONLY` gives another system. */
+  readonly systems: Readonly<Record<Os, Readonly<Record<string, string>>>>;
   /** Name in `BUILD_TOOLS` → the version mise.toml pins. */
   readonly tools: Readonly<Record<string, string>>;
   /** Lock key → `<version> <integrity>` of each package the build code loads at run time. */
@@ -150,18 +176,68 @@ const buildToolVersions = async (root: string): Promise<Record<string, string>> 
   );
 };
 
-/** The build code, build tools and run-time packages of the repository at `root`. */
-export const readRepository = async (root: string): Promise<Repository> => {
+/**
+ * Refuses a list of one system's files that names a file twice, a file of another system's list,
+ * or a file that is not build code git tracks: a name left behind by a rename would otherwise
+ * stop matching without a word.
+ */
+const checkOsOnly = (
+  osOnly: Readonly<Record<Os, readonly string[]>>,
+  paths: readonly string[],
+): void => {
+  const listed = Object.values(osOnly).flat();
+  const twice = listed.filter((path, index) => listed.indexOf(path) !== index);
+  if (twice.length > NONE) {
+    throw new RefusalError(
+      `build code can serve one system alone, but is listed more than once: ${twice.join(", ")}`,
+    );
+  }
+  const known = new Set(paths);
+  const unknown = listed.filter((path) => !known.has(path));
+  if (unknown.length > NONE) {
+    throw new RefusalError(
+      `listed as one system's build code, but not build code that git tracks: ${unknown.join(", ")}`,
+    );
+  }
+};
+
+/** The build code each system counts: every file but those listed for another system. */
+const codeOfSystems = (
+  code: Readonly<Record<string, string>>,
+  osOnly: Readonly<Record<Os, readonly string[]>>,
+): Record<Os, Record<string, string>> => {
+  const forSystem = (os: Os): Record<string, string> => {
+    const others = new Set(
+      Object.entries(osOnly)
+        .filter(([other]: readonly [string, readonly string[]]) => other !== os)
+        .flatMap(([, paths]: readonly [string, readonly string[]]) => paths),
+    );
+    return Object.fromEntries(
+      Object.entries(code).filter(([path]: readonly [string, string]) => !others.has(path)),
+    );
+  };
+  return { linux: forSystem("linux"), macos: forSystem("macos"), windows: forSystem("windows") };
+};
+
+/**
+ * The build code, build tools and run-time packages of the repository at `root`, with the build
+ * code split by system as `osOnly` lists it.
+ */
+export const readRepository = async (
+  root: string,
+  osOnly: Readonly<Record<Os, readonly string[]>> = OS_ONLY,
+): Promise<Repository> => {
   const paths = await codePaths(root);
   if (paths.length === NONE) {
     throw new RefusalError(
       `git tracks no build code under ${root}/src: pass the repository's root`,
     );
   }
+  checkOsOnly(osOnly, paths);
   const [code, tools, packages] = await Promise.all([
     sumsOf(root, paths),
     buildToolVersions(root),
     runtimePackages(root),
   ]);
-  return { code, packages, root, tools };
+  return { code, packages, root, systems: codeOfSystems(code, osOnly), tools };
 };

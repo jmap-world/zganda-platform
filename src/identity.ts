@@ -6,13 +6,13 @@ import { type Component, type Environment, type LayerName, componentsOf } from "
 import { type EnvironmentSources, environmentOf } from "./layer-environment";
 import { LAYERS, type LayerSpec, baselineOf, builtAs, layerKey, layerNamed } from "./layers";
 import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "./platform";
-import { readRepository, sumsOf } from "./build-code";
+import { type Repository, readRepository, sumsOf } from "./build-code";
 import { CryptoHasher } from "bun";
 import type { Probed } from "./probe";
 import { RefusalError } from "./lib";
 import { isTable } from "./toml-table";
 
-export { BUILD_CODE, BUILD_TOOLS } from "./build-code";
+export { BUILD_CODE, BUILD_TOOLS, OS_ONLY } from "./build-code";
 export { type BuildPin, buildPinOf } from "./build-pin";
 export {
   ENVIRONMENT_KEYS,
@@ -45,7 +45,7 @@ export interface IdentityInputs {
   readonly layer: LayerName;
   readonly key: string;
   readonly pins: readonly BuildPin[];
-  /** Repository path → sha256 of the file: the build code and the layer's patches. */
+  /** Repository path → sha256 of the file: the build code its system counts, and its patches. */
   readonly files: Readonly<Record<string, string>>;
   /** `<layer>@<key>` of each layer directly beneath → its identity. */
   readonly below: Readonly<Record<string, string>>;
@@ -150,6 +150,14 @@ const layerPins = (layer: LayerName, pins: readonly Component[], built?: Variant
   return componentsOf(layer, built.platform, pins);
 };
 
+/** The build code a layer counts: its system's, or all of it for a layer of every platform. */
+const codeFor = (repository: Repository, built?: Variant): Readonly<Record<string, string>> => {
+  if (!built) {
+    return repository.code;
+  }
+  return repository.systems[PLATFORMS[built.platform].os];
+};
+
 /** The inputs of a layer, built as a variant, or as none for a layer of every platform. */
 const inputsOf = async (
   layer: LayerSpec,
@@ -161,7 +169,7 @@ const inputsOf = async (
   return {
     below: context.below,
     environment: environmentOf(layer.name, context, built),
-    files: Object.assign(patches, context.repository.code),
+    files: Object.assign(patches, codeFor(context.repository, built)),
     key: layerKey(layer, built),
     layer: layer.name,
     pins: components.map((entry) => buildPinOf(entry)),

@@ -9,6 +9,7 @@ import {
   identitiesOf,
   merged,
   removeRepos,
+  repoOf,
   withComponent,
   withDpkg,
   withFile,
@@ -16,12 +17,15 @@ import {
   withTool,
 } from "./identity-support";
 import { afterAll, expect, test } from "bun:test";
-import { changed, sumOf } from "./pins-support";
+import { changed, expectRefusal, sumOf } from "./pins-support";
 import type { Component } from "../src/pins";
 import { EXCLUDED_MODULES } from "./component-fixture";
+import { OS_ONLY } from "../src/identity";
+import type { Os } from "../src/platform";
 import { file } from "bun";
 import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
+import { readRepository } from "../src/build-code";
 import { runtimePackages } from "../src/runtime-packages";
 
 afterAll(removeRepos);
@@ -123,6 +127,52 @@ test.each([
 ])("changing %s leaves every identity unchanged", async (path, content) => {
   const keys = await differing(BASE_WORLD, withFile(BASE_WORLD, path, content));
   expect(keys).toHaveLength(NONE);
+});
+
+const SYSTEMS: readonly Os[] = ["linux", "macos", "windows"];
+
+test.each(SYSTEMS.filter((os) => OS_ONLY[os].length > NONE))(
+  "changing a file only %s uses changes that system's identities and the `all` ones alone",
+  async (os) => {
+    const [path = ""] = OS_ONLY[os];
+    const all = await identitiesOf(BASE_WORLD);
+    const keys = await differing(BASE_WORLD, withFile(BASE_WORLD, path, "export const x = 2;\n"));
+    const wanted = [...all.keys()].filter((key) => key.includes(`@${os}-`) || key.endsWith("@all"));
+    expect(keys.some((key) => key.includes(`@${os}-`))).toBe(true);
+    expect(keys.toSorted()).toEqual(wanted.toSorted());
+  },
+);
+
+test("changing build code that no system owns changes every identity", async () => {
+  const keys = await differing(
+    BASE_WORLD,
+    withFile(BASE_WORLD, "src/flags.ts", "export const level = 2;\n"),
+  );
+  expect(keys).toHaveLength(IDENTITY_COUNT);
+});
+
+test("a file one system owns that git does not track is refused, by its path", async () => {
+  const [path = ""] = OS_ONLY.windows;
+  const tracked = Object.fromEntries(
+    Object.entries(BASE_WORLD.files).filter(([name]: readonly [string, string]) => name !== path),
+  );
+  const world = merged(BASE_WORLD, { files: tracked, untracked: { [path]: "x\n" } });
+  await expectRefusal(identitiesOf(world), [path]);
+});
+
+test("a file that two systems own is refused, by its path", async () => {
+  const root = await repoOf(BASE_WORLD.files);
+  const path = "src/flags.ts";
+  await expectRefusal(readRepository(root, { linux: [path], macos: [], windows: [path] }), [path]);
+});
+
+test("every file listed for one system is build code of this repository", async () => {
+  const repository = await readRepository(join(import.meta.dir, ".."));
+  for (const os of SYSTEMS) {
+    for (const path of OS_ONLY[os]) {
+      expect(Object.keys(repository.systems[os])).toContain(path);
+    }
+  }
 });
 
 test("a file under src/ that git does not track changes no identity", async () => {

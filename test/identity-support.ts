@@ -8,6 +8,7 @@ import {
   type IdentityInputs,
   type IdentitySources,
   type MsvcProbe,
+  OS_ONLY,
   type Probed,
   allIdentities,
   belowKeys,
@@ -107,6 +108,11 @@ export const BASE_WORLD: World = {
   env: BASE_ENV,
   files: Object.assign(
     Object.fromEntries(EXCLUDED_MODULES.map((path) => [path, "export const machinery = 1;\n"])),
+    Object.fromEntries(
+      Object.values(OS_ONLY)
+        .flat()
+        .map((path) => [path, "export const system = 1;\n"]),
+    ),
     {
       "bun.lock": LOCK,
       "mise.toml": MISE,
