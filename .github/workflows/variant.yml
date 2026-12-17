@@ -164,8 +164,9 @@ jobs:
   # cold rebuild holds, goes the whole way, and so does every variant of a run started by hand
   # with `full`, which tests a change to the smoke test on variants that did not change. The
   # check only spares work, so an error in it, such as GHCR not answering, must not stop the
-  # variant: the job then counts as passed with no `current` output, and the variant goes the
-  # whole way.
+  # variant: the jobs after it see it as passed with no `current` output, and the variant goes the
+  # whole way. The job itself still shows as failed in the run, so that a check that keeps failing
+  # is seen.
   current:
     name: current
     needs: [qtpdf, kde]
