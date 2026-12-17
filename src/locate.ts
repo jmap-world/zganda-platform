@@ -2,16 +2,17 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * Where a layer of a known identity is stored: in an artifact of this run, in GHCR, or in an
- * artifact of an earlier run of the same branch. A layer job looks when it runs, not when the
+ * Where a layer of a known identity is stored: in an artifact of this run, in an artifact of an
+ * earlier run of the same branch, or in GHCR. A layer job looks when it runs, not when the
  * run was planned: the job that would have built a layer below may have stopped early because
  * the layer was stored already, and then it left no artifact in this run.
  *
- * On `main` only what `main` itself made is used: this run's artifacts, and GHCR, where every
- * layer is signed by `main`'s workflow. On another branch nothing is pushed, so GHCR is not
- * read, and an artifact of an earlier run is taken only when that run was on the same branch
- * of this repository: a run of a fork's pull request has its head in another repository, and
- * must never supply a layer.
+ * GHCR holds only layers that `main`'s workflow built and signed, and each is taken only once
+ * its attestation verifies, so every branch may read it. On `main` only what `main` itself made
+ * is used: this run's artifacts, then GHCR, never an earlier run's artifact. On another branch,
+ * where nothing is pushed, an artifact of an earlier run comes before GHCR, and is taken only
+ * when that run was on the same branch of this repository: a run of a fork's pull request has
+ * its head in another repository, and must never supply a layer.
  */
 
 import { type Below, artifactName } from "./below";
@@ -85,13 +86,14 @@ const elsewhere = (
   usable: readonly ArtifactRef[],
   context: Readonly<LocateContext>,
 ): Where[] => {
-  if (!context.onMain) {
-    return earlierRuns(usable, context);
-  }
+  const ghcr: Where[] = [];
   if (context.published.has(`${layer.layer}@${layer.key}#${layer.identity}`)) {
-    return [{ from: "ghcr" }];
+    ghcr.push({ from: "ghcr" });
   }
-  return [];
+  if (context.onMain) {
+    return ghcr;
+  }
+  return [...earlierRuns(usable, context), ...ghcr];
 };
 
 /** Every place a layer may be taken from by the run that looks, best first. */
@@ -233,8 +235,8 @@ const contextOf = (
 });
 
 /**
- * What a run can see of the layers given: their artifacts, and on `main` those of them in GHCR
- * that no artifact of this run holds. GHCR is read only for those, since each layer read there
+ * What a run can see of the layers given: their artifacts, and those of them in GHCR that no
+ * artifact it may take holds. GHCR is read only for those, since each layer read there
  * costs a request to GHCR and one to GitHub to verify its attestation.
  */
 export const contextFor = async (
@@ -249,7 +251,7 @@ export const contextFor = async (
       .filter((layer) => !isStored(layer, seen))
       .map((layer) => [`${layer.layer}@${layer.key}`, layer.identity]),
   );
-  if (!running.onMain || !looks.published || wanted.size === NONE) {
+  if (!looks.published || wanted.size === NONE) {
     return seen;
   }
   const published = await readingGhcr("finding the published layers", async () => {

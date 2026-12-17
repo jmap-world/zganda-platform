@@ -81,7 +81,7 @@ test("on main, an artifact of an earlier run is never taken, and GHCR is", () =>
   expect(locate(BASE, onMain(earlier, [PUBLISHED_BASE]))).toEqual({ from: "ghcr" });
 });
 
-test("elsewhere, the newest unexpired artifact of the branch is taken, and GHCR is not read", () => {
+test("elsewhere, the newest unexpired artifact of the branch comes before GHCR", () => {
   const artifacts = [
     artifactOf({ createdAt: "2026-12-15T10:00:00Z", run: EARLIEST_RUN }),
     artifactOf({ createdAt: "2026-12-16T10:00:00Z", run: EARLIER_RUN }),
@@ -91,7 +91,17 @@ test("elsewhere, the newest unexpired artifact of the branch is taken, and GHCR 
     from: "artifact",
     run: EARLIER_RUN,
   });
-  expect(locate(BASE, onBranch([], [PUBLISHED_BASE]))).toBeUndefined();
+  expect(locate(BASE, onBranch([], [PUBLISHED_BASE]))).toEqual({ from: "ghcr" });
+});
+
+test("elsewhere, GHCR is taken when every artifact is refused", () => {
+  const refused = [
+    artifactOf({ branch: "main" }),
+    artifactOf({ sameRepository: false }),
+    artifactOf({ expired: true }),
+  ];
+  expect(locate(BASE, onBranch(refused, [PUBLISHED_BASE]))).toEqual({ from: "ghcr" });
+  expect(locate(BASE, onBranch(refused))).toBeUndefined();
 });
 
 test("an artifact of another branch, another head repository or an expired one is refused", () => {

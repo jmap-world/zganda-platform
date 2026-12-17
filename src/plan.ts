@@ -43,8 +43,8 @@ export {
 /**
  * Plans one platform's jobs, or those of the layers of every platform, and prints the plan as
  * JSON. A cold plan builds every layer and looks nothing up; otherwise a layer is reused where
- * `locate` finds it: with `--published`, on `main`, in GHCR at its identity; with `--artifacts`,
- * in an artifact of this run, or on another branch of an earlier run of that branch.
+ * `locate` finds it: with `--artifacts`, in an artifact of this run, or on a branch other than
+ * `main` of an earlier run of that branch; with `--published`, in GHCR at its identity.
  */
 
 const USAGE = [
