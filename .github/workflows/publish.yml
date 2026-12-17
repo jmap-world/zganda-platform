@@ -5,8 +5,9 @@
 # Sigstore certificate names the workflow file that defines the signing job, also when another
 # workflow calls it, so this file on `refs/heads/main` is the one signer consumers accept for
 # layers and indexes alike, and no job that builds holds the right to push or sign. Nothing is
-# pushed from another ref, nor from a cold rebuild, whose layers are only compared. Every read of GHCR needs the package ghcr.io/jmap-world/zganda-platform
-# to exist, which is created by hand before the first run.
+# pushed from another ref, nor from a cold rebuild, whose layers are only compared. Every read of
+# GHCR needs the package ghcr.io/jmap-world/zganda-platform to exist, which is created by hand
+# before the first run.
 name: publish
 
 on:

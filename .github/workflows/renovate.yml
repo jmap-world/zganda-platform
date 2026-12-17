@@ -9,9 +9,11 @@
 #
 # Renovate merges its own pull requests, through the API with a squash, once every check on one
 # has passed, and only while the repository variable PLATFORM_AUTOMERGE is `enabled`. GitHub's
-# own auto-merge stays off, so that variable is the one kill switch. One merge per run: a merge
-# leaves the other pull requests behind main, and they rebase and build again first, so a queue
-# of green pull requests drains one at a time; run the workflow by hand to hurry it.
+# own auto-merge stays off, so that variable is the one kill switch. A pull request runs only the
+# quick checks of checks.yml; nothing builds on one, and the scheduled builds find an update that
+# breaks a build. One merge per run: a merge leaves the other pull requests behind main, and they
+# rebase and pass their checks again first, so a queue of green pull requests drains one at a
+# time; run the workflow by hand to hurry it.
 #
 # There is no workflow_run trigger on checks, which would start this workflow the moment a pull
 # request's checks finish: zizmor's dangerous-triggers audit refuses that trigger, and this

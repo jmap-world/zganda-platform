@@ -14,7 +14,7 @@
   "commitMessagePrefix": "build:",
   "commitMessageAction": "update",
   "commitMessageTopic": "{{depName}}",
-  "commitBody": "Renovate moves every pin, so that an upgrade which breaks the build\nshows in CI at once.\n\nDeveloped-by: Aryan Ameri <github@aryan.ameri.coffee>\nAssisted-by: Renovate:renovate-{{{renovateVersion}}}",
+  "commitBody": "Renovate moves every pin, so that an upgrade which breaks the build\nis found by the next day's scheduled builds.\n\nDeveloped-by: Aryan Ameri <github@aryan.ameri.coffee>\nAssisted-by: Renovate:renovate-{{{renovateVersion}}}",
   "lockFileMaintenance": {
     "description": "The lock files pin what no manifest names: the crates smoke/Cargo.lock resolves beneath cxx and CXX-Qt, and the packages bun.lock resolves beneath the scripts' own. Renovate refreshes them once a week, on Mondays (UTC); its default window, before 4am on Monday, would miss the daily run at 04:17. A refresh of bun.lock changes the packages the build code loads, and so every identity.",
     "enabled": true,
