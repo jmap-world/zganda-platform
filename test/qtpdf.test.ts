@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { PLATFORMS, VARIANTS, type Variant, variantById } from "../src/platform";
 import { RefusalError, run } from "../src/lib";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { clangConfig, rewriteRsp } from "../src/layers/qtpdf";
+import { contextOf, flagsOf } from "./recipe-support";
 import { mkdtemp, rm } from "node:fs/promises";
-import { qtPdfBuild, qtPdfBuildWith } from "../src/recipes/qt";
+import { qt, qtPdfBuild, qtPdfBuildWith } from "../src/recipes/qt";
 import { LLVM_TOOLCHAIN } from "./qtpdf-support";
+import { QT } from "./component-fixture";
 import { file } from "bun";
-import { flagsOf } from "./recipe-support";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { runtimeLibrariesIn } from "../src/checks/c-runtime";
 import { tmpdir } from "node:os";
-import { variantById } from "../src/platform";
 
 const MAC = variantById("macos-arm64-release-apple-m1");
 const LINUX = variantById("linux-x64-release-x86-64-v3");
@@ -81,6 +82,46 @@ describe("qtPdfBuild with the real xcrun, and off macOS", () => {
     expect(built.flags).toEqual(flags);
     expect(built.toolchain).toEqual(LLVM_TOOLCHAIN);
   });
+});
+
+/** The options nasm reads from `NASMENV` in each step of QtPdf's build for a variant. */
+const nasmOptionsOf = (variant: Variant): string[][] => {
+  const component = Object.assign(globalThis.structuredClone(QT), {
+    layers: ["qtpdf"],
+    name: "qtwebengine",
+  });
+  return qt(contextOf(variant, component)).map((step) =>
+    (step.env["NASMENV"] ?? "").split(" ").filter((word) => word !== ""),
+  );
+};
+
+const isLinuxX64 = (variant: Variant): boolean => {
+  const { arch, os } = PLATFORMS[variant.platform];
+  return os === "linux" && arch === "x64";
+};
+
+const casesOf = (variants: readonly Variant[]): (readonly [string, Variant])[] =>
+  variants.map((variant) => [variant.id, variant] as const);
+
+describe("Qt's recipe for QtPdf", () => {
+  test.each(casesOf(VARIANTS.filter((variant) => isLinuxX64(variant))))(
+    "for %s, nasm marks libjpeg-turbo's objects for IBT and SHSTK",
+    (_id, variant) => {
+      for (const options of nasmOptionsOf(variant)) {
+        expect(options).toContain("-D__CET__");
+        expect(options).toContain("--reproducible");
+      }
+    },
+  );
+
+  test.each(casesOf(VARIANTS.filter((variant) => !isLinuxX64(variant))))(
+    "for %s, nasm is given no control-flow define",
+    (_id, variant) => {
+      for (const options of nasmOptionsOf(variant)) {
+        expect(options).toEqual(["--reproducible"]);
+      }
+    },
+  );
 });
 
 const PAIR_START = "--start-no-unused-arguments";

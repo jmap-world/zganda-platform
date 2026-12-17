@@ -80,15 +80,18 @@ export const isWindows = (variant: Variant): boolean =>
 const PATH_SEPARATOR: Readonly<Record<Os, string>> = { linux: ":", macos: ":", windows: ";" };
 
 /**
- * The variables every step of a compiling recipe has: the variant's, the fixed time, and nasm's
- * `--reproducible` through `NASMENV`, which nasm reads as options however a build runs it. Without
- * it nasm writes the time into each Windows object file it assembles.
+ * The options every compiling recipe gives nasm through `NASMENV`, which nasm reads before its
+ * command line however a build runs it. Without `--reproducible` nasm writes the time into each
+ * Windows object file it assembles.
  */
+export const NASM_OPTIONS = "--reproducible";
+
+/** The variables every step of a compiling recipe has: the variant's, the fixed time, and nasm's. */
 export const baseEnv = (ctx: BuildContext, { flags }: Compiled): Record<string, string> =>
   Object.fromEntries([
     ...Object.entries(flags.env),
     ["SOURCE_DATE_EPOCH", String(ctx.epoch)],
-    ["NASMENV", "--reproducible"],
+    ["NASMENV", NASM_OPTIONS],
   ]);
 
 /** The pkg-config directories of the layers below, searched before the system's. */
