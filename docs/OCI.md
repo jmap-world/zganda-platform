@@ -41,7 +41,8 @@ tag's digits, and its attestation verifies.
 Only a layer built by a planned run is pushed: its record says `"planned": true`, which `build.ts`
 writes only when it built against the identity the plan computed (`--identity` and `--probed`) on
 a host that passed its checks. A layer built by hand, or an archive whose SHA-256 is not the one
-its record names, is refused. The record is attached to the layer as a referrer.
+its record names, is refused. The record is attached to the layer as a referrer, with the layer's
+`org.opencontainers.image.created`, so that attaching it again yields the same referrer.
 
 ## Variants
 
@@ -68,7 +69,8 @@ A variant's index has two tags:
   verifies. Each variant's tag moves alone, whatever the other variants came to, so variants may
   be at different versions.
 
-The variant's SBOMs, CycloneDX and SPDX, are attached to its index as referrers.
+The variant's SBOMs, CycloneDX and SPDX, are attached to its index as referrers, each with the
+index's `org.opencontainers.image.created`.
 
 ## Status records
 

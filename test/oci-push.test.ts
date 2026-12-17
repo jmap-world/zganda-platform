@@ -40,6 +40,9 @@ import { write } from "bun";
 
 afterAll(removeRoot);
 
+/** The fixed time an attached file's manifest gives as its creation. */
+const CREATED_AT = ANNOTATIONS["org.opencontainers.image.created"];
+
 /** One push at a time: oras does not lock an image layout against a second process. */
 const ONE_AT_A_TIME = 1;
 
@@ -85,6 +88,21 @@ test("a pushed layer has its record attached as a referrer", async () => {
   const layer = await built("fonts", "all");
   const digest = await pushLayer(layer, registry);
   expect(await referrerTypes(registry, digest)).toEqual([MEDIA.record]);
+});
+
+test("a file attached again is the same referrer, so a retried attach adds none", async () => {
+  const registry = await layout();
+  const index = variantIndex(MACOS, await pushVariant(registry, MACOS), ANNOTATIONS);
+  const digest = await pushIndex(index, MACOS, registry);
+  const path = join(await freshDir("sbom-again"), "sbom.spdx.json");
+  await write(path, "{}\n");
+  const attachment = { created: CREATED_AT, mediaType: MEDIA.spdx, path, subject: digest };
+  const referrer = await attach(attachment, registry);
+  expect(await manifestAt(registry, `@${referrer}`)).toMatchObject({
+    annotations: { "org.opencontainers.image.created": CREATED_AT },
+  });
+  expect(await attach(attachment, registry)).toBe(referrer);
+  expect(await referrerTypes(registry, digest)).toEqual([MEDIA.spdx]);
 });
 
 test("a layer whose record lacks the planned build's marker is never pushed", async () => {
@@ -192,6 +210,6 @@ test("an SBOM is attached to a variant's index as a referrer of its type", async
   const digest = await pushIndex(index, MACOS, registry);
   const path = join(await freshDir("sbom"), "sbom.spdx.json");
   await write(path, "{}\n");
-  await attach({ mediaType: MEDIA.spdx, path, subject: digest }, registry);
+  await attach({ created: CREATED_AT, mediaType: MEDIA.spdx, path, subject: digest }, registry);
   expect(await referrerTypes(registry, digest)).toEqual([MEDIA.spdx]);
 });

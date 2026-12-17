@@ -77,7 +77,7 @@ export const pushVariantIndex = async (
   const digest = await pushIndex(index, datedTag(variant, created, runId));
   await Promise.all(
     SBOMS.map(async ({ mediaType, name }) => {
-      await attach({ mediaType, path: join(sboms, name), subject: digest });
+      await attach({ created, mediaType, path: join(sboms, name), subject: digest });
     }),
   );
   return digest;

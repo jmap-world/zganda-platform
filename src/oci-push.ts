@@ -43,6 +43,8 @@ export interface Attachment {
   readonly subject: string;
   readonly path: string;
   readonly mediaType: string;
+  /** The time the referrer's manifest says it was created, as RFC 3339: that of the artefact. */
+  readonly created: string;
 }
 
 const MS_PER_SECOND = 1000;
@@ -52,7 +54,7 @@ const MILLISECONDS = /\.\d{3}Z$/u;
 /**
  * The time a layer's manifest says it was created: its source date epoch, as RFC 3339. oras
  * writes the time of the push otherwise, and the same archive pushed again would then get another
- * digest.
+ * digest. Its record's referrer is given the same time, for the same reason.
  */
 const createdOf = (epoch: number): string =>
   new Date(epoch * MS_PER_SECOND).toISOString().replace(MILLISECONDS, "Z");
@@ -71,8 +73,9 @@ const inTemporary = async <Result>(step: (dir: string) => Promise<Result>): Prom
 /**
  * Runs an oras command that pushes one manifest, from `cwd` so that each file's title is its name
  * and not its path, and returns the manifest's digest: the SHA-256 of the manifest oras wrote
- * out, which is the one it pushed. A push that fails is tried again: the same files give the
- * same manifest, so a push that reached the registry before it failed changes nothing.
+ * out, which is the one it pushed. A push that fails is tried again: the same files and
+ * annotations, the creation time included, give the same manifest, so a push that reached the
+ * registry before it failed changes nothing.
  */
 const pushed = async (
   args: readonly string[],
@@ -149,13 +152,14 @@ const checkPublishable = (record: LayerRecord, upload: LayerUpload): void => {
 
 /**
  * Attaches a file to an artefact as a referrer and returns the referrer's digest: a record to
- * its layer, an SBOM to its variant's index.
+ * its layer, an SBOM to its variant's index. The referrer's manifest carries the creation time
+ * given, so that the same file attached again is the same referrer and not a second one.
  */
 export const attach = async (
   attachment: Attachment,
   registry: Registry = GHCR,
 ): Promise<string> => {
-  const { mediaType, path, subject } = attachment;
+  const { created, mediaType, path, subject } = attachment;
   checkDigest(subject);
   const digest = await pushed(
     [
@@ -163,6 +167,8 @@ export const attach = async (
       ...registry.flags,
       "--artifact-type",
       mediaType,
+      "--annotation",
+      `org.opencontainers.image.created=${created}`,
       `${registry.name}@${subject}`,
       `${basename(path)}:${mediaType}`,
     ],
@@ -191,6 +197,7 @@ export const pushLayer = async (
       `${archive} has the SHA-256 ${sum}, but its record names ${read.archiveSha256}`,
     );
   }
+  const created = createdOf(read.epoch);
   const digest = await pushed(
     [
       "push",
@@ -200,14 +207,14 @@ export const pushLayer = async (
       "--annotation",
       `${IDENTITY_ANNOTATION}=${identity}`,
       "--annotation",
-      `org.opencontainers.image.created=${createdOf(read.epoch)}`,
+      `org.opencontainers.image.created=${created}`,
       `${registry.name}:${tag}`,
       `${basename(archive)}:${MEDIA.layerBlob}`,
     ],
     dirname(archive),
     registry,
   );
-  await attach({ mediaType: MEDIA.record, path: record, subject: digest }, registry);
+  await attach({ created, mediaType: MEDIA.record, path: record, subject: digest }, registry);
   return digest;
 };
 
