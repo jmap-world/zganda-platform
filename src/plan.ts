@@ -8,6 +8,7 @@ import {
   readEnvironment,
   readPins,
 } from "./pins";
+import { type Looks, contextFor, isStored, runOf } from "./locate";
 import { PLATFORMS, type PlatformId } from "./platform";
 import {
   type PlanEntry,
@@ -23,9 +24,8 @@ import { RefusalError, jsonText, messageOf } from "./lib";
 import { allIdentities } from "./identity";
 import { file } from "bun";
 import { parseArgs } from "node:util";
+import { parseBelow } from "./below";
 import process from "node:process";
-import { publishedIdentities } from "./oci";
-import { readingGhcr } from "./publish/ghcr";
 
 export {
   type PlanEntry,
@@ -42,8 +42,9 @@ export {
 
 /**
  * Plans one platform's jobs, or those of the layers of every platform, and prints the plan as
- * JSON. A cold plan builds every layer and looks nothing up; otherwise `--published` reuses the
- * layers GHCR holds at their identities.
+ * JSON. A cold plan builds every layer and looks nothing up; otherwise a layer is reused where
+ * `locate` finds it: with `--published`, on `main`, in GHCR at its identity; with `--artifacts`,
+ * in an artifact of this run, or on another branch of an earlier run of that branch.
  */
 
 const USAGE = [
@@ -88,22 +89,23 @@ const reportLeftOut = (pins: readonly Pick<Component, "layers">[]): LayerName[] 
 };
 
 /**
- * Which layers are stored: in a plan that looks in GHCR, each layer GHCR holds at the identity
- * computed for it, with an attestation that verifies; otherwise none. Only the tags of those
- * identities are read: the registry keeps every layer ever pushed.
+ * Which layers are stored where this run may take them from, as `locate` decides, looking only
+ * where the request allows: GHCR, this run's artifacts, and those of earlier runs of the branch.
+ * A plan that looks nowhere finds nothing stored, and needs no run.
  */
 const storedOf = async (
   identities: Readonly<Map<string, string>>,
-  published: boolean,
+  looks: Readonly<Looks>,
 ): Promise<Stored> => {
-  if (!published) {
+  if (!looks.artifacts && !looks.published) {
     return (): boolean => false;
   }
-  const found = await readingGhcr("finding the published layers", async () => {
-    const tags = await publishedIdentities({ wanted: identities });
-    return tags;
+  const layers = Array.from(identities.keys(), (named) => {
+    const [layer = "", key = ""] = named.split("@");
+    return { identity: identities.get(named) ?? "", key, layer };
   });
-  return (layer) => found.has(`${layer.layer}@${layer.key}#${layer.identity}`);
+  const context = await contextFor(parseBelow(layers, "the identities"), runOf(process.env), looks);
+  return (layer) => isStored(layer, context);
 };
 
 /** The platform with this id, or a refusal naming them all. */
@@ -126,8 +128,8 @@ interface PlatformRequest {
 
 /** What the command was asked: one platform, or the data layers alone when `platform` is absent. */
 interface Request {
-  /** Whether the plan looks in GHCR; never in a cold plan. */
-  readonly published: boolean;
+  /** Where the plan looks for stored layers: nowhere in a cold plan. */
+  readonly looks: Looks;
   readonly platform?: PlatformRequest;
 }
 
@@ -152,24 +154,20 @@ const platformRequestOf = (
   return { platform: platformIdOf(platform), probed, variant };
 };
 
-/**
- * The command's arguments, checked. `--artifacts` adds no place to look: GHCR is the only store
- * read.
- */
+/** The command's arguments, checked. */
 const requestOf = (args: readonly string[]): Request => {
   const { values } = parseArgs({ args: [...args], options: OPTIONS });
-  const looks = values.published === true || values.artifacts === true;
-  if (values.cold === true && looks) {
+  const looks = { artifacts: values.artifacts === true, published: values.published === true };
+  if (values.cold === true && (looks.artifacts || looks.published)) {
     throw new RefusalError(`a cold plan looks nothing up\n${USAGE}`);
   }
-  const published = values.published === true;
   if (values.data !== true) {
-    return { platform: platformRequestOf(values), published };
+    return { looks, platform: platformRequestOf(values) };
   }
   if (["platform", "probed", "variant"].some((option) => Object.hasOwn(values, option))) {
     throw new RefusalError(USAGE);
   }
-  return { published };
+  return { looks };
 };
 
 /** The probes in a file, refused unless the platform's runner's is there when it needs one. */
@@ -182,13 +180,13 @@ const readChecked = async (path: string, platform: PlatformId): Promise<Probed> 
 /** The data layers' plan, which needs no probe: their identities hold no platform's. */
 const planDataCommand = async (
   sources: Readonly<{ env: Environment; pins: readonly Component[] }>,
-  published: boolean,
+  looks: Readonly<Looks>,
 ): Promise<PlanEntry[]> => {
   const leftOut = reportLeftOut(sources.pins);
   const probed = { apt: {}, msvc: {} };
   const { env, pins } = sources;
   const identities = await allIdentities({ env, pins, platforms: [], probed, repoRoot: "." });
-  const stored = await storedOf(identities, published);
+  const stored = await storedOf(identities, looks);
   return planData(identities, stored).filter((entry) => !leftOut.includes(entry.layer));
 };
 
@@ -196,26 +194,26 @@ const planDataCommand = async (
 const planPlatformCommand = async (
   sources: Readonly<{ env: Environment; pins: readonly Component[] }>,
   wanted: Readonly<PlatformRequest>,
-  published: boolean,
+  looks: Readonly<Looks>,
 ): Promise<PlatformPlan> => {
   const leftOut = reportLeftOut(sources.pins);
   const probed = await readChecked(wanted.probed, wanted.platform);
   const platforms = [wanted.platform];
   const { env, pins } = sources;
   const identities = await allIdentities({ env, pins, platforms, probed, repoRoot: "." });
-  const stored = await storedOf(identities, published);
+  const stored = await storedOf(identities, looks);
   const placement = { container: env.linuxContainer, leftOut };
   return planPlatform(wanted.platform, wanted.variant, { identities, placement, stored });
 };
 
 const main = async (args: readonly string[]): Promise<PlatformPlan | PlanEntry[]> => {
-  const { platform: wanted, published } = requestOf(args);
+  const { platform: wanted, looks } = requestOf(args);
   const [pins, env] = await Promise.all([readPins("pins", { forBuild: true }), readEnvironment()]);
   if (!wanted) {
-    const planned = await planDataCommand({ env, pins }, published);
+    const planned = await planDataCommand({ env, pins }, looks);
     return planned;
   }
-  const planned = await planPlatformCommand({ env, pins }, wanted, published);
+  const planned = await planPlatformCommand({ env, pins }, wanted, looks);
   return planned;
 };
 

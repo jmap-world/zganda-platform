@@ -3,7 +3,6 @@
 
 import { type Component, readEnvironment, readPins } from "./pins";
 import { type LayerSpec, builtAs, layerNamed } from "./layers";
-import { type Placed, pullPublished, readPlaced } from "./publish/pull";
 import { RefusalError, eachInOrder, messageOf } from "./lib";
 import { type Variant, hostPlatform, variantById } from "./platform";
 import { assetKeyOf, layerComponents } from "./build-steps";
@@ -11,7 +10,8 @@ import { buildPathsOf, pathsOutput } from "./build-paths";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
 import { installFor, probeApt } from "./apt-install";
 import { isSnapshot, snapshotOf } from "./apt-snapshot";
-import { patternOf, unpackBelow } from "./below";
+import { locateBelow, runOf, storedNow } from "./locate";
+import { locatedOutput, parseBelow, readBelow, readLocated, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { fetchSource } from "./fetch";
 import { file } from "bun";
@@ -19,6 +19,7 @@ import { join } from "node:path/posix";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { pullPublished } from "./publish/pull";
 import { readProbe } from "./probe";
 import { recipeOf } from "./recipes";
 
@@ -26,8 +27,9 @@ import { recipeOf } from "./recipes";
  * The commands the build workflow's jobs run around `build.ts`: the snapshot of Ubuntu's archive
  * a run installs from, the apt install and the probes the plan computes the identities from, the
  * fixed directories the build uses, for the workflow to make, the downloads made before the
- * build, and the unpacking of the layers below, from this run's artifacts or from GHCR. Nothing
- * here decides a byte the build produces: what does lives in the modules it calls.
+ * build, where each layer is stored, and the unpacking of the layers below, from artifacts or
+ * from GHCR. Nothing here decides a byte the build produces: what does lives in the modules it
+ * calls.
  */
 const USAGE = [
   "usage: bun src/job.ts snapshot",
@@ -37,8 +39,9 @@ const USAGE = [
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts paths",
-  "       bun src/job.ts pattern <below.json>",
-  "       bun src/job.ts pull <below.json> <directory>",
+  "       bun src/job.ts locate <below.json>",
+  "       bun src/job.ts stored <layer> <key> <identity>",
+  "       bun src/job.ts pull <located.json> <directory>",
   "       bun src/job.ts unpack <below.json> <artifacts directory>",
   "       bun src/job.ts verify-llvm <toolchain entries.json> [--cache <dir>]",
 ].join("\n");
@@ -47,6 +50,7 @@ const FAILURE = 1;
 const NONE = 0;
 const ONE = 1;
 const TWO = 2;
+const THREE = 3;
 
 /** The arguments of an apt command, `[<job>] --snapshot <id>`, with at most `most` positionals. */
 const aptArgsOf = (
@@ -199,19 +203,6 @@ const verifyLlvm = async (args: readonly string[]): Promise<string> => {
   return checked.join("\n");
 };
 
-/**
- * The step outputs that say where the layers listed come from: `pattern`, the artifacts of this
- * run to download, empty when there are none, and `published`, how many come from GHCR.
- */
-const artifactsOf = (placed: readonly Placed[]): string => {
-  const built = placed.filter((entry) => entry.build);
-  const published = `published=${String(placed.length - built.length)}`;
-  if (built.length === NONE) {
-    return `pattern=\n${published}`;
-  }
-  return `pattern=${patternOf(built)}\n${published}`;
-};
-
 /** Refuses arguments that do not fit a command, with the usage of every command. */
 const expectArgs = (args: readonly string[], least: number, most: number): void => {
   if (args.length < least || args.length > most || args.includes("")) {
@@ -234,14 +225,14 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     const fetched = await fetchMsvc(args);
     return fetched;
   },
+  locate: async (args) => {
+    expectArgs(args, ONE, ONE);
+    const located = await locateBelow(await readBelow(args.join("")), runOf(process.env));
+    return locatedOutput(located);
+  },
   paths: (args) => {
     expectArgs(args, NONE, NONE);
     return pathsOutput(hostPlatform());
-  },
-  pattern: async (args) => {
-    expectArgs(args, ONE, ONE);
-    const placed = await readPlaced(args.join(""));
-    return artifactsOf(placed);
   },
   "probe-apt": async (args) => {
     const { snapshot } = aptArgsOf(args, NONE);
@@ -255,13 +246,23 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   },
   pull: async (args) => {
     expectArgs(args, TWO, TWO);
-    const [placed = "", dir = ""] = args;
-    const pulled = await pullPublished(await readPlaced(placed), dir);
+    const [located = "", dir = ""] = args;
+    const pulled = await pullPublished(await readLocated(located), dir);
     return pulled;
   },
   snapshot: (args) => {
     expectArgs(args, NONE, NONE);
     return `snapshot=${snapshotOf(new Date())}`;
+  },
+  stored: async (args) => {
+    expectArgs(args, THREE, THREE);
+    const [layer = "", key = "", identity = ""] = args;
+    const [below] = parseBelow([{ identity, key, layer }], "the arguments");
+    if (!below) {
+      throw new RefusalError(USAGE);
+    }
+    const stored = await storedNow(below, runOf(process.env));
+    return stored;
   },
   unpack: async (args) => {
     expectArgs(args, TWO, TWO);

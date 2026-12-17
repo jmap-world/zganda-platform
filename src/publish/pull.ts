@@ -2,13 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * Taking a published layer from GHCR in place of an artifact of the run: its archive and its
- * record, written under the names a layer job uploads them with, so that the same unpacking reads
- * both. A layer is taken only when its attestation verifies on the digest of the manifest read,
- * and its record only when it describes exactly that layer and archive.
+ * Taking a published layer from GHCR in place of an artifact: its archive and its record,
+ * written under the names a layer job uploads them with, so that the same unpacking reads both.
+ * A layer is taken only when its attestation verifies on the digest of the manifest read, and
+ * its record only when it describes exactly that layer and archive.
  */
 
-import { type Below, readBelow } from "../below";
 import {
   GHCR,
   IDENTITY_ANNOTATION,
@@ -21,6 +20,8 @@ import { RefusalError, eachInOrder } from "../lib";
 import { archiveName, recordName } from "../build-inputs";
 import { fetchManifest, readingGhcr } from "./ghcr";
 import { fieldOf, itemsOf, textAt } from "../sbom/json";
+import type { Below } from "../below";
+import type { Located } from "../locate";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import { recordFrom } from "../sbom/records";
@@ -34,28 +35,7 @@ export interface PullDeps {
   readonly recordOnly?: boolean;
 }
 
-/** A layer of a plan with whether this run builds it, as the plan's JSON gives it. */
-export interface Placed extends Below {
-  readonly build: boolean;
-}
-
 const FIRST = 0;
-
-/** The layers listed in a file, each with whether this run builds it. */
-export const readPlaced = async (path: string): Promise<Placed[]> => {
-  const below = await readBelow(path);
-  const parsed: unknown = JSON.parse(await file(path).text());
-  const flags = itemsOf(parsed).map((entry) => fieldOf(entry, "build"));
-  return below.map((entry, index) => {
-    const build = flags[index];
-    if (typeof build !== "boolean") {
-      throw new RefusalError(
-        `${path}: ${entry.layer}@${entry.key} needs \`build\`, whether this run builds it`,
-      );
-    }
-    return { build, identity: entry.identity, key: entry.key, layer: entry.layer };
-  });
-};
 
 /** The digest of a layer manifest's one blob, its archive, refused unless titled as built. */
 const archiveDigestOf = (manifest: unknown, layer: Below): string => {
@@ -158,15 +138,15 @@ export const pullLayer = async (
   await checkRecord(join(dir, recordName(layer.layer, layer.key)), layer, archive);
 };
 
-/** Pulls every published layer of a list, those this run does not build, one after another. */
+/** Pulls every layer of a list that is stored in GHCR, one after another. */
 export const pullPublished = async (
-  layers: readonly Placed[],
+  layers: readonly Located[],
   dir: string,
   deps: PullDeps = {},
 ): Promise<string> => {
-  const published = layers.filter((entry) => !entry.build);
+  const published = layers.filter((entry) => entry.where.from === "ghcr");
   await eachInOrder(published, async (entry) => {
-    await pullLayer(entry, dir, deps);
+    await pullLayer(entry.below, dir, deps);
   });
-  return published.map((entry) => `${entry.layer}@${entry.key}`).join("\n");
+  return published.map((entry) => `${entry.below.layer}@${entry.below.key}`).join("\n");
 };

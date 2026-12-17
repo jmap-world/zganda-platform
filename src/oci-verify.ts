@@ -34,8 +34,11 @@ export const SIGNER_WORKFLOW = "jmap-world/zganda-platform/.github/workflows/nig
  * from another branch would pass.
  */
 export const SOURCE_REF = "refs/heads/main";
-/** The repository the attestations are looked up in; `gh attestation verify` requires one. */
-const SOURCE_REPOSITORY = "jmap-world/zganda-platform";
+/**
+ * The platform's repository on GitHub: the one the attestations are looked up in, as
+ * `gh attestation verify` requires, and the one whose artifacts may hold layers.
+ */
+export const SOURCE_REPOSITORY = "jmap-world/zganda-platform";
 /** How many attestations are verified at once: each is a request to GitHub's API. */
 const VERIFY_AT_ONCE = 4;
 

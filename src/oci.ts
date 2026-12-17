@@ -33,6 +33,7 @@ export {
   type PublishedDeps,
   SIGNER_WORKFLOW,
   SOURCE_REF,
+  SOURCE_REPOSITORY,
   type VerifyDeps,
   publishedIdentities,
   verifyAttestation,
