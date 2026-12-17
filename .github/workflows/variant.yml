@@ -162,13 +162,17 @@ jobs:
   # test, the SBOMs and the decision, so that a second start of a platform ends within minutes.
   # A variant never released, or whose last run failed after its layers were saved, or that a
   # cold rebuild holds, goes the whole way, and so does every variant of a run started by hand
-  # with `full`, which tests a change to the smoke test on variants that did not change.
+  # with `full`, which tests a change to the smoke test on variants that did not change. The
+  # check only spares work, so an error in it, such as GHCR not answering, must not stop the
+  # variant: the job then counts as passed with no `current` output, and the variant goes the
+  # whole way.
   current:
     name: current
     needs: [qtpdf, kde]
     if: >-
       ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && !inputs.cold &&
       !inputs.full && !fromJSON(inputs.plan).builds }}
+    continue-on-error: true
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     permissions:
