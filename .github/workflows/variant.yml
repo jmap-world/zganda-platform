@@ -14,7 +14,8 @@ on:
       plan:
         description: >-
           JSON object of one variant of the platform's plan: its `variant`, `runner`, `container`
-          and `smoke` layers as the plan gives them, and `layers` holding, under each layer of the
+          and `smoke` layers as the plan gives them; `builds`, whether this run builds any layer
+          of the variant, its host tools included; and `layers` holding, under each layer of the
           chain, a list of its plan entry when this run builds it, and an empty list otherwise.
         type: string
         required: true
@@ -151,11 +152,59 @@ jobs:
     uses: ./.github/workflows/layer.yml
     with: *with
 
+  # A run that built none of the variant's layers, whose current release already lists them all,
+  # has nothing new to test or release: it records the variant as unchanged and skips the smoke
+  # test, the SBOMs and the decision, so that a second start of a platform ends within minutes.
+  # A variant never released, or whose last run failed after its layers were saved, or that a
+  # cold rebuild holds, goes the whole way.
+  current:
+    name: current
+    needs: [qtpdf, kde]
+    if: >-
+      ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && !inputs.cold &&
+      !fromJSON(inputs.plan).builds }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # the layers, the variant's current index and repro-status
+    outputs:
+      current: ${{ steps.current.outputs.current }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          cache: false
+          install_args: bun aqua:oras-project/oras
+      - run: mise exec -- bun install --frozen-lockfile
+      - uses: ./.github/actions/ghcr
+        with:
+          token: ${{ github.token }}
+      - id: current
+        env:
+          SMOKE_LAYERS: ${{ toJSON(fromJSON(inputs.plan).smoke) }}
+        run: |
+          printf '%s' "$SMOKE_LAYERS" > "$RUNNER_TEMP/layers.json"
+          mkdir -p "$RUNNER_TEMP/decision"
+          mise exec -- bun src/publish/cli.ts current --variant "$VARIANT" \
+            --layers "$RUNNER_TEMP/layers.json" --out "$RUNNER_TEMP/decision" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ steps.current.outputs.current == 'true' }}
+        with:
+          name: decision-${{ fromJSON(inputs.plan).variant }}
+          path: ${{ runner.temp }}/decision
+          if-no-files-found: error
+          # A job run again replaces what an earlier attempt uploaded.
+          overwrite: true
+
   # Every layer of the variant, built in this run or stored before it.
   smoke:
     name: smoke
-    needs: [qtpdf, kde]
-    if: ${{ !cancelled() && !failure() }}
+    needs: [qtpdf, kde, current]
+    if: ${{ !cancelled() && !failure() && needs.current.outputs.current != 'true' }}
     permissions:
       contents: read
       actions: read # the layers, from artifacts
@@ -174,7 +223,7 @@ jobs:
   sbom:
     name: sbom
     needs: [smoke]
-    if: ${{ !cancelled() && !failure() }}
+    if: ${{ !cancelled() && needs.smoke.result == 'success' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:
@@ -203,6 +252,8 @@ jobs:
           name: sbom-${{ fromJSON(inputs.plan).variant }}
           path: ${{ runner.temp }}/sbom
           if-no-files-found: error
+          # A job run again replaces what an earlier attempt uploaded.
+          overwrite: true
 
   # Whether the variant is released: its layers read back from GHCR and verified, against its
   # current index, the holds of the cold rebuild, and what the smoke and SBOM jobs left. It runs
@@ -230,7 +281,7 @@ jobs:
         with:
           version: ${{ env.MISE_VERSION }}
           cache: false
-          install_args: bun aqua:oras-project/oras aqua:cli/cli
+          install_args: bun aqua:oras-project/oras aqua:cli/cli aqua:jqlang/jq
       - run: mise exec -- bun install --frozen-lockfile
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ needs.smoke.result == 'success' }}
@@ -262,6 +313,7 @@ jobs:
           name: decision-${{ fromJSON(inputs.plan).variant }}
           path: ${{ runner.temp }}/decision
           if-no-files-found: error
+          overwrite: true
 
   release:
     name: release
@@ -279,12 +331,13 @@ jobs:
     with:
       kind: index
       variant: ${{ fromJSON(inputs.plan).variant }}
+      cold: ${{ inputs.cold }}
 
   # What became of the variant, recorded also when a job before failed or was cancelled, for the
   # stall check. A variant held or failed fails here, after its status is pushed.
   status:
     name: status
-    needs: [decide, release]
+    needs: [current, decide, release]
     if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.cold }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
@@ -303,7 +356,7 @@ jobs:
       - run: mise exec -- bun install --frozen-lockfile
       # No decision leaves no file, which records the variant as stopped before it was decided.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ needs.decide.result == 'success' }}
+        if: ${{ needs.decide.result == 'success' || needs.current.outputs.current == 'true' }}
         with:
           name: decision-${{ fromJSON(inputs.plan).variant }}
           path: ${{ runner.temp }}/decision

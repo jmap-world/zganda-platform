@@ -5,7 +5,7 @@
 # Sigstore certificate names the workflow file that defines the signing job, also when another
 # workflow calls it, so this file on `refs/heads/main` is the one signer consumers accept for
 # layers and indexes alike, and no job that builds holds the right to push or sign. Nothing is
-# pushed from another ref. Every read of GHCR needs the package ghcr.io/jmap-world/zganda-platform
+# pushed from another ref, nor from a cold rebuild, whose layers are only compared. Every read of GHCR needs the package ghcr.io/jmap-world/zganda-platform
 # to exist, which is created by hand before the first run.
 name: publish
 
@@ -36,6 +36,11 @@ on:
         type: string
         required: false
         default: ""
+      cold:
+        description: Whether the calling run is a cold rebuild, which publishes nothing.
+        type: boolean
+        required: false
+        default: false
 
 permissions: {}
 
@@ -49,7 +54,7 @@ jobs:
   # The layer, pushed under its tag, attested and verified as a consumer verifies it.
   layer:
     name: publish ${{ inputs.layer }}@${{ inputs.key }}
-    if: ${{ inputs.kind == 'layer' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.kind == 'layer' && github.ref == 'refs/heads/main' && !inputs.cold }}
     # The layer's paths are joined with forward slashes, as on Linux.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
@@ -101,7 +106,7 @@ jobs:
   # only when the variant is released.
   index:
     name: release ${{ inputs.variant }}
-    if: ${{ inputs.kind == 'index' && github.ref == 'refs/heads/main' }}
+    if: ${{ inputs.kind == 'index' && github.ref == 'refs/heads/main' && !inputs.cold }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:

@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+name: Download layer artifacts
+description: >-
+  Downloads the artifacts `job.ts locate` listed under `runs`, from this run and from earlier runs
+  of the branch, into one directory, under their own file names. The runs differ in number from
+  one job to the next, and actions/download-artifact takes one run per step, so gh takes each
+  artifact in turn. mise must be installed first.
+
+inputs:
+  runs:
+    description: The `runs` output of `job.ts locate`, JSON.
+    required: true
+  directory:
+    description: The directory the artifacts' files are written to.
+    required: true
+  token:
+    description: The job's token, `github.token`, with `actions` read.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The list is written to a file first, so that a `runs` jq cannot read fails the step. A
+    # single artifact is extracted straight into the directory gh is given; each goes first to a
+    # directory of its own, so that a download that breaks off leaves nothing behind for the next
+    # try, which follows after a growing wait.
+    - name: Download the artifacts
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        RUNS: ${{ inputs.runs }}
+        DIRECTORY: ${{ inputs.directory }}
+      run: |
+        mkdir -p "$DIRECTORY"
+        mise exec -- jq -r '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS" > "$RUNNER_TEMP/artifacts.txt"
+        while read -r run name; do
+          for wait in 30 60 120 stop; do
+            rm -rf "$RUNNER_TEMP/download"
+            if mise exec -- gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/download" < /dev/null; then
+              cp -R "$RUNNER_TEMP/download/." "$DIRECTORY/"
+              break
+            fi
+            if [ "$wait" = stop ]; then
+              echo "the artifact $name of run $run cannot be downloaded" >&2
+              exit 1
+            fi
+            sleep "$wait"
+          done
+        done < "$RUNNER_TEMP/artifacts.txt"

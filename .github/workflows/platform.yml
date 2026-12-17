@@ -86,17 +86,15 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
       SNAPSHOT: ${{ needs.snapshot.outputs.snapshot }}
-    # git, curl and the certificates come from the run's snapshot, as in layer.yml, so that no
-    # package keeps a newer version.
     steps: &probe-linux
-      - name: Install git, curl and the certificates
-        run: |
-          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
-            > /etc/apt/apt.conf.d/90runner
-          snapshot=(--snapshot "$SNAPSHOT"
-            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
-          apt-get update --error-on=any "${snapshot[@]}"
-          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
+      # The image lacks git, so this first checkout downloads the files alone, to reach the
+      # action that installs it; the second is a git repository, which the build needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/container
+        with:
+          snapshot: ${{ needs.snapshot.outputs.snapshot }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -250,7 +248,8 @@ jobs:
             | "tools=\(.tools | built | keyed(["toolchain", "base", "icu", "qt-tools-base", "qt-tools-rest"]) | tojson)",
               "build-tools=\(any(.tools[]; .build))",
               "data=\(.data | built | map(entry) | tojson)",
-              "variants=\(.variants | map(.container //= "" | .layers |= (built
+              "variants=\(.variants | map(.container //= "" | .builds = any(.layers[]; .build)
+                | .layers |= (built
                 | map(select("\(.layer)@\(.key)" | IN($tools[]) | not))
                 | keyed(["base", "icu", "media", "qt-base", "qt-declarative", "qt-rest", "qtpdf", "kde"])))
                 | tojson)"
@@ -304,8 +303,9 @@ jobs:
       cold: ${{ inputs.cold }}
 
   # Each variant once the tools and the data layers are done, whatever became of them: a variant's
-  # first layers need none of the Qt tools, and a layer whose layers below are missing refuses at
-  # once, naming them.
+  # first layers need none of the Qt tools. A layer whose layers below are missing, because the
+  # tool job that builds one failed, stops in layer.yml's `look` job, on a Linux runner, before
+  # its build job is set up, naming them; the layers above it are then skipped.
   variants:
     name: ${{ matrix.plan.variant }}
     needs: [plan, tools, data]

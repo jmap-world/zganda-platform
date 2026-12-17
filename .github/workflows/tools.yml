@@ -65,15 +65,14 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       SNAPSHOT: ${{ inputs.snapshot }}
     steps:
-      # From the run's snapshot, as in layer.yml, so that no package keeps a newer version.
-      - name: Install git, curl and the certificates
-        run: |
-          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
-            > /etc/apt/apt.conf.d/90runner
-          snapshot=(--snapshot "$SNAPSHOT"
-            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
-          apt-get update --error-on=any "${snapshot[@]}"
-          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
+      # The image lacks git, so this first checkout downloads the files alone, to reach the
+      # action that installs it; the second is a git repository, which the build needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/container
+        with:
+          snapshot: ${{ inputs.snapshot }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

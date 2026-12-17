@@ -65,14 +65,14 @@ permissions: {}
 # Every job that would build this layer at this identity on this ref, in whatever workflow, waits
 # for the one that holds the group, then finds the layer stored and stops. The group covers the
 # whole call, the push and the signature included, so that the next one finds the layer in GHCR
-# on `main`. A running call is never cancelled; of the calls waiting, GitHub keeps only the
-# latest, which stands for the others since it builds the same layer. A cold build looks nothing
-# up, so each cold call has a group of its own.
+# on `main`. No call is cancelled, running or waiting. A cold build looks nothing up, so each
+# cold call has a group of its own.
 concurrency:
   group: >-
     ${{ inputs.cold && format('layer-cold-{0}-{1}-{2}', github.run_id, inputs.layer, inputs.key) ||
     format('layer-{0}-{1}-{2}-{3}', github.ref, inputs.layer, inputs.key, inputs.identity) }}
   cancel-in-progress: false
+  queue: max
 
 env:
   # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
@@ -86,11 +86,13 @@ env:
   SNAPSHOT: ${{ inputs.snapshot }}
 
 jobs:
-  # Another workflow may have stored the layer since the plan was made. Looking costs a minute on
-  # a small runner, and spares the build job's setup when the layer is there.
+  # Another workflow may have stored the layer since the plan was made; and a layer below may be
+  # missing, because its job failed. Looking costs a minute on a Linux runner, and spares the
+  # build job's setup, the slowest on macOS and Windows, when the layer is there or cannot be
+  # built. A cold build only looks for the layers below.
   look:
     name: look
-    if: ${{ inputs.build && !inputs.cold }}
+    if: ${{ inputs.build }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     permissions:
@@ -100,6 +102,9 @@ jobs:
       attestations: read # gh attestation verify, on it
     outputs:
       stored: ${{ steps.stored.outputs.stored }}
+      located: ${{ steps.below.outputs.located }}
+      runs: ${{ steps.below.outputs.runs }}
+      ghcr: ${{ steps.below.outputs.ghcr }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -114,9 +119,22 @@ jobs:
         with:
           token: ${{ github.token }}
       - id: stored
+        if: ${{ !inputs.cold }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: mise exec -- bun src/job.ts stored "$LAYER" "$KEY" "$IDENTITY" >> "$GITHUB_OUTPUT"
+      # `runs` lists the artifacts to take from each run, this one included; `ghcr` says whether
+      # any layer is taken from GHCR. The job stops here, naming them, when a layer is stored
+      # nowhere this run may take it from.
+      - name: Locate the layers below
+        id: below
+        if: ${{ inputs.below != '[]' && steps.stored.outputs.stored != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BELOW: ${{ inputs.below }}
+        run: |
+          printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
+          mise exec -- bun src/job.ts locate "$RUNNER_TEMP/below.json" >> "$GITHUB_OUTPUT"
 
   # Two jobs, of which one runs: a job's image cannot be chosen by an expression and still be seen
   # to be pinned, so the Linux image is written here with its digest, equal to `linux_container`
@@ -145,23 +163,16 @@ jobs:
       run:
         shell: bash
     steps: &steps
-      # The image has neither git, which the checkout and the build need, nor curl, which installs
-      # mise, nor the certificates every download needs. They come from the run's snapshot like
-      # every other package, read over HTTPS with the runner's CA bundle: a package installed from
-      # the live archive first would keep its newer version, which apt never downgrades. apt
-      # retries each failed download itself.
-      - name: Install git, curl and the certificates
+      # The image lacks git, so this first checkout downloads the files alone, to reach the
+      # action that installs it; the second is a git repository, which the build needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ inputs.container != '' }}
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
-            > /etc/apt/apt.conf.d/90runner
-          snapshot=(--snapshot "$SNAPSHOT"
-            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
-          apt-get update --error-on=any "${snapshot[@]}"
-          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
-
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/container
+        if: ${{ inputs.container != '' }}
+        with:
+          snapshot: ${{ inputs.snapshot }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -269,57 +280,27 @@ jobs:
           BELOW: ${{ inputs.below }}
         run: printf '%s' "$BELOW" > "$RUNNER_TEMP/below.json"
 
-      # Reading GHCR, to locate a layer and to pull it, needs the job to be logged in.
-      - name: Log in to GHCR
+      - name: Download the layers below from artifacts
         if: ${{ inputs.below != '[]' }}
+        uses: ./.github/actions/artifacts
+        with:
+          runs: ${{ needs.look.outputs.runs }}
+          directory: ${{ runner.temp }}/below
+          token: ${{ github.token }}
+
+      - name: Log in to GHCR
+        if: ${{ needs.look.outputs.ghcr == 'true' }}
         uses: ./.github/actions/ghcr
         with:
           token: ${{ github.token }}
 
-      # `runs` lists the artifacts to take from each run, this one included; `ghcr` says whether
-      # any layer is taken from GHCR. The job stops here, naming them, when a layer is stored
-      # nowhere this run may take it from.
-      - name: Locate the layers below
-        id: below
-        if: ${{ inputs.below != '[]' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: mise exec -- bun src/job.ts locate "$RUNNER_TEMP/below.json" >> "$GITHUB_OUTPUT"
-
-      # The runs differ in number from one layer to the next, and actions/download-artifact takes
-      # one run per step, so gh takes each artifact in turn. A single artifact is extracted
-      # straight into the directory gh is given; each goes first to a directory of its own, so
-      # that a download that breaks off leaves nothing behind for the next try, which follows
-      # after a growing wait.
-      - name: Download the layers below from artifacts
-        if: ${{ inputs.below != '[]' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNS: ${{ steps.below.outputs.runs }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/below"
-          while read -r run name; do
-            for wait in 30 60 120 stop; do
-              rm -rf "$RUNNER_TEMP/download"
-              if mise exec -- gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/download" < /dev/null; then
-                cp -R "$RUNNER_TEMP/download/." "$RUNNER_TEMP/below/"
-                break
-              fi
-              if [ "$wait" = stop ]; then
-                echo "the artifact $name of run $run cannot be downloaded" >&2
-                exit 1
-              fi
-              sleep "$wait"
-            done
-          done < <(mise exec -- jq -r '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS")
-
       # Each published layer is taken only once its attestation verifies on the digest of the
       # manifest read, and is written beside the artifacts, under the same names.
       - name: Pull the layers below from GHCR
-        if: ${{ steps.below.outputs.ghcr == 'true' }}
+        if: ${{ needs.look.outputs.ghcr == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          LOCATED: ${{ steps.below.outputs.located }}
+          LOCATED: ${{ needs.look.outputs.located }}
         run: |
           printf '%s' "$LOCATED" > "$RUNNER_TEMP/located.json"
           mkdir -p "$RUNNER_TEMP/below"
@@ -389,3 +370,4 @@ jobs:
       layer: ${{ inputs.layer }}
       key: ${{ inputs.key }}
       identity: ${{ inputs.identity }}
+      cold: ${{ inputs.cold }}

@@ -65,21 +65,17 @@ jobs:
     defaults:
       run:
         shell: bash
-    # git, curl and the certificates come from the run's snapshot, as in layer.yml, so that no
-    # package keeps a newer version.
     steps: &steps
-      - name: Install git, curl and the certificates
+      # The image lacks git, so this first checkout downloads the files alone, to reach the
+      # action that installs it; the second is a git repository, which the build needs.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ inputs.container != '' }}
-        env:
-          DEBIAN_FRONTEND: noninteractive
-        run: |
-          printf '%s\n' 'Acquire::https::CAInfo "/runner-certs/ca-certificates.crt";' 'Acquire::Retries "5";' \
-            > /etc/apt/apt.conf.d/90runner
-          snapshot=(--snapshot "$SNAPSHOT"
-            -o "Acquire::Snapshots::URI::Host::ports.ubuntu.com=https://snapshot.ubuntu.com/ubuntu/@SNAPSHOTID@/")
-          apt-get update --error-on=any "${snapshot[@]}"
-          apt-get install -y --no-install-recommends "${snapshot[@]}" ca-certificates curl git
-
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/container
+        if: ${{ inputs.container != '' }}
+        with:
+          snapshot: ${{ inputs.snapshot }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -171,27 +167,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: mise exec -- bun src/job.ts locate "$RUNNER_TEMP/layers.json" >> "$GITHUB_OUTPUT"
 
-      # One artifact at a time, through a directory of its own, as in layer.yml.
       - name: Download the layers from artifacts
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUNS: ${{ steps.layers.outputs.runs }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/layers"
-          while read -r run name; do
-            for wait in 30 60 120 stop; do
-              rm -rf "$RUNNER_TEMP/download"
-              if mise exec -- gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "$RUNNER_TEMP/download" < /dev/null; then
-                cp -R "$RUNNER_TEMP/download/." "$RUNNER_TEMP/layers/"
-                break
-              fi
-              if [ "$wait" = stop ]; then
-                echo "the artifact $name of run $run cannot be downloaded" >&2
-                exit 1
-              fi
-              sleep "$wait"
-            done
-          done < <(mise exec -- jq -r '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS")
+        uses: ./.github/actions/artifacts
+        with:
+          runs: ${{ steps.layers.outputs.runs }}
+          directory: ${{ runner.temp }}/layers
+          token: ${{ github.token }}
 
       - name: Pull the layers from GHCR
         if: ${{ steps.layers.outputs.ghcr == 'true' }}
