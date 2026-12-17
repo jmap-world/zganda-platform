@@ -30,6 +30,8 @@ runs:
     # before the installer it starts has finished: `--wait` and `Start-Process -Wait` both wait.
     # On arm64 the x64 component is installed too: it alone ships the file that names the default
     # toolset, which vcvarsall.bat reads to find it.
+    # ATL is installed for QtSpeech's SAPI plugin: the Windows SDK's sphelper.h, which the plugin
+    # includes, includes ATL's atlbase.h.
     - name: Install the pinned MSVC toolset
       id: install
       shell: pwsh
@@ -38,8 +40,11 @@ runs:
         BOOTSTRAPPER: ${{ steps.pin.outputs.bootstrapper }}
       run: |
         $components = switch ($env:ARCH) {
-          'x64' { @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64') }
-          'arm64' { @('Microsoft.VisualStudio.Component.VC.Tools.ARM64', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64') }
+          'x64' { @('Microsoft.VisualStudio.Component.VC.Tools.x86.x64', 'Microsoft.VisualStudio.Component.VC.ATL') }
+          'arm64' {
+            @('Microsoft.VisualStudio.Component.VC.Tools.ARM64', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64',
+              'Microsoft.VisualStudio.Component.VC.ATL', 'Microsoft.VisualStudio.Component.VC.ATL.ARM64')
+          }
           default { throw "unknown architecture '$env:ARCH': use x64 or arm64" }
         }
         $dir = Join-Path $env:RUNNER_TEMP 'msvc\install'
