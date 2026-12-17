@@ -7,7 +7,6 @@
  * holds, and the stall check. The workflows hold no logic of their own beyond calling these.
  */
 
-import { PLATFORMS, variantById } from "../platform";
 import { REPO, layerTag, pushLayer, verifyAttestation } from "../oci";
 import { RefusalError, messageOf } from "../lib";
 import { USAGE, actionsVariable, optionsOf, repositoryUrl, runUrl, summarise } from "./cli-args";
@@ -18,6 +17,7 @@ import { moveVariantTag, pushVariantIndex } from "./release";
 import { openHolds, platformStall, variantStall } from "./stall";
 import {
   outcomeOf,
+  platformStatusFrom,
   pushPlatformStatus,
   pushVariantStatus,
   readPlatformStatuses,
@@ -33,6 +33,7 @@ import { layerNameOf } from "../layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { readBelow } from "../below";
+import { variantById } from "../platform";
 
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
@@ -136,15 +137,16 @@ const variantStatus = async (args: readonly string[]): Promise<string> => {
   return `variant-status-${variant}: ${state}: ${reason}`;
 };
 
-/** Records that a platform's run reached its end, whatever its variants came to. */
+/**
+ * Records that a platform's run reached its end, whatever its variants came to. The platform is
+ * checked before the run is read, so that a wrong name is refused as such.
+ */
 const platformStatus = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["platform"]);
-  const platform = Object.values(PLATFORMS).find((each) => each.id === options.get("platform"));
-  if (!platform) {
-    throw new RefusalError(USAGE);
-  }
-  await pushPlatformStatus({ at: new Date().toISOString(), platform: platform.id, run: runUrl() });
-  return `platform-status-${platform.id}: reported`;
+  const at = new Date().toISOString();
+  const { platform } = platformStatusFrom({ at, platform: options.get("platform") }, "--platform");
+  await pushPlatformStatus({ at, platform, run: runUrl() });
+  return `platform-status-${platform}: reported`;
 };
 
 /** Compares one rebuilt layer with the stored one and writes the result. */
