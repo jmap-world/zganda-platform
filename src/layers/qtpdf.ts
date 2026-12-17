@@ -20,8 +20,9 @@ import { refuseOtherRuntimes } from "../checks/c-runtime";
  *   only the compiler, and Chromium's host tools are linked with Chromium's link flags alone.
  *   Clang reads a configuration file beside itself on every run, so the toolchain layer's
  *   `clang` and `clang++` are given one for as long as QtPdf builds, holding the link flags that
- *   take the toolchain layer's libc++ and run time. The variant's compile flags reach Chromium's
- *   objects through Qt's `webengine_pass_extra_cmake_flags`, not through this file.
+ *   take the toolchain layer's libc++ and run time. The variant's compile flags reach the objects
+ *   of Chromium's target toolchain through Qt's `webengine_pass_extra_cmake_flags`, not through
+ *   this file; a patch keeps them from the host tools.
  * - QtPdf's installed CMake package and qmake file name two response files of the build tree,
  *   which the linker reads; they are copied into the package and named there.
  * - On Windows, the C runtime every object of QtPdf's libraries asks for is checked to be the
@@ -35,22 +36,23 @@ const NO_UNUSED_START = "--start-no-unused-arguments";
 const NO_UNUSED_END = "--end-no-unused-arguments";
 
 /**
- * The flags of a link that choose the linker, the C++ library and the run-time libraries, the
- * sanitizer runtimes among them.
+ * The flags of a link that choose the linker, the C++ library and the run-time libraries. The
+ * sanitizer runtimes are not among them: a program linked with one checks for leaks at exit.
  */
 const LIBRARY_CHOICE =
-  /^(?:-fuse-ld=|-stdlib=|-rtlib=|-unwindlib=|-static-lib|-fsanitize=|-Wl,-B(?:static|dynamic)$|-l)/u;
+  /^(?:-fuse-ld=|-stdlib=|-rtlib=|-unwindlib=|-static-lib|-Wl,-B(?:static|dynamic)$|-l)/u;
 
 const LIBCXX = "-stdlib=libc++";
 
 /**
  * The text of the configuration file clang reads on every run while QtPdf builds on Linux: the
- * flags with which a link takes the toolchain layer's static libc++ and its run time, and in an
- * ASan variant the sanitizers. gn is compiled and linked with them, and so is every host tool of
- * Chromium's: the host tools' objects get the variant's compile flags, its sanitizers included,
- * so their links need the sanitizer runtimes too. In a compile the link flags do nothing, so they
- * stand between the pair of options that keeps clang from warning about them. A `-fsanitize=`
- * flag does act in a compile: in an ASan variant gn itself is built with the sanitizers.
+ * flags with which a link takes the toolchain layer's static libc++ and its run time. gn and
+ * Chromium's host tools are linked with them. Both run during the build, and neither carries the
+ * variant's sanitizers: gn's build passes only the compiler, and the host tools keep Chromium's
+ * own compile flags, which turn the sanitizers off outside the target toolchain. An ASan runtime
+ * in gn would report gn's memory at exit as leaked and stop the build. In a compile the link
+ * flags do nothing, so they stand between the pair of options that keeps clang from warning
+ * about them.
  */
 export const clangConfig = (flags: FlagsView): string => {
   if (!flags.ldflags.includes(LIBCXX)) {

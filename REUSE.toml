@@ -245,6 +245,7 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = [
   "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
+  "patches/qtwebengine/0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch",
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
   "patches/qtbase/0003-find-the-static-library-dependencies-of-cups.patch",
   "patches/qtimageformats/**",

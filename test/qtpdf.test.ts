@@ -152,9 +152,10 @@ describe("clangConfig", () => {
     }
   });
 
-  test("in an ASan variant, gives every link the sanitizer runtimes", () => {
-    const text = clangConfig(flagsOf(LINUX_ASAN));
-    expect(insidePair(text)).toContain("-fsanitize=address,undefined");
+  test("in an ASan variant, leaves the sanitizers out, so that gn is built without them", () => {
+    const words = clangConfig(flagsOf(LINUX_ASAN)).split(/\s+/u);
+    expect(words).toContain("-stdlib=libc++");
+    expect(words.filter((word) => word.startsWith("-fsanitize"))).toEqual([]);
   });
 
   test("refuses flags that are not a Linux variant's", () => {
