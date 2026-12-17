@@ -8,3 +8,13 @@ self-hosted-runner:
   labels:
     - ubuntu-26.04
     - ubuntu-26.04-arm
+
+# GitHub's `queue` key of `concurrency` (`queue: max` keeps every waiting run or job instead of
+# only the latest), which actionlint 1.7.12 does not know (rhysd/actionlint#657, fixed by #654,
+# not released yet), so it reports the key as unexpected. Only that message is ignored: any other
+# unknown key of `concurrency`, and every other check of the section, is still reported. Remove
+# it once an actionlint release accepts the key.
+paths:
+  .github/workflows/**/*.{yml,yaml}:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'

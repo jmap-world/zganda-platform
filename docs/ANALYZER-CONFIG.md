@@ -36,6 +36,15 @@ A grant lives in a tool's configuration with its reason, and here.
   label.
 - `.github/actionlint.yaml` declares the runner label `ubuntu-26.04`, the x64 runner, for the same
   reason. Granted by the developer on 2026-12-10. Remove it once actionlint knows the label.
+- `.github/actionlint.yaml` ignores, in the workflows, the one message actionlint 1.7.12 gives for
+  the `queue` key of `concurrency`: `unexpected key "queue" for "concurrency" section`. GitHub
+  documents the key: `queue: max` keeps every waiting run or job in a group, where by default a
+  newer one cancels the one waiting. layer.yml needs it, so that calls waiting for the same layer
+  are not cancelled. actionlint does not know the key yet (rhysd/actionlint#657; the fix,
+  rhysd/actionlint#654, is not in a release). The pattern names `queue` and the list of keys
+  actionlint expects, so any other unknown key of `concurrency` is still reported; actionlint does
+  not check the key's value meanwhile. Granted by the developer on 2026-12-17. Remove it once an
+  actionlint release accepts the key.
 - `.github/zizmor.yml` disables zizmor's `self-repository` audit, which asks for GitHub's
   `uses: $/...` form for the repository's own actions and reusable workflows. actionlint 1.7.12
   rejects `$/` as an action without a ref (rhysd/actionlint#711 and #780), and both tools must
