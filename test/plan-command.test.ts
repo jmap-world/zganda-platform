@@ -132,6 +132,12 @@ test("the plan command plans the data layers cold with no probe", async () => {
   ]);
 });
 
+test("a plan of the data layers refuses a variant", async () => {
+  const { code, stderr } = await planCommand(["--data", "--cold", "--variant", "all"]);
+  expect(code).toBe(FAILURE);
+  expect(stderr).toContain("usage");
+});
+
 test("a cold plan that is also asked to look in GHCR is refused", async () => {
   const { code, stderr } = await planCommand(["--data", "--cold", "--published"]);
   expect(code).toBe(FAILURE);

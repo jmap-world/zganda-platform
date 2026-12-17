@@ -188,11 +188,16 @@ const chosen = (platform: PlatformId, choice: VariantChoice): Variant[] => {
 const variantPlanOf = (variant: Variant, context: Readonly<Context>): VariantPlan =>
   Object.assign(placeOf(context), {
     layers: entriesOf(VARIANT_LAYERS, context, variant),
-    smoke: layersOfVariant(variant)
-      .filter(({ layer }) => !context.leftOut.includes(layer))
-      .map(({ layer }) => belowOf(layer, context.identities, variant)),
+    smoke: layersOfVariant(variant).map(({ layer }) => belowOf(layer, context.identities, variant)),
     variant: variant.id,
   });
+
+/**
+ * Whether a variant holds no layer the plan leaves out. A variant missing a layer can be neither
+ * smoke tested nor released, so it is not planned at all.
+ */
+const isComplete = (variant: Variant, leftOut: readonly LayerName[]): boolean =>
+  layersOfVariant(variant).every(({ layer }) => !leftOut.includes(layer));
 
 /** The layers of every platform that any of the variants holds, in build order. */
 const dataOf = (variants: readonly Variant[]): LayerName[] => {
@@ -227,16 +232,18 @@ const dataPlace = (platform: PlatformId, placement: Readonly<Placement>): Place 
 /**
  * The jobs of one platform: its host tools, built as its baseline release variant; the chosen
  * variants' chains; and the layers of every platform those variants hold, which a platform builds
- * itself when they are missing. A layer in the placement's `leftOut` appears nowhere, and
- * `stored` says which layers are reused rather than built.
+ * itself when they are missing. A layer in the placement's `leftOut` appears nowhere, nor does a
+ * variant that holds one, and `stored` says which layers are reused rather than built.
  */
 export const planPlatform = (
   platform: PlatformId,
   choice: VariantChoice,
   sources: Readonly<PlanSources>,
 ): PlatformPlan => {
-  const variants = chosen(platform, choice);
   const { identities, placement, stored } = sources;
+  const variants = chosen(platform, choice).filter((variant) =>
+    isComplete(variant, placement.leftOut),
+  );
   const shared = { identities, leftOut: placement.leftOut, stored };
   const context = Object.assign(platformPlace(platform, placement), shared);
   return {

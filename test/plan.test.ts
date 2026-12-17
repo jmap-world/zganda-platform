@@ -19,6 +19,7 @@ import type { Below } from "../src/below";
 import { CryptoHasher } from "bun";
 import type { LayerName } from "../src/pins";
 import { RefusalError } from "../src/lib";
+import { smokeMatrix } from "../src/smoke/matrix";
 
 const CONTAINER =
   "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
@@ -62,13 +63,14 @@ const VARIANT_LAYERS = [
   "qtpdf",
   "kde",
 ];
-const TOOLS_OF_MACOS = [
-  "toolchain@macos-arm64",
-  "base@macos-arm64-release-apple-m1",
-  "icu@macos-arm64-release-apple-m1",
-  "qt-tools-base@macos-arm64",
-  "qt-tools-rest@macos-arm64",
-];
+/** A platform's host tools, as `<layer>@<key>`, with the id of its baseline release variant. */
+const toolsOf = (platform: string, release: string): string[] =>
+  ["toolchain", "base", "icu", "qt-tools-base", "qt-tools-rest"].map((layer) => {
+    if (layer === "base" || layer === "icu") {
+      return `${layer}@${release}`;
+    }
+    return `${layer}@${platform}`;
+  });
 const TOOLCHAIN_OF_MACOS = fakeIdentity("toolchain@macos-arm64");
 
 /** Each entry as `<layer>@<key>`. */
@@ -100,14 +102,10 @@ const entryNamed = (entries: readonly PlanEntry[], layer: LayerName): PlanEntry 
   return found;
 };
 
-test("a platform's plan holds its host tools in build order", () => {
+test("a platform's plan holds its host tools, its variants' own layers, and the data", () => {
   const planned = planPlatform("macos-arm64", "all", SOURCES);
   expect(planned.platform).toBe("macos-arm64");
-  expect(named(planned.tools)).toEqual(TOOLS_OF_MACOS);
-});
-
-test("a platform's plan holds each of its variants with its own layers, and the data", () => {
-  const planned = planPlatform("macos-arm64", "all", SOURCES);
+  expect(named(planned.tools)).toEqual(toolsOf("macos-arm64", "macos-arm64-release-apple-m1"));
   expect(planned.variants.map((variant) => variant.variant)).toEqual(
     variantsOf("macos-arm64").map((variant) => variant.id),
   );
@@ -187,13 +185,7 @@ test("below holds every layer the build unpacks, keyed for the entry's variant, 
 
 test("with no variant chosen, only the host tools are planned", () => {
   const planned = planPlatform("windows-x64", "none", SOURCES);
-  expect(named(planned.tools)).toEqual([
-    "toolchain@windows-x64",
-    "base@windows-x64-release-x86-64-v2",
-    "icu@windows-x64-release-x86-64-v2",
-    "qt-tools-base@windows-x64",
-    "qt-tools-rest@windows-x64",
-  ]);
+  expect(named(planned.tools)).toEqual(toolsOf("windows-x64", "windows-x64-release-x86-64-v2"));
   expect(planned.variants).toEqual([]);
   expect(planned.data).toEqual([]);
   for (const entry of planned.tools) {
@@ -282,17 +274,27 @@ test("toolchain and base stay in while they have pins, and nothing is left out w
   expect(layersLeftOut(LAYERS.map((layer) => pinOf(layer.name)))).toEqual([]);
 });
 
-test("a layer left out appears nowhere in the plan", () => {
+test("a layer left out appears nowhere in the plan, nor does a variant holding it", () => {
   const leftOut = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("fonts")]);
   const placement = { container: CONTAINER, leftOut };
   const planned = planPlatform("linux-arm64", "all", sourcesWith(NOTHING_STORED, placement));
   const entries = everyEntry(planned);
-  expect(new Set(entries.map((entry) => entry.layer))).toEqual(
-    new Set(["toolchain", "base", "fonts"]),
+  expect(named(entries)).toEqual(["toolchain@linux-arm64", "base@linux-arm64-release-armv8-a"]);
+  expect(
+    entries.flatMap((entry) => entry.below).filter((below) => leftOut.includes(below.layer)),
+  ).toEqual([]);
+  expect(planned.variants).toEqual([]);
+});
+
+test("a variant holding a left-out layer gets no smoke job, and the others keep theirs", () => {
+  const placement = { container: CONTAINER, leftOut: ["dictionaries"] as const };
+  const sources = sourcesWith(NOTHING_STORED, placement);
+  const linux = planPlatform("linux-x64", "all", sources);
+  expect(linux.variants).toEqual([]);
+  expect(linux.data).toEqual([]);
+  expect(smokeMatrix(linux)).toEqual([]);
+  const macos = smokeMatrix(planPlatform("macos-arm64", "all", sources));
+  expect(macos.map((entry) => entry.variant)).toEqual(
+    variantsOf("macos-arm64").map((variant) => variant.id),
   );
-  const beneath = [
-    ...entries.flatMap((entry) => entry.below),
-    ...planned.variants.flatMap((variant) => variant.smoke),
-  ].map((layer) => layer.layer);
-  expect(beneath.filter((layer) => leftOut.includes(layer))).toEqual([]);
 });

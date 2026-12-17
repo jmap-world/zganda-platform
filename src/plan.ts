@@ -153,8 +153,8 @@ const platformRequestOf = (
 };
 
 /**
- * The command's arguments, checked. `--artifacts` is accepted and adds nothing yet: GHCR is the
- * one place stored layers are looked for.
+ * The command's arguments, checked. `--artifacts` adds no place to look: GHCR is the only store
+ * read.
  */
 const requestOf = (args: readonly string[]): Request => {
   const { values } = parseArgs({ args: [...args], options: OPTIONS });
@@ -166,7 +166,7 @@ const requestOf = (args: readonly string[]): Request => {
   if (values.data !== true) {
     return { platform: platformRequestOf(values), published };
   }
-  if (Object.hasOwn(values, "platform") || Object.hasOwn(values, "probed")) {
+  if (["platform", "probed", "variant"].some((option) => Object.hasOwn(values, option))) {
     throw new RefusalError(USAGE);
   }
   return { published };
