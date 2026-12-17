@@ -136,7 +136,9 @@ patches = [
 # Needed by KIconThemes, and by KImageFormats for Krita and OpenRaster images.
 # KArchive reads zip and gzip archives, the formats KImageFormats' Krita and OpenRaster plugins
 # and the icon themes need, and zstd archives: `WITH_LIBZSTD=OFF` only makes zstd optional, and
-# KArchive finds the base layer's libzstd through pkg-config.
+# KArchive finds the base layer's libzstd through pkg-config. The `WITH_*=OFF` options only make
+# a library optional, so the libraries left out are also kept from being found: OpenSSL would
+# otherwise be taken from the base layer on Linux or from the build machine elsewhere.
 [[component]]
 name = "karchive"
 layer = "kde"
@@ -155,6 +157,7 @@ options = [
   "-DWITH_OPENSSL=OFF",
   "-DCMAKE_DISABLE_FIND_PACKAGE_BZip2=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_LibLZMA=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON",
 ]
 omitted = ["bzip2 and xz archives", "encrypted zip archives"]
 

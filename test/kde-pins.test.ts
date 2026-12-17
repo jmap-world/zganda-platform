@@ -131,6 +131,14 @@ describe.each(cases(VARIANTS))("%s: the KDE components", (_id, variant) => {
     ]);
   });
 
+  test("KArchive does not look for bzip2, liblzma or OpenSSL, which the pin leaves out", () => {
+    expectAll(optionsOf("karchive", variant), [
+      "-DCMAKE_DISABLE_FIND_PACKAGE_BZip2=ON",
+      "-DCMAKE_DISABLE_FIND_PACKAGE_LibLZMA=ON",
+      "-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON",
+    ]);
+  });
+
   test("breeze-icons builds its icons into a library", () => {
     expect(optionsOf("breeze-icons", variant)).toContain("-DWITH_ICONS_LIBRARY=ON");
   });
