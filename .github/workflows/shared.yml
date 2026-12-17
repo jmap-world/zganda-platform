@@ -43,8 +43,9 @@ env:
   MISE_HTTP_RETRIES: "5"
 
 jobs:
-  # The platforms to build, read from the code that defines them, so that this file does not list
-  # them a second time.
+  # The platform chosen by hand, or for `all` and a scheduled run every platform of the code that
+  # defines them. The list of choices above names each platform too, as a choice input must; it
+  # only offers them, so a platform it lacks is still built by the scheduled runs.
   choose:
     name: choose
     runs-on: ubuntu-26.04-arm
