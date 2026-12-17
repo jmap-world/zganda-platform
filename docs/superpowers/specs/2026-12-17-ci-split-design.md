@@ -74,6 +74,7 @@ built, or if a layer is published that was not built and signed on `main`.
 5. A pull request runs the quick checks only. The scheduled builds find broken updates.
 6. Every workflow can also be started by hand.
 7. Steps are retried, to give each run the highest chance of success.
+8. Linux builds take their apt packages from one snapshot of Ubuntu's archive per day.
 
 ## Workflows
 
@@ -119,6 +120,16 @@ variant, each with "all" as the default where that has a meaning; `cold.yml` req
 - Jobs that would build the same layer at the same identity, in whatever workflow, wait for each
   other in one concurrency group, so the later ones find it stored.
 
+## Ubuntu packages
+
+A Linux layer's identity holds the versions of the apt packages it uses, so an update during the
+day would make finished layers useless to later runs. Every Linux job therefore takes its packages
+from `snapshot.ubuntu.com`, as the archive was at the latest 05:00 UTC that has passed. The plan
+works the time out once and hands it to every job of its run, so a run that crosses 05:00 keeps
+its own. The identity holds the versions, as today, and not the time: a day without updates
+rebuilds nothing. Packages still carry no version in the pins. The service has answered some
+requests with 503 this year, so its downloads are retried like the others.
+
 ## Retries
 
 - Steps that use the network (apt, mise, source downloads, GHCR, signing) try several times with a
@@ -161,8 +172,9 @@ smoke test have been timed.
   are valid. Its tag moves last. Nothing about any other variant is considered.
 - A variant whose layers did not change gets no new index, as today.
 - `publish.yml` on `refs/heads/main` becomes the one signer that consumers accept, for layers and
-  indexes, in place of `nightly.yml`. A certificate names the file that defines the signing job, also when
-  that file is called by another. The job that builds never holds the right to push or sign.
+  indexes, in place of `nightly.yml`. A certificate names the file that defines the signing
+  job, also when that file is called by another. The job that builds never holds the right to push
+  or sign.
   Nothing has been published yet, so nothing moves over.
 - Each platform's run records its result for every variant. `stall.yml` fails and names each
   variant that has not passed for 36 hours, and each platform whose run has not reported for 36
