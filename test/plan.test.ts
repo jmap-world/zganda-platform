@@ -146,15 +146,26 @@ test("a variant's smoke test is given every layer the variant is made of, in bui
   }
 });
 
-test("one Linux variant is planned alone, with both data layers, in the container", () => {
+test("one Linux variant is planned alone, in the container, with both data layers", () => {
   const planned = planPlatform("linux-x64", "linux-x64-debug", SOURCES);
   expect(onlyVariant(planned)).toMatchObject({
     container: CONTAINER,
     variant: "linux-x64-debug",
   });
   expect(named(planned.data)).toEqual(["fonts@all", "dictionaries@all"]);
-  for (const entry of everyEntry(planned)) {
+  for (const entry of [...planned.tools, ...onlyVariant(planned).layers]) {
     expect(entry).toMatchObject({ container: CONTAINER, runner: PLATFORMS["linux-x64"].runner });
+  }
+});
+
+test("every platform plans its data layers on one Linux runner, outside the container", () => {
+  for (const { id } of Object.values(PLATFORMS)) {
+    const { data } = planPlatform(id, "all", SOURCES);
+    expect(data.length).toBeGreaterThan(NONE);
+    for (const entry of data) {
+      expect(entry.runner).toBe(PLATFORMS["linux-arm64"].runner);
+      expect(entry).not.toHaveProperty("container");
+    }
   }
 });
 

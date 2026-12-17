@@ -219,17 +219,6 @@ const platformPlace = (platform: PlatformId, placement: Readonly<Placement>): Pl
 };
 
 /**
- * Where a platform's data layers run. On Linux they run like its other jobs; elsewhere on the
- * runner `planData` uses, since a data layer only unpacks and copies files and needs no compiler.
- */
-const dataPlace = (platform: PlatformId, placement: Readonly<Placement>): Place => {
-  if (PLATFORMS[platform].os === "linux") {
-    return platformPlace(platform, placement);
-  }
-  return { runner: SHARED_RUNNER };
-};
-
-/**
  * The jobs of one platform: its host tools, built as its baseline release variant; the chosen
  * variants' chains; and the layers of every platform those variants hold, which a platform builds
  * itself when they are missing. A layer in the placement's `leftOut` appears nowhere, nor does a
@@ -247,7 +236,10 @@ export const planPlatform = (
   const shared = { identities, leftOut: placement.leftOut, stored };
   const context = Object.assign(platformPlace(platform, placement), shared);
   return {
-    data: entriesOf(dataOf(variants), Object.assign(dataPlace(platform, placement), shared)),
+    // On the runner `planData` uses, outside any container, on every platform: a data layer only
+    // unpacks and copies files, installs no apt package, and its identity holds nothing of the
+    // platform.
+    data: entriesOf(dataOf(variants), Object.assign({ runner: SHARED_RUNNER }, shared)),
     platform,
     tools: entriesOf(TOOLS, context, baselineOf(platform)),
     variants: variants.map((variant) => variantPlanOf(variant, context)),
