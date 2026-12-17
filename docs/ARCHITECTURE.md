@@ -144,9 +144,9 @@ runners are busy at most. In order:
   such as a layer whose job failed in a way no step can retry (pulling the job's container), or
   one a later merge changed, and ends within minutes when nothing is.
 
-Two starts of one workflow on one ref never overlap and never cancel each other: each workflow
-has one concurrency group per ref, with `queue: max`, under which a start waits its turn however
-many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which would
+Two starts of one workflow on one ref never overlap and never cancel each other: each scheduled
+workflow has one concurrency group per ref, with `queue: max`, under which a start waits its turn
+however many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which would
 do it at once, is refused by zizmor, and the second start covers it.
 
 ### The smoke test
@@ -179,7 +179,8 @@ pushed from another ref or from a cold rebuild.
 - **Status.** On `main`, each variant's run records what it came to, and each platform's run
   that it reported. `stall.yml` fails, naming each, for a variant that has not passed and a
   platform that has not reported within `STALL_HOURS` (`src/publish/stall.ts`). A platform that
-  cannot build keeps its last releases, and the stall check names it.
+  cannot build keeps its last releases, and the stall check names each of its variants that has
+  stopped passing; the platform itself still reports.
 - **Cold rebuilds.** `cold.yml` rebuilds one platform from nothing, reusing no layer, and compares
   each archive with the one stored at the same identity, byte for byte. Each layer is built only
   on the layers below as the same run rebuilt them, so a layer that fails stops those above it. A layer that differs holds
