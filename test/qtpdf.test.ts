@@ -1,88 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { Component, LayerName } from "../src/pins";
 import { PLATFORMS, VARIANTS, type Variant, variantById } from "../src/platform";
-import { RefusalError, run } from "../src/lib";
+import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { clangConfig, rewriteRsp } from "../src/layers/qtpdf";
-import { contextOf, flagsOf } from "./recipe-support";
 import { mkdtemp, rm } from "node:fs/promises";
-import { qt, qtPdfBuild, qtPdfBuildWith } from "../src/recipes/qt";
-import { LLVM_TOOLCHAIN } from "./qtpdf-support";
 import { QT } from "./component-fixture";
+import { RefusalError } from "../src/lib";
 import { file } from "bun";
 import { join } from "node:path/posix";
-import process from "node:process";
+import { qt } from "../src/recipes/qt";
 import { runtimeLibrariesIn } from "../src/checks/c-runtime";
 import { tmpdir } from "node:os";
 
 const MAC = variantById("macos-arm64-release-apple-m1");
 const LINUX = variantById("linux-x64-release-x86-64-v3");
 const LINUX_ASAN = variantById("linux-x64-asan");
-const WINDOWS = variantById("windows-x64-release-x86-64-v3");
-
-const XCODE_BIN =
-  "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin";
-const fakeXcrun = (name: string): string => `${XCODE_BIN}/${name}`;
-const onMacos = qtPdfBuildWith(fakeXcrun);
-
-describe("qtPdfBuild", () => {
-  test("on macOS, it names Xcode's compilers, in the toolchain and the environment", () => {
-    const built = onMacos(MAC, flagsOf(MAC), LLVM_TOOLCHAIN);
-    expect(built.toolchain.cc).toBe(`${XCODE_BIN}/clang`);
-    expect(built.toolchain.cxx).toBe(`${XCODE_BIN}/clang++`);
-    expect(built.flags.env).toMatchObject({
-      CC: `${XCODE_BIN}/clang`,
-      CXX: `${XCODE_BIN}/clang++`,
-    });
-  });
-
-  test("on macOS, the flags lose LLVM's bitcode and libLTO, and name none of LLVM's files", () => {
-    const { cflags, cxxflags, ldflags } = onMacos(MAC, flagsOf(MAC), LLVM_TOOLCHAIN).flags;
-    for (const flag of [...cflags, ...cxxflags, ...ldflags]) {
-      expect(flag).not.toBe("-flto=thin");
-      expect(flag).not.toContain("-lto_library");
-      expect(flag).not.toContain(LLVM_TOOLCHAIN.root);
-    }
-  });
-
-  test("on macOS, the processor and the hardening flags stay", () => {
-    const { cflags, cxxflags } = onMacos(MAC, flagsOf(MAC), LLVM_TOOLCHAIN).flags;
-    for (const kept of ["-mcpu=apple-m1", "-fstack-protector-strong", "-D_FORTIFY_SOURCE=3"]) {
-      expect(cflags).toContain(kept);
-    }
-    expect(cflags).toContain("-mbranch-protection=standard");
-    expect(cxxflags).toContain("-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST");
-  });
-
-  test("on macOS, the programs the checks use stay the toolchain layer's", () => {
-    const { toolchain } = onMacos(MAC, flagsOf(MAC), LLVM_TOOLCHAIN);
-    expect(toolchain.readobj).toBe(LLVM_TOOLCHAIN.readobj);
-    expect(toolchain.nm).toBe(LLVM_TOOLCHAIN.nm);
-  });
-});
-
-describe("qtPdfBuild with the real xcrun, and off macOS", () => {
-  test.skipIf(process.platform !== "darwin")(
-    "on macOS, the compilers are AppleClang, as xcrun finds it",
-    async () => {
-      const built = qtPdfBuild(MAC, flagsOf(MAC), LLVM_TOOLCHAIN);
-      const found = await run(["xcrun", "--find", "clang++"]);
-      expect(built.toolchain.cxx).toBe(found.trim());
-      expect(await run([built.toolchain.cxx, "--version"])).toContain("Apple clang");
-    },
-  );
-
-  test.each([
-    [LINUX.id, LINUX],
-    [WINDOWS.id, WINDOWS],
-  ] as const)("for %s it changes nothing", (_id, target) => {
-    const flags = flagsOf(target);
-    const built = onMacos(target, flags, LLVM_TOOLCHAIN);
-    expect(built.flags).toEqual(flags);
-    expect(built.toolchain).toEqual(LLVM_TOOLCHAIN);
-  });
-});
 
 /** The options nasm reads from `NASMENV` in each step of QtPdf's build for a variant. */
 const nasmOptionsOf = (variant: Variant): string[][] => {
@@ -102,6 +37,38 @@ const isLinuxX64 = (variant: Variant): boolean => {
 
 const casesOf = (variants: readonly Variant[]): (readonly [string, Variant])[] =>
   variants.map((variant) => [variant.id, variant] as const);
+
+/** A Qt module of the variant's Qt, built from the fixture component in the given layer. */
+const qtModule = (name: string, layer: LayerName): Component =>
+  Object.assign(globalThis.structuredClone(QT), { layers: [layer], name });
+
+/** The compiler, archiver and flag options of the CMake configure step of a Qt module. */
+const compiledWith = (variant: Variant, component: Component): string[] => {
+  const [configure] = qt(contextOf(variant, component));
+  if (!configure) {
+    throw new Error(`no configure step for ${component.name}`);
+  }
+  return configure.cmd.filter((arg) =>
+    /^-DCMAKE_(?:[A-Z]+_COMPILER|AR|RANLIB|[A-Z_]*FLAGS)=/u.test(arg),
+  );
+};
+
+describe("QtPdf's compilers and flags", () => {
+  test.each(casesOf(VARIANTS))("for %s, they are those of every other Qt module", (_id, target) => {
+    const qtpdf = compiledWith(target, qtModule("qtwebengine", "qtpdf"));
+    expect(qtpdf).toContain(`-DCMAKE_C_COMPILER=${TOOLCHAIN.cc}`);
+    expect(qtpdf).toEqual(compiledWith(target, qtModule("qtbase", "qt-base")));
+  });
+
+  test("on macOS, they are the toolchain layer's clang, with ThinLTO and its libLTO", () => {
+    const qtpdf = compiledWith(MAC, qtModule("qtwebengine", "qtpdf"));
+    expect(qtpdf).toContain(`-DCMAKE_CXX_COMPILER=${TOOLCHAIN.cxx}`);
+    expect(qtpdf.find((arg) => arg.startsWith("-DCMAKE_CXX_FLAGS="))).toContain("-flto=thin");
+    expect(qtpdf.find((arg) => arg.startsWith("-DCMAKE_EXE_LINKER_FLAGS="))).toContain(
+      `-Wl,-lto_library,${TOOLCHAIN.root}/lib/libLTO.dylib`,
+    );
+  });
+});
 
 describe("Qt's recipe for QtPdf", () => {
   test.each(casesOf(VARIANTS.filter((variant) => isLinuxX64(variant))))(

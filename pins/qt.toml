@@ -389,9 +389,13 @@ omitted = ["examples", "tests"]
 # CMAKE_CXX_FLAGS after Chromium's own flags, so that the variant's win: its hardening, its
 # processor and its optimisation. Qt's feature of that purpose, `webengine-pass-extra-flags`, sets
 # a variable the toolchain code does not read, so the variable it reads is given as `QT_FEATURE_`.
-# On Windows two patches make Qt's MSVC toolchains take the flags too. No interprocedural
-# optimisation option: on Linux and Windows those flags carry ThinLTO and /GL, and on macOS
-# QtPdf is compiled by AppleClang, whose bitcode the pinned LLVM cannot read.
+# On Windows two patches make Qt's MSVC toolchains take the flags too. On macOS Qt builds with
+# Chromium's own Apple toolchain, which takes no extra flags, and two patches give it them as gn
+# arguments. QtPdf is compiled by the toolchain layer's clang everywhere but Windows, as every
+# other library is; a patch lets QtPdf's configure and gn's own build accept LLVM's clang on
+# macOS, where they accept only AppleClang. No interprocedural optimisation option: the flags
+# already carry ThinLTO and /GL. Chromium's own ThinLTO stays off: it needs lld, and its split
+# LTO units are bitcode Apple's ld64 cannot link.
 [[component]]
 name = "qtwebengine"
 layer = "qtpdf"
@@ -461,10 +465,15 @@ omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # MSVC toolchain append an invoker's flags to every C and C++ compile, as its gcc toolchain does,
 # and the third makes Qt's MSVC toolchains give it the variant's flags. The fourth gives the
 # variant's flags to the target toolchain alone: the host tools, which run during the build, keep
-# Chromium's flags, which leave the sanitizers out there.
+# Chromium's flags, which leave the sanitizers out there. The fifth lets QtPdf's configure and gn's
+# build accept LLVM's clang on macOS. The sixth lets Chromium's Apple toolchain append flags given
+# as gn arguments to every compile, and the seventh makes Qt give it the variant's flags.
 patches = [
   { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
   { file = "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch", sha256 = "e4644a405f6da5ca064bbf3ec6133665b46aebc4294c7d0ca0d7a9e3537c2af8" },
   { file = "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch", sha256 = "903f9b54c4c275cf1d469cb880dd73cd6ac57b2a3351d5750e4469ca676e9f6b" },
   { file = "patches/qtwebengine/0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch", sha256 = "a33628e89bd16fd5be557d9e4ef8f3fa9f37ed7d108e45317ec59b5a934f60b1" },
+  { file = "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch", sha256 = "703ffff2a1275eeb30fdc76f28e3361f9fba2f1745d648df1f0659115fefca04" },
+  { file = "patches/qtwebengine/0006-append-the-extra-flags-to-every-apple-compile.patch", sha256 = "7295fe940cb7edce9d94cc8f0e15e40ca7c68a8bdd18de58aac6a298a1e96a9a" },
+  { file = "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch", sha256 = "4117968a90225a8aa6a73105e7561e168d6414b0c8ea05cc984d87a7663588f9" },
 ]

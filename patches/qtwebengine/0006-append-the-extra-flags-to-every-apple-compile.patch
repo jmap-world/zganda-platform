@@ -1,0 +1,53 @@
+diff --git a/src/3rdparty/chromium/build/toolchain/apple/toolchain.gni b/src/3rdparty/chromium/build/toolchain/apple/toolchain.gni
+index e1776ff..5db28e0 100644
+--- a/src/3rdparty/chromium/build/toolchain/apple/toolchain.gni
++++ b/src/3rdparty/chromium/build/toolchain/apple/toolchain.gni
+@@ -42,6 +42,12 @@ declare_args() {
+ 
+   # If unspecified, will use the toolchain downloaded via deps.
+   swift_toolchain_path = -1
++
++  # Flags given to every C and Objective-C compile, and to every C++ and
++  # Objective-C++ compile. They come after the targets' own flags, so that
++  # where both set one thing, they win.
++  apple_extra_cflags = ""
++  apple_extra_cxxflags = ""
+ }
+ 
+ # TODO(crbug.com/40869822): Remove this and replace with `build_with_chromium`
+@@ -397,7 +403,7 @@ template("single_apple_toolchain") {
+     tool("cc") {
+       depfile = "{{output}}.d"
+       precompiled_header_type = "gcc"
+-      command = "$coverage_wrapper$cc -MMD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_c}} -c {{source}} -o {{output}}"
++      command = "$coverage_wrapper$cc -MMD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_c}} $apple_extra_cflags -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "CC {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.o" ]
+@@ -406,7 +412,7 @@ template("single_apple_toolchain") {
+     tool("cxx") {
+       depfile = "{{output}}.d"
+       precompiled_header_type = "gcc"
+-      command = "$coverage_wrapper$cxx -MMD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}} {{module_deps_no_self}} -c {{source}} -o {{output}}"
++      command = "$coverage_wrapper$cxx -MMD -MF $depfile {{defines}} {{include_dirs}} {{cflags}} {{cflags_cc}} $apple_extra_cxxflags {{module_deps_no_self}} -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "CXX {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.o" ]
+@@ -436,7 +442,7 @@ template("single_apple_toolchain") {
+     tool("objc") {
+       depfile = "{{output}}.d"
+       precompiled_header_type = "gcc"
+-      command = "$coverage_wrapper$cc -MMD -MF $depfile {{defines}} {{include_dirs}} {{framework_dirs}} {{cflags}} {{cflags_objc}} -c {{source}} -o {{output}}"
++      command = "$coverage_wrapper$cc -MMD -MF $depfile {{defines}} {{include_dirs}} {{framework_dirs}} {{cflags}} {{cflags_objc}} $apple_extra_cflags -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "OBJC {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.o" ]
+@@ -445,7 +451,7 @@ template("single_apple_toolchain") {
+     tool("objcxx") {
+       depfile = "{{output}}.d"
+       precompiled_header_type = "gcc"
+-      command = "$coverage_wrapper$cxx -MMD -MF $depfile {{defines}} {{include_dirs}} {{framework_dirs}} {{cflags}} {{cflags_objcc}} -c {{source}} -o {{output}}"
++      command = "$coverage_wrapper$cxx -MMD -MF $depfile {{defines}} {{include_dirs}} {{framework_dirs}} {{cflags}} {{cflags_objcc}} $apple_extra_cxxflags -c {{source}} -o {{output}}"
+       depsformat = "gcc"
+       description = "OBJCXX {{output}}"
+       outputs = [ "$object_subdir/{{source_name_part}}.o" ]

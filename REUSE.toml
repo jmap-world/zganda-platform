@@ -246,6 +246,8 @@ SPDX-License-Identifier = "MIT"
 path = [
   "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
   "patches/qtwebengine/0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch",
+  "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch",
+  "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
   "patches/qtbase/0003-find-the-static-library-dependencies-of-cups.patch",
   "patches/qtimageformats/**",
@@ -262,6 +264,7 @@ SPDX-License-Identifier = "BSD-3-Clause"
 path = [
   "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch",
   "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch",
+  "patches/qtwebengine/0006-append-the-extra-flags-to-every-apple-compile.patch",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = [

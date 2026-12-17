@@ -1,0 +1,20 @@
+diff --git a/cmake/QtToolchainHelpers.cmake b/cmake/QtToolchainHelpers.cmake
+index 2b68f5d..032ec34 100644
+--- a/cmake/QtToolchainHelpers.cmake
++++ b/cmake/QtToolchainHelpers.cmake
+@@ -634,6 +634,15 @@ macro(append_toolchain_setup)
+     elseif(MACOS)
+         get_gn_arch(cpu ${arch})
+         list(APPEND gnArgArg target_cpu="${cpu}")
++        # On macOS Chromium's own Apple toolchain compiles, not one made from
++        # BUILD.toolchain.gn.in, so the extra flags are given to it as arguments.
++        # A native build compiles its host tools in the same toolchain.
++        if(QT_FEATURE_webengine_pass_extra_cmake_flags)
++            list(APPEND gnArgArg
++                apple_extra_cflags="${CMAKE_C_FLAGS}"
++                apple_extra_cxxflags="${CMAKE_CXX_FLAGS}"
++            )
++        endif()
+     elseif(IOS)
+         get_gn_arch(cpu ${arch})
+         get_ios_sysroot(sysroot ${arch})

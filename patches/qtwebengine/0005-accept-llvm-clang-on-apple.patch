@@ -1,0 +1,26 @@
+diff --git a/configure.cmake b/configure.cmake
+index e0e5450..090d2ca 100644
+--- a/configure.cmake
++++ b/configure.cmake
+@@ -443,7 +443,7 @@ qt_webengine_configure_check("compiler"
+     CONDITION MSVC OR
+         (LINUX AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU") OR
+         (LINUX AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang") OR
+-        (APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang") OR
++        (APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$") OR
+         (ANDROID AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang") OR
+         (MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU") OR
+         (MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang") OR
+diff --git a/src/gn/CMakeLists.txt b/src/gn/CMakeLists.txt
+index 26988dc..5d328a8 100644
+--- a/src/gn/CMakeLists.txt
++++ b/src/gn/CMakeLists.txt
+@@ -49,7 +49,7 @@ elseif(MSVC)
+     set(platform msvc)
+ elseif(MINGW)
+     set(platform mingw)
+-elseif(APPLE AND CMAKE_CXX_COMPILER_ID STREQUAL AppleClang)
++elseif(APPLE AND CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$")
+     set(platform darwin)
+ else()
+     message(FATAL_ERROR "Unsupported gn platform !")

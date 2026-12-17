@@ -4,6 +4,8 @@
 import { type Component, componentsOf, optionsFor, readEnvironment, readPins } from "../src/pins";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { describe, expect, test } from "bun:test";
+import { basename } from "node:path/posix";
+import { sha256File } from "../src/lib";
 
 const PINS = await readPins("pins", { forBuild: true });
 const ENVIRONMENT = await readEnvironment("pins");
@@ -122,6 +124,36 @@ describe("QtPdf's build", () => {
     for (const platform of new Set(VARIANTS.map((variant) => variant.platform))) {
       const names = componentsOf("qtpdf", platform, PINS).map((entry) => entry.name);
       expect(names).toEqual(["qtwebengine"]);
+    }
+  });
+});
+
+/** Qt WebEngine's patches, in the order they apply. */
+const PATCHES = [
+  "0001-use-the-release-c-runtime-in-every-configuration.patch",
+  "0002-append-the-invokers-flags-to-every-msvc-compile.patch",
+  "0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
+  "0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch",
+  "0005-accept-llvm-clang-on-apple.patch",
+  "0006-append-the-extra-flags-to-every-apple-compile.patch",
+  "0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
+] as const;
+
+describe("Qt WebEngine's patch set", () => {
+  test("holds its patches in the order they apply, each in its own directory", () => {
+    const { patches } = qtwebengine();
+    expect(patches.map((patch) => basename(patch.file))).toEqual([...PATCHES]);
+    for (const patch of patches) {
+      expect(patch.file).toBe(`patches/qtwebengine/${basename(patch.file)}`);
+    }
+  });
+
+  test("every patch matches its pinned sha256", async () => {
+    const sums = await Promise.all(
+      qtwebengine().patches.map(async (patch) => ({ actual: await sha256File(patch.file), patch })),
+    );
+    for (const { actual, patch } of sums) {
+      expect(`${patch.file} ${actual}`).toBe(`${patch.file} ${patch.sha256}`);
     }
   });
 });

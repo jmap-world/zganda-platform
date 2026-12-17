@@ -157,7 +157,7 @@ platform build by digest and links it.
 
 | Platform | Compiler and linker | C++ library | Build environment |
 | --- | --- | --- | --- |
-| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64`. QtPdf alone is built with the pinned Xcode's AppleClang | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
+| macOS arm64 | LLVM's official release build, at the major version rustc uses (23 today); `ld64` | The system's libc++ | The runner, with a pinned Xcode version selected for its SDK |
 | Linux x64, arm64 | The same LLVM release; `lld` | LLVM's libc++, built from the same release's source with the platform's hardening, **linked statically** | An `ubuntu:24.04` container pinned by digest, on the native runner (glibc 2.39) |
 | Windows x64, arm64 | MSVC from a pinned Visual Studio Build Tools release, installed by each job beside the runner's Visual Studio; the Windows SDK as the runner image provides it, unpinned and recorded per build | MSVC's library and VC runtime linked statically (`/MT`); the Universal CRT taken from the system at the final link, the hybrid runtime Qt 6.12 names `static_compiler_runtime` | The runner |
 
@@ -194,9 +194,11 @@ platform build by digest and links it.
   `_MSC_FULL_VER` with the one `toolchain.json` records, and stops with a message naming both
   when they differ. zganda installs the same Build Tools release, so the two agree, and a
   platform bump that moves the compiler moves zganda's with it.
-- **On macOS, QtPdf is built with the pinned Xcode's AppleClang** *(builder's call)*. QtPdf's
-  build accepts no other compiler on macOS. Its archives hold ordinary objects, not LLVM 23
-  bitcode, so QtPdf takes no part in cross-language LTO there.
+- **On macOS, QtPdf is built with the same LLVM as every other library**, with the variant's
+  flags, ThinLTO included, so its archives hold LLVM 23 bitcode that joins the cross-language
+  link. Qt WebEngine's macOS build accepts only AppleClang, and Chromium's Apple toolchain takes
+  no flags from CMake; three patches change both. Chromium's own ThinLTO stays off: it needs
+  `lld`, and its split LTO units are bitcode `ld64` cannot link.
 - Rust stays pinned in zganda, for zganda.
 - The platform pins a stable Rust of its own, for its smoke test alone. It is a separate fact,
   moved by Renovate on the same schedule *(builder's call)*.
@@ -710,7 +712,6 @@ developer to check while reading:
 - how the ASan variants follow the fuzz nightly's LLVM, if they must (§9, item 8);
 - naming MSVC's library hardening switch (§5.2);
 - how each Linux desktop is integrated, and the headless checks of it (§5.5, §5.8);
-- building QtPdf on macOS with AppleClang, without LTO bitcode (§5.1);
 - porting KWindowSystem's Wayland back end and `KIconEnginePlugin` to static plugins (§5.4).
 
 Decided by the developer: MSVC pinned through the newest Build Tools release, which Renovate
@@ -718,7 +719,8 @@ moves, and the Windows SDK unpinned (§5.1), OpenSSL on
 Linux only (§5.4), the Kirigami patch that keeps QML's network access off (§5.4), and every
 entry of the dependency register that involved a choice, among them the system's GLib, libmount
 and libpulse and the directly linked libva on Linux (§5.3), apt packages without versions
-(§5.6), and Chromium's own libraries inside QtPdf (§5.4). `docs/DEPENDENCIES.md` records each.
+(§5.6), Chromium's own libraries inside QtPdf (§5.4), and QtPdf on macOS built with LLVM like
+every other library (§5.1). `docs/DEPENDENCIES.md` records each.
 The developer also decided how the builds are run (§4, §5.6): a workflow per platform, each
 variant published alone, a pull request that runs the quick checks only, the builds spread over
 the day with a second start, retries, and one snapshot of Ubuntu's archive a day

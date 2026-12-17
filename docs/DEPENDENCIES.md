@@ -56,8 +56,8 @@ table (Tasks 12 to 19), not here.
 | LLVM release build: clang, lld, llvm-ar, llvm-nm, llvm-ranlib, llvm-objcopy, llvm-readobj, llvm-strip, llvm-symbolizer, compiler-rt | 23.1.5 | <https://github.com/llvm/llvm-project/releases> | Apache-2.0 WITH LLVM-exception | toolchain | The compiler and linker of every C and C++ build on macOS and Linux, at the LLVM major rustc 1.100.1 uses, for cross-language ThinLTO (§5.1). On Windows only `llvm-readobj` and `llvm-nm`, for the checks | all (Windows: two tools) | Xcode's AppleClang or the runner's Clang cannot optimise across into Rust (§3). Approved 2026-12-10 |
 | libc++, libc++abi, libunwind, built from `llvm-project-23.1.5.src.tar.xz` | 23.1.5 | as above | Apache-2.0 WITH LLVM-exception | toolchain | The C++ library of the Linux builds, linked statically. The release archive's copies carry no control-flow marks and no stack protector (SPIKES.md, item 4), so they are rebuilt with the platform's hardening and `_LIBCPP_HARDENING_MODE=fast` | Linux | The archive's prebuilt copies strip IBT/SHSTK and BTI/PAC from every binary; libstdc++ cannot join a ThinLTO link with Rust's LLVM. Approved 2026-12-10 |
 
-macOS uses the system's libc++, and Windows MSVC's library (§5.1). QtPdf on macOS is compiled with
-the pinned Xcode's AppleClang; Xcode is an environment pin, not a component.
+macOS uses the system's libc++, and Windows MSVC's library (§5.1). Xcode, an environment pin and
+not a component, provides the macOS SDK and the linker.
 
 ### Base libraries
 

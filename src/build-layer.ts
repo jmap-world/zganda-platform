@@ -25,7 +25,7 @@ import {
   recordName,
 } from "./build-inputs";
 import { type Flags, type Toolchain, flagsFor } from "./flags";
-import { type FlagsView, compiledFor, recipeOf } from "./recipes";
+import { type FlagsView, recipeOf } from "./recipes";
 import { HOOKS, type LayerHook } from "./layers/index";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
@@ -210,8 +210,7 @@ const layerBuildOf = async (
   const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
   const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
   const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
-  const compiled = compiledFor(shared.layer, built, { flags, toolchain });
-  return Object.assign(shared, { built }, pythonOf(built.platform), compiled);
+  return Object.assign(shared, { built, flags, toolchain }, pythonOf(built.platform));
 };
 
 /** Packs the files the build added to the prefix and returns the archive's SHA-256. */
