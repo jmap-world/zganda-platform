@@ -189,21 +189,33 @@ jobs:
       # room while installing. The prefix cannot move to D:, nor be linked there, because builds
       # write its path into what they produce, and a tool that resolves the link would write the
       # other one. So the job deletes preinstalled software that no layer build runs, about 43 GiB
-      # in two to three minutes, which leaves a release variant's last layer some 10 GiB to spare.
-      # Most of it is the image's Visual Studio: the job builds with the pinned Build Tools,
-      # installed on D: later, and keeps the Visual Studio Installer and the Windows SDK, which that
-      # install and its builds need. The rest are tool chains of other languages, databases, an
-      # emulator and an LLVM no Windows build compiles with, each chosen because it is large and
-      # deletes quickly; much else on C:, such as the Android SDK, takes minutes. This runs first,
-      # before any process can hold a file of that Visual Studio open. A directory the image no
-      # longer has is passed over; one left behind stops the job, as the room it held may be needed.
-      # windows-11-arm has about 125 GB free on C: and needs none of this.
+      # in two to three minutes. Most of it is the image's full Visual Studio, Community,
+      # Professional or Enterprise: the job builds with the pinned Build Tools, installed on D:
+      # later, and keeps the Visual Studio Installer, any Build Tools product of the image and the
+      # Windows SDK. The rest are tool chains of other languages, databases, an emulator and an
+      # LLVM no Windows build compiles with, each chosen because it is large and deletes quickly;
+      # much else on C:, such as the Android SDK, takes minutes. This runs first, before any
+      # process can hold a file of that Visual Studio open. A directory the image no longer has is
+      # passed over, and one that cannot be deleted, as when a service holds its files, is named in
+      # a warning. The job stops only if C: then has less than 60 GiB free: a release variant's last
+      # layer holds an estimated 55 GiB of layers in the prefix, and the deletions leave about
+      # 70 GiB, an estimated 10 GiB more than it needs with a few GiB of margin. windows-11-arm has
+      # about 125 GB free on C: and needs none of this.
       - name: Free the system drive
         if: ${{ runner.os == 'Windows' && runner.arch == 'X64' }}
         shell: pwsh
         run: |
+          $floor = 60GB
+          $unused = @()
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $unused = @(& $vswhere -all -products * -property installationPath) + @(
+          if (Test-Path -LiteralPath $vswhere) {
+            $full = 'Community', 'Professional', 'Enterprise' | ForEach-Object { "Microsoft.VisualStudio.Product.$_" }
+            $found = @(& $vswhere -all -products $full -property installationPath)
+            if ($LASTEXITCODE -eq 0) { $unused += $found } else { "::warning::vswhere failed with exit code $LASTEXITCODE; Visual Studio is left in place" }
+          } else {
+            "::warning::no vswhere at $vswhere; Visual Studio is left in place"
+          }
+          $unused += @(
             'C:\ghcup',
             'C:\Program Files\LLVM',
             'C:\Program Files\MongoDB',
@@ -217,11 +229,14 @@ jobs:
             if (-not (Test-Path -LiteralPath $dir)) { continue }
             $clock = [Diagnostics.Stopwatch]::StartNew()
             cmd /c "rd /s /q `"$dir`""
-            if (Test-Path -LiteralPath $dir) { throw "could not delete $dir" }
+            if (Test-Path -LiteralPath $dir) { "::warning::could not delete all of $dir"; continue }
             "deleted $dir in {0:N0} s" -f $clock.Elapsed.TotalSeconds
           }
           $free = (Get-PSDrive C).Free
           "C: has {0:N1} GiB free, {1:N1} GiB more" -f ($free / 1GB), (($free - $start) / 1GB)
+          if ($free -lt $floor) { throw "C: has less than $($floor / 1GB) GiB free, too little for the largest layers" }
+          # The runner ends the step with the last native exit code, which a failed rd leaves.
+          $global:LASTEXITCODE = 0
 
       # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
       # everything on D:, the fixed build directories included.
