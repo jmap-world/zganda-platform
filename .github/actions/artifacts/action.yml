@@ -25,7 +25,9 @@ runs:
     # The list is written to a file first, so that a `runs` jq cannot read fails the step. A
     # single artifact is extracted straight into the directory gh is given; each goes first to a
     # directory of its own, so that a download that breaks off leaves nothing behind for the next
-    # try, which follows after a growing wait.
+    # try, which follows after a growing wait. jq's `--binary` keeps a native Windows jq from ending
+    # its lines with a carriage return, which `read` would leave on the artifact's name; the option
+    # is accepted on every system and changes nothing outside Windows.
     - name: Download the artifacts
       shell: bash
       env:
@@ -34,7 +36,7 @@ runs:
         DIRECTORY: ${{ inputs.directory }}
       run: |
         mkdir -p "$DIRECTORY"
-        mise exec -- jq -r '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS" > "$RUNNER_TEMP/artifacts.txt"
+        mise exec -- jq -rb '.[] | {run, name: .names[]} | "\(.run) \(.name)"' <<< "$RUNS" > "$RUNNER_TEMP/artifacts.txt"
         while read -r run name; do
           for wait in 30 60 120 stop; do
             rm -rf "$RUNNER_TEMP/download"
