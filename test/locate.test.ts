@@ -23,6 +23,7 @@ const THIS_RUN = 300;
 const LATER_RUN = 250;
 const EARLIER_RUN = 200;
 const EARLIEST_RUN = 100;
+const UNDATED_RUN = 260;
 const BRANCH = "work/task";
 const LOCATED_LAYERS = 3;
 
@@ -86,7 +87,9 @@ test("on main, an artifact of an earlier run is never taken, and GHCR is", () =>
 });
 
 test("elsewhere, the newest unexpired artifact of the branch comes before GHCR", () => {
+  // One whose time of making is unknown counts as the oldest.
   const artifacts = [
+    artifactOf({ createdAt: "", run: UNDATED_RUN }),
     artifactOf({ createdAt: "2026-12-15T10:00:00Z", run: EARLIEST_RUN }),
     artifactOf({ createdAt: "2026-12-16T10:00:00Z", run: EARLIER_RUN }),
     artifactOf({ createdAt: "2026-12-16T12:00:00Z", expired: true, run: LATER_RUN }),
@@ -174,38 +177,37 @@ test("the run is read from the variables the Actions runner sets", () => {
   expect(() => runOf(badRun)).toThrow(RefusalError);
 });
 
-/** One page of GitHub's list of a repository's artifacts, as `gh api --paginate --slurp` prints. */
-const PAGES = JSON.stringify([
+/** Two artifacts as GitHub's list of a repository's artifacts gives them. */
+const LISTED = [
   {
-    artifacts: [
-      {
-        created_at: "2026-12-17T03:04:17Z",
-        expired: false,
-        id: 17_073_874_754,
-        name: artifactName(BASE),
-        workflow_run: {
-          head_branch: BRANCH,
-          head_repository_id: 1_489_321_383,
-          id: 49_892_103_194,
-          repository_id: 1_489_321_383,
-        },
-      },
-      {
-        created_at: "2026-12-16T03:04:17Z",
-        expired: true,
-        id: 17_073_874_755,
-        name: artifactName(BASE),
-        workflow_run: {
-          head_branch: BRANCH,
-          head_repository_id: 99,
-          id: 49_892_103_195,
-          repository_id: 1_489_321_383,
-        },
-      },
-    ],
-    total_count: 2,
+    created_at: "2026-12-17T03:04:17Z",
+    expired: false,
+    id: 17_073_874_754,
+    name: artifactName(BASE),
+    workflow_run: {
+      head_branch: BRANCH,
+      head_repository_id: 1_489_321_383,
+      id: 49_892_103_194,
+      repository_id: 1_489_321_383,
+    },
   },
-]);
+  {
+    created_at: "2026-12-16T03:04:17Z",
+    expired: true,
+    id: 17_073_874_755,
+    name: artifactName(BASE),
+    workflow_run: {
+      head_branch: BRANCH,
+      head_repository_id: 99,
+      id: 49_892_103_195,
+      repository_id: 1_489_321_383,
+    },
+  },
+];
+
+/** One page holding the artifacts, as `gh api --paginate --slurp` prints it. */
+const pagesOf = (artifacts: readonly unknown[]): string =>
+  JSON.stringify([{ artifacts, total_count: artifacts.length }]);
 
 /** A `run` for `listArtifacts` that prints the text given, and the commands it was given. */
 const answering = (
@@ -221,7 +223,7 @@ const answering = (
 };
 
 test("the artifacts are read from GitHub's API, with the run's head branch and repository", async () => {
-  const { asked, run } = answering(PAGES);
+  const { asked, run } = answering(pagesOf(LISTED));
   const listed = await listArtifacts([artifactName(BASE)], { run });
   expect(asked.flat()).toContain(
     `repos/jmap-world/zganda-platform/actions/artifacts?name=${artifactName(BASE)}&per_page=100`,
@@ -246,10 +248,17 @@ test("the artifacts are read from GitHub's API, with the run's head branch and r
   ]);
 });
 
-test("an answer of GitHub's API without a run or branch is refused", async () => {
-  const broken = JSON.stringify([{ artifacts: [{ expired: false, name: artifactName(BASE) }] }]);
-  const listing = listArtifacts([artifactName(BASE)], { run: answering(broken).run });
-  await expectRefusal(listing, [artifactName(BASE)]);
+test("an artifact GitHub lists without its run, branch or expiry is left out, and the others kept", async () => {
+  const incomplete = [
+    { expired: false, name: artifactName(BASE) },
+    { name: artifactName(BASE), workflow_run: { head_branch: BRANCH, id: 1 } },
+    { expired: false, name: artifactName(BASE), workflow_run: { head_branch: "", id: 1 } },
+  ];
+  const listing = async (artifacts: readonly unknown[]): Promise<ArtifactRef[]> => {
+    const listed = await listArtifacts([artifactName(BASE)], answering(pagesOf(artifacts)));
+    return listed;
+  };
+  expect(await listing([...incomplete, ...LISTED])).toEqual(await listing(LISTED));
 });
 
 /** Each `name=value` line of step outputs, by name. */

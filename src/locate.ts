@@ -70,8 +70,17 @@ const PER_PAGE = 100;
 /** How many names are looked up at once: each is a request to GitHub's API. */
 const LIST_AT_ONCE = 4;
 
-/** The time an artifact was made, in milliseconds, for ordering. */
-const madeAt = (artifact: ArtifactRef): number => Date.parse(artifact.createdAt);
+/**
+ * The time an artifact was made, in milliseconds, for ordering. One whose time is missing or
+ * cannot be read counts as the oldest, so that it never comes before one whose time is known.
+ */
+const madeAt = (artifact: ArtifactRef): number => {
+  const made = Date.parse(artifact.createdAt);
+  if (Number.isNaN(made)) {
+    return NONE;
+  }
+  return made;
+};
 
 /** The artifacts of earlier runs made on this branch of this repository, newest first. */
 const earlierRuns = (usable: readonly ArtifactRef[], context: Readonly<LocateContext>): Where[] =>
@@ -125,8 +134,12 @@ export interface ListDeps {
   readonly retry?: Readonly<RetryOptions>;
 }
 
-/** One artifact of GitHub's answer, refused unless it names its run, the run's head and expiry. */
-const artifactRefOf = (entry: unknown): ArtifactRef => {
+/**
+ * One artifact of GitHub's answer, or none when it lacks its run, the run's head or its expiry.
+ * Such an artifact cannot be shown to come from this repository's branch, so it is never taken;
+ * leaving it out keeps it from hiding the other artifacts of the same name.
+ */
+const artifactRefsOf = (entry: unknown): ArtifactRef[] => {
   const workflowRun = fieldOf(entry, "workflow_run");
   const expired = fieldOf(entry, "expired");
   const ids = ["id", "repository_id", "head_repository_id"].map((key) => fieldOf(workflowRun, key));
@@ -138,18 +151,18 @@ const artifactRefOf = (entry: unknown): ArtifactRef => {
     !ids.every((value) => Number.isSafeInteger(value)) ||
     branch === ""
   ) {
-    throw new RefusalError(
-      `GitHub listed the artifact ${JSON.stringify(textAt(entry, "name"))} without its run, branch and expiry`,
-    );
+    return [];
   }
-  return {
-    branch,
-    createdAt: textAt(entry, "created_at"),
-    expired,
-    name: textAt(entry, "name"),
-    run: id,
-    sameRepository: repository === head,
-  };
+  return [
+    {
+      branch,
+      createdAt: textAt(entry, "created_at"),
+      expired,
+      name: textAt(entry, "name"),
+      run: id,
+      sameRepository: repository === head,
+    },
+  ];
 };
 
 const isCommandFailure = (error: unknown): boolean => error instanceof CommandFailedError;
@@ -167,7 +180,7 @@ const artifactsNamed = async (name: string, deps: Readonly<ListDeps>): Promise<A
     retryingOnly(isCommandFailure, deps.retry),
   );
   return itemsOf(JSON.parse(text)).flatMap((page) =>
-    itemsOf(fieldOf(page, "artifacts")).map((entry) => artifactRefOf(entry)),
+    itemsOf(fieldOf(page, "artifacts")).flatMap((entry) => artifactRefsOf(entry)),
   );
 };
 
