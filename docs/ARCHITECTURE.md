@@ -166,8 +166,10 @@ holds one of its layers at the identity it is made of (`decideVariant` in
 the SBOMs attached, attests it, and moves the variant's tag last. Nothing about another variant
 counts: variants may be at different versions, and a variant that fails keeps its last release.
 A variant whose layers are those of its current index gets no new index, and a run that built
-none of its layers and finds its current release made of them skips the smoke test, the SBOMs and
-the decision (`src/publish/current.ts`).
+none of its layers and finds its current release made of them, with no cold rebuild holding one,
+skips the smoke test, the SBOMs and the decision (`src/publish/current.ts`). A platform's workflow
+started by hand with `full` goes the whole way for every variant, to test a change to the smoke
+test on variants that did not change.
 
 `publish.yml` on `refs/heads/main` is the one signer, for layers and indexes alike: a Sigstore
 certificate names the workflow file that defines the signing job, also when another workflow

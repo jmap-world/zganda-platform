@@ -125,6 +125,7 @@ Nothing about another variant is considered. A run that built none of a variant'
 finds the variant's current index made of exactly the planned layers with no hold on them,
 records the variant as unchanged and skips the smoke test, the SBOMs and the decision
 (`src/publish/current.ts`): that index was released only after the same layers passed every step.
+A platform's workflow started by hand with `full` skips none of them.
 
 Every read of GHCR needs the package to exist and the job to be logged in to `ghcr.io`; GHCR
 refuses to list the tags of a package that does not exist, and the package is created by hand

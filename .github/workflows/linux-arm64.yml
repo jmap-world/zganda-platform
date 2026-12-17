@@ -25,6 +25,10 @@ on:
           - linux-arm64-debug
           - linux-arm64-asan
         default: all
+      full:
+        description: Smoke test and decide each variant, also one whose current release holds its layers.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -49,3 +53,4 @@ jobs:
       platform: linux-arm64
       # A scheduled run has no inputs.
       variant: ${{ inputs.variant || 'all' }}
+      full: ${{ inputs.full == true }}

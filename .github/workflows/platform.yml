@@ -26,6 +26,11 @@ on:
         type: boolean
         required: false
         default: false
+      full:
+        description: Smoke test and decide each variant, also one whose current release holds its layers.
+        type: boolean
+        required: false
+        default: false
     outputs:
       layers:
         description: >-
@@ -332,6 +337,7 @@ jobs:
       probed: probed-${{ inputs.platform }}
       snapshot: ${{ needs.plan.outputs.snapshot }}
       cold: ${{ inputs.cold }}
+      full: ${{ inputs.full }}
 
   # That the platform's run reported, also when a job before failed, for the stall check. A run
   # of the host tools alone, as the shared workflow starts twice a day, does not report: it would

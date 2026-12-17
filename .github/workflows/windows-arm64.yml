@@ -23,6 +23,10 @@ on:
           - windows-arm64-release-armv8.2-a
           - windows-arm64-debug
         default: all
+      full:
+        description: Smoke test and decide each variant, also one whose current release holds its layers.
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -47,3 +51,4 @@ jobs:
       platform: windows-arm64
       # A scheduled run has no inputs.
       variant: ${{ inputs.variant || 'all' }}
+      full: ${{ inputs.full == true }}
