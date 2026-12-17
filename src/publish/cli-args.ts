@@ -10,7 +10,6 @@ import process from "node:process";
 
 export const USAGE = [
   "usage: bun src/publish/cli.ts push-layer --dir <artifact> --layer <name> --key <key> --identity <id>",
-  "       bun src/publish/cli.ts records <layers.json> <directory>",
   "       bun src/publish/cli.ts current --variant <id> --layers <smoke.json> --out <dir>",
   "       bun src/publish/cli.ts decide-variant --variant <id> --layers <smoke.json> --smoke <dir> --sbom <dir> --out <dir>",
   "       bun src/publish/cli.ts push-index --index <file> --sbom <dir>",

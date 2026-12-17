@@ -4,24 +4,22 @@
 import { type Built, SMOKE_DIR, UNIT_SEPARATOR, buildAndCheck, buildProgram } from "./build";
 import { PLATFORMS, type Variant, variantById } from "../platform";
 import { RefusalError, messageOf, run } from "../lib";
-import { checkLayers, smokeMatrix } from "./matrix";
 import { env, spawn } from "bun";
 import { readBelow, unpackBelow } from "../below";
+import { checkLayers } from "./variant-layers";
 import { join } from "node:path/posix";
 import { parseArgs } from "node:util";
 import process from "node:process";
-import { readFile } from "node:fs/promises";
 import { toolchainOf } from "../toolchain";
 
 /**
  * The smoke test: the program in `smoke/`, built against a variant's layers the way zganda is
- * built, checked as a binary and run. `matrix` lists its jobs from the build plan; `run` unpacks
- * one variant's layers, builds the program, checks it and runs every check it has.
+ * built, checked as a binary and run. `run` unpacks one variant's layers, builds the program,
+ * checks it and runs every check it has.
  */
 
 const USAGE = [
-  "usage: bun src/smoke/smoke.ts matrix <plan.json>",
-  "       bun src/smoke/smoke.ts run --variant <id> --platform-dir <dir> [--layers <layers.json> --artifacts <dir>]",
+  "usage: bun src/smoke/smoke.ts run --variant <id> --platform-dir <dir> [--layers <layers.json> --artifacts <dir>]",
 ].join("\n");
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
@@ -191,15 +189,6 @@ const runChecks = async (built: Built): Promise<SmokeResults> => {
   };
 };
 
-const matrix = async (args: readonly string[]): Promise<string> => {
-  const [path = "", ...rest] = args;
-  if (path === "" || rest.length > NONE) {
-    throw new RefusalError(USAGE);
-  }
-  const plan: unknown = JSON.parse(await readFile(path, "utf8"));
-  return JSON.stringify(smokeMatrix(plan));
-};
-
 /** What `run` is given: the variant, the layers' directory, and the layers to unpack, if any. */
 interface RunRequest {
   readonly variant: string;
@@ -260,7 +249,6 @@ const runCommand = async (args: readonly string[]): Promise<string> => {
 };
 
 const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string>>> = {
-  matrix,
   run: runCommand,
 };
 

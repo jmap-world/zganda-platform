@@ -9,7 +9,7 @@
 
 import { PLATFORMS, variantById } from "../platform";
 import { REPO, layerTag, pushLayer, verifyAttestation } from "../oci";
-import { RefusalError, inOrder, messageOf } from "../lib";
+import { RefusalError, messageOf } from "../lib";
 import { USAGE, actionsVariable, optionsOf, repositoryUrl, runUrl, summarise } from "./cli-args";
 import { archiveName, recordName } from "../build-inputs";
 import { compareLayer, pushHolds, writeCompared } from "./cold";
@@ -26,20 +26,18 @@ import {
   readVariantStatuses,
   variantRecord,
 } from "./status";
-import { checkLayers } from "../smoke/matrix";
+import { checkLayers } from "../smoke/variant-layers";
 import { currentRun } from "./current";
 import { join } from "node:path/posix";
 import { layerNameOf } from "../layer-names";
 import { parseArgs } from "node:util";
 import process from "node:process";
-import { pullLayer } from "./pull";
 import { readBelow } from "../below";
 
 const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
 const NONE = 0;
 const ONE = 1;
-const TWO = 2;
 
 /** The positional arguments of a command that takes exactly `count`. */
 const positionalsOf = (args: readonly string[], count: number): string[] => {
@@ -76,20 +74,6 @@ const pushBuiltLayer = async (args: readonly string[]): Promise<string> => {
     tag: layerTag(layer, key, identity),
   });
   return pushedOutputs(digest);
-};
-
-/** Takes the records of every layer listed from GHCR, for the SBOM, which needs nothing else. */
-const pullRecords = async (args: readonly string[]): Promise<string> => {
-  const [list = "", dir = ""] = positionalsOf(args, TWO);
-  const layers = await readBelow(list);
-  const pulled: string[] = [];
-  for await (const name of inOrder(layers, async (layer) => {
-    await pullLayer(layer, dir, { recordOnly: true });
-    return `${layer.layer}@${layer.key}`;
-  })) {
-    pulled.push(name);
-  }
-  return pulled.join("\n");
 };
 
 /** Decides one variant from its layers, smoke test and SBOMs, refusing layers not its own. */
@@ -261,7 +245,6 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     return pushedOutputs(digest);
   },
   "push-layer": pushBuiltLayer,
-  records: pullRecords,
   stall,
   "variant-status": variantStatus,
   verify,

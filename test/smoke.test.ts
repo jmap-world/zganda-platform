@@ -4,13 +4,8 @@
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
 import { foreignNeeds } from "../src/smoke/needs";
-import { layersOfVariant } from "../src/layers";
 import { probeOptions } from "../src/smoke/probe";
-import { smokeMatrix } from "../src/smoke/matrix";
 import { variantById } from "../src/platform";
-
-const IDENTITY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-const IMAGE = "ubuntu:24.04@sha256:00";
 
 test("parseSmokeOutput reads one pass and one failure with its reason", () => {
   expect(parseSmokeOutput("ok window\nFAIL pdf: blank\n")).toEqual({
@@ -38,47 +33,6 @@ test("x11Symbols finds xcb and Xlib symbols but not expat's or Qt's own", () => 
 
 test("x11Symbols finds the Xkb extension's functions", () => {
   expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
-});
-
-/** A platform plan's variant, with every layer of `variant` in its smoke list. */
-const variantPlanOf = (variant: string): Record<string, unknown> => ({
-  container: IMAGE,
-  layers: [],
-  runner: "x",
-  smoke: layersOfVariant(variantById(variant)).map(({ key, layer }) => ({
-    identity: IDENTITY,
-    key,
-    layer,
-  })),
-  variant,
-});
-
-test("smokeMatrix gives each variant of a platform's plan one job, with its layers in build order", () => {
-  const layers = layersOfVariant(variantById("linux-x64-debug")).map(({ key, layer }) => ({
-    identity: IDENTITY,
-    key,
-    layer,
-  }));
-  const plan = {
-    data: [],
-    platform: "linux-x64",
-    tools: [],
-    variants: [variantPlanOf("linux-x64-debug")],
-  };
-  expect(smokeMatrix(plan)).toEqual([
-    { container: IMAGE, layers, runner: "x", variant: "linux-x64-debug" },
-  ]);
-});
-
-test("smokeMatrix gives a plan with no variant no job", () => {
-  expect(smokeMatrix({ data: [], platform: "windows-x64", tools: [], variants: [] })).toEqual([]);
-});
-
-test("smokeMatrix refuses a smoke layer without an identity", () => {
-  const variant = Object.assign(variantPlanOf("linux-x64-debug"), {
-    smoke: [{ key: "all", layer: "fonts" }],
-  });
-  expect(() => smokeMatrix({ variants: [variant] })).toThrow("identity");
 });
 
 test("probeOptions gives macOS the base layer's libintl and gettext programs", () => {

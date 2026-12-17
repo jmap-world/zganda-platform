@@ -31,8 +31,6 @@ import { runRetrying } from "../retry";
 export interface PullDeps {
   readonly registry?: Registry;
   readonly verify?: (ref: string) => Promise<void>;
-  /** Takes the record alone, for a job that reads records and unpacks nothing. */
-  readonly recordOnly?: boolean;
 }
 
 const FIRST = 0;
@@ -131,9 +129,7 @@ export const pullLayer = async (
       });
     };
     await pull(`${registry.name}@${record}`);
-    if (deps.recordOnly !== true) {
-      await pull(`${registry.name}@${digest}`);
-    }
+    await pull(`${registry.name}@${digest}`);
   });
   await checkRecord(join(dir, recordName(layer.layer, layer.key)), layer, archive);
 };

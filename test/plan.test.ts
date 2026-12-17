@@ -19,7 +19,6 @@ import type { Below } from "../src/below";
 import { CryptoHasher } from "bun";
 import type { LayerName } from "../src/pins";
 import { RefusalError } from "../src/lib";
-import { smokeMatrix } from "../src/smoke/matrix";
 
 const CONTAINER =
   "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
@@ -286,14 +285,13 @@ test("a layer left out appears nowhere in the plan, nor does a variant holding i
   expect(planned.variants).toEqual([]);
 });
 
-test("a variant holding a left-out layer gets no smoke job, and the others keep theirs", () => {
+test("a variant holding a left-out layer is not planned, and the others are", () => {
   const placement = { container: CONTAINER, leftOut: ["dictionaries"] as const };
   const sources = sourcesWith(NOTHING_STORED, placement);
   const linux = planPlatform("linux-x64", "all", sources);
   expect(linux.variants).toEqual([]);
   expect(linux.data).toEqual([]);
-  expect(smokeMatrix(linux)).toEqual([]);
-  const macos = smokeMatrix(planPlatform("macos-arm64", "all", sources));
+  const macos = planPlatform("macos-arm64", "all", sources).variants;
   expect(macos.map((entry) => entry.variant)).toEqual(
     variantsOf("macos-arm64").map((variant) => variant.id),
   );
