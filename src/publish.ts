@@ -131,3 +131,26 @@ export const decideVariant = (
   }
   return changeOf(result, standing.current);
 };
+
+/**
+ * Whether a variant's current release is already made of these layers, with no cold rebuild
+ * holding one of them: its run then needs no smoke test, SBOMs or decision again. The release
+ * was made only after its smoke test passed, its SBOMs were valid and every layer verified, for
+ * exactly these digests, so those steps count as passed; any other outcome of the decision means
+ * the variant has to go the whole way.
+ */
+export const isReleased = (
+  variant: string,
+  found: Readonly<{ layers: readonly StoredLayer[]; planned: number }>,
+  standing: Readonly<Standing>,
+): boolean => {
+  const result = {
+    attested: true,
+    built: found.layers.length === found.planned,
+    layers: found.layers,
+    sbom: true,
+    smoke: true,
+    variant,
+  };
+  return decideVariant(variant, result, standing).state === "unchanged";
+};

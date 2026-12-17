@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Hold, type StoredLayer, type VariantResult, decideVariant } from "../src/publish";
+import {
+  type Hold,
+  type StoredLayer,
+  type VariantResult,
+  decideVariant,
+  isReleased,
+} from "../src/publish";
 import { expect, test } from "bun:test";
 
 const VARIANT = "linux-arm64-release-armv8-a";
@@ -116,4 +122,32 @@ test("a hold on another variant's key is ignored", () => {
     decideVariant(VARIANT, passed(), { current: OLD, holds: [hold(OTHER, QT_BASE.identity)] })
       .state,
   ).toBe("publish");
+});
+
+/** The variant's two planned layers, as GHCR holds them. */
+const BOTH = { layers: [BASE, QT_BASE], planned: 2 };
+
+test("a variant whose current release is its planned layers is released already", () => {
+  expect(isReleased(VARIANT, BOTH, { current: SAME, holds: [] })).toBe(true);
+});
+
+test.each([
+  ["its layers changed", BOTH, OLD],
+  ["it was never released", BOTH, NO_INDEX],
+  ["a planned layer is not stored", { layers: [BASE], planned: 2 }, SAME],
+] as const)(
+  "a variant is not released already when %s",
+  (
+    _why: string,
+    found: Readonly<{ layers: readonly StoredLayer[]; planned: number }>,
+    current: readonly string[] | undefined,
+  ) => {
+    expect(isReleased(VARIANT, found, { current, holds: [] })).toBe(false);
+  },
+);
+
+test("a variant whose released layer a cold rebuild holds is not released already", () => {
+  expect(
+    isReleased(VARIANT, BOTH, { current: SAME, holds: [hold(VARIANT, QT_BASE.identity)] }),
+  ).toBe(false);
 });

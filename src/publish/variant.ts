@@ -35,6 +35,7 @@ import { readReproStatus } from "./status";
 
 /** How many layers are read and verified at once: each is a request to GHCR and to GitHub. */
 const AT_ONCE = 4;
+const NONE = 0;
 /** The annotation of an index that says when it was made, as RFC 3339 without fractions. */
 export const CREATED = "org.opencontainers.image.created";
 const MILLISECONDS = /\.\d{3}Z$/u;
@@ -95,35 +96,44 @@ const verifies = async (reading: Readonly<Reading>, ref: string): Promise<boolea
   return verified;
 };
 
-/** Reads one layer from the registry and verifies its attestation. */
-const findLayer = async (wanted: Readonly<Below>, reading: Readonly<Reading>): Promise<Found> => {
-  const missing = { layer: [], verified: false };
+/** Where layers and indexes are read. */
+export type Looking = Pick<Reading, "registry" | "tags">;
+
+/** One layer as the registry holds it at the planned identity, as a list of one, or none. */
+export const storedLayer = async (
+  wanted: Readonly<Below>,
+  reading: Readonly<Looking>,
+): Promise<(IndexedLayer & StoredLayer)[]> => {
   const tag = layerTag(wanted.layer, wanted.key, wanted.identity);
   if (!reading.tags.has(tag)) {
-    return missing;
+    return [];
   }
   const { digest, manifest, size } = await fetchManifest(reading.registry, `:${tag}`);
   if (textAt(fieldOf(manifest, "annotations"), IDENTITY_ANNOTATION) !== wanted.identity) {
-    return missing;
+    return [];
   }
-  const verified = await verifies(reading, `${reading.registry.name}@${digest}`);
-  const stored = {
-    digest,
-    identity: wanted.identity,
-    key: wanted.key,
-    layer: wanted.layer,
-    size,
-  };
-  return { layer: [stored], verified };
+  return [{ digest, identity: wanted.identity, key: wanted.key, layer: wanted.layer, size }];
+};
+
+/** Reads one layer from the registry and verifies its attestation. */
+const findLayer = async (wanted: Readonly<Below>, reading: Readonly<Reading>): Promise<Found> => {
+  const layer = await storedLayer(wanted, reading);
+  const verified = await Promise.all(
+    layer.map(async (each) => {
+      const ok = await verifies(reading, `${reading.registry.name}@${each.digest}`);
+      return ok;
+    }),
+  );
+  return { layer, verified: verified.length > NONE && verified.every(Boolean) };
 };
 
 /**
  * The layer digests of the variant's current index, as a list of one, or none when it was never
  * published.
  */
-const currentIndex = async (
+export const currentIndex = async (
   variant: string,
-  reading: Readonly<Reading>,
+  reading: Readonly<Looking>,
 ): Promise<(readonly string[])[]> => {
   if (!reading.tags.has(variant)) {
     return [];

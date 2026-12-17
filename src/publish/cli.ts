@@ -27,6 +27,7 @@ import {
   variantRecord,
 } from "./status";
 import { checkLayers } from "../smoke/matrix";
+import { currentRun } from "./current";
 import { join } from "node:path/posix";
 import { layerNameOf } from "../layer-names";
 import { parseArgs } from "node:util";
@@ -239,6 +240,14 @@ const stall = async (args: readonly string[]): Promise<string> => {
 
 const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string>>> = {
   compare,
+  current: async (args) => {
+    const options = optionsOf(args, ["variant", "layers", "out"]);
+    const variant = variantById(options.get("variant") ?? "").id;
+    const layers = await readBelow(options.get("layers") ?? "");
+    checkLayers(layers, variant);
+    const printed = await currentRun({ layers, out: options.get("out") ?? "", variant });
+    return printed;
+  },
   "decide-variant": decide,
   holds,
   "platform-status": platformStatus,
