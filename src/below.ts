@@ -30,23 +30,26 @@ export interface Below {
   readonly identity: string;
 }
 
+/** One layer of the plan's JSON; `path` names where it was read, for a refusal. */
+export const parseLayer = (entry: unknown, path: string): Below => {
+  if (
+    !isTable(entry) ||
+    typeof entry["layer"] !== "string" ||
+    typeof entry["key"] !== "string" ||
+    typeof entry["identity"] !== "string" ||
+    !SHA256.test(entry["identity"])
+  ) {
+    throw new RefusalError(`${path}: each layer below needs its layer, key and identity`);
+  }
+  return { identity: entry["identity"], key: entry["key"], layer: layerNameOf(entry["layer"]) };
+};
+
 /** The layers in a parsed list of the plan's JSON; `path` names where it was read, for a refusal. */
 export const parseBelow = (parsed: unknown, path: string): Below[] => {
   if (!Array.isArray(parsed)) {
     throw new RefusalError(`${path} must hold the plan's \`below\`: a list of layers`);
   }
-  return parsed.map((entry: unknown) => {
-    if (
-      !isTable(entry) ||
-      typeof entry["layer"] !== "string" ||
-      typeof entry["key"] !== "string" ||
-      typeof entry["identity"] !== "string" ||
-      !SHA256.test(entry["identity"])
-    ) {
-      throw new RefusalError(`${path}: each layer below needs its layer, key and identity`);
-    }
-    return { identity: entry["identity"], key: entry["key"], layer: layerNameOf(entry["layer"]) };
-  });
+  return parsed.map((entry: unknown) => parseLayer(entry, path));
 };
 
 /** The layers below, from the JSON file the workflow wrote the plan's `below` into. */

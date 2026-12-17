@@ -11,7 +11,7 @@ import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatur
 import { installFor, probeApt } from "./apt-install";
 import { isSnapshot, snapshotOf } from "./apt-snapshot";
 import { locateBelow, storedNow } from "./locate";
-import { locatedOutput, parseBelow, readBelow, readLocated, unpackBelow } from "./below";
+import { locatedOutput, parseLayer, readBelow, readLocated, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
 import { fetchSource } from "./fetch";
 import { file } from "bun";
@@ -260,10 +260,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   stored: async (args) => {
     expectArgs(args, THREE, THREE);
     const [layer = "", key = "", identity = ""] = args;
-    const [below] = parseBelow([{ identity, key, layer }], "the arguments");
-    if (!below) {
-      throw new RefusalError(USAGE);
-    }
+    const below = parseLayer({ identity, key, layer }, "the arguments");
     const stored = await storedNow(below, runOf(process.env));
     return stored;
   },
