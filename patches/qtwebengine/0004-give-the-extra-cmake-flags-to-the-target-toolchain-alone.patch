@@ -1,0 +1,16 @@
+diff --git a/cmake/QtToolchainHelpers.cmake b/cmake/QtToolchainHelpers.cmake
+index 5784bb8..cb17310 100644
+--- a/cmake/QtToolchainHelpers.cmake
++++ b/cmake/QtToolchainHelpers.cmake
+@@ -150,7 +150,10 @@ function(configure_gn_toolchain name cpu v8Cpu toolchainIn toolchainOut)
+     get_gn_os(GN_OS)
+     get_gn_is_clang(GN_IS_CLANG)
+     get_gn_is_mingw(GN_IS_MINGW)
+-    if(QT_FEATURE_webengine_pass_extra_cmake_flags)
++    # The host and v8 toolchains build programs that run on the build machine
++    # during the build. They keep Chromium's own flags, which leave out the
++    # sanitizers there, so the extra flags go to the target toolchain alone.
++    if(QT_FEATURE_webengine_pass_extra_cmake_flags AND name STREQUAL "target")
+         set(GN_EXTRA_C_FLAGS "${CMAKE_C_FLAGS}")
+         set(GN_EXTRA_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
+     endif()

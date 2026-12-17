@@ -385,7 +385,7 @@ omitted = ["examples", "tests"]
 # build. The one library taken from the system is GLib on Linux, which Chromium does not bundle.
 #
 # The variant's compile flags reach Chromium's objects through Qt's
-# `webengine_pass_extra_cmake_flags`, which gives gn's toolchains CMAKE_C_FLAGS and
+# `webengine_pass_extra_cmake_flags`, which gives gn's target toolchain CMAKE_C_FLAGS and
 # CMAKE_CXX_FLAGS after Chromium's own flags, so that the variant's win: its hardening, its
 # processor and its optimisation. Qt's feature of that purpose, `webengine-pass-extra-flags`, sets
 # a variable the toolchain code does not read, so the variable it reads is given as `QT_FEATURE_`.
@@ -459,9 +459,12 @@ omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # in a debug build; it keeps the static release runtime (/MT) there, as for every other library
 # of a debug variant, and leaves the rest of the debug build as it is. The second lets Chromium's
 # MSVC toolchain append an invoker's flags to every C and C++ compile, as its gcc toolchain does,
-# and the third makes Qt's MSVC toolchains give it the variant's flags.
+# and the third makes Qt's MSVC toolchains give it the variant's flags. The fourth gives the
+# variant's flags to the target toolchain alone: the host tools, which run during the build, keep
+# Chromium's flags, which leave the sanitizers out there.
 patches = [
   { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
   { file = "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch", sha256 = "e4644a405f6da5ca064bbf3ec6133665b46aebc4294c7d0ca0d7a9e3537c2af8" },
   { file = "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch", sha256 = "903f9b54c4c275cf1d469cb880dd73cd6ac57b2a3351d5750e4469ca676e9f6b" },
+  { file = "patches/qtwebengine/0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch", sha256 = "a33628e89bd16fd5be557d9e4ef8f3fa9f37ed7d108e45317ec59b5a934f60b1" },
 ]
