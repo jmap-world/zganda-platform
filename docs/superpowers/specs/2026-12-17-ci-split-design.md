@@ -115,7 +115,9 @@ variant, each with "all" as the default where that has a meaning; `cold.yml` req
   arrived since the plan. Two workflows that need the same tools then do not both build them.
 - **The shared run is a head start, not a gate.** Qt's host tools must be of the version of the Qt
   being built, so a platform cannot use older tools when the new ones failed. Its own run builds
-  them instead.
+  them instead, and builds `fonts` and `dictionaries` too when they are missing.
+- Jobs that would build the same layer at the same identity, in whatever workflow, wait for each
+  other in one concurrency group, so the later ones find it stored.
 
 ## Retries
 
@@ -125,8 +127,9 @@ variant, each with "all" as the default where that has a meaning; `cold.yml` req
 - Each workflow has a second start later in the day. It builds only what is missing, and ends
   within minutes when nothing is. This covers what no step can retry, such as pulling the job's
   container.
-- No workflow runs failed jobs again by itself: that needs the `workflow_run` trigger, which zizmor
-  refuses, and this repository suppresses no audit.
+- No workflow runs another's failed jobs again. The `workflow_run` trigger, which would do it at
+  once, is refused by zizmor, and this repository suppresses no audit; a scheduled job could do it,
+  but would add nothing to a second start.
 
 ## The day, in UTC
 
@@ -147,8 +150,9 @@ variant, each with "all" as the default where that has a meaning; `cold.yml` req
 `stall.yml` runs at 03:47, after every second start has had time to finish a short retry.
 
 Windows has the 8-hour head start, since its tools take up to 4 h 40 min. macOS and Linux tools
-take one to one and a half hours, so those platforms start sooner. Two starts of one workflow never
-overlap: the second waits. The times are first values, to be moved once `qtpdf`, `kde` and the
+take one to one and a half hours, so those platforms start sooner. Two starts of one workflow on
+one branch never overlap: each waits its turn, under `queue: max`, since by default a third start
+would cancel the one that waits. The times are first values, to be moved once `qtpdf`, `kde` and the
 smoke test have been timed.
 
 ## Publishing
@@ -157,14 +161,17 @@ smoke test have been timed.
   are valid. Its tag moves last. Nothing about any other variant is considered.
 - A variant whose layers did not change gets no new index, as today.
 - `publish.yml` on `refs/heads/main` becomes the one signer that consumers accept, for layers and
-  indexes, in place of `nightly.yml`. The job that builds never holds the right to push or sign.
+  indexes, in place of `nightly.yml`. A certificate names the file that defines the signing job, also when
+  that file is called by another. The job that builds never holds the right to push or sign.
   Nothing has been published yet, so nothing moves over.
 - Each platform's run records its result for every variant. `stall.yml` fails and names each
   variant that has not passed for 36 hours, and each platform whose run has not reported for 36
   hours.
-- A cold rebuild that differs holds the releases of its own platform only, until a later one is
-  clear. The shared `fonts` and `dictionaries` are compared in the Linux x64 cold run, and a
-  difference in them holds every platform that uses them.
+- A cold rebuild that differs records the layer and its identity, and holds only the variants that
+  use that layer at that identity. The hold ends when a later cold run reproduces the layer, or by
+  itself when the layer's identity changes. A layer with nothing stored to compare with is named in
+  the summary and neither holds nor clears. `fonts` and `dictionaries` are compared in the Linux
+  x64 cold run.
 - `blocked.toml` and its code go. A platform that cannot build keeps its last release by itself,
   and the stall check names it.
 - `docs/CONSUMING.md` says that variants may be at different versions, and names the new signer.
