@@ -12,8 +12,8 @@
 import { GHCR, type Registry, layerTag } from "../oci";
 import { type ReproStatus, pushReproStatus, readReproStatus } from "./status";
 import { fieldOf, itemsOf, textAt, textOf } from "../sbom/json";
+import { appendFile, mkdtemp, readdir, rm } from "node:fs/promises";
 import { file, write } from "bun";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
 import type { Below } from "../below";
 import type { Hold } from "../publish";
 import { RefusalError } from "../lib";
@@ -21,7 +21,6 @@ import { archiveName } from "../build-inputs";
 import { compareArchives } from "../compare";
 import { join } from "node:path/posix";
 import { pullLayer } from "./pull";
-import { summarise } from "./cli-args";
 import { tagsOf } from "./ghcr";
 
 const NONE = 0;
@@ -219,7 +218,7 @@ export const reportHolds = async (
   registry: Registry = GHCR,
 ): Promise<string> => {
   const pushed = await pushHolds(report.compared, report.run, registry);
-  await summarise(report.summary, pushed.summary);
+  await appendFile(report.summary, pushed.summary);
   if (!pushed.pushed) {
     throw new RefusalError(
       `${report.compared} holds no comparison with a stored layer: the holds are left as they were\n${pushed.summary}`,
