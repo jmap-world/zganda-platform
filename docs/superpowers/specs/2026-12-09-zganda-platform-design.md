@@ -148,8 +148,8 @@ platform build by digest and links it.
   try starts from that layer. It means more small jobs, each with its setup time.
 - **One long job per variant** was rejected: Windows comes near a job's 6-hour limit, and a late
   failure builds everything again.
-- **One workflow for every platform** was rejected: a layer waited for the slowest platform, and
-  no platform could be run again until the whole run had ended.
+- **One workflow for every platform** was rejected: a layer would wait for the slowest platform,
+  and no platform could be run again until the whole run ended.
 
 ## 5. Decisions
 

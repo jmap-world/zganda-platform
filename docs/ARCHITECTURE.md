@@ -74,8 +74,9 @@ workflow builds one variant or all of them.
 Nothing builds on a push or a pull request: `checks.yml`, which runs `just ci`, is the whole of a
 pull request's CI, and the scheduled builds find an update that breaks a build.
 
-Each job builds at fixed paths ([`src/build-paths.ts`](../src/build-paths.ts)), so that an archive's bytes do not depend on where
-the repository is checked out, and the layers are relocated when packed.
+Each job builds at fixed paths ([`src/build-paths.ts`](../src/build-paths.ts)), so that an archive's
+bytes do not depend on where the repository is checked out, and the layers are relocated when
+packed.
 
 - **Linux** builds run in `ubuntu:24.04` pinned by digest (`linux_container` in
   [`pins/environment.toml`](../pins/environment.toml)), whose glibc is the oldest a binary built
@@ -114,13 +115,12 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
   platforms' own runs would otherwise wait for. It is a head start, not a gate: Qt's host tools
   must be of the Qt being built, so a platform whose new tools are missing builds them itself,
   and the data layers too.
-- **Linux jobs take their apt packages from `snapshot.ubuntu.com`**, as Ubuntu's archive was at
-  the day's snapshot hour, the latest that has passed (`SNAPSHOT_HOUR_UTC` in
-  `src/apt-snapshot.ts`). `platform.yml` works the time out once and hands it to every job of its
-  run, so that a run which crosses the hour keeps its own. A Linux layer's identity holds the versions of its
-  packages, so packages that changed during the day would make the layers built before useless
-  to the jobs after; the identity holds the versions and not the time, so a day without updates
-  rebuilds nothing.
+- **Linux jobs take their apt packages from `snapshot.ubuntu.com`**, as Ubuntu's archive was at the
+  day's snapshot hour, the latest that has passed (`SNAPSHOT_HOUR_UTC` in `src/apt-snapshot.ts`).
+  `platform.yml` works the time out once and hands it to every job of its run, so that a run which
+  crosses the hour keeps its own. A Linux layer's identity holds the versions of its packages, so
+  packages that changed during the day would make the layers built before useless to the jobs after;
+  the identity holds the versions and not the time, so a day without updates rebuilds nothing.
 - **Steps that use the network** (apt, mise, source downloads, GHCR, signing and verifying,
   GitHub's API) try several times with a growing wait (`src/retry.ts`). Compilation is never
   tried again, since a real failure would take several times as long to report, and a checksum
@@ -146,8 +146,8 @@ runners are busy at most. In order:
 
 Two starts of one workflow on one ref never overlap and never cancel each other: each scheduled
 workflow has one concurrency group per ref, with `queue: max`, under which a start waits its turn
-however many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which would
-do it at once, is refused by zizmor, and the second start covers it.
+however many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which
+would do it at once, is refused by zizmor, and the second start covers it.
 
 ### The smoke test
 
@@ -182,12 +182,12 @@ pushed from another ref or from a cold rebuild.
   cannot build keeps its last releases, and the stall check names each of its variants that has
   stopped passing; the platform itself still reports.
 - **Cold rebuilds.** `cold.yml` rebuilds one platform from nothing, reusing no layer, and compares
-  each archive with the one stored at the same identity, byte for byte. Each layer is built only
-  on the layers below as the same run rebuilt them, so a layer that fails stops those above it. A layer that differs holds
-  only the variants made of it at that identity, until a later cold run reproduces it or its
-  identity changes; what is already released stays usable. A layer whose identity has nothing
-  stored is named in the summary, and neither holds nor clears. `fonts` and `dictionaries` are
-  compared in the `linux-x64` run.
+  each archive with the one stored at the same identity, byte for byte. Each layer is built only on
+  the layers below as the same run rebuilt them, so a layer that fails stops those above it. A layer
+  that differs holds only the variants made of it at that identity, until a later cold run
+  reproduces it or its identity changes; what is already released stays usable. A layer whose
+  identity has nothing stored is named in the summary, and neither holds nor clears. `fonts` and
+  `dictionaries` are compared in the `linux-x64` run.
 
 [`OCI.md`](OCI.md) gives the artefacts, tags, status records and attestations, and
 [`SBOM.md`](SBOM.md) the two SBOMs. The reasons for building and publishing each platform and
@@ -244,17 +244,17 @@ What Renovate does not move, and why:
   no manager reads.
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
-a GitHub App, every day before the shared run starts the day's builds, after every push to
-`main`, when a person edits the dependency dashboard, and on request. A Renovate pull request runs
-`checks.yml` like any other, and Renovate merges it, with a squash through the API, once every
-check has passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise
-Renovate opens pull requests and merges none. The scheduled builds after the merge find an update
-that breaks a build, and the variants it breaks keep their last release. A Renovate pull request
-holds one commit, which Renovate makes through the API and GitHub signs, so a squash loses no
-history, and GitHub signs the squashed commit on `main`; a rebase merge through GitHub would leave
-it unsigned. Every other pull request lands by a local fast-forward of `main` to its signed
-commits and is never squashed. The post-upgrade tasks may run only the two
-commands the workflow allows (`RENOVATE_ALLOWED_COMMANDS`).
+a GitHub App, every day before the shared run starts the day's builds, after every push to `main`,
+when a person edits the dependency dashboard, and on request. A Renovate pull request runs
+`checks.yml` like any other, and Renovate merges it, with a squash through the API, once every check
+has passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate
+opens pull requests and merges none. The scheduled builds after the merge find an update that breaks
+a build, and the variants it breaks keep their last release. A Renovate pull request holds one
+commit, which Renovate makes through the API and GitHub signs, so a squash loses no history, and
+GitHub signs the squashed commit on `main`; a rebase merge through GitHub would leave it unsigned.
+Every other pull request lands by a local fast-forward of `main` to its signed commits and is never
+squashed. The post-upgrade tasks may run only the two commands the workflow allows
+(`RENOVATE_ALLOWED_COMMANDS`).
 
 ### Repository settings
 

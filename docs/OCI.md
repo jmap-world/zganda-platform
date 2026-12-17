@@ -162,8 +162,7 @@ another branch; every attestation the platform relies on is made on `main`.
 `--deny-self-hosted-runners` refuses one made on a self-hosted runner, which the platform never
 uses. The signer is `publish.yml` because a Sigstore certificate names the workflow file that
 defines the signing job, also when another workflow calls that file: the platform workflows,
-`platform.yml`, `variant.yml` and `layer.yml` do not appear in it. Every job that pushes or
-attests a layer or an index is defined in `publish.yml`, and no job that builds holds the right to
-push or sign. A
-layer is reused only when its attestation verifies on the digest of the manifest read; a layer
-that does not verify is built again.
+`platform.yml`, `variant.yml` and `layer.yml` do not appear in it. Every job that pushes or attests
+a layer or an index is defined in `publish.yml`, and no job that builds holds the right to push or
+sign. A layer is reused only when its attestation verifies on the digest of the manifest read; a
+layer that does not verify is built again.
