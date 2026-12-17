@@ -9,16 +9,14 @@ import {
   freshDir,
   layout,
   manifestAt,
-  manifestText,
   pushForged,
+  pushVariant,
   referrerTypes,
   removeRoot,
 } from "./oci-support";
 import {
   IDENTITY_ANNOTATION,
-  type IndexedLayer,
   MEDIA,
-  type Registry,
   attach,
   datedTag,
   layerTag,
@@ -30,21 +28,14 @@ import {
 } from "../src/oci";
 import { afterAll, expect, test } from "bun:test";
 import { expectRefusal, sumOf } from "./pins-support";
-import { Buffer } from "node:buffer";
 import { archiveName } from "../src/build-inputs";
 import { join } from "node:path/posix";
-import { layersOfVariant } from "../src/layers";
-import { mapInBatches } from "../src/lib";
-import { variantById } from "../src/platform";
 import { write } from "bun";
 
 afterAll(removeRoot);
 
 /** The fixed time an attached file's manifest gives as its creation. */
 const CREATED_AT = ANNOTATIONS["org.opencontainers.image.created"];
-
-/** One push at a time: oras does not lock an image layout against a second process. */
-const ONE_AT_A_TIME = 1;
 
 /** A verifier that passes every attestation, and the references it was asked about. */
 const verifier = (): {
@@ -181,17 +172,6 @@ test("published identities skip a layer whose identity annotation disagrees with
   expect(await publishedIdentities({ registry, verify })).toEqual(new Set());
   expect(asked).toEqual([]);
 });
-
-/** Pushes every layer of a variant and returns what its index lists of each. */
-const pushVariant = async (registry: Registry, variant: string): Promise<IndexedLayer[]> => {
-  const each = layersOfVariant(variantById(variant));
-  const layers = await mapInBatches(each, ONE_AT_A_TIME, async ({ key, layer }) => {
-    const digest = await pushLayer(await built(layer, key), registry);
-    const size = Buffer.byteLength(await manifestText(registry, `@${digest}`));
-    return { digest, layer, size };
-  });
-  return layers;
-};
 
 test("a variant's index is pushed under its dated tag, and its moving tag follows", async () => {
   const registry = await layout();

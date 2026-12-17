@@ -2,14 +2,24 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { CryptoHasher, file, write } from "bun";
-import { type LayerUpload, MEDIA, type Registry, layerTag } from "../src/oci";
+import {
+  type IndexedLayer,
+  type LayerUpload,
+  MEDIA,
+  type Registry,
+  layerTag,
+  pushLayer,
+} from "../src/oci";
 import { archiveName, recordName } from "../src/build-inputs";
 import { fieldOf, itemsOf, textAt } from "../src/sbom/json";
+import { mapInBatches, run, sha256File } from "../src/lib";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { run, sha256File } from "../src/lib";
+import { Buffer } from "node:buffer";
 import type { LayerName } from "../src/layer-names";
 import { join } from "node:path/posix";
+import { layersOfVariant } from "../src/layers";
 import { tmpdir } from "node:os";
+import { variantById } from "../src/platform";
 
 export const LINUX = "linux-x64-release-x86-64-v3";
 export const MACOS = "macos-arm64-release-apple-m1";
@@ -136,4 +146,18 @@ export const pushForged = async (
     ],
     { cwd: dir },
   );
+};
+
+/** One push at a time: oras does not lock an image layout against a second process. */
+const ONE_AT_A_TIME = 1;
+
+/** Pushes every layer of a variant and returns what its index lists of each. */
+export const pushVariant = async (registry: Registry, variant: string): Promise<IndexedLayer[]> => {
+  const each = layersOfVariant(variantById(variant));
+  const layers = await mapInBatches(each, ONE_AT_A_TIME, async ({ key, layer }) => {
+    const digest = await pushLayer(await built(layer, key), registry);
+    const size = Buffer.byteLength(await manifestText(registry, `@${digest}`));
+    return { digest, layer, size };
+  });
+  return layers;
 };
