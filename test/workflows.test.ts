@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { Glob, YAML, file } from "bun";
+import { PLATFORMS, variantsOf } from "../src/platform";
 import { expect, test } from "bun:test";
 import { BUILD_PATHS } from "../src/build-paths";
-import { PLATFORMS } from "../src/platform";
 import { isTable } from "../src/toml-table";
 import { join } from "node:path/posix";
 import { readEnvironment } from "../src/pins";
@@ -132,4 +132,51 @@ test("no workflow spells a fixed build directory: the jobs read them from the bu
     fixed.filter((dir) => (texts[index] ?? "").includes(dir)).map((dir) => `${path}: ${dir}`),
   );
   expect(spelled).toEqual([]);
+});
+
+/** A workflow file, parsed. */
+const workflowOf = async (path: string): Promise<unknown> => {
+  const text = await file(join(ROOT, path)).text();
+  return YAML.parse(text);
+};
+
+/** The choices a workflow offers for one input when started by hand, or none. */
+const choicesOf = (workflow: unknown, input: string): unknown => {
+  const dispatch = tableUnder(tableUnder(workflow, "on"), "workflow_dispatch");
+  const { options } = tableUnder(tableUnder(dispatch, "inputs"), input);
+  return options;
+};
+
+/** The strings of a list, sorted; nothing when it is not a list of strings. */
+const sortedTexts = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter((item): item is string => typeof item === "string").toSorted();
+};
+
+const PLATFORM_IDS = Object.values(PLATFORMS).map((platform) => platform.id);
+
+test.each(PLATFORM_IDS)(
+  "the workflow of %s offers all of its variants, and only its own, when started by hand",
+  async (platform) => {
+    const workflow = await workflowOf(`.github/workflows/${platform}.yml`);
+    const variants = variantsOf(platform).map((variant) => variant.id);
+    expect(choicesOf(workflow, "variant")).toEqual(["all", ...variants]);
+  },
+);
+
+test.each(PLATFORM_IDS)("the workflow of %s builds that platform alone", async (platform) => {
+  const workflow = await workflowOf(`.github/workflows/${platform}.yml`);
+  const jobs = Object.values(tableUnder(workflow, "jobs"));
+  expect(jobs.map((job) => tableUnder(job, "with")["platform"])).toEqual([platform]);
+});
+
+test("the shared and cold workflows offer every platform when started by hand", async () => {
+  const [shared, cold] = await Promise.all([
+    workflowOf(".github/workflows/shared.yml"),
+    workflowOf(".github/workflows/cold.yml"),
+  ]);
+  expect(sortedTexts(choicesOf(shared, "platform"))).toEqual(["all", ...PLATFORM_IDS].toSorted());
+  expect(sortedTexts(choicesOf(cold, "platform"))).toEqual(PLATFORM_IDS.toSorted());
 });

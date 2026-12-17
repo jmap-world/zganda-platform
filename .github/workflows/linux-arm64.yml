@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Builds Linux on arm64 (linux-arm64) through platform.yml: its host tools when any is missing,
+# then each variant on its own chain, and on `main` releases each variant that passes, on its own.
+# It starts at 10:17 UTC. Its host tools take one to one and a half hours, so it starts after the
+# shared run has had time to store what all platforms share. The second start, at 22:17, builds
+# what the first did not finish, or a layer a later merge changed, and ends within minutes when
+# nothing is missing. Started by hand, it builds one variant or all of them.
+name: linux-arm64
+
+on:
+  schedule:
+    - cron: "17 10 * * *"
+    - cron: "17 22 * * *"
+  workflow_dispatch:
+    inputs:
+      variant:
+        description: The variant to build, or all of the platform's variants.
+        type: choice
+        options:
+          - all
+          - linux-arm64-release-armv8-a
+          - linux-arm64-release-armv8.2-a
+          - linux-arm64-debug
+          - linux-arm64-asan
+        default: all
+
+permissions: {}
+
+# Two runs of this workflow on one ref never overlap, and none cancels another: a start that
+# finds one running waits its turn, however many wait.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  queue: max
+
+jobs:
+  platform:
+    name: linux-arm64
+    permissions:
+      contents: read
+      actions: read # the layers below, from artifacts
+      packages: write # oras push of each layer and index by publish.yml, and of the status records
+      id-token: write # the Sigstore certificate of each attestation, by publish.yml
+      attestations: write # each attestation, by publish.yml
+      artifact-metadata: write # the storage record of each attestation, by publish.yml
+    uses: ./.github/workflows/platform.yml
+    with:
+      platform: linux-arm64
+      # A scheduled run has no inputs.
+      variant: ${{ inputs.variant || 'all' }}

@@ -1,25 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Rebuilds every layer from nothing, reusing none, and compares each archive with the one GHCR
-# holds for the same identity, byte for byte. Any difference is pushed as `repro-status: hold`,
-# and every nightly holds its set until a later cold run is clear; what is already published
-# stays usable. A layer whose identity has nothing published, because an input moved since, has
-# nothing to be compared with. When a layer fails to build or to compare, the verdict stays as it
-# was and the run fails.
+# Rebuilds one platform from nothing, reusing no layer, and compares each archive with the one
+# GHCR holds for the same identity, byte for byte. A layer that differs holds only the variants
+# made of it at that identity, until a later cold run reproduces it or its identity changes; what
+# is already released stays usable. A layer whose identity has nothing stored, because an input
+# moved since, has nothing to be compared with: the summary names it, and it neither holds nor
+# clears. `fonts` and `dictionaries` are built by every platform's run, which its smoke tests
+# need, and compared in the linux-x64 run alone. One platform a day, Monday to Friday, at 01:17
+# UTC, before the day's builds; started by hand, it rebuilds the platform chosen.
 name: cold
 
 on:
   schedule:
-    - cron: "17 1 * * 0"
+    - cron: "17 1 * * 1-5"
   workflow_dispatch:
+    inputs:
+      platform:
+        description: The platform to rebuild.
+        type: choice
+        required: true
+        options:
+          - macos-arm64
+          - linux-x64
+          - linux-arm64
+          - windows-x64
+          - windows-arm64
 
 permissions: {}
 
-# One cold run at a time; a second waits rather than cancel hours of building.
+# Two runs of this workflow on one ref never overlap, and none cancels another: a start that
+# finds one running waits its turn, however many wait.
 concurrency:
-  group: publish-cold-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  queue: max
 
 env:
   # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
@@ -28,33 +42,70 @@ env:
   MISE_HTTP_RETRIES: "5"
 
 jobs:
+  # The platform of the day of the week, in UTC, when the schedule starts the run.
+  choose:
+    name: choose
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      platform: ${{ steps.choose.outputs.platform }}
+    steps:
+      - id: choose
+        env:
+          CHOSEN: ${{ inputs.platform }}
+        run: |
+          platform=$CHOSEN
+          if [ -z "$platform" ]; then
+            day=$(date -u +%u)
+            case "$day" in
+              1) platform=macos-arm64 ;;
+              2) platform=linux-arm64 ;;
+              3) platform=linux-x64 ;;
+              4) platform=windows-arm64 ;;
+              5) platform=windows-x64 ;;
+              *)
+                echo "no platform is rebuilt on day $day of the week" >&2
+                exit 1
+                ;;
+            esac
+          fi
+          echo "platform=$platform" >> "$GITHUB_OUTPUT"
+
+  # Nothing is pushed or recorded from a cold build. The calling job still grants what
+  # platform.yml's jobs declare, or the run would not start.
   build:
-    name: build
+    name: ${{ needs.choose.outputs.platform }}
+    needs: [choose]
     permissions:
       contents: read
-      packages: read # asked for by the layer jobs; with nothing reused, none reads GHCR
-      attestations: read # asked for by the layer jobs, as above
-    uses: ./.github/workflows/build.yml
+      actions: read # the layers below, from artifacts of this run
+      packages: write # declared by publish.yml, which does not run in a cold build
+      id-token: write # declared by publish.yml, as above
+      attestations: write # declared by publish.yml, as above
+      artifact-metadata: write # declared by publish.yml, as above
+    uses: ./.github/workflows/platform.yml
     with:
-      reuse: false
-      skip-smoke: true
+      platform: ${{ needs.choose.outputs.platform }}
+      cold: true
 
-  # One job per layer, each with one archive of this run and one pulled from GHCR on its disk.
+  # One job per layer, each with one archive of this run and the one pulled from GHCR on its disk.
+  # A layer that failed to build left no archive, and its job fails.
   compare:
     name: compare ${{ matrix.layer }}@${{ matrix.key }}
     needs: [build]
-    if: ${{ !cancelled() && needs.build.outputs.built != '' && needs.build.outputs.built != '[]' }}
+    if: ${{ !cancelled() && needs.build.outputs.layers != '' && needs.build.outputs.layers != '[]' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.build.outputs.built) }}
-    permissions:
+        include: ${{ fromJSON(needs.build.outputs.layers) }}
+    permissions: &compare-permissions
       contents: read
-      packages: read # the published layer of the same identity
+      packages: read # the stored layer of the same identity
       attestations: read # gh attestation verify, on it
-    steps:
+    steps: &compare
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -71,6 +122,7 @@ jobs:
       - uses: ./.github/actions/ghcr
         with:
           token: ${{ github.token }}
+      # What it found also goes to the job summary, which shows it on any branch.
       - env:
           GH_TOKEN: ${{ github.token }}
           LAYER: ${{ matrix.layer }}
@@ -78,21 +130,42 @@ jobs:
           IDENTITY: ${{ matrix.identity }}
         run: |
           mkdir -p "$RUNNER_TEMP/compared"
-          mise exec -- bun src/publish/cli.ts compare --layer "$LAYER" --key "$KEY" \
+          found=$(mise exec -- bun src/publish/cli.ts compare --layer "$LAYER" --key "$KEY" \
             --identity "$IDENTITY" --artifacts "$RUNNER_TEMP/layer" \
-            --out "$RUNNER_TEMP/compared/$LAYER-$KEY.json"
+            --out "$RUNNER_TEMP/compared/$LAYER-$KEY.json")
+          printf '%s\n' "$found" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: compare-${{ matrix.layer }}-${{ matrix.key }}
           path: ${{ runner.temp }}/compared
           if-no-files-found: error
 
-  # The verdict, from every comparison, pushed only when every layer was built and compared. The
-  # job summary lists every path that differs.
-  verdict:
-    name: verdict
-    needs: [build, compare]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.compare.result == 'success' }}
+  # The data layers, the same for every platform, are compared once a week.
+  compare-data:
+    name: compare ${{ matrix.layer }}@${{ matrix.key }}
+    needs: [choose, build]
+    if: >-
+      ${{ !cancelled() && needs.choose.outputs.platform == 'linux-x64' &&
+      needs.build.outputs.data != '' && needs.build.outputs.data != '[]' }}
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.data) }}
+    permissions: *compare-permissions
+    steps: *compare
+
+  # The holds, from every comparison this run made, on `main` alone. A layer that was not
+  # compared, because it failed to build or to compare, keeps the hold it had. The job summary
+  # names the layers that reproduce, the paths that differ, the layers with nothing stored, and
+  # the holds that remain; the job fails when a layer differs or nothing could be compared.
+  holds:
+    name: holds
+    needs: [compare, compare-data]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.compare.result != 'skipped' || needs.compare-data.result != 'skipped') }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     permissions:
@@ -117,5 +190,6 @@ jobs:
         with:
           token: ${{ github.token }}
       - run: |
-          mise exec -- bun src/publish/cli.ts verdict --compared "$RUNNER_TEMP/compared" \
+          mkdir -p "$RUNNER_TEMP/compared"
+          mise exec -- bun src/publish/cli.ts holds --compared "$RUNNER_TEMP/compared" \
             --summary "$GITHUB_STEP_SUMMARY"

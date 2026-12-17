@@ -13,14 +13,15 @@
 # leaves the other pull requests behind main, and they rebase and build again first, so a queue
 # of green pull requests drains one at a time; run the workflow by hand to hurry it.
 #
-# There is no workflow_run trigger on build, which would start this workflow the moment a pull
-# request's build finishes: zizmor's dangerous-triggers audit refuses that trigger, and this
+# There is no workflow_run trigger on checks, which would start this workflow the moment a pull
+# request's checks finish: zizmor's dangerous-triggers audit refuses that trigger, and this
 # repository suppresses no audit. So a green pull request waits for the next run: the scheduled
 # one, or the one after any push to main.
 name: renovate
 
 on:
-  # Once a day, an hour before the nightly, so that the night's build takes in what merged.
+  # Once a day at 04:17 UTC, an hour before the shared run at 05:17 starts the day's builds, so
+  # that they take in what merged.
   schedule:
     - cron: "17 4 * * *"
   # A person ticking a box on the dashboard. The job runs only for an issue titled as the
@@ -46,13 +47,12 @@ jobs:
       || (github.event.issue.title == 'Dependency Dashboard'
           && github.event.issue.user.type == 'Bot'
           && github.event.sender.type == 'User')
-    # On the job rather than the workflow. GitHub keeps one pending run per group and a newer one
-    # replaces it, so a run the `if` above skips (the App's own dashboard edit, every run) would
-    # otherwise take that slot and cancel a useful run waiting in it. A skipped job never joins
-    # the group.
+    # On the job rather than the workflow, so that a run the `if` above skips (the App's own
+    # dashboard edit, every run) never joins the group, where it would wait for nothing behind a
+    # useful run. Every run that joins waits its turn, however many wait, and none is cancelled.
     concurrency:
       group: renovate
-      cancel-in-progress: false
+      queue: max
     runs-on: ubuntu-26.04-arm
     # The post-upgrade tasks download every file of a moved pin to write its checksum, and an
     # LLVM release is six archives of about a gigabyte each.

@@ -2,24 +2,27 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # Fails, so that GitHub sends a notification, when the platform has stopped moving without a run
-# failing loudly: no nightly status for more than 36 hours or a held one, a cold rebuild that
-# holds every nightly, or a platform listed in blocked.toml. The variants' tags say nothing here:
-# they do not move on a night that changed nothing. A scheduled run's failure goes to whoever last
-# edited the cron line. Each step writes what it found to the job summary.
+# failing loudly: a variant that has not passed for 36 hours, whether it failed, was held or was
+# not built at all, and a platform whose run has not reported for 36 hours. A variant's tag says
+# nothing here: it does not move on a day that changed nothing. The summary names each stall and
+# lists the cold rebuilds' open holds, which explain a variant that is held. A scheduled run's
+# failure goes to whoever last edited the cron line.
 name: stall
 
 on:
-  # Long after the nightly's start, so that a slow nightly has written its status.
+  # At 03:47 UTC, after the second starts of every platform, the last at 00:17, have had time to
+  # finish a short retry, and before the day's first builds.
   schedule:
-    - cron: "17 17 * * *"
+    - cron: "47 3 * * *"
   workflow_dispatch:
 
 permissions: {}
 
-# One run at a time; a run is cheap and a second would only repeat the first.
+# Two runs of this workflow on one ref never overlap, and none cancels another: a start that
+# finds one running waits its turn, however many wait.
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.ref }}
+  queue: max
 
 env:
   # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
@@ -34,8 +37,8 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
-      packages: read # nightly-status and repro-status
-    # Every step runs, so that one run names every stall.
+      packages: read # the variant, platform and repro status records
+    # Every check runs, so that one run names every stall.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,14 +53,10 @@ jobs:
         with:
           token: ${{ github.token }}
 
-      - name: The nightly is late or held
+      - name: A variant has not passed
         if: ${{ !cancelled() }}
-        run: mise exec -- bun src/publish/cli.ts stall --check nightly --summary "$GITHUB_STEP_SUMMARY"
+        run: mise exec -- bun src/publish/cli.ts stall --check variant --summary "$GITHUB_STEP_SUMMARY"
 
-      - name: The cold rebuild holds the nightly
+      - name: A platform has not reported
         if: ${{ !cancelled() }}
-        run: mise exec -- bun src/publish/cli.ts stall --check repro --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: A platform is blocked
-        if: ${{ !cancelled() }}
-        run: mise exec -- bun src/publish/cli.ts stall --check blocked --summary "$GITHUB_STEP_SUMMARY"
+        run: mise exec -- bun src/publish/cli.ts stall --check platform --summary "$GITHUB_STEP_SUMMARY"

@@ -26,6 +26,15 @@ on:
         type: boolean
         required: false
         default: false
+    outputs:
+      layers:
+        description: >-
+          JSON list of the host tools and variant layers this run builds, each once, with its layer,
+          key and identity: the archives a cold run leaves to be compared.
+        value: ${{ jobs.plan.outputs.layers }}
+      data:
+        description: JSON list of the plan entries of the data layers this run builds.
+        value: ${{ jobs.plan.outputs.data }}
 
 permissions: {}
 
@@ -201,6 +210,7 @@ jobs:
       snapshot: ${{ needs.snapshot.outputs.snapshot }}
       tools: ${{ steps.plan.outputs.tools }}
       build-tools: ${{ steps.plan.outputs.build-tools }}
+      layers: ${{ steps.plan.outputs.layers }}
       data: ${{ steps.plan.outputs.data }}
       variants: ${{ steps.plan.outputs.variants }}
     steps:
@@ -247,6 +257,7 @@ jobs:
             (.tools | map("\(.layer)@\(.key)")) as $tools
             | "tools=\(.tools | built | keyed(["toolchain", "base", "icu", "qt-tools-base", "qt-tools-rest"]) | tojson)",
               "build-tools=\(any(.tools[]; .build))",
+              "layers=\([.tools[], .variants[].layers[]] | built | map({layer, key, identity}) | unique | tojson)",
               "data=\(.data | built | map(entry) | tojson)",
               "variants=\(.variants | map(.container //= "" | .builds = any(.layers[]; .build)
                 | .layers |= (built
@@ -322,11 +333,13 @@ jobs:
       snapshot: ${{ needs.plan.outputs.snapshot }}
       cold: ${{ inputs.cold }}
 
-  # That the platform's run reported, also when a job before failed, for the stall check.
+  # That the platform's run reported, also when a job before failed, for the stall check. A run
+  # of the host tools alone, as the shared workflow starts twice a day, does not report: it would
+  # hide a platform whose own runs have stopped.
   report:
     name: report
     needs: [plan, tools, data, variants]
-    if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.cold }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && !inputs.cold && inputs.variant != 'none' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 20
     permissions:
