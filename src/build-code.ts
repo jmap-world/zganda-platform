@@ -29,6 +29,7 @@ export const BUILD_CODE: readonly string[] = [
   "!src/publish/**",
   "!src/compare.ts",
   "!src/plan.ts",
+  "!src/plan-platform.ts",
   "!src/blocked.ts",
   "!src/job.ts",
   "!src/pin-sums.ts",

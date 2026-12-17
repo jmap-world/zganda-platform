@@ -5,7 +5,7 @@ import { type BuildPin, buildPinOf } from "./build-pin";
 import { type Component, type Environment, type LayerName, componentsOf } from "./pins";
 import { type EnvironmentSources, environmentOf } from "./layer-environment";
 import { LAYERS, type LayerSpec, baselineOf, builtAs, layerKey, layerNamed } from "./layers";
-import { PLATFORMS, VARIANTS, type Variant } from "./platform";
+import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "./platform";
 import { readRepository, sumsOf } from "./build-code";
 import { CryptoHasher } from "bun";
 import type { Probed } from "./probe";
@@ -58,6 +58,12 @@ export interface IdentitySources {
   readonly env: Environment;
   readonly probed: Probed;
   readonly repoRoot: string;
+  /**
+   * The platforms whose identities `allIdentities` computes, beside those of the layers of every
+   * platform; every platform when absent. A platform's identities depend on no other platform,
+   * so only its own probe is needed.
+   */
+  readonly platforms?: readonly PlatformId[];
 }
 
 /** What one layer's identity is computed from: the sources and the identities below it. */
@@ -131,6 +137,11 @@ interface Context extends EnvironmentSources {
   readonly below: Readonly<Record<string, string>>;
 }
 
+/** What every layer's inputs share when all identities are computed. */
+interface Shared extends Omit<Context, "below"> {
+  readonly platforms: readonly PlatformId[];
+}
+
 /** The components of a layer: those built on the platform, or all of them for every platform. */
 const layerPins = (layer: LayerName, pins: readonly Component[], built?: Variant): Component[] => {
   if (!built) {
@@ -193,12 +204,15 @@ export const gatherInputs = async (
   return inputs;
 };
 
-/** The variant each key of a layer is gathered as: every variant, or each platform's baseline. */
-const variantsFor = (layer: LayerSpec): Variant[] => {
+/**
+ * The variant each key of a layer is gathered as, on the platforms named: every variant, or each
+ * platform's baseline.
+ */
+const variantsFor = (layer: LayerSpec, platforms: readonly PlatformId[]): Variant[] => {
   if (layer.scope === "platform") {
-    return Object.values(PLATFORMS).map((platform) => baselineOf(platform.id));
+    return platforms.map((platform) => baselineOf(platform));
   }
-  return [...VARIANTS];
+  return VARIANTS.filter((variant) => platforms.includes(variant.platform));
 };
 
 /** The identity of a layer below; computing in build order guarantees there is one. */
@@ -213,7 +227,7 @@ const identityBelow = (identities: Readonly<Record<string, string>>, key: string
 /** The inputs of every key of one layer, with the identities below taken from `identities`. */
 const inputsOfLayer = async (
   layer: LayerSpec,
-  shared: Omit<Context, "below">,
+  shared: Shared,
   identities: Readonly<Record<string, string>>,
 ): Promise<IdentityInputs[]> => {
   const withBelow = (variant?: Variant): Context => ({
@@ -230,7 +244,7 @@ const inputsOfLayer = async (
     return [inputs];
   }
   const inputs = await Promise.all(
-    variantsFor(layer).map(async (variant) => {
+    variantsFor(layer, shared.platforms).map(async (variant) => {
       const found = await gatherFrom(layer, withBelow(variant), variant);
       return found;
     }),
@@ -244,7 +258,7 @@ const inputsOfLayer = async (
  */
 const addInOrder = async (
   layers: readonly LayerSpec[],
-  shared: Omit<Context, "below">,
+  shared: Shared,
   identities: Readonly<Record<string, string>>,
 ): Promise<Record<string, string>> => {
   const [layer, ...rest] = layers;
@@ -261,13 +275,15 @@ const addInOrder = async (
 };
 
 /**
- * The identity of every layer, for every key, as `<layer>@<key>` → identity, in build order.
+ * The identity of every layer, for every key of the platforms `sources.platforms` names and of
+ * every platform, as `<layer>@<key>` → identity, in build order.
  */
 export const allIdentities = async (
   sources: Readonly<IdentitySources>,
 ): Promise<Map<string, string>> => {
   const repository = await readRepository(sources.repoRoot);
   const { env, pins, probed } = sources;
-  const identities = await addInOrder(LAYERS, { env, pins, probed, repository }, {});
+  const platforms = sources.platforms ?? Object.values(PLATFORMS).map((platform) => platform.id);
+  const identities = await addInOrder(LAYERS, { env, pins, platforms, probed, repository }, {});
   return new Map(Object.entries(identities));
 };

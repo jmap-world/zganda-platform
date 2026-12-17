@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { CryptoHasher, spawn } from "bun";
 import { LAYERS, baselineOf, layerKey } from "../src/layers";
-import { type LayerName, readEnvironment } from "../src/pins";
-import { PLATFORMS, VARIANTS } from "../src/platform";
-import { type PlanEntry, layersLeftOut, plan } from "../src/plan";
-import { afterAll, expect, test } from "bun:test";
-import { dirWith, removeDirs } from "./pins-support";
-import type { BlockedPlatform } from "../src/blocked";
-import { join } from "node:path/posix";
-
-afterAll(removeDirs);
+import { PLATFORMS, VARIANTS, variantsOf } from "../src/platform";
+import {
+  type Placement,
+  type PlanEntry,
+  type PlanSources,
+  type PlatformPlan,
+  type Stored,
+  type VariantPlan,
+  layersLeftOut,
+  planData,
+  planPlatform,
+} from "../src/plan";
+import { expect, test } from "bun:test";
+import type { Below } from "../src/below";
+import { CryptoHasher } from "bun";
+import type { LayerName } from "../src/pins";
+import { RefusalError } from "../src/lib";
 
 const CONTAINER =
   "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
-const NONE = 0;
-const ONE = 1;
-const FAILURE = 1;
-const ROOT = join(import.meta.dir, "..");
 
 /** A made-up identity of one `<layer>@<key>`, distinct for each. */
 const fakeIdentity = (key: string): string => new CryptoHasher("sha256").update(key).digest("hex");
@@ -38,50 +41,130 @@ const IDENTITIES = new Map(
   }).map((key) => [key, fakeIdentity(key)]),
 );
 
-const entryOf = (entries: readonly Readonly<PlanEntry>[], key: string): PlanEntry => {
-  const found = entries.find((entry) => entry.key === key);
+const NOTHING_STORED: Stored = () => false;
+const PLACEMENT = { container: CONTAINER, leftOut: [] };
+const NONE = 0;
+
+/** What a platform is planned from, with the stored layers and the placement given. */
+const sourcesWith = (stored: Stored, placement: Readonly<Placement> = PLACEMENT): PlanSources => ({
+  identities: IDENTITIES,
+  placement,
+  stored,
+});
+const SOURCES = sourcesWith(NOTHING_STORED);
+const VARIANT_LAYERS = [
+  "base",
+  "icu",
+  "media",
+  "qt-base",
+  "qt-declarative",
+  "qt-rest",
+  "qtpdf",
+  "kde",
+];
+const TOOLS_OF_MACOS = [
+  "toolchain@macos-arm64",
+  "base@macos-arm64-release-apple-m1",
+  "icu@macos-arm64-release-apple-m1",
+  "qt-tools-base@macos-arm64",
+  "qt-tools-rest@macos-arm64",
+];
+const TOOLCHAIN_OF_MACOS = fakeIdentity("toolchain@macos-arm64");
+
+/** Each entry as `<layer>@<key>`. */
+const named = (entries: readonly Readonly<{ layer: string; key: string }>[]): string[] =>
+  entries.map(({ key, layer }) => `${layer}@${key}`);
+
+/** Every entry of a platform's plan: the tools, the data and each variant's layers. */
+const everyEntry = (planned: Readonly<PlatformPlan>): PlanEntry[] => [
+  ...planned.tools,
+  ...planned.data,
+  ...planned.variants.flatMap((variant) => variant.layers),
+];
+
+/** The one variant of a plan for one variant. */
+const onlyVariant = (planned: Readonly<PlatformPlan>): VariantPlan => {
+  const [variant, ...rest] = planned.variants;
+  if (!variant || rest.length > NONE) {
+    throw new Error("the plan does not hold exactly one variant");
+  }
+  return variant;
+};
+
+/** The entry of one layer in a list of entries. */
+const entryNamed = (entries: readonly PlanEntry[], layer: LayerName): PlanEntry => {
+  const found = entries.find((entry) => entry.layer === layer);
   if (!found) {
-    throw new Error(`no entry of key ${key}`);
+    throw new Error(`no entry of ${layer}`);
   }
   return found;
 };
 
-const NOTHING = new Set<string>();
-const PLACEMENT = { blocked: [], container: CONTAINER, leftOut: [] };
+test("a platform's plan holds its host tools in build order", () => {
+  const planned = planPlatform("macos-arm64", "all", SOURCES);
+  expect(planned.platform).toBe("macos-arm64");
+  expect(named(planned.tools)).toEqual(TOOLS_OF_MACOS);
+});
 
-test("with nothing published, every entry is built", () => {
-  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
-  const entries = Object.values(planned).flat();
-  expect(entries).toHaveLength(IDENTITIES.size);
-  expect(entries.every((entry) => entry.build)).toBe(true);
-  for (const entry of entries) {
+test("a platform's plan holds each of its variants with its own layers, and the data", () => {
+  const planned = planPlatform("macos-arm64", "all", SOURCES);
+  expect(planned.variants.map((variant) => variant.variant)).toEqual(
+    variantsOf("macos-arm64").map((variant) => variant.id),
+  );
+  for (const variant of planned.variants) {
+    expect(named(variant.layers)).toEqual(
+      VARIANT_LAYERS.map((layer) => `${layer}@${variant.variant}`),
+    );
+    expect(variant).toMatchObject({ runner: PLATFORMS["macos-arm64"].runner });
+    expect(variant).not.toHaveProperty("container");
+  }
+  expect(named(planned.data)).toEqual(["fonts@all"]);
+});
+
+test("a platform's plan names no other platform, and each entry has its identity", () => {
+  for (const entry of everyEntry(planPlatform("macos-arm64", "all", SOURCES))) {
     expect(entry.identity).toBe(IDENTITIES.get(`${entry.layer}@${entry.key}`) ?? "");
+    expect(named([entry, ...entry.below]).join(" ")).not.toMatch(/linux|windows/u);
   }
 });
 
-test("a published layer is not built again, and its dependants still unpack it", () => {
-  const toolchain = fakeIdentity("toolchain@macos-arm64");
-  const planned = plan(IDENTITIES, new Set([`toolchain@macos-arm64#${toolchain}`]), PLACEMENT);
-  expect(entryOf(planned.toolchain, "macos-arm64").build).toBe(false);
-  expect(entryOf(planned.toolchain, "linux-x64").build).toBe(true);
-  expect(entryOf(planned.base, "macos-arm64-debug").below).toContainEqual({
-    build: false,
-    identity: toolchain,
-    key: "macos-arm64",
-    layer: "toolchain",
-  });
+test("a variant's smoke test is given every layer the variant is made of, in build order", () => {
+  const variant = onlyVariant(planPlatform("macos-arm64", "macos-arm64-debug", SOURCES));
+  expect(named(variant.smoke)).toEqual([
+    "toolchain@macos-arm64",
+    "base@macos-arm64-debug",
+    "icu@macos-arm64-debug",
+    "media@macos-arm64-debug",
+    "qt-tools-base@macos-arm64",
+    "qt-tools-rest@macos-arm64",
+    "qt-base@macos-arm64-debug",
+    "qt-declarative@macos-arm64-debug",
+    "qt-rest@macos-arm64-debug",
+    "qtpdf@macos-arm64-debug",
+    "kde@macos-arm64-debug",
+    "fonts@all",
+  ]);
+  for (const layer of variant.smoke) {
+    expect(layer.identity).toBe(fakeIdentity(`${layer.layer}@${layer.key}`));
+  }
 });
 
-test("a layer published with another identity is built", () => {
-  const other = fakeIdentity("an older toolchain");
-  const planned = plan(IDENTITIES, new Set([`toolchain@macos-arm64#${other}`]), PLACEMENT);
-  expect(entryOf(planned.toolchain, "macos-arm64").build).toBe(true);
+test("one Linux variant is planned alone, with both data layers, in the container", () => {
+  const planned = planPlatform("linux-x64", "linux-x64-debug", SOURCES);
+  expect(onlyVariant(planned)).toMatchObject({
+    container: CONTAINER,
+    variant: "linux-x64-debug",
+  });
+  expect(named(planned.data)).toEqual(["fonts@all", "dictionaries@all"]);
+  for (const entry of everyEntry(planned)) {
+    expect(entry).toMatchObject({ container: CONTAINER, runner: PLATFORMS["linux-x64"].runner });
+  }
 });
 
 test("below holds every layer the build unpacks, keyed for the entry's variant, in build order", () => {
-  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
-  const kde = entryOf(planned.kde, "linux-x64-debug");
-  expect(kde.below.map((below) => `${below.layer}@${below.key}`)).toEqual([
+  const planned = planPlatform("linux-x64", "linux-x64-debug", SOURCES);
+  const kde = entryNamed(onlyVariant(planned).layers, "kde");
+  expect(named(kde.below)).toEqual([
     "toolchain@linux-x64",
     "base@linux-x64-debug",
     "icu@linux-x64-debug",
@@ -92,33 +175,9 @@ test("below holds every layer the build unpacks, keyed for the entry's variant, 
     "qt-declarative@linux-x64-debug",
     "qt-rest@linux-x64-debug",
   ]);
-  for (const below of kde.below) {
-    expect(below.identity).toBe(fakeIdentity(`${below.layer}@${below.key}`));
-  }
-  const tools = entryOf(planned["qt-tools-base"], "linux-x64");
-  expect(tools.variant).toBe("linux-x64-release-x86-64-v2");
-  expect(tools.below.map((below) => below.key)).toEqual([
-    "linux-x64",
-    "linux-x64-release-x86-64-v2",
-    "linux-x64-release-x86-64-v2",
-  ]);
-});
-
-test("fonts and dictionaries run once, on Linux arm64, with nothing below and no variant", () => {
-  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
-  for (const entries of [planned.fonts, planned.dictionaries]) {
-    expect(entries).toHaveLength(ONE);
-    expect(entries[NONE]).toMatchObject({ below: [], key: "all", runner: "ubuntu-26.04-arm" });
-    expect(entries[NONE]).not.toHaveProperty("variant");
-    expect(entries[NONE]).not.toHaveProperty("container");
-  }
-});
-
-test("qt-tools-rest is built on qt-tools-base and what it is built on", () => {
-  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
-  const rest = entryOf(planned["qt-tools-rest"], "linux-x64");
+  const rest = entryNamed(planned.tools, "qt-tools-rest");
   expect(rest.variant).toBe("linux-x64-release-x86-64-v2");
-  expect(rest.below.map((below) => `${below.layer}@${below.key}`)).toEqual([
+  expect(named(rest.below)).toEqual([
     "toolchain@linux-x64",
     "base@linux-x64-release-x86-64-v2",
     "icu@linux-x64-release-x86-64-v2",
@@ -126,35 +185,75 @@ test("qt-tools-rest is built on qt-tools-base and what it is built on", () => {
   ]);
 });
 
-test("the entries of a blocked platform are absent", () => {
-  const blocked: BlockedPlatform[] = [
-    {
-      component: "qtpdf",
-      platform: "windows-arm64",
-      reason: "does not build",
-      since: "2026-12-10",
-    },
-  ];
-  const planned = plan(IDENTITIES, NOTHING, { blocked, container: CONTAINER, leftOut: [] });
-  const entries = Object.values(planned).flat();
-  expect(entries.filter((entry) => entry.key.startsWith("windows-arm64"))).toEqual([]);
-  expect(entries.filter((entry) => entry.key.startsWith("windows-x64")).length).toBeGreaterThan(
-    NONE,
-  );
-  expect(planned.fonts).toHaveLength(ONE);
-});
-
-test("Linux entries run in the pinned container, and the others on the runner itself", () => {
-  const planned = plan(IDENTITIES, NOTHING, PLACEMENT);
-  const entries = Object.values(planned).flat();
-  const linux = entries.filter((entry) => entry.key.startsWith("linux-"));
-  expect(linux.length).toBeGreaterThan(NONE);
-  for (const entry of linux) {
-    expect(entry.container).toBe(CONTAINER);
-  }
-  for (const entry of entries.filter((other) => !linux.includes(other))) {
+test("with no variant chosen, only the host tools are planned", () => {
+  const planned = planPlatform("windows-x64", "none", SOURCES);
+  expect(named(planned.tools)).toEqual([
+    "toolchain@windows-x64",
+    "base@windows-x64-release-x86-64-v2",
+    "icu@windows-x64-release-x86-64-v2",
+    "qt-tools-base@windows-x64",
+    "qt-tools-rest@windows-x64",
+  ]);
+  expect(planned.variants).toEqual([]);
+  expect(planned.data).toEqual([]);
+  for (const entry of planned.tools) {
     expect(entry).not.toHaveProperty("container");
   }
+});
+
+/** Plans Windows x64 with a variant of Linux x64. */
+const planningAnotherPlatforms = (): PlatformPlan =>
+  planPlatform("windows-x64", "linux-x64-debug", SOURCES);
+
+test("a variant of another platform is refused, naming the platform's variants", () => {
+  expect(planningAnotherPlatforms).toThrow(RefusalError);
+  expect(planningAnotherPlatforms).toThrow(
+    variantsOf("windows-x64")
+      .map((variant) => variant.id)
+      .join(", "),
+  );
+});
+
+/** Whether a layer is macOS's toolchain at the identity the plan computes for it. */
+const isToolchainOfMacos = (layer: Readonly<Below>): boolean =>
+  layer.layer === "toolchain" && layer.identity === TOOLCHAIN_OF_MACOS;
+
+test("a stored layer is not built, and the layers above still list it below them", () => {
+  const planned = planPlatform("macos-arm64", "macos-arm64-debug", sourcesWith(isToolchainOfMacos));
+  expect(named(everyEntry(planned).filter((entry) => !entry.build))).toEqual([
+    "toolchain@macos-arm64",
+  ]);
+  const base = entryNamed(onlyVariant(planned).layers, "base");
+  expect(base.below).toEqual([
+    { identity: TOOLCHAIN_OF_MACOS, key: "macos-arm64", layer: "toolchain" },
+  ]);
+});
+
+/** Whether a layer is a toolchain at an identity the plan does not compute. */
+const isOlderToolchain = (layer: Readonly<Below>): boolean =>
+  layer.layer === "toolchain" && layer.identity === fakeIdentity("an older toolchain");
+
+test("a layer stored at another identity is built", () => {
+  const planned = planPlatform("macos-arm64", "none", sourcesWith(isOlderToolchain));
+  expect(planned.tools.every((entry) => entry.build)).toBe(true);
+});
+
+test("with nothing stored, as in a cold plan, every entry is built", () => {
+  expect(
+    everyEntry(planPlatform("linux-arm64", "all", SOURCES)).every((entry) => entry.build),
+  ).toBe(true);
+  expect(planData(IDENTITIES, NOTHING_STORED).every((entry) => entry.build)).toBe(true);
+});
+
+test("the data layers are planned once, with nothing below and no variant", () => {
+  const data = planData(IDENTITIES, NOTHING_STORED);
+  expect(named(data)).toEqual(["fonts@all", "dictionaries@all"]);
+  for (const entry of data) {
+    expect(entry).toMatchObject({ below: [], identity: fakeIdentity(`${entry.layer}@all`) });
+    expect(entry).not.toHaveProperty("variant");
+  }
+  const stored = planData(IDENTITIES, (layer) => layer.layer === "fonts");
+  expect(stored.map((entry) => entry.build)).toEqual([false, true]);
 });
 
 /** A pin of a layer: only its layer is read. */
@@ -183,87 +282,17 @@ test("toolchain and base stay in while they have pins, and nothing is left out w
   expect(layersLeftOut(LAYERS.map((layer) => pinOf(layer.name)))).toEqual([]);
 });
 
-test("a layer left out has an empty list, and the others are planned as before", () => {
-  const leftOut = layersLeftOut([pinOf("toolchain"), pinOf("base")]);
-  const planned = plan(IDENTITIES, NOTHING, { blocked: [], container: CONTAINER, leftOut });
-  expect(Object.keys(planned).toSorted()).toEqual(LAYERS.map((layer) => layer.name).toSorted());
-  expect(planned.toolchain).toHaveLength(Object.keys(PLATFORMS).length);
-  expect(planned.base).toHaveLength(VARIANTS.length);
-  for (const name of leftOut) {
-    expect(planned[name]).toEqual([]);
-  }
-});
-
-const MSVC = { windowsSdkVersion: "10.0.26100.0" };
-const APT = {
-  closures: { "libc6-dev": ["libc6", "libc6-dev"] },
-  packages: { libc6: "2.39", "libc6-dev": "2.39" },
-};
-
-/** Runs the plan command on a probe and returns its exit code and both streams. */
-const planCommand = async (
-  probed: unknown,
-): Promise<{ code: number; stdout: string; stderr: string }> => {
-  const dir = await dirWith({ "probed.json": JSON.stringify(probed) });
-  const child = spawn({
-    cmd: ["bun", "src/plan.ts", "--probed", join(dir, "probed.json")],
-    cwd: ROOT,
-    stderr: "pipe",
-    stdout: "pipe",
-  });
-  const [stdout, stderr, code] = await Promise.all([
-    child.stdout.text(),
-    child.stderr.text(),
-    child.exited,
-  ]);
-  return { code, stderr, stdout };
-};
-
-/** A complete probe of the four runners, with every `[[apt]]` package of the real pins. */
-const fullProbe = (names: readonly string[]): unknown => {
-  const apt = {
-    closures: Object.fromEntries(names.map((name) => [name, [name]])),
-    packages: Object.fromEntries(names.map((name) => [name, "1.0"])),
-  };
-  return {
-    apt: { "linux-arm64": apt, "linux-x64": apt },
-    msvc: { "windows-arm64": MSVC, "windows-x64": MSVC },
-  };
-};
-
-test("the plan command puts Linux jobs in pins/environment.toml's container", async () => {
-  const env = await readEnvironment(join(ROOT, "pins"));
-  const { code, stderr, stdout } = await planCommand(fullProbe(env.apt.map((entry) => entry.name)));
-  expect(stderr).toBe("");
-  expect(code).toBe(NONE);
-  const containers: string[] = [];
-  for (const match of stdout.matchAll(/"container": "(?<image>[^"]+)"/gu)) {
-    containers.push(match[ONE] ?? "");
-  }
-  expect(containers.length).toBeGreaterThan(NONE);
-  expect(new Set(containers)).toEqual(new Set([env.linuxContainer]));
-});
-
-test.each([
-  [
-    "windows-arm64",
-    { apt: { "linux-arm64": APT, "linux-x64": APT }, msvc: { "windows-x64": MSVC } },
-  ],
-  [
-    "windows-x64",
-    { apt: { "linux-arm64": APT, "linux-x64": APT }, msvc: { "windows-arm64": MSVC } },
-  ],
-  [
-    "linux-x64",
-    { apt: { "linux-arm64": APT }, msvc: { "windows-arm64": MSVC, "windows-x64": MSVC } },
-  ],
-  [
-    "linux-arm64",
-    { apt: { "linux-x64": APT }, msvc: { "windows-arm64": MSVC, "windows-x64": MSVC } },
-  ],
-])("the plan command refuses a probe without %s", async (missing: string, probed: unknown) => {
-  const { code, stderr } = await planCommand(probed);
-  expect(code).toBe(FAILURE);
-  expect(stderr).toContain(missing);
-  expect(stderr).toContain("probe");
+test("a layer left out appears nowhere in the plan", () => {
+  const leftOut = layersLeftOut([pinOf("toolchain"), pinOf("base"), pinOf("fonts")]);
+  const placement = { container: CONTAINER, leftOut };
+  const planned = planPlatform("linux-arm64", "all", sourcesWith(NOTHING_STORED, placement));
+  const entries = everyEntry(planned);
+  expect(new Set(entries.map((entry) => entry.layer))).toEqual(
+    new Set(["toolchain", "base", "fonts"]),
+  );
+  const beneath = [
+    ...entries.flatMap((entry) => entry.below),
+    ...planned.variants.flatMap((variant) => variant.smoke),
+  ].map((layer) => layer.layer);
+  expect(beneath.filter((layer) => leftOut.includes(layer))).toEqual([]);
 });

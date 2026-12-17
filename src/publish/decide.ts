@@ -18,11 +18,12 @@ import {
   variantIndex,
   verifyAttestation,
 } from "../oci";
-import { type SmokeEntry, type SmokeLayer, smokeMatrix } from "../smoke/matrix";
+import { type SmokeEntry, smokeMatrix } from "../smoke/matrix";
 import { type VariantResult, decidePublish } from "../publish";
 import { fetchManifest, tagsOf } from "./ghcr";
 import { fieldOf, itemsOf, textAt } from "../sbom/json";
 import { mapInBatches, messageOf } from "../lib";
+import type { Below } from "../below";
 import type { BlockedPlatform } from "../blocked";
 import { file } from "bun";
 import { join } from "node:path/posix";
@@ -33,7 +34,7 @@ const AT_ONCE = 4;
 
 /** What the decision is taken from. */
 export interface DecideInputs {
-  /** The plan, as `bun src/plan.ts` prints it. */
+  /** A platform's plan, as `bun src/plan.ts --platform` prints it. */
   readonly plan: unknown;
   /** Where the smoke jobs' artifacts were downloaded, one directory `smoke-<variant>` each. */
   readonly smoke: string;
@@ -94,10 +95,7 @@ const verifies = async (
 };
 
 /** Reads one layer from the registry and verifies its attestation. */
-const findLayer = async (
-  wanted: Readonly<SmokeLayer>,
-  reading: Readonly<Reading>,
-): Promise<Found> => {
+const findLayer = async (wanted: Readonly<Below>, reading: Readonly<Reading>): Promise<Found> => {
   const name = `${wanted.layer}@${wanted.key}`;
   const missing = { layer: [], name, verified: false };
   const tag = layerTag(wanted.layer, wanted.key, wanted.identity);

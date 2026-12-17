@@ -40,37 +40,45 @@ test("x11Symbols finds the Xkb extension's functions", () => {
   expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
 });
 
-/** The layer a plan of `planOf` takes from GHCR rather than building it. */
-const PUBLISHED = "toolchain";
+/** A platform plan's variant, with every layer of `variant` in its smoke list. */
+const variantPlanOf = (variant: string): Record<string, unknown> => ({
+  container: IMAGE,
+  layers: [],
+  runner: "x",
+  smoke: layersOfVariant(variantById(variant)).map(({ key, layer }) => ({
+    identity: IDENTITY,
+    key,
+    layer,
+  })),
+  variant,
+});
 
-/** A plan with an entry for every layer of `variant`, but those named in `without`. */
-const planOf = (variant: string, without: readonly string[] = []): Record<string, unknown[]> => {
-  const plan: Record<string, unknown[]> = {};
-  for (const { key, layer } of layersOfVariant(variantById(variant))) {
-    if (!without.includes(layer)) {
-      const build = layer !== PUBLISHED;
-      plan[layer] = [
-        { build, container: IMAGE, identity: IDENTITY, key, layer, runner: "x", variant },
-      ];
-    }
-  }
-  return plan;
-};
-
-test("smokeMatrix gives a variant with every layer one job, with its layers in build order", () => {
+test("smokeMatrix gives each variant of a platform's plan one job, with its layers in build order", () => {
   const layers = layersOfVariant(variantById("linux-x64-debug")).map(({ key, layer }) => ({
-    build: layer !== PUBLISHED,
     identity: IDENTITY,
     key,
     layer,
   }));
-  expect(smokeMatrix(planOf("linux-x64-debug"))).toEqual([
+  const plan = {
+    data: [],
+    platform: "linux-x64",
+    tools: [],
+    variants: [variantPlanOf("linux-x64-debug")],
+  };
+  expect(smokeMatrix(plan)).toEqual([
     { container: IMAGE, layers, runner: "x", variant: "linux-x64-debug" },
   ]);
 });
 
-test("smokeMatrix gives no job to a variant that lacks a layer", () => {
-  expect(smokeMatrix(planOf("linux-x64-debug", ["qtpdf"]))).toEqual([]);
+test("smokeMatrix gives a plan with no variant no job", () => {
+  expect(smokeMatrix({ data: [], platform: "windows-x64", tools: [], variants: [] })).toEqual([]);
+});
+
+test("smokeMatrix refuses a smoke layer without an identity", () => {
+  const variant = Object.assign(variantPlanOf("linux-x64-debug"), {
+    smoke: [{ key: "all", layer: "fonts" }],
+  });
+  expect(() => smokeMatrix({ variants: [variant] })).toThrow("identity");
 });
 
 test("probeOptions gives macOS the base layer's libintl and gettext programs", () => {
@@ -93,13 +101,6 @@ test("probeOptions gives Linux apt's gettext programs and nothing else", () => {
     "-DGETTEXT_MSGFMT_EXECUTABLE=/usr/bin/msgfmt",
     "-DGETTEXT_MSGMERGE_EXECUTABLE=/usr/bin/msgmerge",
   ]);
-});
-
-test("smokeMatrix gives no job to an entry built for a whole platform", () => {
-  const plan = {
-    toolchain: [{ identity: IDENTITY, key: "linux-x64", layer: "toolchain", variant: "" }],
-  };
-  expect(smokeMatrix(plan)).toEqual([]);
 });
 
 const NO_PLACES = { layerLibraries: new Set<string>(), system32: new Set<string>() };

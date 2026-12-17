@@ -14,13 +14,13 @@ import {
   gatherInputs,
   readAptProbe,
 } from "../src/identity";
+import { type PlatformId, variantById } from "../src/platform";
 import { changed, sumOf } from "./pins-support";
 import { dirname, join } from "node:path/posix";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { layerNamed } from "../src/layers";
 import { run } from "../src/lib";
 import { tmpdir } from "node:os";
-import { variantById } from "../src/platform";
 
 /** Everything identities are computed from, as plain values a test can change one at a time. */
 export interface World {
@@ -203,9 +203,15 @@ export const inputsIn = async (
   return gatherInputs(layer, Object.assign(sources, { below }), variant);
 };
 
-/** Every identity of the world. */
-export const identitiesOf = async (world: World): Promise<Map<string, string>> => {
+/** Every identity of the world, or those of the named platforms and the `all` layers. */
+export const identitiesOf = async (
+  world: World,
+  platforms?: readonly PlatformId[],
+): Promise<Map<string, string>> => {
   const sources = await sourcesOf(world);
+  if (platforms) {
+    return allIdentities(Object.assign(sources, { platforms }));
+  }
   return allIdentities(sources);
 };
 

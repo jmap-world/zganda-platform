@@ -44,6 +44,19 @@ test("allIdentities returns one distinct identity for every layer and key", asyn
   expect(new Set(identities.values()).size).toBe(IDENTITY_COUNT);
 });
 
+test("identities scoped to a platform are its keys and those of `all`, unchanged", async () => {
+  const [all, scoped] = await Promise.all([
+    identitiesOf(BASE_WORLD),
+    identitiesOf(BASE_WORLD, ["linux-arm64"]),
+  ]);
+  const wanted = [...all.keys()].filter((key) => /@(?:linux-arm64|all$)/u.test(key));
+  expect(wanted.length).toBeGreaterThan(NONE);
+  expect([...scoped.keys()].toSorted()).toEqual(wanted.toSorted());
+  for (const [key, identity] of scoped) {
+    expect(identity).toBe(all.get(key) ?? "");
+  }
+});
+
 test("an apt package changes only the layers whose jobs install it, and those above", async () => {
   const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libdbus-1-dev", "1.14.10-5"));
   expect(keys).toContain("qt-base@linux-x64-debug");
@@ -101,6 +114,7 @@ test("the MSVC probe of windows-x64 changes no other platform's identity", async
 test.each([
   ["src/sbom/model.ts", "export const model = 2;\n"],
   ["src/plan.ts", "export const plan = 2;\n"],
+  ["src/plan-platform.ts", "export const plan = 2;\n"],
   ...EXCLUDED_MODULES.map((path) => [path, "export const changed = true;\n"] as const),
   [
     "mise.toml",

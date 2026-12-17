@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BlockedPlatform, readBlocked } from "./blocked";
-import { type Component, type LayerName, readEnvironment, readPins } from "./pins";
-import { LAYERS, type LayerSpec, baselineOf, closureOf, layerKey, layerNamed } from "./layers";
-import { PLATFORMS, VARIANTS, type Variant } from "./platform";
+import {
+  type Component,
+  type Environment,
+  type LayerName,
+  readEnvironment,
+  readPins,
+} from "./pins";
+import { PLATFORMS, type PlatformId } from "./platform";
+import {
+  type PlanEntry,
+  type PlatformPlan,
+  type Stored,
+  type VariantChoice,
+  layersLeftOut,
+  planData,
+  planPlatform,
+} from "./plan-platform";
 import { type Probed, parseProbed } from "./probe";
 import { RefusalError, jsonText, messageOf } from "./lib";
 import { allIdentities } from "./identity";
@@ -14,79 +27,55 @@ import process from "node:process";
 import { publishedIdentities } from "./oci";
 import { readingGhcr } from "./publish/ghcr";
 
-/** One job of the build workflow: one layer, built for one key on one runner. */
-export interface PlanEntry {
-  readonly layer: LayerName;
-  readonly key: string;
-  /** The variant `build.ts` is given; absent for a layer of every platform. */
-  readonly variant?: string;
-  readonly runner: string;
-  /** The image a Linux job runs in, by digest; absent on the other systems. */
-  readonly container?: string;
-  readonly identity: string;
-  /**
-   * Every layer the build unpacks first, directly beneath or not, in build order, each with
-   * whether this run builds it or takes it from GHCR.
-   */
-  readonly below: readonly {
-    readonly layer: LayerName;
-    readonly key: string;
-    readonly identity: string;
-    readonly build: boolean;
-  }[];
-  /** False when a layer of this identity is published already, and is reused. */
-  readonly build: boolean;
-}
-
-/** The runner of the layers built once for every platform, which run outside any container. */
-const SHARED_RUNNER = PLATFORMS["linux-arm64"].runner;
-const USAGE = "usage: bun src/plan.ts --probed <file holding the probes' JSON> [--published]";
-const FIRST_ARGUMENT = 2;
-const FAILURE = 1;
-
-const NONE = 0;
-
-/** The identity `allIdentities` computed for `<layer>@<key>`. */
-const identityAt = (identities: Readonly<Map<string, string>>, key: string): string => {
-  const found = identities.get(key);
-  if (typeof found !== "string") {
-    throw new TypeError(`${key} has no identity: pass every identity allIdentities returns`);
-  }
-  return found;
-};
-
-/** The variant each key of a layer is built as: its platforms' baselines, or every variant. */
-const variantsOf = (layer: LayerSpec, blocked: Readonly<Set<string>>): Variant[] => {
-  if (layer.scope === "platform") {
-    return Object.values(PLATFORMS)
-      .filter((platform) => !blocked.has(platform.id))
-      .map((platform) => baselineOf(platform.id));
-  }
-  return VARIANTS.filter((variant) => !blocked.has(variant.platform));
-};
-
-/** Where the plan's jobs may run: the platforms that are blocked, and the Linux image. */
-export interface Placement {
-  readonly blocked: readonly BlockedPlatform[];
-  /** The image every Linux job runs in, by digest. */
-  readonly container: string;
-  /** The layers the plan leaves out, which `layersLeftOut` names. */
-  readonly leftOut: readonly LayerName[];
-}
+export {
+  type PlanEntry,
+  type PlanSources,
+  type Placement,
+  type PlatformPlan,
+  type Stored,
+  type VariantChoice,
+  type VariantPlan,
+  layersLeftOut,
+  planData,
+  planPlatform,
+} from "./plan-platform";
 
 /**
- * The layers that cannot be built yet: those with no pinned component, and every layer built on
- * one of them. A layer with nothing to install is refused by its build, and a layer above a
- * missing one has nothing to unpack, so neither gets a job.
+ * Plans one platform's jobs, or those of the layers of every platform, and prints the plan as
+ * JSON. A cold plan builds every layer and looks nothing up; otherwise `--published` reuses the
+ * layers GHCR holds at their identities.
  */
-export const layersLeftOut = (pins: readonly Pick<Component, "layers">[]): LayerName[] => {
-  const pinned = new Set(pins.flatMap((entry) => entry.layers));
-  const empty = new Set(
-    LAYERS.filter((layer) => !pinned.has(layer.name)).map((layer) => layer.name),
-  );
-  return LAYERS.filter(
-    (layer) => empty.has(layer.name) || closureOf(layer.name).some((lower) => empty.has(lower)),
-  ).map((layer) => layer.name);
+
+const USAGE = [
+  "usage: bun src/plan.ts --platform <id> [--variant <id>|all|none] --probed <file>",
+  "         [--published] [--artifacts] [--cold]",
+  "       bun src/plan.ts --data [--published] [--artifacts] [--cold]",
+].join("\n");
+const FIRST_ARGUMENT = 2;
+const FAILURE = 1;
+const NONE = 0;
+
+/** The platforms whose identities hold what a probe of their runner read. */
+const PROBED = {
+  apt: ["linux-x64", "linux-arm64"],
+  msvc: ["windows-x64", "windows-arm64"],
+} as const;
+
+/** Refuses a probe that lacks the probe of one of the platforms' runners: their identities need it. */
+export const checkProbed = (
+  probed: Readonly<Probed>,
+  where: string,
+  platforms: readonly PlatformId[],
+): void => {
+  const missing = [
+    ...PROBED.msvc.filter((platform) => platforms.includes(platform) && !probed.msvc[platform]),
+    ...PROBED.apt.filter((platform) => platforms.includes(platform) && !probed.apt[platform]),
+  ];
+  if (missing.length > NONE) {
+    throw new RefusalError(
+      `${where} has no probe of ${missing.join(", ")}: pass the result of the probe job of each`,
+    );
+  }
 };
 
 /** The layers to leave out, said on stderr so that a run shows why they have no jobs. */
@@ -98,148 +87,136 @@ const reportLeftOut = (pins: readonly Pick<Component, "layers">[]): LayerName[] 
   return leftOut;
 };
 
-interface Context {
-  readonly identities: Readonly<Map<string, string>>;
-  readonly published: Readonly<Set<string>>;
-  readonly container: string;
-}
-
-/** The entry of one layer built for one variant, or once for every platform without one. */
-const entryOf = (layer: LayerSpec, context: Readonly<Context>, variant?: Variant): PlanEntry => {
-  const key = layerKey(layer, variant);
-  const identity = identityAt(context.identities, `${layer.name}@${key}`);
-  const shared = {
-    below: closureOf(layer.name).map((name) => {
-      const lowerKey = layerKey(layerNamed(name), variant);
-      const lowerIdentity = identityAt(context.identities, `${name}@${lowerKey}`);
-      return {
-        build: !context.published.has(`${name}@${lowerKey}#${lowerIdentity}`),
-        identity: lowerIdentity,
-        key: lowerKey,
-        layer: name,
-      };
-    }),
-    build: !context.published.has(`${layer.name}@${key}#${identity}`),
-    identity,
-    key,
-    layer: layer.name,
-  };
-  if (!variant) {
-    return Object.assign(shared, { runner: SHARED_RUNNER });
-  }
-  const platform = PLATFORMS[variant.platform];
-  const placed = { runner: platform.runner, variant: variant.id };
-  if (platform.os === "linux") {
-    return Object.assign(shared, placed, { container: context.container });
-  }
-  return Object.assign(shared, placed);
-};
-
-/** The entries of one layer: one for every key, but those of a blocked platform. */
-const entriesOf = (
-  layer: LayerSpec,
-  context: Readonly<Context>,
-  blocked: Readonly<Set<string>>,
-): PlanEntry[] => {
-  if (layer.scope === "all") {
-    return [entryOf(layer, context)];
-  }
-  return variantsOf(layer, blocked).map((variant) => entryOf(layer, context, variant));
-};
-
 /**
- * The jobs of the build workflow, by layer: each layer for each key, but those of a blocked
- * platform. `published` holds `<layer>@<key>#<identity>` of each layer already published, which
- * is reused rather than built. A layer in `placement.leftOut` has an empty list.
+ * Which layers are stored: in a plan that looks in GHCR, each layer GHCR holds at the identity
+ * computed for it, with an attestation that verifies; otherwise none. Only the tags of those
+ * identities are read: the registry keeps every layer ever pushed.
  */
-export const plan = (
+const storedOf = async (
   identities: Readonly<Map<string, string>>,
-  published: Readonly<Set<string>>,
-  placement: Readonly<Placement>,
-): Record<LayerName, PlanEntry[]> => {
-  const blocked = new Set<string>(placement.blocked.map((entry) => entry.platform));
-  const context = { container: placement.container, identities, published };
-  const of = (name: LayerName): PlanEntry[] => {
-    if (placement.leftOut.includes(name)) {
-      return [];
-    }
-    return entriesOf(layerNamed(name), context, blocked);
-  };
-  return {
-    base: of("base"),
-    dictionaries: of("dictionaries"),
-    fonts: of("fonts"),
-    icu: of("icu"),
-    kde: of("kde"),
-    media: of("media"),
-    "qt-base": of("qt-base"),
-    "qt-declarative": of("qt-declarative"),
-    "qt-rest": of("qt-rest"),
-    "qt-tools-base": of("qt-tools-base"),
-    "qt-tools-rest": of("qt-tools-rest"),
-    qtpdf: of("qtpdf"),
-    toolchain: of("toolchain"),
-  };
+  published: boolean,
+): Promise<Stored> => {
+  if (!published) {
+    return (): boolean => false;
+  }
+  const found = await readingGhcr("finding the published layers", async () => {
+    const tags = await publishedIdentities({ wanted: identities });
+    return tags;
+  });
+  return (layer) => found.has(`${layer.layer}@${layer.key}#${layer.identity}`);
 };
 
-/** Refuses a probe that lacks one of the four runners: every identity needs its platform's. */
-export const checkProbed = (probed: Readonly<Probed>, where: string): void => {
-  const missing = [
-    ...(["windows-x64", "windows-arm64"] as const).filter((platform) => !probed.msvc[platform]),
-    ...(["linux-x64", "linux-arm64"] as const).filter((platform) => !probed.apt[platform]),
-  ];
-  if (missing.length > NONE) {
+/** The platform with this id, or a refusal naming them all. */
+const platformIdOf = (id: string): PlatformId => {
+  const found = Object.values(PLATFORMS).find((platform) => platform.id === id);
+  if (!found) {
     throw new RefusalError(
-      `${where} has no probe of ${missing.join(", ")}: pass the result of every probe job`,
+      `unknown platform \`${id}\`: use one of ${Object.keys(PLATFORMS).join(", ")}`,
     );
   }
+  return found.id;
+};
+
+/** One platform to plan: its id, the variants chosen, and the file of its runner's probe. */
+interface PlatformRequest {
+  readonly platform: PlatformId;
+  readonly variant: VariantChoice;
+  readonly probed: string;
+}
+
+/** What the command was asked: one platform, or the data layers alone when `platform` is absent. */
+interface Request {
+  /** Whether the plan looks in GHCR; never in a cold plan. */
+  readonly published: boolean;
+  readonly platform?: PlatformRequest;
+}
+
+const OPTIONS = {
+  artifacts: { type: "boolean" },
+  cold: { type: "boolean" },
+  data: { type: "boolean" },
+  platform: { type: "string" },
+  probed: { type: "string" },
+  published: { type: "boolean" },
+  variant: { type: "string" },
+} as const;
+
+/** The platform the arguments name, with the variants chosen and the probe's file. */
+const platformRequestOf = (
+  values: Readonly<{ platform?: string; probed?: string; variant?: string }>,
+): PlatformRequest => {
+  const { platform, probed, variant = "all" } = values;
+  if (typeof platform !== "string" || typeof probed !== "string") {
+    throw new RefusalError(USAGE);
+  }
+  return { platform: platformIdOf(platform), probed, variant };
 };
 
 /**
- * `<layer>@<key>#<identity>` of each layer GHCR holds at the identity the plan computed for it,
- * with an attestation that verifies, when the plan reuses published layers; none otherwise. Only
- * the tags of those identities are read: the registry keeps every layer ever pushed.
+ * The command's arguments, checked. `--artifacts` is accepted and adds nothing yet: GHCR is the
+ * one place stored layers are looked for.
  */
-const publishedOf = async (
-  identities: Readonly<Map<string, string>>,
-  wanted: boolean,
-): Promise<Set<string>> => {
-  if (!wanted) {
-    return new Set();
+const requestOf = (args: readonly string[]): Request => {
+  const { values } = parseArgs({ args: [...args], options: OPTIONS });
+  const looks = values.published === true || values.artifacts === true;
+  if (values.cold === true && looks) {
+    throw new RefusalError(`a cold plan looks nothing up\n${USAGE}`);
   }
-  const published = await readingGhcr("finding the published layers", async () => {
-    const found = await publishedIdentities({ wanted: identities });
-    return found;
-  });
-  return published;
+  const published = values.published === true;
+  if (values.data !== true) {
+    return { platform: platformRequestOf(values), published };
+  }
+  if (Object.hasOwn(values, "platform") || Object.hasOwn(values, "probed")) {
+    throw new RefusalError(USAGE);
+  }
+  return { published };
 };
 
-/** The probes in a file, refused unless every runner's is there. */
-const readChecked = async (path: string): Promise<Probed> => {
+/** The probes in a file, refused unless the platform's runner's is there when it needs one. */
+const readChecked = async (path: string, platform: PlatformId): Promise<Probed> => {
   const probed = parseProbed(await file(path).text(), path);
-  checkProbed(probed, path);
+  checkProbed(probed, path, [platform]);
   return probed;
 };
 
-const main = async (args: readonly string[]): Promise<Record<LayerName, PlanEntry[]>> => {
-  const { values } = parseArgs({
-    args: [...args],
-    options: { probed: { type: "string" }, published: { type: "boolean" } },
-  });
-  const { probed: path } = values;
-  if (typeof path !== "string") {
-    throw new RefusalError(USAGE);
+/** The data layers' plan, which needs no probe: their identities hold no platform's. */
+const planDataCommand = async (
+  sources: Readonly<{ env: Environment; pins: readonly Component[] }>,
+  published: boolean,
+): Promise<PlanEntry[]> => {
+  const leftOut = reportLeftOut(sources.pins);
+  const probed = { apt: {}, msvc: {} };
+  const { env, pins } = sources;
+  const identities = await allIdentities({ env, pins, platforms: [], probed, repoRoot: "." });
+  const stored = await storedOf(identities, published);
+  return planData(identities, stored).filter((entry) => !leftOut.includes(entry.layer));
+};
+
+/** One platform's plan, from the identities of that platform alone. */
+const planPlatformCommand = async (
+  sources: Readonly<{ env: Environment; pins: readonly Component[] }>,
+  wanted: Readonly<PlatformRequest>,
+  published: boolean,
+): Promise<PlatformPlan> => {
+  const leftOut = reportLeftOut(sources.pins);
+  const probed = await readChecked(wanted.probed, wanted.platform);
+  const platforms = [wanted.platform];
+  const { env, pins } = sources;
+  const identities = await allIdentities({ env, pins, platforms, probed, repoRoot: "." });
+  const stored = await storedOf(identities, published);
+  const placement = { container: env.linuxContainer, leftOut };
+  return planPlatform(wanted.platform, wanted.variant, { identities, placement, stored });
+};
+
+const main = async (args: readonly string[]): Promise<PlatformPlan | PlanEntry[]> => {
+  const { platform: wanted, published } = requestOf(args);
+  const [pins, env] = await Promise.all([readPins("pins", { forBuild: true }), readEnvironment()]);
+  if (!wanted) {
+    const planned = await planDataCommand({ env, pins }, published);
+    return planned;
   }
-  const probed = await readChecked(path);
-  const [pins, env, blocked] = await Promise.all([
-    readPins("pins", { forBuild: true }),
-    readEnvironment(),
-    readBlocked(),
-  ]);
-  const identities = await allIdentities({ env, pins, probed, repoRoot: "." });
-  const leftOut = reportLeftOut(pins);
-  const published = await publishedOf(identities, values.published === true);
-  return plan(identities, published, { blocked, container: env.linuxContainer, leftOut });
+  const planned = await planPlatformCommand({ env, pins }, wanted, published);
+  return planned;
 };
 
 if (import.meta.main) {
