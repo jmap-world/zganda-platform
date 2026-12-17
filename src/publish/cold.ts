@@ -11,8 +11,8 @@
 
 import { GHCR, type Registry, layerTag } from "../oci";
 import { type ReproStatus, pushReproStatus, readReproStatus } from "./status";
-import { fieldOf, itemsOf, textAt, textOf } from "../sbom/json";
 import { appendFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { fieldOf, itemsOf, textAt, textOf } from "../sbom/json";
 import { file, write } from "bun";
 import type { Below } from "../below";
 import type { Hold } from "../publish";
