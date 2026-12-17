@@ -184,6 +184,45 @@ jobs:
         if: ${{ inputs.container != '' }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
+      # The prefix is on C:, which windows-2025 leaves with 26 to 29 GiB free, and the variant's Qt
+      # layers unpack the host's Qt into the prefix beneath their own: a release qt-base ran out of
+      # room while installing. The prefix cannot move to D:, nor be linked there, because builds
+      # write its path into what they produce, and a tool that resolves the link would write the
+      # other one. So the job deletes preinstalled software that no layer build runs, about 43 GiB
+      # in two to three minutes, which leaves a release variant's last layer some 10 GiB to spare.
+      # Most of it is the image's Visual Studio: the job builds with the pinned Build Tools,
+      # installed on D: later, and keeps the Visual Studio Installer and the Windows SDK, which that
+      # install and its builds need. The rest are tool chains of other languages, databases, an
+      # emulator and an LLVM no Windows build compiles with, each chosen because it is large and
+      # deletes quickly; much else on C:, such as the Android SDK, takes minutes. This runs first,
+      # before any process can hold a file of that Visual Studio open. A directory the image no
+      # longer has is passed over; one left behind stops the job, as the room it held may be needed.
+      # windows-11-arm has about 125 GB free on C: and needs none of this.
+      - name: Free the system drive
+        if: ${{ runner.os == 'Windows' && runner.arch == 'X64' }}
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $unused = @(& $vswhere -all -products * -property installationPath) + @(
+            'C:\ghcup',
+            'C:\Program Files\LLVM',
+            'C:\Program Files\MongoDB',
+            'C:\Julia',
+            'C:\Program Files\PostgreSQL',
+            'C:\Program Files\MySQL',
+            'C:\Program Files\Azure Cosmos DB Emulator'
+          )
+          $start = (Get-PSDrive C).Free
+          foreach ($dir in $unused) {
+            if (-not (Test-Path -LiteralPath $dir)) { continue }
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            cmd /c "rd /s /q `"$dir`""
+            if (Test-Path -LiteralPath $dir) { throw "could not delete $dir" }
+            "deleted $dir in {0:N0} s" -f $clock.Elapsed.TotalSeconds
+          }
+          $free = (Get-PSDrive C).Free
+          "C: has {0:N1} GiB free, {1:N1} GiB more" -f ($free / 1GB), (($free - $start) / 1GB)
+
       # The workspace is on D:, but %TEMP% is on C:, which has the least room. Windows jobs keep
       # everything on D:, the fixed build directories included.
       - name: Put the temporary directory on drive D

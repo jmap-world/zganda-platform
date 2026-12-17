@@ -28,6 +28,7 @@ The repository uses SHA-256 object names; short names below are their first seve
 | `spike/media` | `9f1af66dff0b090f37530bfb894dd6175b98c30272dad834a9e065f995f8c7ea` | `spikes/media/workflows/spike-media.yml` | `spikes/media/` (`common.sh`, `qt-base.sh`, `qtpdf.sh`, `media.sh`, `pdfcheck/`, `mmcheck/`) | items 2 and 3 |
 | `spike/build-probe` | `17c3080f08ded2477ca8325b7d292d547d2fe0eef77177199ec5df31439a7885` | `spikes/build-probe/workflows/spike-build-probe.yml` | `spikes/build-probe/` (`closures.sh`, `lists.ts`, `cmp.ts`) | the build workflow's container |
 | `spike/tools-windows` | `951002947aa36e67d848ecd68f2a870458e0dedf96d4481c63f3486e8d9b7d7a` | `spikes/tools-windows/workflows/spike-tools.yml` | the work branch's `src/tools.ts` and `src/tool-installs.ts` at that commit, byte-identical to the files the spike ran (the spike's own last commit is not reachable from any branch) | the build workflow's container (the `[[tool]]` installs on Windows) |
+| `spike/windows-x64` | `248cc6d8dbac81ef49b020a84892b3b06c9644fb6dae7792b1ff2b675957de1f` | `spikes/windows-x64/workflows/spike-windows-x64.yml` | `spikes/windows-x64/` (`state.ps1`, `survey.ps1`, `remove.ps1`, `c1083.ps1`, `monitor.ps1`, `summary.ps1`, `bench.ts`, `below.json`) | Windows x64 disk and speed (dated section at the end) |
 
 A run's address is `https://github.com/jmap-world/zganda-platform/actions/runs/<run>`.
 
@@ -1017,3 +1018,143 @@ ran `vs_BuildTools.exe --quiet --wait --norestart --nocache --installPath D:\vs-
   of the file than the one served (32,009,872 bytes given, 18,823,772 served), so the served file
   cannot be checked against it.
 
+
+## Windows x64: disk and speed (2026-12-17)
+
+**Questions.** Why did both release builds of `qt-base` on windows-2025 stop while installing,
+with no space left on `C:`, in build run 49892103194, and what can be removed so that they fit
+without moving the prefix? And why does windows-2025 build the host tools about four times slower
+than ubuntu-26.04? Branch `spike/windows-x64`, archived in
+[`spikes/windows-x64/`](spikes/windows-x64/); runs 49994481834 (cancelled: `du` from Git's bash
+took over 30 minutes to size `C:`), 49999487451, 50008778892, 50009702586 (cancelled once its
+list was replaced) and 50011655767. The `qt-base` builds of the spike check out commit
+`5066a2c` of the work branch, the commit run 49892103194 built, and take that run's artifacts of
+the layers below, so that each builds exactly the layer that failed:
+`qt-base@windows-x64-release-x86-64-v2`, identity `17b8b07`.
+
+**The runner.** windows-2025 reported image `win25-vs2026`, an Intel Xeon Platinum 8573C with 2
+cores and 4 logical processors at 2.3 GHz, 16 GiB, and `C:` with 26.3 to 29.2 GiB free of 150;
+`D:` had 147 GiB free of 150 in run 49999487451 and 220 of 220 in run 50011655767. Both drives
+are NTFS, and the page file is on `D:`. ubuntu-26.04 reported an AMD EPYC 9V74 with 2
+cores and 4 threads, 15 GiB. Both runners have 4 logical processors on 2 cores.
+
+**Where `C:` goes.** In run 49892103194 the `qt-base` job unpacked the layers below into the
+prefix: `toolchain`, the variant's `base` and `icu`, and the host's `qt-tools-base` and
+`qt-tools-rest`, built with `/GL`, whose static libraries are large. In run 49999487451 they took
+23.3 GiB of `C:`, and the release `qt-base` 6.4 GiB more; `qt-tools-rest` itself had ended with
+3.8 GiB left, and the debug `qt-base` with 1.9 GiB. The later layers of a release variant,
+`qt-declarative` (about 17 GiB, as the host's), `qt-rest`, `qtpdf` and `kde`, each unpack all of
+these beneath their own, so a release variant's last layer needs an estimated 55 GiB of `C:`.
+
+What fills `C:`, sized with robocopy's listing (which skips junctions), directories of 2 GiB or
+more, Windows itself left out (run 49999487451):
+
+| Directory | MiB |
+| --- | ---: |
+| `C:\Program Files\Microsoft Visual Studio` | 30,500 |
+| `C:\Program Files (x86)\Android` | 14,178 |
+| `C:\Program Files\dotnet` | 12,950 |
+| `C:\Program Files (x86)\Microsoft SDKs` | 5,465 |
+| `C:\Program Files (x86)\Microsoft` | 5,087 |
+| `C:\hostedtoolcache` | 4,984 |
+| `C:\ghcup` | 4,294 |
+| `C:\Users` | 3,978 |
+| `C:\rtools45` | 3,153 |
+| `C:\ProgramData\chocolatey` | 2,852 |
+| `C:\Program Files\Azure Cosmos DB Emulator` | 2,570 |
+| `C:\Program Files (x86)\Windows Kits` | 2,525 |
+| `C:\Program Files\LLVM` | 2,427 |
+| `C:\ProgramData\Microsoft` | 2,322 |
+| `C:\Program Files\WindowsPowerShell` | 2,264 |
+
+The listing counts some files twice: deleting `C:\Program Files (x86)\Android` gave back 6.3 GiB,
+not 14, and `C:\Program Files\dotnet` 4.8, not 13.
+
+Deleting each with `rd /s /q`, one after another, as the first step of a job; time and space
+given back on `C:` (runs 49999487451 and 50011655767):
+
+| Directory | Time | GiB |
+| --- | ---: | ---: |
+| `C:\Program Files\Microsoft Visual Studio\18\Enterprise` | 69–113 s | 29.96 |
+| `C:\ghcup` | 11–22 s | 4.24 |
+| `C:\Program Files\LLVM` | 0.3–1 s | 2.37 |
+| `C:\Program Files\MongoDB` | 0 s | 1.94 |
+| `C:\Julia` | 2.7–4 s | 1.06 |
+| `C:\Program Files\PostgreSQL` | 11.5–17 s | 1.03 |
+| `C:\Program Files\MySQL` | 0.2 s | 0.56 |
+| `C:\Program Files\Azure Cosmos DB Emulator` | 2.1 s | 2.52 |
+| `C:\Program Files (x86)\Android` | 158 s | 6.30 |
+| `C:\hostedtoolcache\windows` | 97–172 s | 5.05–5.17 |
+| `C:\Program Files\dotnet` | 66–76 s | 4.70–4.86 |
+| `C:\Program Files (x86)\Microsoft SDKs` | 48 s | 5.37 |
+| `C:\rtools45` | 25 s | 3.18 |
+| `C:\ProgramData\chocolatey` | 23 s | 2.78 |
+| `C:\Miniconda` | 12–25 s | 1.03–1.05 |
+| `C:\Program Files\Amazon` | 12–25 s | 0.56 |
+
+Small directories are left out. `C:\Program Files\Microsoft SQL Server` and
+`C:\Program Files\Microsoft Service Fabric` cannot be deleted: a running service holds files in
+each. Visual Studio deletes cleanly when it is the first thing a job does; deleted after a `cl`
+of its own had run, three of its DLLs were held open and stayed (run 49999487451, job `survey`).
+Deleting fifteen directories four at a time (`ForEach-Object -Parallel`) took 8.9 minutes, no
+faster than one after another (run 50009702586).
+
+**Findings on the disk.**
+
+- The pinned Build Tools install on `D:` and build `qt-base` after the image's Visual Studio is
+  deleted: the job never enters that Visual Studio. The Visual Studio Installer, in
+  `C:\Program Files (x86)\Microsoft Visual Studio\Installer`, and the Windows SDK, in
+  `C:\Program Files (x86)\Windows Kits`, stay; the Build Tools' install needs the first, every
+  build the second.
+- Deleting the image's Visual Studio, ghcup, LLVM, MongoDB, Julia, PostgreSQL and MySQL gave
+  back 41.1 GiB in 157 s, Visual Studio taking 113 s of it, and left `C:` 67.4 GiB free, from
+  26.3 (run 50011655767). `layer.yml` does this, and deletes the Cosmos DB Emulator too (2.5 GiB
+  in 2 s), as the first step of every Windows x64 build job. By the estimate above, that leaves
+  a release variant's last layer 10 to 15 GiB to spare. The Android SDK, .NET and the setup
+  actions' tool cache would add 16 GiB for five and a half more minutes.
+- With it, the release `qt-base` that failed builds and installs: qtbase in 1,339 s, with
+  37.9 GiB of `C:` left at the end (run 50011655767).
+- Microsoft Defender's real-time protection is off on windows-2025, with `C:\` and `D:\`
+  excluded; Windows Search and SysMain are disabled; last-access updates are off.
+
+**The speed.** The host tools' `qt-tools-base` took 77 minutes on windows-2025 (run 49892103194,
+qtbase 3,452 s, qtshadertools 415 s) and 20 minutes on ubuntu-26.04 (run 49822680166, qtbase
+758 s, qtshadertools 145 s). From the times at which Ninja reports each step, qtbase spent about
+2,311 s in compiles and 964 s in links on Windows, 491 s and 192 s on Linux. The slowest links are
+host programs linked with `/LTCG`: `qlalr` 363 s, `wasmdeployqt` 276 s, `harmonyostestrunner`
+84 s, `qmake` 51 s (on Linux, with ThinLTO, `qlalr` 62 s, `qtpaths` 52 s, `qmake` 41 s).
+qtshadertools' link of `qsb` took 357 s on Windows and 105 s on Linux.
+
+Sampled every 15 seconds during the release `qt-base` (run 49999487451), the four logical
+processors were 99% busy throughout the compile, 86% in user mode and 13% in the kernel, with
+the disks 10 to 30% busy and a queue below one. Ninja runs four jobs, one per logical processor.
+The build waits on the processor alone: not on the disks, and not on Defender.
+
+The same integer loop, run by the same bun, took 2.65 s in one process and 2.75 s in four at once
+on windows-2025, and 3.40 s in one process and 3.61 s in four at once on ubuntu-26.04 (runs
+50011655767 and 50008778892).
+
+**Findings on the speed.**
+
+- Both runners have two cores, and the build keeps all four logical processors busy on Windows.
+  Each logical processor of windows-2025 ran the benchmark about a quarter faster than one of
+  ubuntu-26.04. The processor is not why Windows is slower: the time goes to what the compiler
+  and the linker are asked to do.
+- Windows builds Qt without precompiled headers and Linux with them
+  (`-DBUILD_WITH_PCH=OFF` in `docs/REGISTER.md`). The variant's qtbase, which builds libraries and
+  no programs, took 1,348 s of compiling on Windows; the x86-64-v3 variant's qtbase took 414 s in
+  all on Linux (build run 49713546013), a third of that. The fault that keeps precompiled headers
+  off is still in the pinned compiler: with `TMP` spelled with forward slashes, `cl /GL` stops
+  with C1083 in 19.52.37032 as in 19.52.37029 (run 49999487451, job `survey`); Microsoft's
+  report, Developer Community 11182771, is still "Fixed - Pending Release".
+- `/GL` moves code generation into the link, so each host program's `/LTCG` link compiles the
+  parts of QtCore it uses again: 29% of qtbase's time on Windows.
+- About 15 of the 41 minutes of the release `qt-base` build step are not compiling: 4.5 minutes
+  before qtbase starts, with the disks busy and one process, `bun`, at work; 4 minutes of the same
+  after qtshadertools; and 6 minutes with `bun` using one core, while the layer is checked and
+  packed.
+- No setting makes Windows x64 faster: the processor is saturated, scanning is off, and Ninja's
+  parallelism matches the processor. Precompiled headers wait for a fixed compiler. Not building
+  host programs no platform here needs (`wasmdeployqt`, `harmonyostestrunner`,
+  `androiddeployqt`), and the time `build.ts` spends reading and packing the prefix on Windows,
+  are changes to the build code, left as they are.
