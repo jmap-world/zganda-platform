@@ -99,14 +99,16 @@ const readCompared = async (dir: string): Promise<Compared[]> => {
   return found;
 };
 
-/** Whether a hold and a comparison are of the same layer at the same identity. */
+/** Whether a hold and a comparison are of the same layer and key, at whatever identity. */
 const sameLayer = (hold: Readonly<Hold>, compared: Readonly<Compared>): boolean =>
-  hold.layer === compared.layer && hold.key === compared.key && hold.identity === compared.identity;
+  hold.layer === compared.layer && hold.key === compared.key;
 
 /**
  * The holds after a cold run: each layer it compared clears its hold when it matches and holds,
- * with this run and its paths, when it differs. A layer with nothing stored to compare with, and
- * every layer the run did not compare, of whatever platform, keeps the hold it had.
+ * with this run and its paths, when it differs. A comparison also ends a hold of the same layer
+ * and key at another identity: the identity moved, so that hold can no longer hold anything. A
+ * layer with nothing stored to compare with, and every layer the run did not compare, of
+ * whatever platform, keeps the hold it had.
  */
 export const nextHolds = (
   previous: readonly Hold[],

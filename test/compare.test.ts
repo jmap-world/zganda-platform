@@ -204,3 +204,12 @@ test("holds of layers this run did not compare, of other platforms too, are kept
   const otherPlatform = heldEarlier(MACOS_ICU);
   expect(nextHolds([otherPlatform], [comparedNow(QT, [])], THIS_RUN)).toEqual([otherPlatform]);
 });
+
+test("a hold at an old identity goes once this run compares the layer at a new identity", () => {
+  const moved = {
+    identity: "4".repeat(IDENTITY_LENGTH),
+    key: QT.key,
+    layer: QT.layer,
+  };
+  expect(nextHolds([heldEarlier(QT)], [comparedNow(moved, [])], THIS_RUN)).toEqual([]);
+});
