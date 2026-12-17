@@ -16,10 +16,12 @@ import { file, write } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import type { Below } from "../below";
 import type { Hold } from "../publish";
+import { RefusalError } from "../lib";
 import { archiveName } from "../build-inputs";
 import { compareArchives } from "../compare";
 import { join } from "node:path/posix";
 import { pullLayer } from "./pull";
+import { summarise } from "./cli-args";
 import { tagsOf } from "./ghcr";
 
 const NONE = 0;
@@ -196,4 +198,35 @@ export const pushHolds = async (
   const status = { at: new Date().toISOString(), holds: nextHolds(earlier, compared, run), run };
   await pushReproStatus(status, registry);
   return { differs, pushed: true, status, summary: summaryOf(compared, status) };
+};
+
+/** Where `reportHolds` reads the comparisons and writes the summary, and the run it names. */
+export interface HoldsReport {
+  /** The directory of the comparisons, one file for each layer. */
+  readonly compared: string;
+  /** The job summary's file, appended to. */
+  readonly summary: string;
+  readonly run: string;
+}
+
+/**
+ * Pushes the holds after the comparisons, writes their summary, and returns it. A run that
+ * compared nothing, or in which a layer differs, is then refused; the summary is written first,
+ * so that the job's summary names every layer either way.
+ */
+export const reportHolds = async (
+  report: Readonly<HoldsReport>,
+  registry: Registry = GHCR,
+): Promise<string> => {
+  const pushed = await pushHolds(report.compared, report.run, registry);
+  await summarise(report.summary, pushed.summary);
+  if (!pushed.pushed) {
+    throw new RefusalError(
+      `${report.compared} holds no comparison with a stored layer: the holds are left as they were\n${pushed.summary}`,
+    );
+  }
+  if (pushed.differs) {
+    throw new RefusalError(`the cold rebuild did not reproduce every layer\n${pushed.summary}`);
+  }
+  return pushed.summary;
 };

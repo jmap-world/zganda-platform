@@ -11,7 +11,7 @@ import { REPO, layerTag, pushLayer, verifyAttestation } from "../oci";
 import { RefusalError, messageOf } from "../lib";
 import { USAGE, actionsVariable, optionsOf, repositoryUrl, runUrl, summarise } from "./cli-args";
 import { archiveName, recordName } from "../build-inputs";
-import { compareLayer, pushHolds, writeCompared } from "./cold";
+import { compareLayer, reportHolds, writeCompared } from "./cold";
 import { decideVariantRun, readDecision } from "./variant";
 import { moveVariantTag, pushVariantIndex } from "./release";
 import { openHolds, platformStall, variantStall } from "./stall";
@@ -162,23 +162,17 @@ const compare = async (args: readonly string[]): Promise<string> => {
 };
 
 /**
- * Pushes the holds after a cold run and summarises them. A run that compared nothing, or in which
- * a layer differs, then fails; its summary is written first, so that it names every layer.
+ * Pushes the holds after a cold run and summarises them, refusing a run in which a layer differs
+ * or nothing was compared.
  */
 const holds = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["compared", "summary"]);
-  const dir = options.get("compared") ?? "";
-  const pushed = await pushHolds(dir, runUrl());
-  await summarise(options.get("summary") ?? "", pushed.summary);
-  if (!pushed.pushed) {
-    throw new RefusalError(
-      `${dir} holds no comparison with a stored layer: the holds are left as they were\n${pushed.summary}`,
-    );
-  }
-  if (pushed.differs) {
-    throw new RefusalError(`the cold rebuild did not reproduce every layer\n${pushed.summary}`);
-  }
-  return pushed.summary;
+  const reported = await reportHolds({
+    compared: options.get("compared") ?? "",
+    run: runUrl(),
+    summary: options.get("summary") ?? "",
+  });
+  return reported;
 };
 
 /** Each check of the stall workflow, by name: the lines that describe a stall. */

@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Compared, nextHolds, pushHolds, writeCompared } from "../src/publish/cold";
+import {
+  type Compared,
+  nextHolds,
+  pushHolds,
+  reportHolds,
+  writeCompared,
+} from "../src/publish/cold";
 import { afterAll, expect, test } from "bun:test";
 import { layout, removeRoot } from "./oci-support";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { pushReproStatus, readReproStatus } from "../src/publish/status";
 import { request, writeFiles } from "./archive-support";
 import { Buffer } from "node:buffer";
 import type { Hold } from "../src/publish";
 import { compareArchives } from "../src/compare";
+import { expectRefusal } from "./pins-support";
 import { join } from "node:path/posix";
 import { packLayer } from "../src/archive";
 import { tmpdir } from "node:os";
@@ -255,5 +262,18 @@ test("a cold run with nothing stored for any layer pushes nothing, and its summa
   expect(await readReproStatus(registry)).toEqual([before]);
   for (const layer of layers) {
     expect(result.summary).toContain(`${layer.layer}@${layer.key} at ${layer.identity}`);
+  }
+});
+
+test("the holds' summary is written before a cold run that compared nothing is refused", async () => {
+  const layers = [QT, MACOS_ICU];
+  const summary = join(root, "holds-summary.md");
+  const compared = await nothingStored(layers);
+  const registry = await layout();
+  await pushReproStatus({ at: "2026-12-10T01:17:00Z", holds: [], run: EARLIER_RUN }, registry);
+  await expectRefusal(reportHolds({ compared, run: THIS_RUN, summary }, registry), [compared]);
+  const written = await readFile(summary, "utf8");
+  for (const layer of layers) {
+    expect(written).toContain(`${layer.layer}@${layer.key} at ${layer.identity}`);
   }
 });
