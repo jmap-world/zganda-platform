@@ -57,9 +57,9 @@ const SUCCESS = 200;
 const REDIRECTS = 300;
 const SERVER_ERRORS = 500;
 
-/** Whether a write failed in a file system call, which names the call, and not in transfer. */
-const isLocalFailure = (error: unknown): boolean =>
-  error instanceof Error && "syscall" in error && typeof error.syscall === "string";
+/** Whether writing `part` failed locally: Bun names that file, a broken transfer does not. */
+export const isLocalWriteFailure = (error: unknown, part: string): boolean =>
+  error instanceof Error && "path" in error && error.path === part;
 
 /** One attempt: a successful answer's body written to `part`, or the refusal of any other. */
 const attemptOf = async (url: string, part: string): Promise<void> => {
@@ -77,7 +77,7 @@ const attemptOf = async (url: string, part: string): Promise<void> => {
     throw new RefusalError(`${url} answered ${String(status)}; check the pinned url`);
   }
   await write(part, response).catch((error: unknown) => {
-    if (!isLocalFailure(error)) {
+    if (!isLocalWriteFailure(error, part)) {
       return broken(error);
     }
     throw new RefusalError(`${part} could not be written: ${messageOf(error)}`, { cause: error });

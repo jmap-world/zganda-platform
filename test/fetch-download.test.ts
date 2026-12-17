@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { DownloadError, download } from "../src/fetch";
+import { DownloadError, download, isLocalWriteFailure } from "../src/fetch";
 import { afterAll, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { serve, sleep } from "bun";
@@ -173,4 +173,18 @@ test("download refuses at once a file it cannot write to the local disk", async 
   expect(error).not.toBeInstanceOf(DownloadError);
   expect(error).toHaveProperty("message", expect.stringContaining(part));
   expect(requestsFor("/local.tar.gz")).toBe(ONCE);
+});
+
+/** An error as a failed system call reports it: its code, the call, and the path it names. */
+const systemError = (code: string, syscall: string, path?: string): Error =>
+  Object.assign(new Error(`${syscall} failed: ${code}`), { code, path, syscall });
+
+test("only a failure that names the file being written counts as local, and is not retried", () => {
+  const part = join(dir, "named.part");
+  const full = systemError("ENOSPC", "write", part);
+  const reset = systemError("ECONNRESET", "read", urlOf("/named.tar.gz"));
+  const socket = systemError("ECONNRESET", "read");
+  expect(isLocalWriteFailure(full, part)).toBe(true);
+  expect(isLocalWriteFailure(reset, part)).toBe(false);
+  expect(isLocalWriteFailure(socket, part)).toBe(false);
 });
