@@ -7,6 +7,7 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path/posix";
 import nativePath from "node:path";
+import { pathToFileURL } from "node:url";
 import process from "node:process";
 import { tmpdir } from "node:os";
 
@@ -134,15 +135,20 @@ test("mapInBatches refuses a batch size that is not a whole number of at least 1
 });
 
 test("a command shown on request writes its output to standard error, not to standard output", async () => {
-  const script = `import { run } from ${JSON.stringify(join(import.meta.dir, "..", "src", "lib"))};
-await run(["echo", "from the child"], { showOutput: true });
-process.stdout.write("the result\\n");`;
-  const child = spawn({
-    cmd: [process.execPath, "-e", script],
-    stderr: "pipe",
-    stdout: "pipe",
-  });
+  const dir = await tempDir();
+  const talker = join(dir, "talker.ts");
+  await writeFile(talker, 'process.stdout.write("from the child\\n");\n');
+  const runner = join(dir, "runner.ts");
+  const lib = pathToFileURL(nativePath.join(import.meta.dir, "..", "src", "lib.ts")).href;
+  await writeFile(
+    runner,
+    `import { run } from ${JSON.stringify(lib)};
+await run([process.execPath, ${JSON.stringify(talker)}], { showOutput: true });
+process.stdout.write("the result\\n");
+`,
+  );
+  const child = spawn({ cmd: [process.execPath, runner], stderr: "pipe", stdout: "pipe" });
   const [out, err] = await Promise.all([child.stdout.text(), child.stderr.text(), child.exited]);
-  expect(out).toBe("the result\n");
-  expect(err).toBe("from the child\n");
+  expect(out.trim()).toBe("the result");
+  expect(err.trim()).toBe("from the child");
 });
