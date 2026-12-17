@@ -79,6 +79,9 @@ env:
   MISE_VERSION: 2026.12.3
   # mise retries a failed download this many times, backing off between tries.
   MISE_HTTP_RETRIES: "5"
+  # By default mise gives up on a list of versions that takes over 3 s to arrive, and does not
+  # retry it.
+  MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: 30s
   LAYER: ${{ inputs.layer }}
   KEY: ${{ inputs.key }}
   VARIANT: ${{ inputs.variant }}
