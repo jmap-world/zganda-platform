@@ -188,14 +188,6 @@ const msys2TarEnv = (): Readonly<Record<string, string>> => ({
  */
 const MSYS2_TAR = [`${MSYS2_BIN}/tar.exe`, "--force-local"];
 
-/**
- * A link before its target in the archive is refused on a first pass. Each further pass makes
- * what is missing, leaving what exists; the links of breeze-icons need two, and a pass that
- * succeeds has made every one.
- */
-const UNPACK_PASSES = 3;
-const FIRST_PASS = 1;
-
 /** The tar command of an unpacking pass: one that leaves the files already there. */
 const linkedUnpackCommand = (archive: string, dest: string): string[] => [
   ...MSYS2_TAR,
@@ -210,18 +202,36 @@ const linkedUnpackCommand = (archive: string, dest: string): string[] => [
 export const linksListed = (listing: string): number =>
   listing.split(/\r?\n/u).filter((line) => line.startsWith("l")).length;
 
-const unpackInPasses = async (archive: string, dest: string, pass: number): Promise<void> => {
+/**
+ * Runs `pass` until it succeeds. A link whose target is not made yet is refused, and its target
+ * may itself be such a link, so a chain of links needs a pass for each link in it, and one more
+ * when its last target comes later in the archive. Each further pass makes what is missing and
+ * leaves what exists; `count` gives the links made so far, and a pass that makes none more ends
+ * the unpacking, since another would make none either.
+ */
+export const passUntilDone = async (
+  pass: () => Promise<void>,
+  count: () => Promise<number>,
+  before = NONE,
+): Promise<void> => {
   try {
-    await run(linkedUnpackCommand(archive, dest), { env: msys2TarEnv() });
+    await pass();
   } catch (error) {
-    if (pass >= UNPACK_PASSES) {
+    const made = await count();
+    if (made <= before) {
       throw new RefusalError(
-        `breeze-icons' links still could not all be made after ${UNPACK_PASSES} passes`,
+        `breeze-icons' links stopped at ${String(made)}: a pass made no link more`,
         { cause: error },
       );
     }
-    await unpackInPasses(archive, dest, pass + FIRST_PASS);
+    await passUntilDone(pass, count, made);
   }
+};
+
+/** The symbolic links under `dir`. */
+const linksIn = async (dir: string): Promise<number> => {
+  const entries = await walkTree(dir);
+  return entries.filter((entry) => entry.kind === "symlink").length;
 };
 
 /**
@@ -231,10 +241,17 @@ const unpackInPasses = async (archive: string, dest: string, pass: number): Prom
 const unpackBreezeIcons = async (ctx: BuildContext): Promise<void> => {
   const archive = await fetchSource(ctx.component, "source", ctx.cache);
   await rm(ctx.source, { force: true, recursive: true });
-  await unpackInPasses(archive, dirname(ctx.source), FIRST_PASS);
+  await passUntilDone(
+    async () => {
+      await run(linkedUnpackCommand(archive, dirname(ctx.source)), { env: msys2TarEnv() });
+    },
+    async () => {
+      const made = await linksIn(ctx.source);
+      return made;
+    },
+  );
   const listing = await run([...MSYS2_TAR, "-tvJf", archive], { env: msys2TarEnv() });
-  const entries = await walkTree(ctx.source);
-  const made = entries.filter((entry) => entry.kind === "symlink").length;
+  const made = await linksIn(ctx.source);
   const listed = linksListed(listing);
   if (made !== listed) {
     throw new RefusalError(
