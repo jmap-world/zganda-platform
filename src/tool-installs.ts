@@ -3,7 +3,7 @@
 
 import type { LayerName, Tool } from "./pins";
 import { PLATFORMS, type PlatformId } from "./platform";
-import { cmakeFence, mesonFence } from "./homebrew-fence";
+import { cmakeFence, mesonFence } from "./host-fence";
 import { RefusalError } from "./lib";
 import { join } from "node:path/posix";
 import process from "node:process";

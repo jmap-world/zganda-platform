@@ -18,8 +18,8 @@
 # can load that module.
 #
 # The CMake builds load this file with `cmake -C`, and Meson's CMake dependency lookups as their
-# toolchain file, through homebrew-fence.ini. The build steps also run with the program
-# directories taken off PATH.
+# toolchain file, through homebrew-fence.ini. The build steps also run with every directory at or
+# below either prefix taken off PATH.
 
 set(CMAKE_IGNORE_PREFIX_PATH "/opt/homebrew;/usr/local" CACHE STRING
     "Prefixes of the build machine that no search may use")

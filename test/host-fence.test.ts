@@ -4,9 +4,9 @@
 import { BARE, PREFIX, PYTHON, TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { type BuildContext, RECIPES, type Step } from "../src/recipes";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
-import { PROGRAM_DIRECTORIES, fencedEnv } from "../src/homebrew-fence";
 import { type Tool, readEnvironment } from "../src/pins";
 import { type ToolStep, installOf } from "../src/tool-installs";
+import { cmakeFence, fencedEnv } from "../src/host-fence";
 import { describe, expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
 import { file } from "bun";
@@ -20,8 +20,19 @@ const NO_STEP: ToolStep = { cmd: [] };
 const NEXT = 1;
 const COMPILING: readonly Build[] = ["autotools", "cmake", "configure", "meson"];
 const KEPT = "/tools/pkgconf/bin:/usr/bin:/bin";
-const INHERITED = `/opt/homebrew/bin:/tools/pkgconf/bin:/opt/homebrew/sbin/:/usr/bin:/usr/local/bin:/bin:/usr/local/sbin`;
-
+const INHERITED = [
+  "/opt/homebrew/bin",
+  "/tools/pkgconf/bin",
+  "/opt/homebrew/opt/gnu-tar/libexec/gnubin",
+  "/opt/homebrew/sbin/",
+  "/usr/bin",
+  "/usr/local/opt/curl/bin",
+  "/opt/homebrewer/bin",
+  "/usr/local",
+  "/bin",
+  "/usr/local/sbin",
+].join(":");
+const KEPT_OF_INHERITED = "/tools/pkgconf/bin:/usr/bin:/opt/homebrewer/bin:/bin";
 const variantOn = (os: string): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
   if (!found) {
@@ -95,14 +106,6 @@ describe("on macOS", () => {
     }
   });
 
-  test("a build step runs without the program directories of Homebrew and /usr/local", () => {
-    expect(fencedEnv("macos", { CC: "clang" }, INHERITED)).toEqual({ CC: "clang", PATH: KEPT });
-  });
-
-  test("a step that sets its own PATH has that PATH fenced", () => {
-    expect(fencedEnv("macos", { PATH: `/usr/local/bin:${KEPT}` }, "/x")).toEqual({ PATH: KEPT });
-  });
-
   test("the zstd and pkgconf tools are built behind the fence", async () => {
     const context = { archive: "/c/a.tar.gz", platform: "macos-arm64", root: "/t" } as const;
     const zstd = installOf(toolNamed("zstd"), context);
@@ -111,6 +114,27 @@ describe("on macOS", () => {
     const pkgconf = installOf(toolNamed("pkgconf"), context);
     const setup = pkgconf.steps.find((step) => step.cmd.includes("setup")) ?? NO_STEP;
     await expectRepositoryFile(after(setup.cmd, "--native-file"), "/cmake/homebrew-fence.ini");
+  });
+});
+
+describe("on macOS, a build step's PATH", () => {
+  test("a build step runs with no directory of /opt/homebrew or /usr/local on PATH", () => {
+    expect(fencedEnv("macos", { CC: "clang" }, { PATH: INHERITED })).toEqual({
+      CC: "clang",
+      PATH: KEPT_OF_INHERITED,
+    });
+  });
+
+  test("a step that sets its own PATH has that PATH fenced", () => {
+    const own = { PATH: `/usr/local/bin:${KEPT}` };
+    expect(fencedEnv("macos", own, { PATH: "/x" })).toEqual({ PATH: KEPT });
+  });
+
+  test("a PATH of another spelling is another variable, and is left alone", () => {
+    expect(fencedEnv("macos", { Path: "/usr/local/bin" }, { PATH: KEPT })).toEqual({
+      PATH: KEPT,
+      Path: "/usr/local/bin",
+    });
   });
 });
 
@@ -128,16 +152,8 @@ describe.each(["linux", "windows"] as const)("on %s", (os) => {
   });
 
   test("a build step keeps the PATH it is given", () => {
-    expect(fencedEnv(os, { CC: "cc" }, INHERITED)).toEqual({ CC: "cc" });
-    expect(fencedEnv(os, { PATH: INHERITED }, KEPT)).toEqual({ PATH: INHERITED });
+    expect(fencedEnv(os, { CC: "cc" }, { PATH: INHERITED })).toEqual({ CC: "cc" });
+    expect(fencedEnv(os, { PATH: INHERITED }, { PATH: KEPT })).toEqual({ PATH: INHERITED });
+    expect(cmakeFence(os)).toEqual([]);
   });
-});
-
-test("the fenced program directories are those of /opt/homebrew and /usr/local", () => {
-  expect([...PROGRAM_DIRECTORIES].toSorted()).toEqual([
-    "/opt/homebrew/bin",
-    "/opt/homebrew/sbin",
-    "/usr/local/bin",
-    "/usr/local/sbin",
-  ]);
 });

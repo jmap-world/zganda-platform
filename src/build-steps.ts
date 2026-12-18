@@ -13,12 +13,13 @@ import {
 import { type BuildContext, type FlagsView, type Step, prefixFor, recipeOf } from "./recipes";
 import type { LayerHook, PrepareContext } from "./layers/index";
 import { PLATFORMS, type Variant } from "./platform";
-import { applyPatches, fetchSource, unpackSource } from "./fetch";
 import { dirname, join } from "node:path/posix";
 import { eachInOrder, run } from "./lib";
+import { fetchSource, unpackSource } from "./fetch";
 import { mkdir, rm, statfs } from "node:fs/promises";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
+import { applyPatches } from "./patch";
 import { bannerOf } from "./build-inputs";
 import { performance } from "node:perf_hooks";
 import process from "node:process";

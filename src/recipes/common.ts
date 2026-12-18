@@ -5,7 +5,7 @@ import type { Component, LayerName } from "../pins";
 import type { Flags, Toolchain } from "../flags";
 import { type Kind, type Os, PLATFORMS, type Variant } from "../platform";
 import { RefusalError } from "../lib";
-import { pkgConfigFence } from "../homebrew-fence";
+import { pkgConfigFence } from "../host-fence";
 
 /** `Flags`, as a build reads it: nothing may change the variant's flags on the way. */
 export type FlagsView = { readonly [Key in keyof Flags]: Readonly<Flags[Key]> };

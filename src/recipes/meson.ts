@@ -11,7 +11,7 @@ import {
 } from "./common";
 import { PLATFORMS, type Variant } from "../platform";
 import { URL, fileURLToPath } from "node:url";
-import { mesonFence } from "../homebrew-fence";
+import { mesonFence } from "../host-fence";
 import { optionsFor } from "../pins";
 import process from "node:process";
 

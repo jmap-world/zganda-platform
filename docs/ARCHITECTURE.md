@@ -87,11 +87,11 @@ packed.
   macOS 15.0. The runners carry Homebrew on PATH, and a build must not find a library there, which
   no consumer has, nor run a program there, which the runner image may change, so every macOS
   build is fenced from `/opt/homebrew` and `/usr/local`
-  ([`src/homebrew-fence.ts`](../src/homebrew-fence.ts)):
-  - every build step, the host tools' included, runs with `/opt/homebrew/bin`,
-    `/opt/homebrew/sbin`, `/usr/local/bin` and `/usr/local/sbin` taken off PATH, so CMake, Meson,
-    configure scripts and make find no program there; the programs a build needs come from Xcode
-    (`/usr/bin`), mise, the tools layer and the layers below;
+  ([`src/host-fence.ts`](../src/host-fence.ts)):
+  - every build step, the host tools' steps and `git apply` on a source included, runs with no
+    directory at or below either prefix on PATH, so CMake, Meson, configure scripts and make find
+    no program there, and CMake takes none of them as a prefix; the programs a build needs come
+    from Xcode (`/usr/bin`), mise, the tools layer and the layers below;
   - CMake loads [`cmake/homebrew-fence.cmake`](../cmake/homebrew-fence.cmake), which sets
     `CMAKE_IGNORE_PREFIX_PATH` to both prefixes and `CMAKE_IGNORE_PATH` to their `bin`, `sbin`,
     `lib`, `include` and `Frameworks` directories, which some find modules name by path;
@@ -102,14 +102,13 @@ packed.
     FindPython searches `Python.framework/Versions/<version>/bin` under both prefixes'
     `Frameworks`, below what the ignored directories cover, and would take Homebrew's.
 
-  The host tools built with CMake and Meson, zstd and pkgconf, are fenced the same way. Not
-  fenced: other directories under the two prefixes on PATH, such as the runner image's
-  `/opt/homebrew/opt/ruby@3.4/bin` and `/opt/homebrew/opt/rustup/bin`, whose parents CMake still
-  takes as prefixes; a project's own `if(EXISTS)` or glob of a path, as in CMake's deprecated
-  CMakeFindFrameworks module, which only projects on policy CMP0173 OLD load; and the commands the
-  driver runs outside the build steps, such as `git apply`. Linux builds take system libraries
-  from the pinned container on purpose, and are not fenced; nor are Windows builds, though CMake
-  also searches the runner's Strawberry Perl prefix there.
+  The host tools built with CMake and Meson, zstd and pkgconf, are fenced the same way, and so is
+  the smoke program: its CMake probe loads the script and its build runs with the fenced PATH, so
+  a layer's package that leans on Homebrew fails there. Not fenced: a project's own `if(EXISTS)`
+  or glob of a path, as in CMake's deprecated CMakeFindFrameworks module, which only projects on
+  policy CMP0173 OLD load; and the layer hooks' commands, which name their programs by path. Linux
+  builds take system libraries from the pinned container on purpose, and are not fenced; nor
+  are Windows builds, though CMake also searches the runner's Strawberry Perl prefix there.
 - **Windows** builds install the Build Tools release `[msvc]` of `pins/environment.toml` pins
   beside the runner's Visual Studio, enter it with its `vcvarsall.bat`, and refuse unless `cl` is
   the pinned compiler. The Windows SDK is the runner image's: it is not pinned, and the probe

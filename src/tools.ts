@@ -15,7 +15,7 @@ import type { Tool } from "./pins";
 import { appendFile } from "node:fs/promises";
 import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
-import { hostStepEnv } from "./homebrew-fence";
+import { hostStepEnv } from "./host-fence";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import path from "node:path";

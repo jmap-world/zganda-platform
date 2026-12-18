@@ -3,6 +3,7 @@
 
 import { PLATFORMS, type Variant } from "../platform";
 import { gettextOptions, libintlOptions, zlibOptions } from "../recipes/kde-consumer";
+import { cmakeFence } from "../host-fence";
 import { file } from "bun";
 import { join } from "node:path/posix";
 
@@ -24,12 +25,16 @@ export const qmakeOf = async (variant: Variant, dir: string): Promise<string> =>
   return join(dir, "bin", "qmake.bat");
 };
 
-/** The probe's options for each system: those of every project that finds the KDE packages. */
+/**
+ * The probe's options for each system: the fence of the build machine's own libraries and
+ * programs that the layers' CMake builds load, so that a package which leans on them fails here,
+ * and the options of every project that finds the KDE packages.
+ */
 export const probeOptions = (variant: Variant, dir: string): string[] => {
   const { os } = PLATFORMS[variant.platform];
   const gettext = gettextOptions(os, dir);
   if (os === "macos") {
-    return [...libintlOptions(os, dir), ...gettext];
+    return [...cmakeFence(os), ...libintlOptions(os, dir), ...gettext];
   }
   if (os === "windows") {
     return [...libintlOptions(os, dir), ...zlibOptions(variant, dir), ...gettext];

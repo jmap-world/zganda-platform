@@ -4,11 +4,12 @@
 import { CryptoHasher, file, serve } from "bun";
 import { RefusalError, run } from "../src/lib";
 import { afterAll, expect, test } from "bun:test";
-import { applyPatches, fetchSource, unpackSource } from "../src/fetch";
+import { fetchSource, unpackSource } from "../src/fetch";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import type { Component } from "../src/pins";
 import type { Sourced } from "../src/sources";
 import { URL } from "node:url";
+import { applyPatches } from "../src/patch";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { tmpdir } from "node:os";

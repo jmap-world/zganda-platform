@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Asset, type Component, type Patch, sourceOf } from "./pins";
+import { type Asset, sourceOf } from "./pins";
 import { RefusalError, messageOf, run, sha256File } from "./lib";
 import { type RetryOptions, retrying, retryingOnly } from "./retry";
 import { ZIP_ARCHIVE, unpackZip } from "./unpack-zip";
-import { basename, dirname, join } from "node:path/posix";
+import { basename, join } from "node:path/posix";
 import { fetch, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
-import nodePath from "node:path";
 import process from "node:process";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tgz", ".tar.bz2", ".tar.zst"] as const;
 const ONE = 1;
-const NO_SUM = "";
-/**
- * Git reads "/dev/null" as the empty file on every platform: Git for Windows maps the name to its
- * null device itself, and fails on Windows' own name for it, `\\.\nul`.
- */
-const GIT_NULL_DEVICE = "/dev/null";
+export const NO_SUM = "";
 
 // LLVM's `.tar.zst` archives use a window of 2^30 bytes, which a plain `zstd -d` refuses.
 const ZSTD_DECOMPRESS = "zstd -d --long=31";
@@ -30,7 +24,7 @@ const isMissing = (error: unknown): boolean =>
   error instanceof Error && "code" in error && error.code === "ENOENT";
 
 /** The SHA-256 of a file, or an empty string when there is no such file. */
-const sumIfPresent = async (path: string): Promise<string> => {
+export const sumIfPresent = async (path: string): Promise<string> => {
   try {
     const sum = await sha256File(path);
     return sum;
@@ -228,73 +222,4 @@ export const unpackMember = async (
   await mkdir(dest, { recursive: true });
   await run([tarProgram(), "-C", dest, ...compressionOf(archive), "-xf", archive, member]);
   return join(dest, member);
-};
-
-interface PatchTarget {
-  readonly name: string;
-  readonly sourceRoot: string;
-  readonly repoRoot: string;
-}
-
-/**
- * Checks one patch file against its pin, then applies it to the tree. `git apply` runs in the
- * tree, so the patch is named by its absolute path: the repository's root may be relative.
- */
-const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): Promise<void> => {
-  const { name, repoRoot, sourceRoot } = target;
-  const path = nodePath.resolve(repoRoot, patch.file).replaceAll("\\", "/");
-  if (patch.sha256 === NO_SUM) {
-    throw new RefusalError(
-      `patch ${patch.file} of \`${name}\` has no pinned sha256; run \`bun src/pin-sums.ts pins\``,
-    );
-  }
-  const actual = await sumIfPresent(path);
-  if (actual === NO_SUM) {
-    throw new RefusalError(`patch ${patch.file} of \`${name}\` is missing: ${path}`);
-  }
-  if (actual !== patch.sha256) {
-    throw new RefusalError(
-      `patch ${patch.file} of \`${name}\` has sha256 ${actual}, but the pin is ${patch.sha256}; re-pin it`,
-    );
-  }
-  await run(["git", "-c", "core.autocrlf=false", "apply", "-p1", path], {
-    cwd: sourceRoot,
-    env: {
-      GIT_CEILING_DIRECTORIES: dirname(sourceRoot),
-      GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
-      GIT_CONFIG_NOSYSTEM: "1",
-    },
-  }).catch((error: unknown) => {
-    throw new RefusalError(`patch ${patch.file} of \`${name}\` does not apply`, { cause: error });
-  });
-};
-
-/** Applies the patches one after another: each builds on the tree the one before it left. */
-const applyInOrder = async (
-  target: Readonly<PatchTarget>,
-  patches: readonly Patch[],
-): Promise<void> => {
-  const [first, ...rest] = patches;
-  if (first) {
-    await applyOne(target, first);
-    await applyInOrder(target, rest);
-  }
-};
-
-/**
- * Applies a component's patches to its source tree, in order. Each patch file is checked against
- * its pin first. `git apply` runs in the tree with discovery of a repository stopped at the
- * tree's parent: inside another repository's worktree it would otherwise treat the tree as a
- * subdirectory, skip the paths it does not track, and still exit with success. It reads no
- * user or system configuration, so that the patched bytes depend on the patch alone: settings
- * such as `apply.whitespace` rewrite the lines they patch. `core.autocrlf` is also set off on
- * the command line, since Git for Windows turns it on in its built-in defaults too, where it
- * writes every patched line with CRLF.
- */
-export const applyPatches = async (
-  component: Readonly<Component>,
-  sourceRoot: string,
-  repoRoot: string,
-): Promise<void> => {
-  await applyInOrder({ name: component.name, repoRoot, sourceRoot }, component.patches);
 };

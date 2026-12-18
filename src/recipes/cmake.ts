@@ -11,7 +11,7 @@ import {
   isWindows,
 } from "./common";
 import { type Kind, PLATFORMS } from "../platform";
-import { cmakeFence, cmakePython } from "../homebrew-fence";
+import { cmakeFence, cmakePython } from "../host-fence";
 import { optionsFor } from "../pins";
 
 /** The build type of each kind, for the projects that read it to choose code paths. */

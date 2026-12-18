@@ -3,7 +3,7 @@
 
 import type { Step } from "./recipes";
 import { file } from "bun";
-import { hostStepEnv } from "./homebrew-fence";
+import { hostStepEnv } from "./host-fence";
 import process from "node:process";
 import { run } from "./lib";
 
@@ -22,10 +22,10 @@ const showOnStderr = (text: string): void => {
 };
 
 /**
- * Runs one step, on macOS without the program directories of Homebrew and /usr/local on PATH.
- * When it fails and names a log, the end of that log is shown before the failure: a job that
- * fails keeps no files, and some commands, such as FFmpeg's `configure`, write why they failed
- * only to their log.
+ * Runs one step, with the directories of the build machine's own package managers taken off PATH
+ * as `hostStepEnv` says. When it fails and names a log, the end of that log is shown before the
+ * failure: a job that fails keeps no files, and some commands, such as FFmpeg's `configure`,
+ * write why they failed only to their log.
  */
 export const runStep = async (
   step: Step,

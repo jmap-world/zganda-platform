@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
+import { cmakeFence } from "../src/host-fence";
 import { foreignNeeds } from "../src/smoke/needs";
 import { probeOptions } from "../src/smoke/probe";
 import { variantById } from "../src/platform";
@@ -35,8 +36,9 @@ test("x11Symbols finds the Xkb extension's functions", () => {
   expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
 });
 
-test("probeOptions gives macOS the base layer's libintl and gettext programs", () => {
+test("probeOptions gives macOS the Homebrew fence and the base layer's libintl and gettext", () => {
   expect(probeOptions(variantById("macos-arm64-debug"), "/p")).toEqual([
+    ...cmakeFence("macos"),
     "-DLibIntl_LIBRARIES=/p/lib/libintl.a;-liconv;-Wl,-framework,CoreFoundation",
     "-DLibIntl_INCLUDE_DIRS=/p/include",
     "-DGETTEXT_MSGFMT_EXECUTABLE=/p/bin/msgfmt",
