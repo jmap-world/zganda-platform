@@ -101,12 +101,15 @@ A grant lives in a tool's configuration with its reason, and here.
   other string, is refused. libintl's locale directory reaches every program that links
   libintl: a later layer that ships one adds its exact files to the entry. Granted by the
   developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix. The others are
-  for KConfig's `kconf_update` in the KDE layer on every system: the prefix's `lib` and, in
-  debug and ASan builds only, the program's own path, which it holds as UTF-16. The own path is
-  used only by a KConfigCore function the program never calls, which a release link, optimised
-  as a whole program, removes; an exception can name the kinds of variant it is for. KConfig's CMake package names the program, so
-  it ships, and KConfig has no option to leave it out; it updates the configuration of KDE's
-  desktop programs, and no program linking the layer runs it. Granted by the developer on
+  for KConfig's `kconf_update` in the KDE layer: the prefix's `lib` on every system and, in
+  Windows debug builds only, the program's own path, both held as UTF-16. The own path is used
+  only by a KConfigCore function the program never calls. Every other link removes that
+  function: on Linux and macOS the static Qt6::Core gives each program that links it function
+  sections and `--gc-sections` or `-dead_strip`, and a Windows release link optimises the whole
+  program; only `/DEBUG` turns `/OPT:REF` off. An exception names the kinds of variant it is
+  for. KConfig's CMake package names the program, so it ships, and KConfig has no option to
+  leave it out; it updates the configuration of KDE's desktop programs, and no program linking
+  the layer runs it. Granted by the developer on
   2026-12-16. Revisit if KConfig gains an option to leave the program out.
 - The relocation check searches the strings of every section but DWARF's and ELF's symbol table,
   `.symtab` and `.strtab`. The symbol table is never loaded at run time, so a path in it cannot

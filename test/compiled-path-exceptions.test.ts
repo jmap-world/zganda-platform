@@ -150,42 +150,42 @@ const library = (os: Os): { file: string; needle: string } => ({
 });
 const kde = (os: Os, kind: Kind): ExceptionScope =>
   Object.assign(scopeOf("kde", os, ["kconfig"]), { kind });
-const OSES = ["linux", "macos", "windows"] as const;
+
+/** The builds whose link removes unused functions: all but a Windows debug one. */
+const DROPPING: readonly (readonly [Os, Kind])[] = [
+  ["linux", "release"],
+  ["linux", "debug"],
+  ["linux", "asan"],
+  ["macos", "release"],
+  ["macos", "debug"],
+  ["windows", "release"],
+];
 
 describe("kconf_update's own path, which only an unused function of KConfigCore holds", () => {
-  test("is tolerated in a debug or ASan build, whose link keeps every function", () => {
-    for (const os of OSES) {
-      for (const kind of ["debug", "asan"] as const) {
-        const found = [library(os), ownPath(os)];
-        const { refused, unused } = splitByExceptions(found, kde(os, kind));
-        expect(refused).toEqual([]);
-        expect(unused).toEqual([]);
-      }
-    }
+  test("is tolerated in a Windows debug build, whose link keeps every function", () => {
+    const found = [library("windows"), ownPath("windows")];
+    const { refused, unused } = splitByExceptions(found, kde("windows", "debug"));
+    expect(refused).toEqual([]);
+    expect(unused).toEqual([]);
   });
 
-  test("is refused in a release build, whose link removes the function", () => {
-    for (const os of OSES) {
-      const { refused, tolerated } = splitByExceptions(
-        [library(os), ownPath(os)],
-        kde(os, "release"),
-      );
+  test("is refused in every other build, whose link removes the function", () => {
+    for (const [os, kind] of DROPPING) {
+      const { refused, tolerated } = splitByExceptions([library(os), ownPath(os)], kde(os, kind));
       expect(refused).toEqual([ownPath(os)]);
       expect(tolerated).toEqual([library(os)]);
     }
   });
 
-  test("is not reported unused by a release build that holds only the library directory", () => {
-    for (const os of OSES) {
-      expect(splitByExceptions([library(os)], kde(os, "release")).unused).toEqual([]);
+  test("is not reported unused by another build that holds only the library directory", () => {
+    for (const [os, kind] of DROPPING) {
+      expect(splitByExceptions([library(os)], kde(os, kind)).unused).toEqual([]);
     }
   });
 
-  test("is reported unused by a debug build that lacks it", () => {
-    for (const os of OSES) {
-      expect(splitByExceptions([library(os)], kde(os, "debug")).unused).toEqual([
-        { file: KCONF_UPDATE_FILES[os], text: `{prefix}/${KCONF_UPDATE_FILES[os]}` },
-      ]);
-    }
+  test("is reported unused by a Windows debug build that lacks it", () => {
+    expect(splitByExceptions([library("windows")], kde("windows", "debug")).unused).toEqual([
+      { file: KCONF_UPDATE_FILES.windows, text: `{prefix}/${KCONF_UPDATE_FILES.windows}` },
+    ]);
   });
 });

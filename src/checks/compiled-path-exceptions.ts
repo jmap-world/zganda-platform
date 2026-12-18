@@ -48,43 +48,41 @@ const KCONF_UPDATE: Readonly<Record<Os, string>> = {
 };
 
 /**
- * The kinds of variant linked without link-time optimisation. Their link keeps every function of
- * an object it takes from a static library, those the program never calls too, with the strings
- * they use. A release link optimises the whole program and removes those functions.
+ * The library directory, which kconf_update holds as a UTF-16 string on every system: where it
+ * looks for update scripts. No program linking the layer runs kconf_update; it updates the
+ * configuration files of KDE's desktop programs.
  */
-const KEEPS_UNUSED_FUNCTIONS: readonly Kind[] = ["asan", "debug"];
+const kconfUpdateLibrary = (os: Os): CompiledPathException => ({
+  component: "kconfig",
+  files: [KCONF_UPDATE[os]],
+  kinds: EVERY_KIND,
+  layer: "kde",
+  os,
+  reason:
+    "where kconf_update looks for update scripts after the data directories QStandardPaths " +
+    "gives; it is a desktop tool that no program linking the layer runs",
+  text: `${PREFIX}/lib`,
+});
 
 /**
- * The paths kconf_update holds, as UTF-16 strings, on one operating system: the library
- * directory, which kconf_update uses, and its own path, which only `KConfig::checkUpdate` of the
- * KConfigCore it links uses. kconf_update never calls that function, so only a build whose link
- * keeps unused functions holds the path. No program linking the layer runs kconf_update; it
- * updates the configuration files of KDE's desktop programs.
+ * The own path of kconf_update, which only `KConfig::checkUpdate` of the KConfigCore it links
+ * uses, and which kconf_update never calls. A link that removes unused functions removes the
+ * string with it, and every link does but a Windows debug one: on Linux and macOS the static
+ * Qt6::Core gives every program that links it `-ffunction-sections` and `--gc-sections` or
+ * `-dead_strip`, and a Windows release link optimises the whole program, while `/DEBUG` turns
+ * `/OPT:REF` off.
  */
-const kconfUpdateExceptions = (os: Os): CompiledPathException[] => [
-  {
-    component: "kconfig",
-    files: [KCONF_UPDATE[os]],
-    kinds: EVERY_KIND,
-    layer: "kde",
-    os,
-    reason:
-      "where kconf_update looks for update scripts after the data directories QStandardPaths " +
-      "gives; it is a desktop tool that no program linking the layer runs",
-    text: `${PREFIX}/lib`,
-  },
-  {
-    component: "kconfig",
-    files: [KCONF_UPDATE[os]],
-    kinds: KEEPS_UNUSED_FUNCTIONS,
-    layer: "kde",
-    os,
-    reason:
-      "kconf_update's own path, which KConfig::checkUpdate runs only for a program that ships " +
-      ".upd files; it is a desktop tool that no program linking the layer runs",
-    text: `${PREFIX}/${KCONF_UPDATE[os]}`,
-  },
-];
+const KCONF_UPDATE_OWN_PATH: CompiledPathException = {
+  component: "kconfig",
+  files: [KCONF_UPDATE.windows],
+  kinds: ["debug"],
+  layer: "kde",
+  os: "windows",
+  reason:
+    "kconf_update's own path, which KConfig::checkUpdate runs only for a program that ships " +
+    ".upd files; it is a desktop tool that no program linking the layer runs",
+  text: `${PREFIX}/${KCONF_UPDATE.windows}`,
+};
 
 export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
@@ -164,9 +162,10 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
       "through relocate() first",
     text: `${PREFIX}/share/gettext/styles`,
   },
-  ...kconfUpdateExceptions("linux"),
-  ...kconfUpdateExceptions("macos"),
-  ...kconfUpdateExceptions("windows"),
+  kconfUpdateLibrary("linux"),
+  kconfUpdateLibrary("macos"),
+  kconfUpdateLibrary("windows"),
+  KCONF_UPDATE_OWN_PATH,
 ];
 
 /**
