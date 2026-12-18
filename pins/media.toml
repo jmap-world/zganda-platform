@@ -147,9 +147,11 @@ build = "cmake"
 # library's decoder.
 options = ["-DENABLE_DECODER=OFF", "-DENABLE_ENCODER=OFF", "-DENABLE_SDL=OFF"]
 # On Windows the library is named libde265.lib, while its pkg-config file names -lde265, which MSVC
-# reads as de265.lib; the patch keeps the prefix for the DLL only.
+# reads as de265.lib; the patch keeps the prefix for the DLL only. With MSVC de265.h declares the
+# API imported from a DLL unless LIBDE265_STATIC_BUILD is defined, which libheif does not define;
+# the patch also makes the header declare the static library the layer ships.
 patches = [
-  { file = "patches/libde265/0001-name-the-static-library-de265-on-windows.patch", sha256 = "4d3e29773f23332e7e29f4ed6e51eff9ce21c8572953b3a7ba45702d397b3aac" },
+  { file = "patches/libde265/0001-name-the-static-library-de265-on-windows.patch", sha256 = "031317b76a45b88223730faac9e7523ac1c7988511edd3c4b2511d5d78d3e374" },
 ]
 
 # Decoding only, with libde265, dav1d and libjpeg-turbo built in and no plugins loaded at run time.

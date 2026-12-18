@@ -11,3 +11,22 @@ index ba98bfb..2aa6afc 100644
      set_target_properties(de265 PROPERTIES PREFIX "lib")
  endif()
  
+diff --git a/libde265/de265.h b/libde265/de265.h
+index 89f2ac6..1d62093 100644
+--- a/libde265/de265.h
++++ b/libde265/de265.h
+@@ -34,13 +34,7 @@ extern "C" {
+ #endif
+ #include <stdint.h>
+ 
+-#if (defined(_WIN32) || defined(__CYGWIN__)) && !defined(LIBDE265_STATIC_BUILD)
+-  #ifdef LIBDE265_EXPORTS
+-  #define LIBDE265_API __declspec(dllexport)
+-  #else
+-  #define LIBDE265_API __declspec(dllimport)
+-  #endif
+-#elif (defined(__GNUC__) || defined(__clang__)) && HAVE_VISIBILITY
++#if (defined(__GNUC__) || defined(__clang__)) && HAVE_VISIBILITY
+   // GCC-style visibility attributes
+   #ifdef LIBDE265_EXPORTS
+   #define LIBDE265_API __attribute__((__visibility__("default")))
