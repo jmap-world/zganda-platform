@@ -6,17 +6,24 @@ import {
   type ExceptionScope,
   splitByExceptions,
 } from "../src/checks/compiled-path-exceptions";
-import { expect, test } from "bun:test";
+import type { Kind, Os } from "../src/platform";
+import { describe, expect, test } from "bun:test";
 import { BUILD_PATHS } from "../src/build-paths";
 import type { LayerName } from "../src/layer-names";
-import type { Os } from "../src/platform";
 import { join } from "node:path/posix";
 import { readPins } from "../src/pins";
 
 const PREFIX = "/opt/zp/prefix";
-const BASE = { components: ["gettext"], layer: "base", os: "macos", prefix: PREFIX } as const;
+const BASE = {
+  components: ["gettext"],
+  kind: "release",
+  layer: "base",
+  os: "macos",
+  prefix: PREFIX,
+} as const;
 const scopeOf = (layer: LayerName, os: Os, components: readonly string[]): ExceptionScope => ({
   components,
+  kind: "release",
   layer,
   os,
   prefix: PREFIX,
@@ -100,6 +107,7 @@ test("every exception gives a reason and names the files it covers", () => {
     expect(exception.files).not.toEqual([]);
     expect(exception.text.startsWith("{prefix}")).toBe(true);
     expect(["linux", "macos", "windows"]).toContain(exception.os);
+    expect(exception.kinds).not.toEqual([]);
     expect(exception.component).not.toBe("");
   }
 });
@@ -107,6 +115,7 @@ test("every exception gives a reason and names the files it covers", () => {
 test("a Windows exception covers the prefix by its short and its long name, and no other", () => {
   const scope: ExceptionScope = {
     components: ["kconfig"],
+    kind: "debug",
     layer: "kde",
     os: "windows",
     prefix: BUILD_PATHS.windows.prefix,
@@ -122,4 +131,61 @@ test("a Windows exception covers the prefix by its short and its long name, and 
   const { refused, tolerated } = splitByExceptions(found, scope);
   expect(tolerated.map((entry) => entry.needle)).toEqual(named);
   expect(refused.map((entry) => entry.needle)).toEqual(others);
+});
+
+/** Where KDE installs kconf_update, by operating system. */
+const KCONF_UPDATE_FILES = {
+  linux: "lib/libexec/kf6/kconf_update",
+  macos: "lib/libexec/kf6/kconf_update",
+  windows: "bin/kconf_update.exe",
+} as const;
+
+const ownPath = (os: Os): { file: string; needle: string } => ({
+  file: KCONF_UPDATE_FILES[os],
+  needle: `${PREFIX}/${KCONF_UPDATE_FILES[os]}`,
+});
+const library = (os: Os): { file: string; needle: string } => ({
+  file: KCONF_UPDATE_FILES[os],
+  needle: `${PREFIX}/lib`,
+});
+const kde = (os: Os, kind: Kind): ExceptionScope =>
+  Object.assign(scopeOf("kde", os, ["kconfig"]), { kind });
+const OSES = ["linux", "macos", "windows"] as const;
+
+describe("kconf_update's own path, which only an unused function of KConfigCore holds", () => {
+  test("is tolerated in a debug or ASan build, whose link keeps every function", () => {
+    for (const os of OSES) {
+      for (const kind of ["debug", "asan"] as const) {
+        const found = [library(os), ownPath(os)];
+        const { refused, unused } = splitByExceptions(found, kde(os, kind));
+        expect(refused).toEqual([]);
+        expect(unused).toEqual([]);
+      }
+    }
+  });
+
+  test("is refused in a release build, whose link removes the function", () => {
+    for (const os of OSES) {
+      const { refused, tolerated } = splitByExceptions(
+        [library(os), ownPath(os)],
+        kde(os, "release"),
+      );
+      expect(refused).toEqual([ownPath(os)]);
+      expect(tolerated).toEqual([library(os)]);
+    }
+  });
+
+  test("is not reported unused by a release build that holds only the library directory", () => {
+    for (const os of OSES) {
+      expect(splitByExceptions([library(os)], kde(os, "release")).unused).toEqual([]);
+    }
+  });
+
+  test("is reported unused by a debug build that lacks it", () => {
+    for (const os of OSES) {
+      expect(splitByExceptions([library(os)], kde(os, "debug")).unused).toEqual([
+        { file: KCONF_UPDATE_FILES[os], text: `{prefix}/${KCONF_UPDATE_FILES[os]}` },
+      ]);
+    }
+  });
 });

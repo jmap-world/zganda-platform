@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { Kind, Os } from "../platform";
 import type { BuildPath } from "./relocatable";
 import type { LayerName } from "../layer-names";
-import type { Os } from "../platform";
 import { namesOf } from "../build-paths";
 
 /**
@@ -24,12 +24,15 @@ export interface CompiledPathException {
   readonly component: string;
   /** The operating system whose build holds the string; a build for another is not given it. */
   readonly os: Os;
+  /** The kinds of variant whose build holds the string; a build of another kind is not given it. */
+  readonly kinds: readonly Kind[];
   /** The files that may hold it, by path relative to the prefix. */
   readonly files: readonly string[];
   readonly reason: string;
 }
 
 const PREFIX = "{prefix}";
+const EVERY_KIND: readonly Kind[] = ["asan", "debug", "release"];
 /** The programs of gettext the base layer keeps; each links the libintl built with them. */
 const GETTEXT_PROGRAMS = ["bin/msgfmt", "bin/msgmerge"];
 
@@ -45,14 +48,24 @@ const KCONF_UPDATE: Readonly<Record<Os, string>> = {
 };
 
 /**
+ * The kinds of variant linked without link-time optimisation. Their link keeps every function of
+ * an object it takes from a static library, those the program never calls too, with the strings
+ * they use. A release link optimises the whole program and removes those functions.
+ */
+const KEEPS_UNUSED_FUNCTIONS: readonly Kind[] = ["asan", "debug"];
+
+/**
  * The paths kconf_update holds, as UTF-16 strings, on one operating system: the library
- * directory, and its own path, which the KConfigCore it links compiles in. No program linking
- * the layer runs kconf_update; it updates the configuration files of KDE's desktop programs.
+ * directory, which kconf_update uses, and its own path, which only `KConfig::checkUpdate` of the
+ * KConfigCore it links uses. kconf_update never calls that function, so only a build whose link
+ * keeps unused functions holds the path. No program linking the layer runs kconf_update; it
+ * updates the configuration files of KDE's desktop programs.
  */
 const kconfUpdateExceptions = (os: Os): CompiledPathException[] => [
   {
     component: "kconfig",
     files: [KCONF_UPDATE[os]],
+    kinds: EVERY_KIND,
     layer: "kde",
     os,
     reason:
@@ -63,6 +76,7 @@ const kconfUpdateExceptions = (os: Os): CompiledPathException[] => [
   {
     component: "kconfig",
     files: [KCONF_UPDATE[os]],
+    kinds: KEEPS_UNUSED_FUNCTIONS,
     layer: "kde",
     os,
     reason:
@@ -76,6 +90,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: GETTEXT_PROGRAMS,
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -86,6 +101,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: GETTEXT_PROGRAMS,
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -96,6 +112,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: GETTEXT_PROGRAMS,
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -106,6 +123,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: ["bin/msgfmt"],
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -116,6 +134,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: ["bin/msgfmt"],
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -126,6 +145,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: ["bin/msgfmt"],
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -136,6 +156,7 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   {
     component: "gettext",
     files: ["bin/msgmerge"],
+    kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
@@ -148,14 +169,24 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   ...kconfUpdateExceptions("windows"),
 ];
 
-/** The layer, its components and the operating system a build is for, and its prefix. */
+/**
+ * The layer, its components, and the operating system and kind of variant a build is for, and its
+ * prefix.
+ */
 export interface ExceptionScope {
   /** The names of the components the layer was built from. */
   readonly components: readonly string[];
+  readonly kind: Kind;
   readonly layer: LayerName;
   readonly os: Os;
   readonly prefix: string;
 }
+
+/** Whether an exception is for builds of the scope's layer, operating system and kind. */
+const isForBuild = (exception: CompiledPathException, where: ExceptionScope): boolean =>
+  exception.layer === where.layer &&
+  exception.os === where.os &&
+  exception.kinds.includes(where.kind);
 
 /** Whether an exception covers a string a file of the layer holds. */
 const covers = (
@@ -163,8 +194,7 @@ const covers = (
   where: ExceptionScope,
   found: BuildPath,
 ): boolean =>
-  exception.layer === where.layer &&
-  exception.os === where.os &&
+  isForBuild(exception, where) &&
   exception.files.includes(found.file) &&
   namesOf(where.prefix).some((prefix) => exception.text.replace(PREFIX, prefix) === found.needle);
 
@@ -176,7 +206,7 @@ export interface UnusedException {
 
 /**
  * The strings found, split into those an exception covers and those it does not, and each file
- * of an exception of the build's layer, operating system and components in which its string was
+ * of an exception of the build's layer, operating system, kind and components in which its string was
  * not found: a program that no longer holds the string, or was renamed, leaves its entry behind,
  * and the list would go stale.
  */
@@ -192,9 +222,7 @@ export const splitByExceptions = (
   const isCovered = (entry: BuildPath): boolean =>
     exceptions.some((exception) => covers(exception, where, entry));
   const isInScope = (exception: CompiledPathException): boolean =>
-    exception.layer === where.layer &&
-    exception.os === where.os &&
-    where.components.includes(exception.component);
+    isForBuild(exception, where) && where.components.includes(exception.component);
   const unused = exceptions
     .filter((exception) => isInScope(exception))
     .flatMap((exception) =>

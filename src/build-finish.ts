@@ -133,7 +133,7 @@ const refuseCompiledPaths = (scope: ExceptionScope, found: readonly BuildPath[])
   if (unused.length > NONE) {
     const named = unused.map((entry) => `${entry.text} in ${entry.file}`).join("; ");
     throw new RefusalError(
-      `layer \`${layer}\` built for ${scope.os} holds no match for these compiled-path exceptions: ${named}; remove them from COMPILED_PATH_EXCEPTIONS`,
+      `layer \`${layer}\` built for ${scope.os} (${scope.kind}) holds no match for these compiled-path exceptions: ${named}; remove them from COMPILED_PATH_EXCEPTIONS`,
     );
   }
 };
@@ -213,6 +213,7 @@ const checkBinaries = async (
     refuseCompiledPaths(
       {
         components: layer.components.map((component) => component.name),
+        kind: variant.kind,
         layer: layer.name,
         os: PLATFORMS[variant.platform].os,
         prefix,
