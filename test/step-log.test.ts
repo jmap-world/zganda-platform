@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { PLATFORMS, hostPlatform } from "../src/platform";
 import { expect, test } from "bun:test";
-import { logTail, runStep } from "../src/build-steps";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { logTail, runStep } from "../src/run-step";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { fencedEnv } from "../src/homebrew-fence";
 import { join } from "node:path/posix";
 import { rejection } from "./archive-support";
 import { tmpdir } from "node:os";
@@ -43,6 +45,19 @@ test("a failed step whose log was never written shows nothing more, and still fa
     const error = await rejection(runStep(step, show));
     expect(String(error)).toContain("`false` failed");
     expect(shown).toEqual([]);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test("a step runs with the PATH of this machine's builds, fenced on macOS", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "step-log-"));
+  try {
+    const out = join(dir, "path");
+    const env = { PATH: "/opt/homebrew/bin:/usr/bin:/bin:/usr/local/sbin" };
+    await runStep({ cmd: ["/bin/sh", "-c", `printf %s "$PATH" > ${out}`], cwd: dir, env });
+    const { PATH: expected } = fencedEnv(PLATFORMS[hostPlatform()].os, env, "");
+    expect(await readFile(out, "utf8")).toBe(expected ?? "");
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

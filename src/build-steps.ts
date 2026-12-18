@@ -20,11 +20,11 @@ import { mkdir, rm, statfs } from "node:fs/promises";
 import type { LayerSpec } from "./layers";
 import type { Toolchain } from "./flags";
 import { bannerOf } from "./build-inputs";
-import { file } from "bun";
 import { performance } from "node:perf_hooks";
 import process from "node:process";
 import { pythonIn } from "./host-checks";
 import { respellPcFiles } from "./layers/base-relocate";
+import { runStep } from "./run-step";
 
 /** What every component of one layer's build shares. */
 export interface LayerBuild {
@@ -147,42 +147,6 @@ const contextOf = (
   return shared;
 };
 
-const LOG_LINES = 200;
-const NONE = 0;
-
-/** The last `lines` lines of a log. */
-export const logTail = (text: string, lines: number = LOG_LINES): string => {
-  const all = text.trimEnd().split("\n");
-  return `${all.slice(Math.max(all.length - lines, NONE)).join("\n")}\n`;
-};
-
-/** Writes text to the standard error, where a failed command's own output went. */
-const showOnStderr = (text: string): void => {
-  process.stderr.write(text);
-};
-
-/**
- * Runs one step. When it fails and names a log, the end of that log is shown before the failure:
- * a job that fails keeps no files, and some commands, such as FFmpeg's `configure`, write why
- * they failed only to their log.
- */
-export const runStep = async (
-  step: Step,
-  show: (text: string) => void = showOnStderr,
-): Promise<void> => {
-  try {
-    await run(step.cmd, { cwd: step.cwd, env: step.env, showOutput: true });
-  } catch (error) {
-    if (typeof step.log === "string") {
-      const log = file(step.log);
-      if (await log.exists()) {
-        show(`the end of ${step.log}:\n${logTail(await log.text())}`);
-      }
-    }
-    throw error;
-  }
-};
-
 /** Runs the steps of a recipe one after another, each on what the one before it left. */
 const runSteps = async (steps: readonly Step[]): Promise<void> => {
   await eachInOrder(steps, async (step) => {
@@ -218,6 +182,7 @@ const prepare = async (build: LayerBuild, component: Component): Promise<BuildCo
 };
 
 const MIB = 1_048_576;
+const NONE = 0;
 const MS_PER_S = 1000;
 
 const isMissing = (error: unknown): boolean =>

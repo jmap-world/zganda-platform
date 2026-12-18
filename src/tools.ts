@@ -15,6 +15,7 @@ import type { Tool } from "./pins";
 import { appendFile } from "node:fs/promises";
 import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
+import { hostStepEnv } from "./homebrew-fence";
 import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import path from "node:path";
@@ -118,7 +119,7 @@ const install = async (args: readonly string[]): Promise<string> => {
     const context: ToolContext = Object.assign(linkerOf(platform), { archive, platform, root });
     const installed = installOf(tool, context);
     await eachInOrder(installed.steps, async (step) => {
-      await run(step.cmd, { env: step.env ?? {}, showOutput: true });
+      await run(step.cmd, { env: hostStepEnv(step.env ?? {}), showOutput: true });
     });
     await exportInstall(installed, platform);
   });

@@ -85,15 +85,31 @@ packed.
   fetched and checked in a step before the build, which reads it from the cache.
 - **macOS** builds select the pinned Xcode (`xcode` in `pins/environment.toml`) and target
   macOS 15.0. The runners carry Homebrew on PATH, and a build must not find a library there, which
-  no consumer has, so every macOS build is fenced from `/opt/homebrew` and `/usr/local`
-  ([`src/homebrew-fence.ts`](../src/homebrew-fence.ts)): CMake loads
-  [`cmake/homebrew-fence.cmake`](../cmake/homebrew-fence.cmake), which sets
-  `CMAKE_IGNORE_PREFIX_PATH` to both; Meson's CMake dependency lookups load the same script through
-  the native file `cmake/homebrew-fence.ini`; pkg-config's `PKG_CONFIG_LIBDIR` is the layers'
-  directories alone; and CMake is told to run mise's Python by path (`Python3_EXECUTABLE`,
-  `Python_EXECUTABLE`), since FindPython would otherwise take Homebrew's Python framework. The host
-  tools built with CMake and Meson, zstd and pkgconf, are fenced the same way. Linux builds take
-  system libraries from the pinned container on purpose, and are not fenced.
+  no consumer has, nor run a program there, which the runner image may change, so every macOS
+  build is fenced from `/opt/homebrew` and `/usr/local`
+  ([`src/homebrew-fence.ts`](../src/homebrew-fence.ts)):
+  - every build step, the host tools' included, runs with `/opt/homebrew/bin`,
+    `/opt/homebrew/sbin`, `/usr/local/bin` and `/usr/local/sbin` taken off PATH, so CMake, Meson,
+    configure scripts and make find no program there; the programs a build needs come from Xcode
+    (`/usr/bin`), mise, the tools layer and the layers below;
+  - CMake loads [`cmake/homebrew-fence.cmake`](../cmake/homebrew-fence.cmake), which sets
+    `CMAKE_IGNORE_PREFIX_PATH` to both prefixes and `CMAKE_IGNORE_PATH` to their `bin`, `sbin`,
+    `lib`, `include` and `Frameworks` directories, which some find modules name by path;
+  - Meson's CMake dependency lookups load the same script through the native file
+    `cmake/homebrew-fence.ini`;
+  - pkg-config's `PKG_CONFIG_LIBDIR` is the layers' directories alone;
+  - CMake is told to run mise's Python by path (`Python3_EXECUTABLE`, `Python_EXECUTABLE`), since
+    FindPython searches `Python.framework/Versions/<version>/bin` under both prefixes'
+    `Frameworks`, below what the ignored directories cover, and would take Homebrew's.
+
+  The host tools built with CMake and Meson, zstd and pkgconf, are fenced the same way. Not
+  fenced: other directories under the two prefixes on PATH, such as the runner image's
+  `/opt/homebrew/opt/ruby@3.4/bin` and `/opt/homebrew/opt/rustup/bin`, whose parents CMake still
+  takes as prefixes; a project's own `if(EXISTS)` or glob of a path, as in CMake's deprecated
+  CMakeFindFrameworks module, which only projects on policy CMP0173 OLD load; and the commands the
+  driver runs outside the build steps, such as `git apply`. Linux builds take system libraries
+  from the pinned container on purpose, and are not fenced; nor are Windows builds, though CMake
+  also searches the runner's Strawberry Perl prefix there.
 - **Windows** builds install the Build Tools release `[msvc]` of `pins/environment.toml` pins
   beside the runner's Visual Studio, enter it with its `vcvarsall.bat`, and refuse unless `cl` is
   the pinned compiler. The Windows SDK is the runner image's: it is not pinned, and the probe

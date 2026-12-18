@@ -4,6 +4,7 @@
 import { BARE, PREFIX, PYTHON, TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { type BuildContext, RECIPES, type Step } from "../src/recipes";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
+import { PROGRAM_DIRECTORIES, fencedEnv } from "../src/homebrew-fence";
 import { type Tool, readEnvironment } from "../src/pins";
 import { type ToolStep, installOf } from "../src/tool-installs";
 import { describe, expect, test } from "bun:test";
@@ -18,6 +19,8 @@ const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
 const NO_STEP: ToolStep = { cmd: [] };
 const NEXT = 1;
 const COMPILING: readonly Build[] = ["autotools", "cmake", "configure", "meson"];
+const KEPT = "/tools/pkgconf/bin:/usr/bin:/bin";
+const INHERITED = `/opt/homebrew/bin:/tools/pkgconf/bin:/opt/homebrew/sbin/:/usr/bin:/usr/local/bin:/bin:/usr/local/sbin`;
 
 const variantOn = (os: string): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
@@ -92,6 +95,14 @@ describe("on macOS", () => {
     }
   });
 
+  test("a build step runs without the program directories of Homebrew and /usr/local", () => {
+    expect(fencedEnv("macos", { CC: "clang" }, INHERITED)).toEqual({ CC: "clang", PATH: KEPT });
+  });
+
+  test("a step that sets its own PATH has that PATH fenced", () => {
+    expect(fencedEnv("macos", { PATH: `/usr/local/bin:${KEPT}` }, "/x")).toEqual({ PATH: KEPT });
+  });
+
   test("the zstd and pkgconf tools are built behind the fence", async () => {
     const context = { archive: "/c/a.tar.gz", platform: "macos-arm64", root: "/t" } as const;
     const zstd = installOf(toolNamed("zstd"), context);
@@ -103,11 +114,11 @@ describe("on macOS", () => {
   });
 });
 
-describe.each(["linux", "windows"])("on %s", (os) => {
+describe.each(["linux", "windows"] as const)("on %s", (os) => {
   const variant = variantOn(os);
 
   test("no build is fenced, and pkg-config keeps the system's directories", () => {
-    for (const build of ["cmake", "meson"] as const) {
+    for (const build of COMPILING) {
       const { cmd, env } = firstStep(build, contextOf(variant));
       expect(cmd).not.toContain("-C");
       expect(cmd).not.toContain("--native-file");
@@ -115,4 +126,18 @@ describe.each(["linux", "windows"])("on %s", (os) => {
       expect(env).not.toHaveProperty("PKG_CONFIG_LIBDIR");
     }
   });
+
+  test("a build step keeps the PATH it is given", () => {
+    expect(fencedEnv(os, { CC: "cc" }, INHERITED)).toEqual({ CC: "cc" });
+    expect(fencedEnv(os, { PATH: INHERITED }, KEPT)).toEqual({ PATH: INHERITED });
+  });
+});
+
+test("the fenced program directories are those of /opt/homebrew and /usr/local", () => {
+  expect([...PROGRAM_DIRECTORIES].toSorted()).toEqual([
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+  ]);
 });
