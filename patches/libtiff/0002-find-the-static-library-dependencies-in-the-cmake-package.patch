@@ -1,3 +1,23 @@
+diff --git a/cmake/LZMACodec.cmake b/cmake/LZMACodec.cmake
+index 2a08be0..1cce144 100644
+--- a/cmake/LZMACodec.cmake
++++ b/cmake/LZMACodec.cmake
+@@ -26,7 +26,14 @@
+ 
+ # liblzma2
+ set(LZMA_SUPPORT FALSE)
+-find_package(liblzma)
++# xz's own package first: its target carries the definitions a consumer needs, such as
++# LZMA_API_STATIC for a static liblzma on Windows, which the find module leaves out.
++find_package(liblzma CONFIG QUIET)
++if(liblzma_FOUND)
++    set(LIBLZMA_FOUND TRUE)
++else()
++    find_package(liblzma)
++endif()
+ 
+ option(lzma "use liblzma (required for LZMA2 compression)" ${LIBLZMA_FOUND})
+ if (lzma AND LIBLZMA_FOUND)
 diff --git a/cmake/tiff-config.cmake.in b/cmake/tiff-config.cmake.in
 index 789f977..b01b6c7 100644
 --- a/cmake/tiff-config.cmake.in

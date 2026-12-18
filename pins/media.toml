@@ -66,10 +66,12 @@ options = [
 ]
 # With MSVC the debug library is named tiffd.lib, while libtiff-4.pc names -ltiff; the first
 # patch drops the suffix. The second makes the CMake package of the static library find the codec
-# libraries its target names, and name the math library rather than its path.
+# libraries its target names, and name the math library rather than its path; it also makes the
+# build find liblzma through xz's own package, whose target gives a static liblzma's
+# LZMA_API_STATIC on Windows, before libtiff's find module, which gives no definition.
 patches = [
   { file = "patches/libtiff/0001-name-the-msvc-debug-library-as-libtiff-4-pc-does.patch", sha256 = "6fbcb9eadd55c11b76ebb05936680e30e7ead2bb765b74a276a1e66a4e7a85a0" },
-  { file = "patches/libtiff/0002-find-the-static-library-dependencies-in-the-cmake-package.patch", sha256 = "5698f787fdc5ca97070d556e87b4c8cef58239792c56985e02db61b1b7f83f87" },
+  { file = "patches/libtiff/0002-find-the-static-library-dependencies-in-the-cmake-package.patch", sha256 = "0045f71a6a7b8619cd66940fcdbf2ce8cf8669a72d1f9845093d5b5712c1b733" },
 ]
 
 # The AV1 decoder of libavif, libheif and FFmpeg.
