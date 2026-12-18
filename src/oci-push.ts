@@ -179,6 +179,15 @@ export const attach = async (
 };
 
 /**
+ * A layer's record as it is attached to the layer's manifest, given the time the build's record
+ * names: attached again, it is the same referrer, byte for byte.
+ */
+export const recordAttachment = async (record: string, subject: string): Promise<Attachment> => {
+  const read = await readRecord(record);
+  return { created: createdOf(read.epoch), mediaType: MEDIA.record, path: record, subject };
+};
+
+/**
  * Pushes a layer's archive as an OCI artefact under its tag, with its full identity in
  * `IDENTITY_ANNOTATION`, attaches its record, and returns the artefact's digest. Only a layer
  * whose record marks it as built by a planned run that passed its host checks is pushed, and only
@@ -214,7 +223,7 @@ export const pushLayer = async (
     dirname(archive),
     registry,
   );
-  await attach({ created, mediaType: MEDIA.record, path: record, subject: digest }, registry);
+  await attach(await recordAttachment(record, digest), registry);
   return digest;
 };
 

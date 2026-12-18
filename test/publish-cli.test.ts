@@ -32,3 +32,20 @@ test("platform-status refuses an unknown platform by name, before it reaches GHC
   expect(stderr).toContain("`amiga-m68k` is not a platform");
   expect(stderr).not.toContain("usage");
 });
+
+test("ensure-record refuses a digest that is not one, before it reaches GHCR", async () => {
+  const { code, stderr } = await publishCommand([
+    "ensure-record",
+    "--dir",
+    "/nowhere",
+    "--layer",
+    "fonts",
+    "--key",
+    "all",
+    "--digest",
+    "latest",
+  ]);
+  expect(code).toBe(FAILURE);
+  expect(stderr).toContain("latest");
+  expect(stderr).not.toContain("usage");
+});

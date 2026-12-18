@@ -28,6 +28,7 @@ export {
   moveTag,
   pushIndex,
   pushLayer,
+  recordAttachment,
 } from "./oci-push";
 export {
   type PublishedDeps,

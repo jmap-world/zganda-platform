@@ -48,8 +48,8 @@ const archiveDigestOf = (manifest: unknown, layer: Below): string => {
   return textAt(blob, "digest");
 };
 
-/** The digest of the record attached to a layer's manifest, the first when there are several. */
-const recordDigestOf = async (registry: Registry, subject: string): Promise<string> => {
+/** The digests of the records attached to a layer's manifest, as the registry lists them. */
+export const layerRecords = async (registry: Registry, subject: string): Promise<string[]> => {
   const text = await readingGhcr(`listing the referrers of ${subject}`, async () => {
     const listed = await runRetrying(
       "oras discover",
@@ -67,9 +67,12 @@ const recordDigestOf = async (registry: Registry, subject: string): Promise<stri
     );
     return listed;
   });
-  const found = itemsOf(fieldOf(JSON.parse(text), "referrers")).map((entry) =>
-    textAt(entry, "digest"),
-  );
+  return itemsOf(fieldOf(JSON.parse(text), "referrers")).map((entry) => textAt(entry, "digest"));
+};
+
+/** The digest of the record attached to a layer's manifest, the first when there are several. */
+const recordDigestOf = async (registry: Registry, subject: string): Promise<string> => {
+  const found = await layerRecords(registry, subject);
   const digest = found.at(FIRST) ?? "";
   if (digest === "") {
     throw new RefusalError(`${registry.name}@${subject} has no record attached`);

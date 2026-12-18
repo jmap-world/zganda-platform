@@ -28,6 +28,7 @@ import {
 } from "./status";
 import { checkLayers } from "../smoke/variant-layers";
 import { currentRun } from "./current";
+import { ensureLayerRecord } from "./layer-record";
 import { join } from "node:path/posix";
 import { layerNameOf } from "../layer-names";
 import { parseArgs } from "node:util";
@@ -75,6 +76,22 @@ const pushBuiltLayer = async (args: readonly string[]): Promise<string> => {
     tag: layerTag(layer, key, identity),
   });
   return pushedOutputs(digest);
+};
+
+/**
+ * Makes sure the record of a pushed layer is found as a build looks for it, attaching it again
+ * from the build job's artifact while it is missing; the job fails when it stays missing.
+ */
+const ensureRecord = async (args: readonly string[]): Promise<string> => {
+  const options = optionsOf(args, ["dir", "layer", "key", "digest"]);
+  const layer = layerNameOf(options.get("layer") ?? "");
+  const key = options.get("key") ?? "";
+  const digest = options.get("digest") ?? "";
+  const record = await ensureLayerRecord(
+    digest,
+    join(options.get("dir") ?? "", recordName(layer, key)),
+  );
+  return `${REPO}@${digest} has its record ${record} attached`;
 };
 
 /** Decides one variant from its layers, smoke test and SBOMs, refusing layers not its own. */
@@ -229,6 +246,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     return printed;
   },
   "decide-variant": decide,
+  "ensure-record": ensureRecord,
   holds,
   "platform-status": platformStatus,
   "push-index": async (args) => {

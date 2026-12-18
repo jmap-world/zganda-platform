@@ -98,6 +98,17 @@ jobs:
           subject-name: ${{ steps.push.outputs.name }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
+      # GHCR has no referrers API: the attestation rewrites the index of the layer's referrers
+      # seconds after the record was added to it, and can leave the record out. The record is
+      # looked up as a build does and attached again while it is missing.
+      - name: Make sure the record is found as a build looks for it
+        env:
+          LAYER: ${{ inputs.layer }}
+          KEY: ${{ inputs.key }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          mise exec -- bun src/publish/cli.ts ensure-record --dir "$RUNNER_TEMP/layer" \
+            --layer "$LAYER" --key "$KEY" --digest "$DIGEST"
       - name: Verify the attestation as a consumer does
         env:
           GH_TOKEN: ${{ github.token }}

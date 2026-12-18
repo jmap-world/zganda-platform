@@ -104,8 +104,17 @@ has not reported within `STALL_HOURS` (`src/publish/stall.ts`), and lists the op
 ## Publishing
 
 Each layer is pushed as soon as it is built: on `main`, `layer.yml` calls `publish.yml`, which
-pushes the layer under its tag with its record attached, attests it and verifies the attestation
-as a consumer does. A later job, run or day takes it from there.
+pushes the layer under its tag with its record attached, attests it, makes sure the record is
+found as a build looks for it, and verifies the attestation as a consumer does. A later job, run
+or day takes it from there.
+
+GHCR has no referrers API, so oras and the attest action each keep a layer's referrers in one
+index tagged `sha256-<digest>`, which each reads and writes again. The attestation, pushed seconds
+after the record, can write an index without the record: the record's manifest stays, but no
+build finds it. `ensure-record` therefore looks the record up with `oras discover`, as a build
+does, and attaches it again while it is missing, a few times with growing waits; the same file
+with the same `created` annotation is the same manifest, so this only puts it back in the index.
+If it stays missing, the publish fails, not every later build that needs the layer.
 
 Each variant is published alone, at the end of its chain in `variant.yml`. The smoke test runs
 against the variant's layers, built in this run or stored before it, and the SBOMs are written
