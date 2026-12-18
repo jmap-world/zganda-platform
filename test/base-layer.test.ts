@@ -72,10 +72,19 @@ const isDirectory = async (path: string): Promise<boolean> => {
   }
 };
 
-/** What a package installs at `path`: a pkg-config file naming the prefix, or an empty file. */
+/** The start of a package file that `configure_package_config_file` writes. */
+const PACKAGE_INIT = `get_filename_component(PACKAGE_PREFIX_DIR "\${CMAKE_CURRENT_LIST_DIR}/../../../" ABSOLUTE)\n`;
+
+/**
+ * What a package installs at `path`: a pkg-config file or a CMake package file naming the
+ * prefix, or an empty file.
+ */
 const installedText = (path: string): string => {
   if (path.endsWith(".pc")) {
     return `prefix=${prefix}\nLibs: -L${prefix}/lib -lz\n`;
+  }
+  if (path.endsWith("Config.cmake")) {
+    return `${PACKAGE_INIT}set(PREFIX "${prefix}")\n`;
   }
   return "";
 };
@@ -148,6 +157,15 @@ test("packing drops the build-only packages, relocates package files and writes 
   const flags = await file(join(prefix, FLAGS_FILE)).text();
   expect(flags).not.toContain(prefix);
   expect(flags).toContain("{build}");
+});
+
+test("packing relocates a CMake package file in a share/<name>/cmake/ directory", async () => {
+  const hook = baseHook();
+  await build(hook, "zlib", ["lib/libz.a", "share/ECM/cmake/ECMConfig.cmake"]);
+  await packed(hook);
+  expect(await file(join(prefix, "share/ECM/cmake/ECMConfig.cmake")).text()).toBe(
+    `${PACKAGE_INIT}set(PREFIX "\${PACKAGE_PREFIX_DIR}")\n`,
+  );
 });
 
 const OPENSSL_INSTALLED = [

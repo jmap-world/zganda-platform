@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { Glob, file } from "bun";
-import { mapInBatches, startsWithAny } from "../lib";
 import { availableParallelism } from "node:os";
 import { join } from "node:path/posix";
+import { mapInBatches } from "../lib";
 import { namesOf } from "../build-paths";
 
 /**
@@ -14,9 +14,22 @@ import { namesOf } from "../build-paths";
 
 const PC = ".pc";
 const PC_PREFIX = `\${pcfiledir}/../..`;
-const CMAKE_DIRS: readonly string[] = ["lib/cmake/", "share/cmake/"];
+/**
+ * The directories of a prefix where CMake's `find_package` looks for a package file: a
+ * directory in `lib/cmake/` or `share/cmake/`, and the `cmake` or `CMake` directory of a
+ * directory in `lib/` or `share/`, where ECM installs its package (`share/ECM/cmake/`).
+ */
+const CMAKE_PACKAGE_DIR = /^(?:lib|share)\/(?:cmake\/|[^/]+\/(?:cmake|CMake)\/)/u;
 const CMAKE = ".cmake";
+/** The variable a file of exported targets sets to the prefix it was found under. */
 const CMAKE_PREFIX = "_IMPORT_PREFIX";
+/**
+ * The variable `configure_package_config_file` sets, at the start of the file, to the prefix the
+ * file was found under. CMake 3.30 and later keep it across the `find_package` calls the file
+ * makes.
+ */
+const PACKAGE_PREFIX = "PACKAGE_PREFIX_DIR";
+const PACKAGE_INIT = `get_filename_component(${PACKAGE_PREFIX} `;
 const DRIVE = /^(?<letter>[A-Za-z]):(?<rest>\/.*)$/u;
 
 /**
@@ -95,25 +108,41 @@ export const respellPcFiles = async (dir: string, prefix: string): Promise<void>
 };
 
 /**
- * A CMake package file with every spelling of the prefix replaced by `${_IMPORT_PREFIX}`, the
- * variable the file sets to the prefix it was found under. A package that found a dependency
- * through pkg-config writes the dependency's absolute path into its targets; FreeType does so
- * for Brotli. A file that does not set the variable is left as it is, for the relocation check
- * to report.
+ * The variable a CMake package file sets to the prefix it was found under, or an empty string
+ * when it sets none.
+ */
+const prefixVariableOf = (text: string): string => {
+  if (text.includes(CMAKE_PREFIX)) {
+    return CMAKE_PREFIX;
+  }
+  if (text.includes(PACKAGE_INIT)) {
+    return PACKAGE_PREFIX;
+  }
+  return "";
+};
+
+/**
+ * A CMake package file with every spelling of the prefix replaced by the variable the file sets
+ * to the prefix it was found under: `${_IMPORT_PREFIX}` in a file of exported targets, and
+ * `${PACKAGE_PREFIX_DIR}` in one `configure_package_config_file` wrote. A package that found a
+ * dependency through pkg-config writes the dependency's absolute path into its targets, as
+ * FreeType does for Brotli, and ECM writes its install prefix into `ECM_PREFIX`. A file that
+ * sets neither variable is left as it is, for the relocation check to report.
  */
 export const relocateCmake = (text: string, prefix: string): string => {
-  if (!text.includes(CMAKE_PREFIX)) {
+  const variable = prefixVariableOf(text);
+  if (variable === "") {
     return text;
   }
   let done = text;
   for (const spelling of spellingsOf(prefix)) {
-    done = done.replaceAll(spelling, `\${${CMAKE_PREFIX}}`);
+    done = done.replaceAll(spelling, `\${${variable}}`);
   }
   return done;
 };
 
 const isCmakePackage = (path: string): boolean =>
-  path.endsWith(CMAKE) && startsWithAny(path, CMAKE_DIRS);
+  path.endsWith(CMAKE) && CMAKE_PACKAGE_DIR.test(path);
 
 /** A pkg-config or CMake package file made to find the prefix from where it is unpacked. */
 const relocated = (path: string, text: string, prefix: string): string => {
