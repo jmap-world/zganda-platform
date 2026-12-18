@@ -11,7 +11,7 @@ test("a program's command becomes one entry of a Meson native file's binaries", 
 });
 
 test("backslashes and quotes in a path are escaped as Meson strings need", () => {
-  expect(binariesFile("tool", ["D:\\it's\\tool.exe"])).toBe(
+  expect(binariesFile("tool", [String.raw`D:\it's\tool.exe`])).toBe(
     "[binaries]\ntool = ['D:\\\\it\\'s\\\\tool.exe']\n",
   );
 });

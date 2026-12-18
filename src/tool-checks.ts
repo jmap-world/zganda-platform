@@ -58,7 +58,7 @@ const exe = (name: string, platform: PlatformId): string => {
 export const msys2Program = (root: string, program: string): string =>
   join(msys2Root(root), "usr", "bin", `${program}.exe`);
 
-/** gas-preprocessor's script, under the tools in `root`. */
+/** The script of gas-preprocessor, under the tools in `root`. */
 export const gasPreprocessorScript = (root: string): string =>
   join(root, "gas-preprocessor", "gas-preprocessor.pl");
 

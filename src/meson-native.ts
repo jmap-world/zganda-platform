@@ -21,7 +21,7 @@ const LEAST_ARGUMENTS = 3;
 
 /** A Meson string: in single quotes, with backslashes and single quotes escaped. */
 const mesonString = (text: string): string =>
-  `'${text.replaceAll("\\", "\\\\").replaceAll("'", "\\'")}'`;
+  `'${text.replaceAll("\\", String.raw`\\`).replaceAll("'", String.raw`\'`)}'`;
 
 /** The text of a native file whose `[binaries]` section runs `name` as `command`. */
 export const binariesFile = (name: string, command: readonly string[]): string =>

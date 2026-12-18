@@ -4,8 +4,8 @@
 import { BARE, contextOf } from "./recipe-support";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { expect, test } from "bun:test";
-import type { Step } from "../src/recipes/common";
 import { RECIPES } from "../src/recipes";
+import type { Step } from "../src/recipes/common";
 import { file } from "bun";
 import path from "node:path";
 
@@ -63,17 +63,32 @@ const setupOf = (variant: Variant): readonly string[] => {
 const WINDOWS_ARM64 = VARIANTS.find((variant) => variant.platform === "windows-arm64");
 const WINDOWS_X64 = VARIANTS.find((variant) => variant.platform === "windows-x64");
 
-test("on Windows on Arm, Meson runs gas-preprocessor with MSYS2's Perl, named by path", () => {
+/** The windows-arm64 variant, whose Meson builds run gas-preprocessor. */
+const windowsArm64 = (): Variant => {
   if (!WINDOWS_ARM64) {
     throw new Error("VARIANTS has no windows-arm64 variant");
   }
-  const [writer] = stepsOf(WINDOWS_ARM64);
-  const [, script = "", native = "", name, perl = "", gaspp = ""] = writer?.cmd ?? [];
+  return WINDOWS_ARM64;
+};
+
+/** The command of the first step of a variant's Meson build. */
+const firstCommand = (variant: Variant): readonly string[] => {
+  const [first] = stepsOf(variant);
+  if (!first) {
+    throw new Error("the meson recipe has no steps");
+  }
+  return first.cmd;
+};
+
+test("on Windows on Arm, Meson runs gas-preprocessor with MSYS2's Perl, named by path", () => {
+  const [, script = "", native = "", name, perl, gaspp] = firstCommand(windowsArm64());
   expect(script.replaceAll("\\", "/")).toEndWith("/src/meson-native.ts");
-  expect(name).toBe("gas-preprocessor.pl");
-  expect(perl).toBe("D:/zp/tools/msys2/msys64/usr/bin/perl.exe");
-  expect(gaspp).toBe("D:/zp/tools/gas-preprocessor/gas-preprocessor.pl");
-  const setup = setupOf(WINDOWS_ARM64);
+  expect([name, perl, gaspp]).toEqual([
+    "gas-preprocessor.pl",
+    "D:/zp/tools/msys2/msys64/usr/bin/perl.exe",
+    "D:/zp/tools/gas-preprocessor/gas-preprocessor.pl",
+  ]);
+  const setup = setupOf(windowsArm64());
   expect(setup[setup.indexOf(native) - NEXT]).toBe("--native-file");
 });
 
