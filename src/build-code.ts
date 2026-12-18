@@ -69,6 +69,7 @@ export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
     "cmake/windows-fence.ini",
     "src/checks/c-runtime.ts",
     "src/meson-names.ts",
+    "src/meson-native.ts",
     "src/msvc-flags.ts",
     "src/recipes/msvc.ts",
   ],

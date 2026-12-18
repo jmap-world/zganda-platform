@@ -130,7 +130,10 @@ packed.
     library-carrying prefixes, and the directories under them, that CMake would otherwise derive
     from PATH or that find modules such as FindPerl name by path; Meson's CMake lookups load it
     through `cmake/windows-fence.ini`;
-  - CMake is told to run mise's Python by path, as on macOS.
+  - CMake is told to run mise's Python by path, as on macOS;
+  - on Windows on Arm, Meson builds are given a native file, written into the build directory,
+    that runs `gas-preprocessor.pl` with the pinned MSYS2's Perl, both by path: Meson would
+    otherwise run the script with a `perl` found on PATH, which holds none.
 
   Not fenced: a find module's own deeper path, such as FindOpenSSL's `lib/VC/x64/MD` under
   `C:\Program Files\OpenSSL`, and the downloads' unpacking, which runs outside the build steps

@@ -11,6 +11,8 @@ import {
 } from "./common";
 import { PLATFORMS, type Variant } from "../platform";
 import { URL, fileURLToPath } from "node:url";
+import { gasPreprocessorScript, msys2Program } from "../tool-checks";
+import { BUILD_PATHS } from "../build-paths";
 import { mesonFence } from "../host-fence";
 import { optionsFor } from "../pins";
 import process from "node:process";
@@ -38,6 +40,37 @@ const renameSteps = (ctx: BuildContext, compiled: Compiled, env: Step["env"]): S
   return [{ cmd: [process.execPath, RENAMER, ctx.build], cwd: ctx.build, env }];
 };
 
+/** The script that writes a Meson native file, by this module's own place. */
+const NATIVE_WRITER = fileURLToPath(new URL("../meson-native.ts", import.meta.url));
+const GASPP = "gas-preprocessor.pl";
+
+/** Steps that run before `meson setup`, and the options they give it. */
+interface SetupInputs {
+  readonly steps: Step[];
+  readonly options: string[];
+}
+
+/**
+ * On Windows on Arm, gas-preprocessor translates GNU arm64 assembly, as dav1d's, for `armasm64`.
+ * Meson finds the script on PATH and would run it with the `perl` its first line names, found on
+ * PATH; the steps' PATH holds no Perl, so a native file the first step writes gives Meson the
+ * pinned MSYS2's Perl and the script, each by path.
+ */
+const gasppInputs = (ctx: BuildContext, compiled: Compiled, env: Step["env"]): SetupInputs => {
+  if (compiled.variant.platform !== "windows-arm64") {
+    return { options: [], steps: [] };
+  }
+  const { tools } = BUILD_PATHS.windows;
+  const native = `${ctx.build}/${GASPP}.ini`;
+  const command = [msys2Program(tools, "perl"), gasPreprocessorScript(tools)];
+  return {
+    options: ["--native-file", native],
+    steps: [
+      { cmd: [process.execPath, NATIVE_WRITER, native, GASPP, ...command], cwd: ctx.build, env },
+    ],
+  };
+};
+
 /**
  * On Windows, MSVC's linker by its path. Meson looks for `link` on PATH, where Git's and MSYS2's
  * coreutils `link` may come before MSVC's, and refuses to go on with either.
@@ -59,7 +92,9 @@ export const meson = (ctx: BuildContext): Step[] => {
   const compiled = compiledOf(ctx, "meson");
   const env = Object.assign(toolEnv(ctx, compiled), linkerEnv(compiled));
   const { build, source } = ctx;
+  const gaspp = gasppInputs(ctx, compiled, env);
   return [
+    ...gaspp.steps,
     {
       cmd: [
         "meson",
@@ -74,6 +109,7 @@ export const meson = (ctx: BuildContext): Step[] => {
         "--wrap-mode=nodownload",
         `--cmake-prefix-path=${ctx.prefix}`,
         ...mesonFence(PLATFORMS[compiled.variant.platform].os),
+        ...gaspp.options,
         ...windowsOptions(compiled.variant),
         ...optionsFor(ctx.component, compiled.variant),
       ],

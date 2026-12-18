@@ -54,13 +54,21 @@ const exe = (name: string, platform: PlatformId): string => {
   return name;
 };
 
+/** A program of an MSYS2 package, under the MSYS2 that the tools in `root` hold. */
+export const msys2Program = (root: string, program: string): string =>
+  join(msys2Root(root), "usr", "bin", `${program}.exe`);
+
+/** gas-preprocessor's script, under the tools in `root`. */
+export const gasPreprocessorScript = (root: string): string =>
+  join(root, "gas-preprocessor", "gas-preprocessor.pl");
+
 const onPath = (file: string): ToolFile => ({ file, onPath: true });
 const byPath = (file: string): ToolFile => ({ file, onPath: false });
 
 const PROVIDES: Readonly<Record<string, (place: ToolPlace) => ToolProvides>> = {
   "gas-preprocessor": (place) => ({
     env: {},
-    files: [onPath(join(place.root, "gas-preprocessor", "gas-preprocessor.pl"))],
+    files: [onPath(gasPreprocessorScript(place.root))],
   }),
   msys2: (place) => {
     const env = msys2Env(place.root);
@@ -95,7 +103,7 @@ const msys2PackageProvides = (name: string, place: ToolPlace): ToolProvides => {
       `\`[[tool]]\` \`${name}\` has no program to check; the MSYS2 packages known are ${Object.keys(MSYS2_PROGRAMS).join(", ")}`,
     );
   }
-  return { env: {}, files: [byPath(join(msys2Root(place.root), "usr", "bin", `${program}.exe`))] };
+  return { env: {}, files: [byPath(msys2Program(place.root, program))] };
 };
 
 /** What a tool leaves once installed; a tool this file does not know is refused. */
