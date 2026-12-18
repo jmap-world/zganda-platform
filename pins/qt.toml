@@ -444,12 +444,14 @@ options = [
 # not bundle, is the system's on Linux, where Qt's own GLib event loop takes it too.
 options_linux = ["-DFEATURE_webengine_system_glib=ON"]
 options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
-# QtPdf's configure evaluates qtbase's `static_runtime` feature, which an installed qtbase does not
-# export, so it is given its value. It is spelled `QT_FEATURE_`, since qtwebengine does not define
-# the feature, and Qt takes an already set `QT_FEATURE_<name>` as the feature's value. ON makes
-# Chromium's code use the static C runtime (/MT), as every other library of the variant does; OFF
-# would give it the DLL runtime (/MD).
-options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_static_runtime=ON"]
+# QtPdf's `pdf_static_runtime` feature gives gn `qt_uses_static_runtime`, which makes Chromium's
+# code use the static C runtime (/MT), as every other library of the variant does; off, it would
+# use the DLL runtime (/MD). The feature follows qtbase's `static_runtime`, which an installed
+# qtbase does not export, so it is given its value as `QT_FEATURE_`: Qt takes an already set
+# `QT_FEATURE_<name>` as the feature's value. Qt's `static_runtime` itself is not given: Qt would
+# then build QtPdf's own objects with the debug runtime (/MTd) in a debug variant, while the
+# hybrid runtime that the installed qtbase exports, as patched there, gives them /MT.
+options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_pdf_static_runtime=ON"]
 # The ASan variants build Chromium's part as a sanitizer build: Qt passes gn `is_asan`, `is_ubsan`
 # and `is_ubsan_vptr` from ECM_ENABLE_SANITIZERS when its `webengine_sanitizer` feature is on.
 # Chromium then adds no `_FORTIFY_SOURCE` of its own, which AddressSanitizer does not intercept,

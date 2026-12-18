@@ -25,9 +25,13 @@ const SANITIZER: Readonly<Record<string, readonly string[]>> = {
   asan: ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"],
 };
 
-/** The static C runtime feature, which only Windows is given. */
+/**
+ * QtPdf's own static C runtime feature, which only Windows is given: it gives Chromium's objects
+ * the static runtime. Qt's `static_runtime` is never given, since Qt would then build QtPdf's own
+ * objects with the debug runtime in a debug variant.
+ */
 const STATIC_RUNTIME: Readonly<Record<string, readonly string[]>> = {
-  windows: ["-DQT_FEATURE_static_runtime=ON"],
+  windows: ["-DQT_FEATURE_pdf_static_runtime=ON"],
 };
 const cases = VARIANTS.map((variant) => [variant.id, variant] as const);
 
@@ -94,8 +98,10 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     expect(options).toContain("-DQT_FEATURE_webengine_pass_extra_cmake_flags=ON");
   });
 
-  test("Windows alone is given the static C runtime feature, once", () => {
-    const given = options.filter((option) => option.startsWith("-DQT_FEATURE_static_runtime="));
+  test("Windows alone is given QtPdf's static C runtime feature, once, and not Qt's", () => {
+    const given = options.filter((option) =>
+      /^-DQT_FEATURE_(?:pdf_)?static_runtime=/u.test(option),
+    );
     expect(given).toEqual([...(STATIC_RUNTIME[osOf(variant)] ?? [])]);
   });
 
