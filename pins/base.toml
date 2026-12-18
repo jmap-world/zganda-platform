@@ -555,6 +555,12 @@ purl = "pkg:github/hunspell/hunspell@v{version}"
 build = "cmake"
 options = []
 platforms = ["linux-x64", "linux-arm64"]
+# Hunspell's CMake build installs no pkg-config file; only its autotools build does. Sonnet finds
+# the library by its pkg-config name, `hunspell-1.7`, and picks Hunspell's current API from its
+# version, so the patch installs `hunspell.pc` from the same template with the same values.
+patches = [
+  { file = "patches/hunspell/0001-install-the-pkg-config-file.patch", sha256 = "931b00fddf3a063d9b96f445c0f7d9229be5b4e24430c982dddb1e3603b9d86d" },
+]
 
 [[component]]
 name = "libogg"

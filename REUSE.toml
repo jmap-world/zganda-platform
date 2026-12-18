@@ -71,6 +71,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 Jean-loup Gailly and Mark Adler"
 SPDX-License-Identifier = "Zlib"
 
+# A change to Hunspell's CMake build, under Hunspell's licence.
+[[annotations]]
+path = "patches/hunspell/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2002-2022 Németh László", "The Hunspell contributors"]
+SPDX-License-Identifier = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
+
 # A change to HarfBuzz's build files, under HarfBuzz's licence.
 [[annotations]]
 path = "patches/harfbuzz/**"
