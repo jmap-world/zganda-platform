@@ -79,18 +79,21 @@ const pushBuiltLayer = async (args: readonly string[]): Promise<string> => {
 };
 
 /**
- * Makes sure the record of a pushed layer is found as a build looks for it, attaching it again
- * from the build job's artifact while it is missing; the job fails when it stays missing.
+ * Makes sure the record of a pushed layer is found as a build looks for it, listing it in the
+ * layer's referrers index again while it is missing; the job fails when it stays missing.
  */
 const ensureRecord = async (args: readonly string[]): Promise<string> => {
   const options = optionsOf(args, ["dir", "layer", "key", "digest"]);
   const layer = layerNameOf(options.get("layer") ?? "");
   const key = options.get("key") ?? "";
   const digest = options.get("digest") ?? "";
-  const record = await ensureLayerRecord(
+  const { digest: record, repaired } = await ensureLayerRecord(
     digest,
     join(options.get("dir") ?? "", recordName(layer, key)),
   );
+  if (repaired) {
+    return `${REPO}@${digest} had lost its record ${record} from its referrers index, which now lists it again`;
+  }
   return `${REPO}@${digest} has its record ${record} attached`;
 };
 

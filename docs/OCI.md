@@ -109,12 +109,15 @@ found as a build looks for it, and verifies the attestation as a consumer does. 
 or day takes it from there.
 
 GHCR has no referrers API, so oras and the attest action each keep a layer's referrers in one
-index tagged `sha256-<digest>`, which each reads and writes again. The attestation, pushed seconds
-after the record, can write an index without the record: the record's manifest stays, but no
-build finds it. `ensure-record` therefore looks the record up with `oras discover`, as a build
-does, and attaches it again while it is missing, a few times with growing waits; the same file
-with the same `created` annotation is the same manifest, so this only puts it back in the index.
-If it stays missing, the publish fails, not every later build that needs the layer.
+image index tagged `sha256-<hex>`, which each reads and writes again. The attestation, pushed
+seconds after the record, can write an index without the record: the record's manifest stays,
+but no build finds it. `ensure-record` therefore looks the record up with `oras discover`, as a
+build does, and while it is missing adds the record's entry to the index under that tag and
+pushes it, then looks again, a few times with growing waits. Attaching the record again would
+not repair it: oras skips pushing a manifest the registry already holds, and the index is
+rewritten only when a manifest is pushed. If the record stays missing, the publish job fails and
+says so; the layer's tag is already pushed, so builds that need the layer still find it and fail
+on the missing record until it is repaired.
 
 Each variant is published alone, at the end of its chain in `variant.yml`. The smoke test runs
 against the variant's layers, built in this run or stored before it, and the SBOMs are written

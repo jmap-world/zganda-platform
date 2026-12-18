@@ -179,8 +179,8 @@ export const attach = async (
 };
 
 /**
- * A layer's record as it is attached to the layer's manifest, given the time the build's record
- * names: attached again, it is the same referrer, byte for byte.
+ * A layer's record as it is attached to the layer's manifest, with the time the build's record
+ * names, so that the same record always makes the same referrer manifest.
  */
 export const recordAttachment = async (record: string, subject: string): Promise<Attachment> => {
   const read = await readRecord(record);
