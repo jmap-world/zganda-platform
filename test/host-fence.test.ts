@@ -6,7 +6,7 @@ import { type BuildContext, RECIPES, type Step } from "../src/recipes";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { type Tool, readEnvironment } from "../src/pins";
 import { type ToolStep, installOf } from "../src/tool-installs";
-import { cmakeFence, fencedEnv } from "../src/host-fence";
+import { cmakeFence, fencedEnv, stepEnvWith } from "../src/host-fence";
 import { describe, expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
 import { file } from "bun";
@@ -117,6 +117,9 @@ describe("on macOS", () => {
   });
 });
 
+/** Finds every program in Homebrew's directory of programs. */
+const findsInHomebrew = (program: string): string => `/opt/homebrew/bin/${program}`;
+
 describe("on macOS, a build step's PATH", () => {
   test("a build step runs with no directory of /opt/homebrew or /usr/local on PATH", () => {
     expect(fencedEnv("macos", { CC: "clang" }, { env: { PATH: INHERITED } })).toEqual({
@@ -135,6 +138,11 @@ describe("on macOS, a build step's PATH", () => {
     expect(fencedEnv("macos", {}, { env: { PATH: INHERITED }, kept })).toEqual({
       PATH: KEPT_OF_INHERITED,
     });
+  });
+
+  test("a program found in Homebrew does not bring its directory back", () => {
+    const fenced = stepEnvWith("macos-arm64", { PATH: INHERITED }, findsInHomebrew);
+    expect(fenced({}, ["git", "cargo"])).toEqual({ PATH: KEPT_OF_INHERITED });
   });
 
   test("a PATH of another spelling is another variable, and is left alone", () => {

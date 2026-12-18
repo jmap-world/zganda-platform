@@ -5,8 +5,8 @@ import { PYTHON, contextOf } from "./recipe-support";
 import { type Tool, readEnvironment } from "../src/pins";
 import { VARIANTS, type Variant } from "../src/platform";
 import { describe, expect, test } from "bun:test";
+import { fencedEnv, stepEnvWith } from "../src/host-fence";
 import { RECIPES } from "../src/recipes";
-import { fencedEnv } from "../src/host-fence";
 import { file } from "bun";
 import { installOf } from "../src/tool-installs";
 import { join } from "node:path/posix";
@@ -132,6 +132,28 @@ describe("a Windows build step's PATH", () => {
     const local = String.raw`C:\Users\me\AppData\Local`;
     const env = { LOCALAPPDATA: local, PATH: String.raw`${local}\mise\shims;C:\vcpkg` };
     expect(fencedEnv("windows", {}, { env })).toEqual({ PATH: String.raw`${local}\mise\shims` });
+  });
+});
+
+describe("a Windows build step that runs a program of the build machine", () => {
+  const where: Readonly<Record<string, string>> = {
+    cargo: String.raw`C:\Users\runneradmin\.cargo\bin\cargo.exe`,
+    git: String.raw`C:\Program Files\Git\cmd\git.exe`,
+  };
+  const find = (program: string): string | undefined => where[program];
+
+  test("keeps the directory PATH finds it in, and the tools' root", () => {
+    const fenced = stepEnvWith("windows-x64", RUNNER_ENV, find);
+    const { Path: path = "" } = fenced({}, ["git", "cargo"]);
+    expect(path.split(";")).toContain(String.raw`C:\Program Files\Git\cmd`);
+    expect(path.split(";")).toContain(String.raw`C:\Users\runneradmin\.cargo\bin`);
+    expect(path.split(";")).toContain(String.raw`D:\zp\tools\pkgconf\bin`);
+    expect(path.split(";")).not.toContain(String.raw`C:\Program Files\Git\usr\bin`);
+  });
+
+  test("keeps nothing more for a program PATH does not find", () => {
+    const fenced = stepEnvWith("windows-x64", RUNNER_ENV, find);
+    expect(fenced({}, ["gh"])).toEqual({ Path: KEPT });
   });
 });
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Os, PLATFORMS, hostPlatform } from "./platform";
+import { type Os, PLATFORMS, type PlatformId, hostPlatform } from "./platform";
 import { URL, fileURLToPath } from "node:url";
 import { env, which } from "bun";
 import { RefusalError } from "./lib";
@@ -40,7 +40,7 @@ import { dirname } from "node:path/posix";
  *   MSVC installation and the Windows SDK that vcvarsall.bat sets up, mise's tools and the pinned
  *   tools' root. A step that runs a program of the build machine keeps that program's directory:
  *   `git apply` keeps git's, and the smoke program's build keeps cargo's. The configure scripts
- *   run the pinned MSYS2's shell and tools by path.
+ *   run in the pinned MSYS2's shell, named by path, which puts MSYS2's own tools on PATH.
  * - CMake, the smoke program's probe included, loads `cmake/windows-fence.cmake`, which ignores
  *   the image's library-carrying prefixes and the directories find modules name by path.
  * - Meson's CMake dependency lookups load the same script, through `cmake/windows-fence.ini`.
@@ -212,25 +212,38 @@ export const fencedEnv = (
 };
 
 /**
- * The variables a build step on this machine runs with, fenced as `fencedEnv` says. On Windows
- * the tools' root stays on PATH, and so does the directory of each of `programs`, as PATH finds it
- * before the fence: the programs the step runs from the build machine, such as git. On macOS
- * neither is needed, and a Homebrew directory stays fenced even when a program is found there.
+ * The variables a build step on `platform` runs with, fenced as `fencedEnv` says, given the
+ * variables the build runs with and how PATH is searched. On Windows the tools' root stays on
+ * PATH, and so does the directory of each of `programs`, as `find` finds it before the fence: the
+ * programs the step runs from the build machine, such as git. On macOS neither is needed, and a
+ * Homebrew directory stays fenced even when a program is found there.
  */
+export const stepEnvWith =
+  (
+    platform: PlatformId,
+    inherited: Readonly<Record<string, string | undefined>>,
+    find: (program: string) => string | null | undefined,
+  ) =>
+  (
+    stepEnv: Readonly<Record<string, string>>,
+    programs: readonly string[] = [],
+  ): Readonly<Record<string, string>> => {
+    const found = programs.flatMap((program) => {
+      const path = find(program);
+      if (typeof path !== "string") {
+        return [];
+      }
+      return [dirname(path.replaceAll("\\", "/"))];
+    });
+    return fencedEnv(PLATFORMS[platform].os, stepEnv, {
+      env: inherited,
+      kept: [buildPathsOf(platform).tools, ...found],
+    });
+  };
+
+/** The variables a build step on this machine runs with, as `stepEnvWith` says. */
 export const hostStepEnv = (
   stepEnv: Readonly<Record<string, string>>,
   programs: readonly string[] = [],
-): Readonly<Record<string, string>> => {
-  const platform = hostPlatform();
-  const found = programs.flatMap((program) => {
-    const path = which(program);
-    if (typeof path !== "string") {
-      return [];
-    }
-    return [dirname(path.replaceAll("\\", "/"))];
-  });
-  return fencedEnv(PLATFORMS[platform].os, stepEnv, {
-    env,
-    kept: [buildPathsOf(platform).tools, ...found],
-  });
-};
+): Readonly<Record<string, string>> =>
+  stepEnvWith(hostPlatform(), env, (program) => which(program))(stepEnv, programs);
