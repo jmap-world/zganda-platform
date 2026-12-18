@@ -177,7 +177,7 @@ export const programPath = (variant: Variant, targetDir: string): string => {
 /**
  * Builds the program into a target directory of its own, and returns its path. Rust is
  * optimised in every variant but debug, as cargo-fuzz also builds it. Cargo runs with the PATH of
- * a build step, which the probe's CMake inherits.
+ * a build step and its own directory, which the probe's CMake inherits.
  */
 export const buildProgram = async (
   variant: Variant,
@@ -188,7 +188,7 @@ export const buildProgram = async (
   const manifest = join(SMOKE_DIR, "Cargo.toml");
   await run(
     ["cargo", "build", "--locked", ...args, "--manifest-path", manifest, "--target-dir", targetDir],
-    { env: hostStepEnv(buildEnv), showOutput: true },
+    { env: hostStepEnv(buildEnv, ["cargo"]), showOutput: true },
   );
   return programPath(variant, targetDir);
 };

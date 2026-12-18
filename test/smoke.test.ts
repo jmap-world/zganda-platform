@@ -52,10 +52,10 @@ test("probeOptions gives a Windows debug variant zlib's debug archive", () => {
   );
 });
 
-test("probeOptions loads the Strawberry Perl fence on Windows", () => {
+test("probeOptions loads the Windows fence", () => {
   const [flag = "", script = ""] = probeOptions(variantById("windows-x64-debug"), "C:/p");
   expect([flag, script]).toEqual(cmakeFence("windows"));
-  expect(script).toEndWith("strawberry-fence.cmake");
+  expect(script).toEndWith("windows-fence.cmake");
 });
 
 test("probeOptions gives Linux apt's gettext programs and nothing else", () => {

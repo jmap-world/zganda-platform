@@ -113,14 +113,26 @@ packed.
   the pinned compiler. The Windows SDK is the runner image's: it is not pinned, and the probe
   puts it into every Windows layer's identity. Builds run on `D:`, which has the room, and install
   under `C:/Program Files`, which only an administrator can write.
-  The runner's Strawberry Perl, in `C:\Strawberry`, carries a MinGW toolchain, its libraries,
-  `gmake` and a broken `pkg-config.bat`, so it is fenced as Homebrew is on macOS: every build
-  step, the smoke program's build included, runs with no directory below it on PATH, and every
-  CMake configure loads [`cmake/strawberry-fence.cmake`](../cmake/strawberry-fence.cmake), which
-  ignores its prefixes and the directories FindPerl names by path. No Windows build runs Perl from
-  CMake; the configure scripts run the pinned MSYS2 Perl. The runner's other directories on PATH,
-  such as Git's, MinGW's in `C:\mingw64`, OpenSSL's in `C:\Program Files\OpenSSL` and
-  Chocolatey's, are not fenced.
+  The runner image carries dozens of toolchains and libraries: Strawberry Perl's MinGW with its
+  `gmake` and broken `pkg-config.bat`, the MinGW in `C:\mingw64`, Git's MinGW and MSYS tools, a
+  Win64 OpenSSL, vcpkg, LLVM, Chocolatey's packages, ImageMagick, a CMake and the hosted Python,
+  Ruby and Go. The fence keeps what may stay, since a list of what must go would fall behind each
+  image update:
+  - every build step, the host tools' installs and the smoke program's build included, runs with
+    a PATH holding only the directories below `%SystemRoot%`, `%VSINSTALLDIR%` (the pinned MSVC),
+    `%WindowsSdkDir%`, mise's data directory and the tools' root. `git apply` keeps git's own
+    directory and the smoke build keeps cargo's. The configure scripts run the pinned MSYS2's
+    shell, `make` and Perl by path, and MSYS2's packages are unpacked with its own `zstd`;
+  - every CMake configure, the smoke probe included, loads
+    [`cmake/windows-fence.cmake`](../cmake/windows-fence.cmake), which ignores the image's
+    library-carrying prefixes, and the directories under them, that CMake would otherwise derive
+    from PATH or that find modules such as FindPerl name by path; Meson's CMake lookups load it
+    through `cmake/windows-fence.ini`;
+  - CMake is told to run mise's Python by path, as on macOS.
+
+  Not fenced: a find module's own deeper path, such as FindOpenSSL's `lib/VC/x64/MD` under
+  `C:\Program Files\OpenSSL`, and the downloads' unpacking, which runs outside the build steps
+  with the runner's `zstd`.
 
 After each build the layer's checks run (`src/checks/`): the hardening marks of every object, the
 C runtime of every MSVC object, no path of the build machine in what the layer installs, the

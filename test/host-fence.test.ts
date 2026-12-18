@@ -33,22 +33,6 @@ const INHERITED = [
   "/usr/local/sbin",
 ].join(":");
 const KEPT_OF_INHERITED = "/tools/pkgconf/bin:/usr/bin:/opt/homebrewer/bin:/bin";
-const WINDOWS_PATH = [
-  String.raw`D:\mise\installs\python\3.15.2`,
-  String.raw`C:\Strawberry\c\bin`,
-  String.raw`C:\Windows\system32`,
-  "c:/strawberry/perl/site/bin/",
-  String.raw`C:\Strawberry\perl\bin`,
-  String.raw`C:\StrawberryFields`,
-  String.raw`C:\Program Files\Git\cmd`,
-].join(";");
-const WINDOWS_KEPT = [
-  String.raw`D:\mise\installs\python\3.15.2`,
-  String.raw`C:\Windows\system32`,
-  String.raw`C:\StrawberryFields`,
-  String.raw`C:\Program Files\Git\cmd`,
-].join(";");
-
 const variantOn = (os: string): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
   if (!found) {
@@ -135,7 +119,7 @@ describe("on macOS", () => {
 
 describe("on macOS, a build step's PATH", () => {
   test("a build step runs with no directory of /opt/homebrew or /usr/local on PATH", () => {
-    expect(fencedEnv("macos", { CC: "clang" }, { PATH: INHERITED })).toEqual({
+    expect(fencedEnv("macos", { CC: "clang" }, { env: { PATH: INHERITED } })).toEqual({
       CC: "clang",
       PATH: KEPT_OF_INHERITED,
     });
@@ -143,42 +127,21 @@ describe("on macOS, a build step's PATH", () => {
 
   test("a step that sets its own PATH has that PATH fenced", () => {
     const own = { PATH: `/usr/local/bin:${KEPT}` };
-    expect(fencedEnv("macos", own, { PATH: "/x" })).toEqual({ PATH: KEPT });
+    expect(fencedEnv("macos", own, { env: { PATH: "/x" } })).toEqual({ PATH: KEPT });
+  });
+
+  test("a directory kept for a program stays fenced when it is Homebrew's", () => {
+    const kept = ["/opt/homebrew/bin", "/opt/zp/tools"];
+    expect(fencedEnv("macos", {}, { env: { PATH: INHERITED }, kept })).toEqual({
+      PATH: KEPT_OF_INHERITED,
+    });
   });
 
   test("a PATH of another spelling is another variable, and is left alone", () => {
-    expect(fencedEnv("macos", { Path: "/usr/local/bin" }, { PATH: KEPT })).toEqual({
+    expect(fencedEnv("macos", { Path: "/usr/local/bin" }, { env: { PATH: KEPT } })).toEqual({
       PATH: KEPT,
       Path: "/usr/local/bin",
     });
-  });
-});
-
-describe("on Windows", () => {
-  const windows = variantOn("windows");
-
-  test("a CMake build loads the Strawberry Perl fence, and runs no Python by path", async () => {
-    const { cmd } = firstStep("cmake", contextOf(windows));
-    await expectRepositoryFile(after(cmd, "-C"), "/cmake/strawberry-fence.cmake");
-    expect(cmd.join(" ")).not.toContain("Python");
-  });
-
-  test("a build step runs with no directory of Strawberry Perl on PATH, in any spelling", () => {
-    expect(fencedEnv("windows", { CC: "cl" }, { Path: WINDOWS_PATH })).toEqual({
-      CC: "cl",
-      Path: WINDOWS_KEPT,
-    });
-    expect(fencedEnv("windows", { PATH: WINDOWS_PATH }, { Path: String.raw`C:\x` })).toEqual({
-      PATH: WINDOWS_KEPT,
-    });
-  });
-
-  test("the other builds are not fenced, and pkg-config keeps the system's directories", () => {
-    for (const build of COMPILING) {
-      const { cmd, env } = firstStep(build, contextOf(windows));
-      expect(cmd).not.toContain("--native-file");
-      expect(env).not.toHaveProperty("PKG_CONFIG_LIBDIR");
-    }
   });
 });
 
@@ -196,8 +159,10 @@ describe("on Linux", () => {
   });
 
   test("a build step keeps the PATH it is given", () => {
-    expect(fencedEnv("linux", { CC: "cc" }, { PATH: INHERITED })).toEqual({ CC: "cc" });
-    expect(fencedEnv("linux", { PATH: INHERITED }, { PATH: KEPT })).toEqual({ PATH: INHERITED });
+    expect(fencedEnv("linux", { CC: "cc" }, { env: { PATH: INHERITED } })).toEqual({ CC: "cc" });
+    expect(fencedEnv("linux", { PATH: INHERITED }, { env: { PATH: KEPT } })).toEqual({
+      PATH: INHERITED,
+    });
     expect(cmakeFence("linux")).toEqual([]);
   });
 });

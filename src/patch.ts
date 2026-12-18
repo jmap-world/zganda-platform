@@ -43,11 +43,14 @@ const applyOne = async (target: Readonly<PatchTarget>, patch: Readonly<Patch>): 
   }
   await run(["git", "-c", "core.autocrlf=false", "apply", "-p1", path], {
     cwd: sourceRoot,
-    env: hostStepEnv({
-      GIT_CEILING_DIRECTORIES: dirname(sourceRoot),
-      GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
-      GIT_CONFIG_NOSYSTEM: "1",
-    }),
+    env: hostStepEnv(
+      {
+        GIT_CEILING_DIRECTORIES: dirname(sourceRoot),
+        GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
+        GIT_CONFIG_NOSYSTEM: "1",
+      },
+      ["git"],
+    ),
   }).catch((error: unknown) => {
     throw new RefusalError(`patch ${patch.file} of \`${name}\` does not apply`, { cause: error });
   });

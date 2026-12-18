@@ -286,7 +286,13 @@ test("a macOS build runs the python3 that PATH finds first", () => {
   expect(asked).toEqual(["python3"]);
 });
 
-test("builds on other systems are given no Python", () => {
+/** Finds each program in mise's directory, as Windows writes it. */
+const findsInMise = (name: string): string => ["D:", "mise", `${name}.exe`].join("\\");
+
+test("a Windows build runs the python that PATH finds first, with forward slashes", () => {
+  expect(pythonWith(findsInMise)("windows-arm64")).toEqual({ python: "D:/mise/python.exe" });
+});
+
+test("Linux builds are given no Python", () => {
   expect(pythonWith(searchesNothing)("linux-x64")).toEqual({});
-  expect(pythonWith(searchesNothing)("windows-arm64")).toEqual({});
 });

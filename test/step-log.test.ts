@@ -56,7 +56,7 @@ test("a step runs with the PATH of this machine's builds, fenced on macOS", asyn
     const out = join(dir, "path");
     const env = { PATH: "/opt/homebrew/opt/llvm/bin:/usr/bin:/bin:/usr/local/sbin" };
     await runStep({ cmd: ["/bin/sh", "-c", `printf %s "$PATH" > ${out}`], cwd: dir, env });
-    const { PATH: expected } = fencedEnv(PLATFORMS[hostPlatform()].os, env, {});
+    const { PATH: expected } = fencedEnv(PLATFORMS[hostPlatform()].os, env, { env: {} });
     expect(await readFile(out, "utf8")).toBe(expected ?? "");
   } finally {
     await rm(dir, { force: true, recursive: true });

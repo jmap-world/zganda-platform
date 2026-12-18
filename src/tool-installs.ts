@@ -65,13 +65,8 @@ const tarOf = (platform: PlatformId): string => {
   return "tar";
 };
 
-/** The options that make `tar` read an archive, which zstd compresses for MSYS2's packages. */
-const readOf = (archive: string): string[] => {
-  if (archive.endsWith(".zst")) {
-    return ["--use-compress-program", "zstd -d", "-x", "-f", archive];
-  }
-  return ["-x", "-f", archive];
-};
+/** The options that make `tar` read an archive. */
+const readOf = (archive: string): string[] => ["-x", "-f", archive];
 
 const fresh = (dir: string): ToolStep[] => [
   { cmd: ["cmake", "-E", "rm", "-rf", dir] },
@@ -229,6 +224,17 @@ const msys2 = (context: ToolContext): ToolInstall => ({
   ],
 });
 
+/**
+ * The options that make `tar` read an MSYS2 package, which zstd compresses. The zstd is MSYS2's
+ * own, from the base installed before any package, by its path: a build step's PATH holds no zstd
+ * of the runner's.
+ */
+const readPackageOf = (archive: string, root: string): string[] => [
+  "--use-compress-program",
+  `${join(msys2Root(root), "usr", "bin", "zstd.exe")} -d`,
+  ...readOf(archive),
+];
+
 /** An MSYS2 package, unpacked over the base, without its metadata files. */
 const msys2Package = (context: ToolContext): ToolInstall => ({
   env: {},
@@ -237,7 +243,7 @@ const msys2Package = (context: ToolContext): ToolInstall => ({
     {
       cmd: [
         tarOf(context.platform),
-        ...readOf(context.archive),
+        ...readPackageOf(context.archive, context.root),
         "-C",
         msys2Root(context.root),
         ...PACKAGE_METADATA.flatMap((name) => ["--exclude", name]),

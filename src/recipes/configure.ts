@@ -16,9 +16,9 @@ import { optionsFor } from "../pins";
 /**
  * Runs its arguments with MSVC's directory first on PATH: `configure` runs `cl.exe`, `lib.exe`
  * and, through its `mslink` wrapper, `link.exe` by name, and MSYS2's coreutils have a `link` of
- * their own. `cygpath` is MSYS2's own, by its full path: the inherited PATH holds Git for
- * Windows' too, whose `/tmp` is the Windows temporary directory, so for a directory under it Git's
- * `cygpath` gives a `/tmp` path that means another directory to MSYS2.
+ * their own. `cygpath` is MSYS2's own, by its full path: Git for Windows has one too, whose `/tmp`
+ * is the Windows temporary directory, so for a directory under it Git's `cygpath` gives a `/tmp`
+ * path that means another directory to MSYS2.
  */
 const WINDOWS_SCRIPT = [
   "set -eu",

@@ -146,7 +146,7 @@ test("MSYS2 is not put on PATH, and its packages are unpacked over its base", ()
     root: ROOT,
   });
   expect(make.steps).toHaveLength(ONE);
-  const unpack = stepWith(make, "zstd -d");
+  const unpack = stepWith(make, "--use-compress-program");
   expect(unpack.cmd).toContain(`${ROOT}/msys2/msys64`);
   expect(unpack.cmd).toContain(".PKGINFO");
 });

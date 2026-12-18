@@ -28,11 +28,11 @@ const WINDOWS_HOST = { arm64: "aarch64-w64-mingw32", x64: "x86_64-w64-mingw32" }
  * `lib`'s. A package keeps them in `build-aux`, or in its parent's when it is one directory of a
  * larger source, or at its top. MSVC's directory comes first on PATH: `cl` runs the first
  * `link.exe` it finds, and MSYS2's coreutils have a `link` of their own. `cygpath` is MSYS2's own,
- * by its full path: the inherited PATH holds Git for Windows' too, whose `/tmp` is the Windows
- * temporary directory, so for a directory under it, as the job's MSVC is, Git's `cygpath` gives a
- * `/tmp` path that means another directory to MSYS2. `ar-lib` passes on only
- * the few `lib` options it knows, and `/Brepro` is not one of them, so the librarian's options go
- * inside the program's quoted name; `lib` reads no environment variable.
+ * by its full path: Git for Windows has one too, whose `/tmp` is the Windows temporary directory,
+ * so for a directory under it, as the job's MSVC is, Git's `cygpath` gives a `/tmp` path that
+ * means another directory to MSYS2. `ar-lib` passes on only the few `lib` options it knows, and
+ * `/Brepro` is not one of them, so the librarian's options go inside the program's quoted name;
+ * `lib` reads no environment variable.
  */
 const WINDOWS_SCRIPT = [
   "set -eu",

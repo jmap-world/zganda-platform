@@ -3,7 +3,7 @@
 
 import type { Environment, LayerName } from "./pins";
 import { type HostView, checkTools } from "./tool-checks";
-import { PLATFORMS, type PlatformId, type Variant } from "./platform";
+import { type Os, PLATFORMS, type PlatformId, type Variant } from "./platform";
 import { RefusalError, run } from "./lib";
 import { file, which } from "bun";
 import { buildPathsOf } from "./build-paths";
@@ -53,25 +53,29 @@ export const sdkOf = async (platform: PlatformId): Promise<Readonly<{ sdk?: stri
   return { sdk: printed.trim() };
 };
 
+/** The name of the Python mise installs on each system that tells CMake its Python. */
+const PYTHON_NAMES: Readonly<Partial<Record<Os, string>>> = { macos: "python3", windows: "python" };
+
 /**
- * `pythonOf`, with the way it searches PATH. A macOS build tells CMake to run the `python3` that
- * PATH finds first, which under `mise exec` is the Python mise.toml pins. Other platforms are given
- * none.
+ * `pythonOf`, with the way it searches PATH. A macOS or Windows build tells CMake to run the
+ * Python that PATH finds first, which under `mise exec` is the Python mise.toml pins, written with
+ * forward slashes. Linux builds are given none: their container's Python is the pinned one.
  */
 export const pythonWith =
   (find: (name: string) => string | null) =>
   (platform: PlatformId): Readonly<{ python?: string }> => {
-    if (PLATFORMS[platform].os !== "macos") {
+    const { [PLATFORMS[platform].os]: name } = PYTHON_NAMES;
+    if (typeof name !== "string") {
       return {};
     }
-    const python = find("python3");
+    const python = find(name);
     if (typeof python !== "string") {
-      throw new RefusalError("`python3` is not on PATH: run the build under `mise exec`");
+      throw new RefusalError(`\`${name}\` is not on PATH: run the build under \`mise exec\``);
     }
-    return { python };
+    return { python: python.replaceAll("\\", "/") };
   };
 
-/** The Python a layer's CMake builds run, by absolute path: on macOS alone. */
+/** The Python a layer's CMake builds run, by absolute path: on macOS and Windows. */
 export const pythonOf = pythonWith((name) => which(name));
 
 /** The Python a build was given, as an object to merge into a context: empty when none was. */
