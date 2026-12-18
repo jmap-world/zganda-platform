@@ -251,6 +251,10 @@ describe.each(cases(onWindows))("%s: Windows", (_id, variant) => {
   test("KCoreAddons is built without precompiled headers", () => {
     expect(optionsOf("kcoreaddons", variant)).toContain("-DENABLE_PCH=OFF");
   });
+
+  test("KImageFormats reads pkg-config files as a static link does", () => {
+    expect(optionsOf("kimageformats", variant)).toContain("-DPKG_CONFIG_ARGN=--static");
+  });
 });
 
 describe("where each component is built", () => {

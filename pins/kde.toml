@@ -577,6 +577,10 @@ options = [
   "-DCMAKE_REQUIRE_FIND_PACKAGE_OpenJPEG=ON",
   "-DCMAKE_REQUIRE_FIND_PACKAGE_LibRaw=ON",
 ]
+# With MSVC the headers of libheif and libjxl declare their functions imported from a DLL unless a
+# define is given, which their pkg-config files hold under Cflags.private; pkg-config prints those
+# only with --static, which FindPkgConfig passes when PKG_CONFIG_ARGN names it.
+options_windows = ["-DPKG_CONFIG_ARGN=--static"]
 omitted = ["JPEG XR"]
 
 # Needed by qqc2-desktop-style on the desktop: the style it paints with.
