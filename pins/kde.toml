@@ -71,6 +71,10 @@ license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kcoreaddons@{version}"
 build = "kde"
 options = []
+# No precompiled headers on Windows: MSVC 14.52's code generator, compiling with /GL, rebuilds the
+# precompiled header's path through the variant's /pathmap as a path with a forward slash, which
+# it cannot open (C1083). Qt is built without them for the same reason.
+options_windows = ["-DENABLE_PCH=OFF"]
 
 # Needed by KColorScheme, Kirigami Addons, Breeze and plasma-integration.
 # The patch takes the wrappers of the core Wayland protocol and of wlr-data-control from Qt's

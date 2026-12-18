@@ -254,6 +254,10 @@ describe.each(cases(onWindows))("%s: Windows", (_id, variant) => {
       "-DGETTEXT_MSGMERGE_EXECUTABLE=D:/zp/tools/msys2/msys64/usr/bin/msgmerge.exe",
     ]);
   });
+
+  test("KCoreAddons is built without precompiled headers", () => {
+    expect(optionsOf("kcoreaddons", variant)).toContain("-DENABLE_PCH=OFF");
+  });
 });
 
 describe("where each component is built", () => {

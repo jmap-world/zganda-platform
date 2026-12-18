@@ -326,7 +326,7 @@ Set by the developer, in the repository's settings:
 [`REGISTER.md`](REGISTER.md) lists every accepted gap and tolerance. Two wait on an upstream fix
 and are tested again whenever their pin moves:
 
-- Qt is built without precompiled headers on Windows: the pinned MSVC's code generator cannot open
+- Qt and KCoreAddons are built without precompiled headers on Windows: the pinned MSVC's code generator cannot open
   a precompiled header named with forward slashes under `/GL`. Tested again whenever `[msvc]`
   moves its compiler ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)).
 - FFmpeg's and dav1d's x64 assembly objects carry no IBT mark, and the archive marks check lets
