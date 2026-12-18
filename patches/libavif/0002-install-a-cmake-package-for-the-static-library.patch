@@ -1,18 +1,19 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index b0f0166..efb271b 100644
+index b0f0166..39b8c30 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -807,9 +807,48 @@ if(NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
+@@ -807,9 +807,49 @@ if(NOT SKIP_INSTALL_LIBRARIES AND NOT SKIP_INSTALL_ALL)
          LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
      )
  
-+    # A static library is installed with a CMake package too when dav1d is the only codec it
++    # A static library is installed with a CMake package too when dav1d is the only library it
 +    # links. merge_static_libs does not carry the link libraries over to avif_static, so they are
 +    # named here, and the package file finds them before it defines the target.
 +    set(AVIF_STATIC_PACKAGE OFF)
 +    if(NOT BUILD_SHARED_LIBS
 +       AND NOT AVIF_LIBYUV_ENABLED
 +       AND NOT AVIF_LIBSHARPYUV_ENABLED
++       AND NOT AVIF_LIBXML2_ENABLED
 +       AND NOT AVIF_CODEC_AOM_ENABLED
 +       AND NOT AVIF_CODEC_LIBGAV1_ENABLED
 +       AND NOT AVIF_CODEC_RAV1E_ENABLED
@@ -55,18 +56,28 @@ index b0f0166..efb271b 100644
          write_basic_package_version_file(
 diff --git a/cmake/libavif-static-config.cmake.in b/cmake/libavif-static-config.cmake.in
 new file mode 100644
-index 0000000..243daa1
+index 0000000..a03d7d7
 --- /dev/null
 +++ b/cmake/libavif-static-config.cmake.in
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,38 @@
 +# The package of a static libavif. Its target links dav1d and the thread library, which are found
 +# here first; libavif's own find module finds dav1d.
 +
 +include(CMakeFindDependencyMacro)
 +
 +if(@AVIF_PACKAGE_FINDS_THREADS@)
++    # The consumer's own choice of the pthread flag is kept once Threads is found.
++    if(DEFINED THREADS_PREFER_PTHREAD_FLAG)
++        set(_libavif_prefer_pthread_flag "${THREADS_PREFER_PTHREAD_FLAG}")
++    endif()
 +    set(THREADS_PREFER_PTHREAD_FLAG ON)
 +    find_dependency(Threads)
++    if(DEFINED _libavif_prefer_pthread_flag)
++        set(THREADS_PREFER_PTHREAD_FLAG "${_libavif_prefer_pthread_flag}")
++        unset(_libavif_prefer_pthread_flag)
++    else()
++        unset(THREADS_PREFER_PTHREAD_FLAG)
++    endif()
 +endif()
 +
 +if(@AVIF_PACKAGE_FINDS_DAV1D@ AND NOT TARGET dav1d::dav1d)

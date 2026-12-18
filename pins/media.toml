@@ -127,7 +127,7 @@ options = [
 # one whose target links dav1d and the thread library, as vcpkg's patch does.
 patches = [
   { file = "patches/libavif/0001-merge-with-llvm-ar-unless-built-with-apple-clang.patch", sha256 = "298b94e499822ef02b1681647615991e6128696fbe0b087d163af0ce2bab1251" },
-  { file = "patches/libavif/0002-install-a-cmake-package-for-the-static-library.patch", sha256 = "34f500c218055a05c61fbb767c96d2a5f44eb57ad87506e5f5f6084dcdfb4b72" },
+  { file = "patches/libavif/0002-install-a-cmake-package-for-the-static-library.patch", sha256 = "89ee863c0af9dcb07125d7b54d60f2e7047d0842c5620b323853db7bcf35e975" },
 ]
 
 [[component]]
