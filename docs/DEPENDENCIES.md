@@ -65,8 +65,8 @@ not a component, provides the macOS SDK and the linker.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | zlib | 1.4, 2026-11-05 | <https://github.com/madler/zlib> | Zlib | base | qtbase (`system_zlib`), FreeType, libpng, KArchive, FFmpeg, libtiff, libcups | all | Qt's bundled copy: a second zlib for everything outside Qt. Approved 2026-12-10 |
 | zstd | 1.6.0, 2026-11-23 | <https://github.com/facebook/zstd> | BSD-3-Clause OR GPL-2.0-only | base | qtbase (`zstd`: rcc's compressed resources and Qt Network's content decoding), libtiff, KArchive | all | Approved 2026-12-10 |
-| xz (liblzma) | 5.8.5, 2026-12-03 | <https://github.com/tukaani-project/xz> | 0BSD | base | libtiff's LZMA codec, KArchive, FFmpeg's TIFF decoder | all | Approved 2026-12-10 |
-| bzip2 | 1.0.8 | <https://sourceware.org/bzip2/> | bzip2-1.0.6 | base | FreeType (`.pcf.bz2` fonts), KArchive, FFmpeg's demuxers | all | Approved 2026-12-10 |
+| xz (liblzma) | 5.8.5, 2026-12-03 | <https://github.com/tukaani-project/xz> | 0BSD | base | libtiff's LZMA codec, FFmpeg's TIFF decoder | all | Approved 2026-12-10 |
+| bzip2 | 1.0.8 | <https://sourceware.org/bzip2/> | bzip2-1.0.6 | base | FreeType (`.pcf.bz2` fonts), FFmpeg's demuxers | all | Approved 2026-12-10 |
 | Brotli | 1.2.1, 2026-10-21 | <https://github.com/google/brotli> | MIT | base | FreeType (WOFF2 fonts), qtbase (`brotli`: Qt Network's content decoding), libjxl | all | Approved 2026-12-10 |
 | libpng | 1.6.59 | <http://www.libpng.org/pub/png/libpng.html> | libpng-2.0 | base | qtbase (`system_png`), FreeType's colour glyphs, KImageFormats | all | Qt's bundled copy, as for zlib. Approved 2026-12-10 |
 | libjpeg-turbo | 3.2.1, 2026-10-27 | <https://github.com/libjpeg-turbo/libjpeg-turbo> | IJG AND BSD-3-Clause AND Zlib | base | qtbase (`system_jpeg`), libtiff, libheif | all | Qt's bundled copy. Approved 2026-12-10 |
