@@ -24,20 +24,18 @@ import {
   probeHost,
   recordName,
 } from "./build-inputs";
-import { type Flags, type Toolchain, flagsFor } from "./flags";
+import type { Flags, Toolchain } from "./flags";
 import { type FlagsView, recipeOf } from "./recipes";
-import { HOOKS, type LayerHook } from "./layers/index";
 import { type LayerSpec, builtAs, layerKey } from "./layers";
 import { type Probed, gatherInputs, identityOf } from "./identity";
 import { RefusalError, jsonText } from "./lib";
 import { type Variant, hostPlatform } from "./platform";
 import { addedFiles, packLayer, snapshot } from "./archive";
 import { buildAll, finish } from "./build-finish";
-import { checkHost, pythonOf, sdkOf } from "./host-checks";
-import { availableParallelism } from "node:os";
+import { checkHost } from "./host-checks";
 import { join } from "node:path/posix";
+import { layerBuildOf } from "./layer-build";
 import { mkdir } from "node:fs/promises";
-import { toolchainOf } from "./toolchain";
 import { write } from "bun";
 
 /** What a layer was built from and what it produced, written beside its archive. */
@@ -177,40 +175,6 @@ const identityFor = async (
   const computed = { environment: inputs.environment, identity: identityOf(inputs) };
   await checkPlanned(request, { below, env, pins }, computed);
   return computed;
-};
-
-/** The hooks of one build of a layer: none for a layer without any. */
-const hooksOf = (name: LayerName): LayerHook => {
-  const { [name]: made } = HOOKS;
-  if (made) {
-    return made();
-  }
-  return {};
-};
-
-/** The layer's shared build settings: its flags and compilers, where it has a variant. */
-const layerBuildOf = async (
-  request: BuildRequest,
-  env: Environment,
-  built?: Variant,
-): Promise<LayerBuild> => {
-  const shared = {
-    cache: request.cache,
-    epoch: env.sourceDateEpoch,
-    hook: hooksOf(request.layer.name),
-    jobs: availableParallelism(),
-    layer: request.layer.name,
-    prefix: request.deps,
-    repoRoot: request.repoRoot,
-    work: request.work,
-  };
-  if (!built) {
-    return shared;
-  }
-  const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
-  const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
-  const flags = flagsFor(built, toolchain, Object.assign(context, await sdkOf(built.platform)));
-  return Object.assign(shared, { built, flags, toolchain }, pythonOf(built.platform));
 };
 
 /** Packs the files the build added to the prefix and returns the archive's SHA-256. */
