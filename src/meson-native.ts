@@ -5,8 +5,8 @@
  * Writes a Meson native file that names the command for one program. Meson runs a script it finds
  * on PATH through the interpreter its first line names, looked up on PATH by name; a build whose
  * PATH holds no such interpreter gives Meson the interpreter and the script by path instead, as
- * the native file's `[binaries]` entry for the script's name. A native file holds no variables,
- * so the paths are written into it when the build runs.
+ * the native file's `[binaries]` entry for the script's name. The paths are written into it when the build runs,
+ * from the one place that names the build's directories.
  *
  * Usage: bun src/meson-native.ts <file> <name> <program> [<argument>...]
  */
