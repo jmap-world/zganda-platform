@@ -69,13 +69,14 @@ const LINUX: readonly PlatformId[] = ["linux-x64", "linux-arm64"];
 const WINDOWS: readonly PlatformId[] = ["windows-x64", "windows-arm64"];
 
 describe.each(cases(VARIANTS))("%s: every KDE build", (_id, variant) => {
-  test("is static, and builds no tests, documentation or Python bindings", () => {
+  test("is static, and builds no tests, documentation, Python bindings or app templates", () => {
     for (const entry of builtFor(variant)) {
       expectAll(kdeOptions(entry, variant, PLACES), [
         "-DBUILD_SHARED_LIBS=OFF",
         "-DBUILD_TESTING=OFF",
         "-DBUILD_QCH=OFF",
         "-DBUILD_PYTHON_BINDINGS=OFF",
+        "-DKDE_INSTALL_APP_TEMPLATES=OFF",
       ]);
     }
   });
@@ -224,14 +225,6 @@ describe.each(cases(notLinux))("%s: away from Linux", (_id, variant) => {
 describe.each(cases(onWindows))("%s: Windows", (_id, variant) => {
   test("KNotifications shows toasts through SnoreToast", () => {
     expect(optionsOf("knotifications", variant)).toContain("-DWITH_SNORETOAST=ON");
-  });
-
-  test("ECM packs with Windows' own tar", () => {
-    for (const entry of builtFor(variant)) {
-      expect(kdeOptions(entry, variant, PLACES)).toContain(
-        "-D_tar_executable=C:/Windows/System32/tar.exe",
-      );
-    }
   });
 
   test("every KDE build finds the base layer's static zlib by its file", () => {

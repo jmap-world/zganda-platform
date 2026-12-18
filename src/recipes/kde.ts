@@ -18,6 +18,11 @@ export interface KdePlaces {
  * The options every KDE build has, whatever its platform: a static build with no tests,
  * documentation, examples, Qt Designer plugins or Python bindings. Translations are built.
  *
+ * ECM's application templates, the KDevelop and KAppTemplate project skeletons that Kirigami,
+ * Kirigami Addons and KIO ship, are not packed: they are of no use to a program linking the
+ * libraries, and packing them runs `tar -j`, which needs a `bzip2` program the build does not
+ * otherwise use.
+ *
  * QML modules and Qt plugins go where the variant's Qt keeps its own, so that one import path
  * and one plugin path cover both. ECM asks Qt's `qtpaths` for those directories, but the
  * `qtpaths` a cross-built Qt names is the host's, in `host/`, whose answers would install them
@@ -33,6 +38,7 @@ const COMMON: readonly string[] = [
   "-DBUILD_EXAMPLES=OFF",
   "-DBUILD_DESIGNERPLUGIN=OFF",
   "-DBUILD_PYTHON_BINDINGS=OFF",
+  "-DKDE_INSTALL_APP_TEMPLATES=OFF",
   "-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Designer=ON",
   "-DKDE_INSTALL_USE_QT_SYS_PATHS=ON",
@@ -54,13 +60,8 @@ const linuxOptions = ({ repoRoot }: KdePlaces): string[] => [
   `-DCMAKE_PROJECT_INCLUDE=${repoRoot}/cmake/find-installed.cmake`,
 ];
 
-/**
- * The options of every KDE build on Windows. ECM packs Kirigami's application template with GNU
- * tar when it finds one, and Git's GNU tar reads `D:/` in an archive name as a remote host;
- * Windows' own tar is not GNU tar, so ECM packs with `cmake -E tar` instead.
- */
+/** The options of every KDE build on Windows. */
 const windowsOptions = (variant: Variant, { prefix }: KdePlaces): string[] => [
-  "-D_tar_executable=C:/Windows/System32/tar.exe",
   ...zlibOptions(variant, prefix),
   ...libintlOptions("windows", prefix),
 ];
