@@ -121,8 +121,10 @@ packed.
   - every build step, the host tools' installs and the smoke program's build included, runs with
     a PATH holding only the directories below `%SystemRoot%`, `%VSINSTALLDIR%` (the pinned MSVC),
     `%WindowsSdkDir%`, mise's data directory and the tools' root. `git apply` keeps git's own
-    directory and the smoke build keeps cargo's. The configure scripts run the pinned MSYS2's
-    shell, `make` and Perl by path, and MSYS2's packages are unpacked with its own `zstd`;
+    directory and the smoke build keeps cargo's. The configure scripts and `make` run in the
+    pinned MSYS2's shell, named by path, whose wrapper script puts MSYS2's `/usr/bin`, which holds
+    its `make` and Perl, on PATH after MSVC's directory; MSYS2's packages are unpacked with its own
+    `zstd`, by path;
   - every CMake configure, the smoke probe included, loads
     [`cmake/windows-fence.cmake`](../cmake/windows-fence.cmake), which ignores the image's
     library-carrying prefixes, and the directories under them, that CMake would otherwise derive

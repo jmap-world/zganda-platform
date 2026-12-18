@@ -41,7 +41,10 @@ export interface LayerBuild {
   readonly epoch: number;
   readonly jobs: number;
   readonly hook: LayerHook;
-  /** The Python of mise.toml, by absolute path, which a macOS layer's CMake builds run. */
+  /**
+   * The Python of mise.toml, by absolute path, which a macOS or Windows layer's CMake builds
+   * run.
+   */
   readonly python?: string;
 }
 

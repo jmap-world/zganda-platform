@@ -35,7 +35,10 @@ export interface BuildContext {
   readonly repoRoot: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
-  /** The Python of mise.toml, by absolute path, which a macOS CMake build is told to run. */
+  /**
+   * The Python of mise.toml, by absolute path, which a macOS or Windows CMake build is told to
+   * run.
+   */
   readonly python?: string;
 }
 
