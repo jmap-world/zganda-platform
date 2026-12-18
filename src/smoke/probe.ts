@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { PLATFORMS, type Variant } from "../platform";
+import { cmakeFence, cmakePython } from "../host-fence";
 import { gettextOptions, libintlOptions, zlibOptions } from "../recipes/kde-consumer";
-import { cmakeFence } from "../host-fence";
 import { file } from "bun";
 import { join } from "node:path/posix";
 
@@ -28,17 +28,24 @@ export const qmakeOf = async (variant: Variant, dir: string): Promise<string> =>
 /**
  * The probe's options for each system: the fence of the build machine's own libraries and
  * programs that the layers' CMake builds load, so that a package which leans on them fails here,
- * and the options of every project that finds the KDE packages.
+ * the Python they are given, mise's, by path, and the options of every project that finds the KDE
+ * packages.
  */
-export const probeOptions = (variant: Variant, dir: string): string[] => {
+export const probeOptions = (variant: Variant, dir: string, python?: string): string[] => {
   const { os } = PLATFORMS[variant.platform];
   const gettext = gettextOptions(os, dir);
   if (os === "macos") {
-    return [...cmakeFence(os), ...libintlOptions(os, dir), ...gettext];
+    return [
+      ...cmakeFence(os),
+      ...cmakePython(os, python, "the smoke program"),
+      ...libintlOptions(os, dir),
+      ...gettext,
+    ];
   }
   if (os === "windows") {
     return [
       ...cmakeFence(os),
+      ...cmakePython(os, python, "the smoke program"),
       ...libintlOptions(os, dir),
       ...zlibOptions(variant, dir),
       ...gettext,

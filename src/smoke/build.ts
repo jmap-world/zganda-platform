@@ -17,6 +17,7 @@ import { checkMsvc } from "../checks/msvc";
 import { checkNeeds } from "./needs";
 import { hostStepEnv } from "../host-fence";
 import { isTable } from "../toml-table";
+import { pythonOf } from "../host-checks";
 import { readFile } from "node:fs/promises";
 import { which } from "bun";
 
@@ -139,7 +140,8 @@ const linkerEnv = (variant: Variant, tc: Toolchain): Record<string, string> => {
 /**
  * Everything the build reads from its environment: the variant's tools and flags, which cargo,
  * the cc crate and the CMake probe all read, the linker, the variant's qmake, which CXX-Qt
- * asks, the layers' directory, which the probe searches, and the probe's options.
+ * asks, the layers' directory, which the probe searches, and the probe's options, mise's Python
+ * among them.
  */
 const buildEnvOf = async (variant: Variant, dir: string): Promise<Record<string, string>> => {
   const flags = await readFlags(variant, dir);
@@ -149,7 +151,9 @@ const buildEnvOf = async (variant: Variant, dir: string): Promise<Record<string,
     CXXFLAGS: flags.cxxflags.join(" "),
     LDFLAGS: flags.ldflags.join(" "),
     QMAKE: await qmakeOf(variant, dir),
-    SMOKE_CMAKE_ARGS: probeOptions(variant, dir).join(UNIT_SEPARATOR),
+    SMOKE_CMAKE_ARGS: probeOptions(variant, dir, pythonOf(variant.platform).python).join(
+      UNIT_SEPARATOR,
+    ),
     SMOKE_PREFIX: dir,
   });
 };

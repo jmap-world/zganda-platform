@@ -3,6 +3,7 @@
 
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
+import { RefusalError } from "../src/lib";
 import { cmakeFence } from "../src/host-fence";
 import { foreignNeeds } from "../src/smoke/needs";
 import { probeOptions } from "../src/smoke/probe";
@@ -36,9 +37,13 @@ test("x11Symbols finds the Xkb extension's functions", () => {
   expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
 });
 
-test("probeOptions gives macOS the Homebrew fence and the base layer's libintl and gettext", () => {
-  expect(probeOptions(variantById("macos-arm64-debug"), "/p")).toEqual([
+const PROBE_PYTHON = "/mise/python3";
+
+test("probeOptions gives macOS the Homebrew fence, mise's Python, and libintl and gettext", () => {
+  expect(probeOptions(variantById("macos-arm64-debug"), "/p", PROBE_PYTHON)).toEqual([
     ...cmakeFence("macos"),
+    `-DPython3_EXECUTABLE=${PROBE_PYTHON}`,
+    `-DPython_EXECUTABLE=${PROBE_PYTHON}`,
     "-DLibIntl_LIBRARIES=/p/lib/libintl.a;-liconv;-Wl,-framework,CoreFoundation",
     "-DLibIntl_INCLUDE_DIRS=/p/include",
     "-DGETTEXT_MSGFMT_EXECUTABLE=/p/bin/msgfmt",
@@ -47,15 +52,22 @@ test("probeOptions gives macOS the Homebrew fence and the base layer's libintl a
 });
 
 test("probeOptions gives a Windows debug variant zlib's debug archive", () => {
-  expect(probeOptions(variantById("windows-x64-debug"), "C:/p")).toContain(
+  expect(probeOptions(variantById("windows-x64-debug"), "C:/p", PROBE_PYTHON)).toContain(
     "-DZLIB_LIBRARY=C:/p/lib/libzsd.lib",
   );
 });
 
-test("probeOptions loads the Windows fence", () => {
-  const [flag = "", script = ""] = probeOptions(variantById("windows-x64-debug"), "C:/p");
+test("probeOptions loads the Windows fence, and names mise's Python", () => {
+  const options = probeOptions(variantById("windows-x64-debug"), "C:/p", PROBE_PYTHON);
+  const [flag = "", script = ""] = options;
   expect([flag, script]).toEqual(cmakeFence("windows"));
   expect(script).toEndWith("windows-fence.cmake");
+  expect(options).toContain(`-DPython3_EXECUTABLE=${PROBE_PYTHON}`);
+});
+
+test("probeOptions refuses a macOS or Windows probe without mise's Python", () => {
+  expect(() => probeOptions(variantById("macos-arm64-debug"), "/p")).toThrow(RefusalError);
+  expect(() => probeOptions(variantById("windows-x64-debug"), "C:/p")).toThrow(RefusalError);
 });
 
 test("probeOptions gives Linux apt's gettext programs and nothing else", () => {
