@@ -29,20 +29,34 @@ import { env } from "bun";
  * The smoke program is fenced the same way: its CMake probe loads the script, and its build runs
  * with the fenced PATH, so that a layer's package that leans on the build machine fails there.
  *
+ * On Windows the fence is around C:\Strawberry, the runner's Strawberry Perl, which carries a
+ * MinGW toolchain, its libraries, `gmake` and a `pkg-config.bat`: every build step runs with no
+ * directory below it on PATH, and CMake, the smoke program's probe included, loads
+ * `cmake/strawberry-fence.cmake`, which ignores its prefixes and the directories FindPerl names
+ * by path. No Windows build runs Perl from CMake; the configure scripts run the pinned MSYS2
+ * Perl. The runner's other directories on PATH, such as Git's, MinGW's in C:\mingw64, OpenSSL's
+ * and Chocolatey's, are not fenced.
+ *
  * Linux builds are not fenced: they take their system libraries from the pinned container on
- * purpose; nor are Windows builds.
+ * purpose.
  *
  * Not fenced anywhere: a project's own test of a path with `if(EXISTS)` or a glob, and the layer
  * hooks' commands, which name their programs by path.
  */
 
 const FENCE_SCRIPT = fileURLToPath(new URL("../cmake/homebrew-fence.cmake", import.meta.url));
+const STRAWBERRY_SCRIPT = fileURLToPath(
+  new URL("../cmake/strawberry-fence.cmake", import.meta.url),
+);
 const MESON_FILE = fileURLToPath(new URL("../cmake/homebrew-fence.ini", import.meta.url));
 
 /** The options of a CMake configure on `os` that load the fence. */
 export const cmakeFence = (os: Os): string[] => {
   if (os === "macos") {
     return ["-C", FENCE_SCRIPT];
+  }
+  if (os === "windows") {
+    return ["-C", STRAWBERRY_SCRIPT];
   }
   return [];
 };
@@ -78,7 +92,7 @@ export const pkgConfigFence = (os: Os, searchPath: string): Record<string, strin
 const FENCED_PATHS: Readonly<Record<Os, readonly string[]>> = {
   linux: [],
   macos: ["/opt/homebrew", "/usr/local"],
-  windows: [],
+  windows: ["c:/strawberry"],
 };
 
 /** The separator of the directories of PATH on each system. */

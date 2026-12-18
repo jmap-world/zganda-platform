@@ -65,6 +65,7 @@ export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
   ],
   macos: ["cmake/homebrew-fence.cmake", "cmake/homebrew-fence.ini"],
   windows: [
+    "cmake/strawberry-fence.cmake",
     "src/checks/c-runtime.ts",
     "src/meson-names.ts",
     "src/msvc-flags.ts",

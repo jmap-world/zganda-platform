@@ -33,6 +33,22 @@ const INHERITED = [
   "/usr/local/sbin",
 ].join(":");
 const KEPT_OF_INHERITED = "/tools/pkgconf/bin:/usr/bin:/opt/homebrewer/bin:/bin";
+const WINDOWS_PATH = [
+  String.raw`D:\mise\installs\python\3.15.2`,
+  String.raw`C:\Strawberry\c\bin`,
+  String.raw`C:\Windows\system32`,
+  "c:/strawberry/perl/site/bin/",
+  String.raw`C:\Strawberry\perl\bin`,
+  String.raw`C:\StrawberryFields`,
+  String.raw`C:\Program Files\Git\cmd`,
+].join(";");
+const WINDOWS_KEPT = [
+  String.raw`D:\mise\installs\python\3.15.2`,
+  String.raw`C:\Windows\system32`,
+  String.raw`C:\StrawberryFields`,
+  String.raw`C:\Program Files\Git\cmd`,
+].join(";");
+
 const variantOn = (os: string): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
   if (!found) {
@@ -138,12 +154,40 @@ describe("on macOS, a build step's PATH", () => {
   });
 });
 
-describe.each(["linux", "windows"] as const)("on %s", (os) => {
-  const variant = variantOn(os);
+describe("on Windows", () => {
+  const windows = variantOn("windows");
+
+  test("a CMake build loads the Strawberry Perl fence, and runs no Python by path", async () => {
+    const { cmd } = firstStep("cmake", contextOf(windows));
+    await expectRepositoryFile(after(cmd, "-C"), "/cmake/strawberry-fence.cmake");
+    expect(cmd.join(" ")).not.toContain("Python");
+  });
+
+  test("a build step runs with no directory of Strawberry Perl on PATH, in any spelling", () => {
+    expect(fencedEnv("windows", { CC: "cl" }, { Path: WINDOWS_PATH })).toEqual({
+      CC: "cl",
+      Path: WINDOWS_KEPT,
+    });
+    expect(fencedEnv("windows", { PATH: WINDOWS_PATH }, { Path: String.raw`C:\x` })).toEqual({
+      PATH: WINDOWS_KEPT,
+    });
+  });
+
+  test("the other builds are not fenced, and pkg-config keeps the system's directories", () => {
+    for (const build of COMPILING) {
+      const { cmd, env } = firstStep(build, contextOf(windows));
+      expect(cmd).not.toContain("--native-file");
+      expect(env).not.toHaveProperty("PKG_CONFIG_LIBDIR");
+    }
+  });
+});
+
+describe("on Linux", () => {
+  const linux = variantOn("linux");
 
   test("no build is fenced, and pkg-config keeps the system's directories", () => {
     for (const build of COMPILING) {
-      const { cmd, env } = firstStep(build, contextOf(variant));
+      const { cmd, env } = firstStep(build, contextOf(linux));
       expect(cmd).not.toContain("-C");
       expect(cmd).not.toContain("--native-file");
       expect(cmd.join(" ")).not.toContain("Python");
@@ -152,8 +196,8 @@ describe.each(["linux", "windows"] as const)("on %s", (os) => {
   });
 
   test("a build step keeps the PATH it is given", () => {
-    expect(fencedEnv(os, { CC: "cc" }, { PATH: INHERITED })).toEqual({ CC: "cc" });
-    expect(fencedEnv(os, { PATH: INHERITED }, { PATH: KEPT })).toEqual({ PATH: INHERITED });
-    expect(cmakeFence(os)).toEqual([]);
+    expect(fencedEnv("linux", { CC: "cc" }, { PATH: INHERITED })).toEqual({ CC: "cc" });
+    expect(fencedEnv("linux", { PATH: INHERITED }, { PATH: KEPT })).toEqual({ PATH: INHERITED });
+    expect(cmakeFence("linux")).toEqual([]);
   });
 });

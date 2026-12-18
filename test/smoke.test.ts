@@ -52,6 +52,12 @@ test("probeOptions gives a Windows debug variant zlib's debug archive", () => {
   );
 });
 
+test("probeOptions loads the Strawberry Perl fence on Windows", () => {
+  const [flag = "", script = ""] = probeOptions(variantById("windows-x64-debug"), "C:/p");
+  expect([flag, script]).toEqual(cmakeFence("windows"));
+  expect(script).toEndWith("strawberry-fence.cmake");
+});
+
 test("probeOptions gives Linux apt's gettext programs and nothing else", () => {
   expect(probeOptions(variantById("linux-arm64-asan"), "/p")).toEqual([
     "-DGETTEXT_MSGFMT_EXECUTABLE=/usr/bin/msgfmt",

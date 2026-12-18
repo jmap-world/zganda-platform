@@ -107,13 +107,20 @@ packed.
   a layer's package that leans on Homebrew fails there. Not fenced: a project's own `if(EXISTS)`
   or glob of a path, as in CMake's deprecated CMakeFindFrameworks module, which only projects on
   policy CMP0173 OLD load; and the layer hooks' commands, which name their programs by path. Linux
-  builds take system libraries from the pinned container on purpose, and are not fenced; nor
-  are Windows builds, though CMake also searches the runner's Strawberry Perl prefix there.
+  builds take system libraries from the pinned container on purpose, and are not fenced.
 - **Windows** builds install the Build Tools release `[msvc]` of `pins/environment.toml` pins
   beside the runner's Visual Studio, enter it with its `vcvarsall.bat`, and refuse unless `cl` is
   the pinned compiler. The Windows SDK is the runner image's: it is not pinned, and the probe
   puts it into every Windows layer's identity. Builds run on `D:`, which has the room, and install
   under `C:/Program Files`, which only an administrator can write.
+  The runner's Strawberry Perl, in `C:\Strawberry`, carries a MinGW toolchain, its libraries,
+  `gmake` and a broken `pkg-config.bat`, so it is fenced as Homebrew is on macOS: every build
+  step, the smoke program's build included, runs with no directory below it on PATH, and every
+  CMake configure loads [`cmake/strawberry-fence.cmake`](../cmake/strawberry-fence.cmake), which
+  ignores its prefixes and the directories FindPerl names by path. No Windows build runs Perl from
+  CMake; the configure scripts run the pinned MSYS2 Perl. The runner's other directories on PATH,
+  such as Git's, MinGW's in `C:\mingw64`, OpenSSL's in `C:\Program Files\OpenSSL` and
+  Chocolatey's, are not fenced.
 
 After each build the layer's checks run (`src/checks/`): the hardening marks of every object, the
 C runtime of every MSVC object, no path of the build machine in what the layer installs, the

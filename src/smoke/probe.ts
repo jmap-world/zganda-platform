@@ -37,7 +37,12 @@ export const probeOptions = (variant: Variant, dir: string): string[] => {
     return [...cmakeFence(os), ...libintlOptions(os, dir), ...gettext];
   }
   if (os === "windows") {
-    return [...libintlOptions(os, dir), ...zlibOptions(variant, dir), ...gettext];
+    return [
+      ...cmakeFence(os),
+      ...libintlOptions(os, dir),
+      ...zlibOptions(variant, dir),
+      ...gettext,
+    ];
   }
   return gettext;
 };
