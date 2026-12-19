@@ -37,9 +37,11 @@ workflows: _github-token
     zizmor --persona=auditor --config .github/zizmor.yml --no-ignores --strict-collection .github/workflows
     pinact run --check --verify-comment
 
-# Scans every commit of every ref for secrets, ignoring inline allow comments and redacting.
+# Scans every commit of every ref for secrets, ignoring inline allow comments and redacting. It
+# only detects: no credential is sent to its provider to be checked. .betterleaksignore lists the
+# exact values that are not secrets; betterleaks reads no ignore file unless one is named.
 secrets:
-    betterleaks git --ignore-gitleaks-allow --redact --verbose --no-color --no-banner .
+    betterleaks git --no-allow-signatures --ignore-file .betterleaksignore --redact --no-color --no-banner .
 
 # Installs the scripts' packages from the frozen lock, and what the tests of the binary checks
 # need: the pinned LLVM release's `llvm-readobj`, into build/llvm-readobj, and the fixtures that

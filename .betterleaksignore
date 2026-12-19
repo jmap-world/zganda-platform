@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Exact values that betterleaks reports as secrets but that are not, each as the SHA-256 of the
+# value. An entry matches only that value, wherever it appears. Each one is written in the
+# history, so no change to the files can remove it.
+
+# "h263_videotoolbox", an FFmpeg decoder name in pins/media.toml (rule generic-api-key).
+8cc1344d379839d0e5d6d4864d5c8dfe4d3d4aa1a2135c1ab28a90b9ee70bffa
+# "h264_videotoolbox", an FFmpeg decoder name in pins/media.toml (rule generic-api-key).
+e3d840fb2d005e7e19ec06f944e92dbf355ea42fc49d8da6d546fb671fd5f37e

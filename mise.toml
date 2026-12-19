@@ -31,7 +31,7 @@ python = "3.15.3"
 # Pins every action to a commit.
 "aqua:suzuki-shunsuke/pinact" = "5.0.2"
 # The secrets scan.
-"aqua:betterleaks/betterleaks" = "1.10.1"
+"aqua:betterleaks/betterleaks" = "2.0.3"
 # Reads the pin files and the builds' JSON.
 "aqua:jqlang/jq" = "1.8.2"
 # Checks Sigstore bundles: those of LLVM's release files, and the platform's own attestations.

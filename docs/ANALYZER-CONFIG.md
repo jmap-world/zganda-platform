@@ -13,7 +13,10 @@ unchanged.
   collection; and `pinact run --check --verify-comment`, which requires every
   action to be pinned to a commit whose tag comment is true. It needs a `GITHUB_TOKEN`, a
   fine-grained read-only token or a job token; the recipe `_github-token` refuses any other.
-- `secrets`: betterleaks over every commit of every ref, ignoring inline allow comments.
+- `secrets`: betterleaks over every commit of every ref, ignoring inline allow comments, with
+  detection only (no credential is sent to its provider) and every finding redacted. Merge
+  commits are not diffed: their changes are their branches' commits, and the repository merges
+  by rebase.
 - `scripts`: Oxlint on `src/` and `test/`, with every category an error, type-aware, with its
   type check (`--type-check`), and warnings denied. Unused disable directives are errors.
 - `fmt-check`: Oxfmt, at 100 columns, over TypeScript, JSON, TOML and YAML. Markdown is left to
@@ -23,6 +26,14 @@ unchanged.
 ## Granted exceptions
 
 A grant lives in a tool's configuration with its reason, and here.
+
+- `.betterleaksignore` holds the SHA-256 of two exact values that betterleaks 2 reports as
+  `generic-api-key` at low confidence: `h263_videotoolbox` and `h264_videotoolbox`, FFmpeg
+  decoder names in `pins/media.toml`, added in commit 7ba4705. They are in the history, so no
+  change to the files can remove them. An entry matches only its exact value, so every other
+  finding of the rule, at every confidence, is still reported. `just secrets` names the file
+  with `--ignore-file`, since betterleaks 2 reads no ignore file unless one is named. Granted by
+  the developer on 2026-12-19. Add an entry only for an exact value proved not to be a secret.
 
 - `.oxlintrc.json` turns off Oxlint's `unicorn/number-literal-case`. oxfmt owns the case of
   numeric literals: it writes hexadecimal digits in lowercase (`0xaa64`), and the rule wants them in
