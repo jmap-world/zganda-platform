@@ -7,7 +7,7 @@
 
 # The image every Linux job runs in (glibc 2.39), named by its digest.
 # renovate: datasource=docker depName=ubuntu
-linux_container = "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391"
+linux_container = "ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18"
 
 # The Xcode macOS jobs select. Its version, not its SDK's, is the pin, since two Xcodes can carry
 # one SDK. The jobs select an Xcode the runner image already installs, so Renovate moves the pin
@@ -32,10 +32,10 @@ source_date_epoch = 1767225600
 # keys must stay adjacent and in this order.
 [msvc]
 # renovate: datasource=custom.visual-studio-build-tools depName=Microsoft.VisualStudio.BuildTools
-version = "18.13.1"
+version = "18.13.2"
 compiler = "19.52.37032"
-url = "https://download.visualstudio.microsoft.com/download/pr/18746c57-ad0d-4e09-afa4-bf2531c3244f/28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78/vs_BuildTools.exe"
-sha256 = "28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78"
+url = "https://download.visualstudio.microsoft.com/download/pr/9c7f87fc-cb71-46b9-8031-d25fdb20ff5a/dea6ceb162acfebec31d8e3b64f9e6b03dd7383cc43352061ea8d55217a71129/vs_BuildTools.exe"
+sha256 = "dea6ceb162acfebec31d8e3b64f9e6b03dd7383cc43352061ea8d55217a71129"
 
 # Build tools that mise does not provide on every platform. `platforms` names the platforms whose
 # jobs install the tool, every platform when it is left out, and `jobs` the layers. A tool built
@@ -92,8 +92,8 @@ jobs = ["toolchain"]
 [[tool]]
 name = "msys2"
 # renovate: datasource=custom.html-index depName=msys2-base registryUrl=https://repo.msys2.org/distrib/x86_64/ versioning=regex:^(?<major>\d{4})(?<minor>\d{2})(?<patch>\d{2})$ extractVersion=^msys2-base-x86_64-(?<version>\d{8})\.tar\.xz$
-version = "20261120"
-sha256 = "bd267f65e3656706d5e3b27d4f7d6c498e8ee3a54fcc3be200b7079bfc01f74a"
+version = "20261216"
+sha256 = "4fc0648206189b7a97146dcd52ab305e26f64475910d7933f2e905d3d5c2b702"
 url = "https://repo.msys2.org/distrib/x86_64/msys2-base-x86_64-{version}.tar.xz"
 platforms = ["windows-x64", "windows-arm64"]
 jobs = ["base", "icu", "media", "qt-base", "qt-declarative", "qt-rest", "kde"]
