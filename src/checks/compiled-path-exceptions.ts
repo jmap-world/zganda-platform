@@ -202,9 +202,9 @@ export interface UnusedException {
 
 /**
  * The strings found, split into those an exception covers and those it does not, and each file
- * of an exception of the build's layer, operating system, kind and components in which its string was
- * not found: a program that no longer holds the string, or was renamed, leaves its entry behind,
- * and the list would go stale.
+ * of an exception of the build's layer, operating system, kind and components in which its
+ * string was not found: a program that no longer holds the string, or was renamed, leaves its
+ * entry behind, and the list would go stale.
  */
 export const splitByExceptions = (
   found: readonly BuildPath[],

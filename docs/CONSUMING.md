@@ -315,10 +315,6 @@ symbol missing from the link may need one of those. What a consumer's build must
   link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
   after those already listed, so ECM's `FindFFmpeg`, which defines `FFmpeg::AVFORMAT` instead,
   would be taken and the configuration would fail to generate;
-- every installed KDE package found before the KDE packages the project asks for, where one of
-  them does not find every package whose targets its static link interface names: the probe
-  includes `cmake/find-installed.cmake`, which finds each KF6 package and Breeze under the
-  prefix, on every system;
 - pkg-config, for `ZgandaPlatformPlugins`.
 
 ### KDE's Qt plugins
