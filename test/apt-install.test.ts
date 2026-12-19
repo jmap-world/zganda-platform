@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { type Component, readEnvironment, readPins } from "../src/pins";
+import { PLATFORMS, type PlatformId } from "../src/platform";
 import { aptCommands, aptPackagesOf } from "../src/apt-install";
 import { expect, test } from "bun:test";
 import { RefusalError } from "../src/lib";
 import { join } from "node:path/posix";
-import { readEnvironment } from "../src/pins";
 
-const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
+const PINS = join(import.meta.dir, "..", "pins");
+const ENV = await readEnvironment(PINS);
+const COMPONENTS = await readPins(PINS, { forBuild: false });
+const LINUX = Object.values(PLATFORMS)
+  .filter((platform) => platform.os === "linux")
+  .map((platform) => platform.id);
 
 test("a layer's job installs the packages whose jobs include it, and the probe every one", () => {
   const toolchain = aptPackagesOf(ENV, "toolchain");
@@ -15,6 +21,28 @@ test("a layer's job installs the packages whose jobs include it, and the probe e
   expect(toolchain).toContain("zstd");
   expect(aptPackagesOf(ENV, "base")).not.toContain("zstd");
   expect(aptPackagesOf(ENV)).toEqual(ENV.apt.map((entry) => entry.name));
+});
+
+const NO_ASSET = { sha256: "", url: "" };
+
+/** Whether a component's source for a platform is a zstd archive, which `tar` unpacks with `zstd`. */
+const zstdSourceOn = (entry: Component, platform: PlatformId): boolean => {
+  const { assets = {}, platforms = LINUX, url } = entry;
+  const asset = assets[platform] ?? assets.source ?? NO_ASSET;
+  return platforms.includes(platform) && (url ?? asset.url).endsWith(".tar.zst");
+};
+
+test("a layer that unpacks a zstd source on Linux installs zstd", () => {
+  const unpacking = COMPONENTS.filter((entry) =>
+    LINUX.some((platform) => zstdSourceOn(entry, platform)),
+  );
+  expect(unpacking).not.toEqual([]);
+  const without = unpacking.flatMap((entry) =>
+    entry.layers
+      .filter((layer) => !aptPackagesOf(ENV, layer).includes("zstd"))
+      .map((layer) => `${entry.name} in ${layer}`),
+  );
+  expect(without).toEqual([]);
 });
 
 const SNAPSHOT = "20261216T050000Z";
