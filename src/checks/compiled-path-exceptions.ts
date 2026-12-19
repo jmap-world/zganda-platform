@@ -67,8 +67,8 @@ const kconfUpdateLibrary = (os: Os): CompiledPathException => ({
  * The own path of kconf_update, which only `KConfig::checkUpdate` of the KConfigCore it links
  * uses, and which kconf_update never calls. A link that removes unused functions removes the
  * string with it, and every link does but a Windows debug one: on macOS the static Qt6::Core
- * gives every program that links it `-ffunction-sections` and `-dead_strip`, and a Windows release link optimises the whole program, while `/DEBUG` turns
- * `/OPT:REF` off.
+ * gives every program that links it `-ffunction-sections` and `-dead_strip`, and a Windows
+ * release link optimises the whole program, while `/DEBUG` turns `/OPT:REF` off.
  */
 const KCONF_UPDATE_OWN_PATH: CompiledPathException = {
   component: "kconfig",

@@ -32,8 +32,9 @@ export interface NeedsPlaces {
 }
 
 /**
- * The needed libraries of a program that are not the system's, each with the reason: on macOS a library outside `/System/Library/` and `/usr/lib/`, on Windows a DLL that is
- * neither an API set nor in System32, and on both a library the layers hold.
+ * The needed libraries of a program that are not the system's, each with the reason: on macOS
+ * a library outside `/System/Library/` and `/usr/lib/`, on Windows a DLL that is neither an API
+ * set nor in System32, and on both a library the layers hold.
  */
 export const foreignNeeds = (
   found: readonly string[],

@@ -26,8 +26,8 @@ import { runOf } from "./run-context";
  * The commands the workflows' probe and layer jobs run around `build.ts`: the probe the plan
  * computes the identities from, the fixed directories the build uses, for the workflow to make,
  * the downloads made before the build, where each layer is stored, and the unpacking of the
- * layers below, from artifacts or from GHCR. Nothing here decides a byte the build produces: what does lives in the
- * modules it calls.
+ * layers below, from artifacts or from GHCR. Nothing here decides a byte the build produces:
+ * what does lives in the modules it calls.
  */
 const USAGE = [
   "usage: bun src/job.ts probe-msvc",
