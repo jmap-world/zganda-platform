@@ -22,8 +22,11 @@ import { loadCommandStringsOf } from "./load-commands";
  * text and as UTF-16LE, in which Qt stores the strings it compiles in.
  */
 
-/** The sections left out, none of which is loaded: DWARF's, `__debug_*` and `__apple_*`. */
-const LEFT_OUT = /^(?:__debug|__apple_)/u;
+/**
+ * The sections left out, none of which is loaded: DWARF's, `.debug_*` and `.zdebug_*`, which a
+ * Windows binary built with DWARF holds, and `__debug_*` and `__apple_*` on Mach-O.
+ */
+const LEFT_OUT = /^(?:\.z?debug|__debug|__apple_)/u;
 const SECTION_START = /^\s*Section \{$/mu;
 const SECTION_NAME = /^\s*Name: (?<name>\S+) \(/mu;
 const SECTION_TYPE = /^\s*Type: (?<type>.*)$/mu;
@@ -139,8 +142,9 @@ const heldIn = async (
 
 /**
  * The executables and shared libraries among `binaries`, by path relative to `prefix`, that hold
- * a needle outside their debug information and symbol table: one entry for each string that holds one, with the
- * whole string as the needle, so that a refusal names what the program would open.
+ * a needle outside their debug information and symbol table: one entry for each string that
+ * holds one, with the whole string as the needle, so that a refusal names what the program would
+ * open.
  */
 export const findCompiledPaths = async (
   prefix: string,

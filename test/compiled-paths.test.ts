@@ -74,14 +74,17 @@ const section = (name: string, type: string, more: readonly string[] = []): stri
 /** The line that names a Mach-O section's segment. */
 const inSegment = (segment: string): string[] => [`    Segment: ${segment} (5F)`];
 
-test("the sections searched leave out DWARF's", () => {
+test("the sections searched leave out DWARF's, in a Windows binary and on Mach-O", () => {
   const printed = [
+    section(".rdata", "Regular (0x0)"),
+    section(".debug_info", "Regular (0x0)"),
+    section(".zdebug_str", "Regular (0x0)"),
     section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
     section("__debug_line", "Regular (0x0)", inSegment("__DWARF")),
     section("__apple_names", "Regular (0x0)", inSegment("__DWARF")),
     section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
   ].join("\n");
-  expect(sectionsToSearch(printed)).toEqual(["__cstring"]);
+  expect(sectionsToSearch(printed)).toEqual([".rdata", "__cstring"]);
 });
 
 test("the sections searched leave out those that take no bytes in the file", () => {
