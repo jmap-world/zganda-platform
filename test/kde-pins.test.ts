@@ -43,7 +43,12 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   breeze: ["breeze-01-static-style.patch"],
   "breeze-icons": ["breeze-icons-01-no-dark-check-on-windows.patch"],
   kcolorscheme: ["kcolorscheme-01-vcpkg-fix-static-dependencies.patch"],
-  ki18n: ["ki18n-01-vcpkg-fix-qml-dependencies.patch", "ki18n-02-static-linktarget.patch"],
+  kconfig: ["kconfig-01-static-linktarget.patch"],
+  ki18n: [
+    "ki18n-01-vcpkg-fix-qml-dependencies.patch",
+    "ki18n-02-static-linktarget.patch",
+    "ki18n-03-localedata-static-linktarget.patch",
+  ],
   kiconthemes: [
     "kiconthemes-01-vcpkg-export-qml-modules.patch",
     "kiconthemes-02-static-linktarget.patch",

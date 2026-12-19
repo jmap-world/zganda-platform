@@ -298,10 +298,19 @@ SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.am
 SPDX-License-Identifier = "LGPL-2.0-or-later"
 
 [[annotations]]
-path = "patches/ki18n/ki18n-02-static-linktarget.patch"
+path = [
+  "patches/ki18n/ki18n-02-static-linktarget.patch",
+  "patches/ki18n/ki18n-03-localedata-static-linktarget.patch",
+]
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "patches/kconfig/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
+SPDX-License-Identifier = "BSD-2-Clause"
 
 [[annotations]]
 path = "patches/breeze/**"

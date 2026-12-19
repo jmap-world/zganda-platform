@@ -1,0 +1,13 @@
+diff -ruN a/src/qml/CMakeLists.txt b/src/qml/CMakeLists.txt
+--- a/src/qml/CMakeLists.txt	2026-12-20 04:14:51.618897000 +1100
++++ b/src/qml/CMakeLists.txt	2026-12-20 04:14:51.826056936 +1100
+@@ -4,7 +4,8 @@
+ add_library(KF6ConfigQml)
+ add_library(KF6::ConfigQml ALIAS KF6ConfigQml)
+ 
+-ecm_add_qml_module(KF6ConfigQml URI org.kde.config GENERATE_PLUGIN_SOURCE DEPENDENCIES QtQuick)
++ecm_add_qml_module(KF6ConfigQml URI org.kde.config GENERATE_PLUGIN_SOURCE DEPENDENCIES QtQuick
++    INSTALLED_PLUGIN_TARGET KF6::KF6ConfigQmlplugin)
+ 
+ set_target_properties(KF6ConfigQml PROPERTIES
+     VERSION     ${KCONFIG_VERSION}

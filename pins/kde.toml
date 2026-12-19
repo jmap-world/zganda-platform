@@ -29,6 +29,7 @@ build = "kde"
 options = []
 
 # Needed by the interface, Kirigami Addons, qqc2-desktop-style and Breeze.
+# The patch names the QML plugin's link target with its namespace, as the package exports it.
 [[component]]
 name = "kconfig"
 layer = "kde"
@@ -41,6 +42,9 @@ license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kconfig@{version}"
 build = "kde"
 options = []
+patches = [
+  { file = "patches/kconfig/kconfig-01-static-linktarget.patch", sha256 = "a58c438c00d84ab422c8298f0c270e887976e97ea5fdefb5320eccd116828bc8" },
+]
 
 # Needed by the interface, Kirigami Addons and Breeze.
 [[component]]
@@ -78,8 +82,9 @@ omitted = ["the geo: URI handler"]
 
 # Needed by the interface for translated strings, and by most of the libraries below.
 # The first patch, from vcpkg, makes the static package find the QML packages its QML module links;
-# it is vcpkg's change, moved to the lines of this release. The second names the QML plugin's
-# link target with its namespace, as the package exports it.
+# it is vcpkg's change, moved to the lines of this release. The second and third name the link
+# targets of the QML plugins, `org.kde.ki18n` and `org.kde.i18n.localeData`, with their namespace,
+# as the package exports them.
 [[component]]
 name = "ki18n"
 layer = "kde"
@@ -95,6 +100,7 @@ options = []
 patches = [
   { file = "patches/ki18n/ki18n-01-vcpkg-fix-qml-dependencies.patch", sha256 = "6c246b0c2155d86cf83c930f51cd9a7dcf35e32def9769c2d78bff49096ef5b2" },
   { file = "patches/ki18n/ki18n-02-static-linktarget.patch", sha256 = "b5dd6ef2a711623d43fd43bc5457e1a224a744090b3e8748555405d57d447383" },
+  { file = "patches/ki18n/ki18n-03-localedata-static-linktarget.patch", sha256 = "4a7864ee5182036aca197edabc067a2cce716edfde2d9eb2322370254ed2b835" },
 ]
 
 # Needed by KIconThemes, Kirigami Addons and Breeze.
