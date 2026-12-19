@@ -17,8 +17,10 @@ version.
 - **Version judged** is the current upstream release, read from the project's own release page,
   tag list or download directory on 2026-12-09, with its release date where upstream publishes
   one. Qt 6.12.1, KDE Frameworks 6.32.0, Qt WebEngine 6.140.0, LLVM 23.1.5 and FFmpeg 9.0.3 are
-  the versions the spikes built. The KDE Frameworks rows were judged again at 6.33.0 on
-  2026-12-19. Every pin takes the latest release, and Renovate moves it as
+  the versions the spikes built. On 2026-12-19 the rows of the pins moved that day were judged
+  again at their new versions: the KDE Frameworks at 6.33.0, libjpeg-turbo, PCRE2,
+  libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg and Qt
+  WebEngine. Every pin takes the latest release, and Renovate moves it as
   soon as a new release appears, with no waiting period, for Bun's packages as for the pins.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new
   version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
