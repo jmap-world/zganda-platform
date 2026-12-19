@@ -98,8 +98,9 @@ export const PREFIX_NAME = "zganda-platform";
  * The maps of the prefix and the build tree. A consumer may build inside its prefix. Where both
  * maps match a path, clang's debug information takes the later map and `__FILE__` the longer
  * one, so with the build tree's last both write such a path relative to the build tree.
- * Windows maps only the build tree: CMake builds name the prefix by its long name, which holds a
- * space, and each list of flags reaches a build as one string split at spaces.
+ * Windows flags map only the build tree: CMake builds name the prefix by its long name, which
+ * holds a space, and each list of flags reaches a build as one string split at spaces. The CMake
+ * recipe adds the maps of the prefix itself, quoted, to the Debug flags of a Windows debug build.
  */
 export const pathMaps = (prefix: string, buildRoot: string): string[] => [
   `-ffile-prefix-map=${prefix}=${PREFIX_NAME}`,

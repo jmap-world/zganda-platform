@@ -231,8 +231,10 @@ before use, as `fillPlaceholders` in [`src/smoke/build.ts`](../src/smoke/build.t
 - `{prefix}`: the directory the layers are unpacked into. On macOS the C and C++ flags map it to
   `zganda-platform` in debug information and file names (`-ffile-prefix-map`), so that the
   `__FILE__` of a header under it, such as Qt's in `Q_ASSERT`, does not depend on where the layers
-  are unpacked. Windows has no such map yet: CMake builds are given the prefix by its long name,
-  which holds a space.
+  are unpacked. The Windows flags have no such map: CMake builds are given the prefix by its long
+  name, which holds a space, and a list of flags reaches a build as one string split at spaces.
+  The layers' own CMake builds of a Windows debug variant add the map, quoted, to their Debug
+  flags.
 - `{build}`: the directory the consumer builds its sources in. The flags map it to `.` in debug
   information and file names (`-ffile-prefix-map`, `--remap-path-prefix`, `/pathmap`), so the
   outputs do not depend on where the source is checked out. Its map comes after the prefix's, so

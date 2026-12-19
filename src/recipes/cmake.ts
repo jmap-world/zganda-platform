@@ -12,6 +12,8 @@ import {
 } from "./common";
 import { type Kind, PLATFORMS } from "../platform";
 import { cmakeFence, cmakePython } from "../host-fence";
+import { PREFIX_NAME } from "../clang-flags";
+import { namesOf } from "../build-paths";
 import { optionsFor } from "../pins";
 
 /** The build type of each kind, for the projects that read it to choose code paths. */
@@ -30,14 +32,50 @@ const PER_CONFIG = [
   "STATIC_LINKER_FLAGS",
 ];
 
+/** The per-configuration flags that compile, which a Windows debug variant's prefix maps go in. */
+const COMPILE_FLAGS: ReadonlySet<string> = new Set(["C_FLAGS", "CXX_FLAGS"]);
+
+/**
+ * A Windows debug variant's maps of the prefix, under each name builds write it by, to the name
+ * the macOS flags write it as. A debug variant defines `QT_FORCE_ASSERTS`, so the asserts in Qt's
+ * inline functions expand `__FILE__` to the path of a header under the prefix, and every program
+ * built would hold it; a release variant compiles those asserts out. `cl` matches a map whether a
+ * path is written with `/` or `\`. The long name of the prefix holds a space, so its map is
+ * quoted, which only CMake keeps: other builds split their flags at every space. The maps go in
+ * the Debug flags and not in `CMAKE_C_FLAGS`, which Qt WebEngine writes into a GN string, where a
+ * quote ends the string.
+ */
+const prefixMaps = ({ variant }: Compiled, prefix: string): string => {
+  if (!isWindows(variant) || variant.kind !== "debug") {
+    return "";
+  }
+  return namesOf(prefix)
+    .map((name) => {
+      const map = `/pathmap:${name}=${PREFIX_NAME}`;
+      if (name.includes(" ")) {
+        return `"${map}"`;
+      }
+      return map;
+    })
+    .join(" ");
+};
+
 /**
  * CMake adds flags of its own for each build type, such as `-O3` for Release and, with MSVC,
- * `/RTC1` and `/INCREMENTAL` for Debug. They are set empty, so that the variant's flags are the
- * only ones a build gets.
+ * `/RTC1` and `/INCREMENTAL` for Debug. They are replaced, so that the variant's flags are the
+ * only ones a build gets, with a Windows debug variant's prefix maps.
  */
-const NO_CONFIG_FLAGS = CONFIGS.flatMap((config) =>
-  PER_CONFIG.map((variable) => `-DCMAKE_${variable}_${config}=`),
-);
+const configFlags = (compiled: Compiled, prefix: string): string[] => {
+  const maps = prefixMaps(compiled, prefix);
+  return CONFIGS.flatMap((config) =>
+    PER_CONFIG.map((variable) => {
+      if (config === "DEBUG" && COMPILE_FLAGS.has(variable)) {
+        return `-DCMAKE_${variable}_${config}=${maps}`;
+      }
+      return `-DCMAKE_${variable}_${config}=`;
+    }),
+  );
+};
 
 /**
  * On Windows every variant links the VC runtime statically (`/MT`), and an old project's policy
@@ -104,12 +142,13 @@ const objcDefinitions = ({ flags, toolchain, variant }: Compiled): string[] => {
 const definitions = (
   places: Pick<CmakeProject, "install" | "search">,
   compiled: Compiled,
+  prefix: string,
 ): string[] => {
   const { flags, toolchain, variant } = compiled;
   const ldflags = flags.ldflags.join(" ");
   return [
     `-DCMAKE_BUILD_TYPE=${BUILD_TYPE[variant.kind]}`,
-    ...NO_CONFIG_FLAGS,
+    ...configFlags(compiled, prefix),
     `-DCMAKE_INSTALL_PREFIX=${places.install}`,
     `-DCMAKE_PREFIX_PATH=${places.search.join(";")}`,
     "-DCMAKE_INSTALL_LIBDIR=lib",
@@ -163,7 +202,7 @@ export const cmakeSteps = (ctx: BuildContext, project: CmakeProject): Step[] => 
         "-G",
         "Ninja",
         ...cmakeFence(os),
-        ...definitions(project, compiled),
+        ...definitions(project, compiled, ctx.prefix),
         ...cmakePython(os, ctx.python, `\`${ctx.component.name}\``),
         ...project.optionsOf(compiled),
       ],

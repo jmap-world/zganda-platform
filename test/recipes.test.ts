@@ -58,7 +58,7 @@ const CMAKE_CASES: readonly CmakeCase[] = [
   },
   {
     wanted: () =>
-      ["RELEASE", "RELWITHDEBINFO", "DEBUG"].flatMap((config) => [
+      ["RELEASE", "RELWITHDEBINFO"].flatMap((config) => [
         `-DCMAKE_C_FLAGS_${config}=`,
         `-DCMAKE_CXX_FLAGS_${config}=`,
       ]),
