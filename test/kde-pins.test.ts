@@ -177,12 +177,9 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
     );
   });
 
-  test("Solid uses no UDev, and KIO no libacl", () => {
+  test("Solid uses no UDev, and KIO no libacl and no precompiled headers", () => {
     expect(optionsOf("solid", variant)).toContain("-DUDEV_DISABLED=ON");
     expect(optionsOf("kio", variant)).toContain("-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON");
-  });
-
-  test("KIO is built without precompiled headers", () => {
     expect(optionsOf("kio", variant)).toContain("-DENABLE_PCH=OFF");
   });
 
