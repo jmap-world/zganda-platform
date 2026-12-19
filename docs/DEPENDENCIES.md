@@ -373,7 +373,8 @@ all, the image included.
 
 ## The smoke program's crates
 
-Pinned in `smoke/Cargo.lock` (Task 20).
+Pinned in `smoke/Cargo.lock` (Task 20). The smoke program takes each crate's latest release and
+may run ahead of zganda's own pins; only the CXX-Qt revision is kept equal to zganda's.
 
 | Crate | Version judged | Upstream | Licence | Why | Status |
 | --- | --- | --- | --- | --- | --- |
