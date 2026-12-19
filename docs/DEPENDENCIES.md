@@ -17,16 +17,14 @@ version.
 - **Version judged** is the current upstream release, read from the project's own release page,
   tag list or download directory on 2026-12-09, with its release date where upstream publishes
   one. Qt 6.12.1, KDE Frameworks 6.32.0, Qt WebEngine 6.140.0, LLVM 23.1.5 and FFmpeg 9.0.3 are
-  the versions the spikes built. The pin takes the newest release that is at least three days
-  old when it is written (Renovate's minimum release age); a release marked "under three days"
-  below waits, and the row names the version pinned until then.
-- **Pins without a release date** take the latest version. Their upstream publishes no release
-  date that Renovate can read, so the three-day wait has nothing to measure, and Renovate moves
-  them as soon as a new version appears in the listing it reads: bzip2, libcanberra, GNU
-  Libtool, gettext and libiconv from their download directories, MSYS2's base archive and its
-  packages from repo.msys2.org, gas-preprocessor, pinned by commit, the Visual Studio Build
-  Tools release from microsoft/winget-pkgs, and Xcode from the macOS runner image's toolset file
-  in actions/runner-images. Every other pin's datasource carries release dates.
+  the versions the spikes built. Every pin takes the latest release, and Renovate moves it as
+  soon as a new release appears, with no waiting period, for Bun's packages as for the pins.
+- **Pins read from a listing without release dates** are moved in the same way, as soon as a new
+  version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
+  libiconv from their download directories, MSYS2's base archive and its packages from
+  repo.msys2.org, gas-preprocessor, pinned by commit, the Visual Studio Build Tools release from
+  microsoft/winget-pkgs, and Xcode from the macOS runner image's toolset file in
+  actions/runner-images.
 - **Licence** is the SPDX expression of what the platform ships from the component, read from its
   licence files. The pin's `license` records the expression for the exact tarball; an entry
   whose files carry several licences names the main ones.
@@ -75,9 +73,9 @@ not a component, provides the macOS SDK and the linker.
 | PCRE2 | 10.49, 2026-09-28 | <https://github.com/PCRE2Project/pcre2> | BSD-3-Clause WITH PCRE2-exception | base | qtbase (`system_pcre2`): `QRegularExpression` | all | Qt's bundled copy. Approved 2026-12-10 |
 | Expat | 2.11.0, 2026-11-23 | <https://github.com/libexpat/libexpat> | MIT | base | fontconfig's configuration parser | Linux | libxml2, which fontconfig also accepts, is larger. Approved 2026-12-10 |
 | fontconfig | 2.18.4, 2026-11-18 | <https://gitlab.freedesktop.org/fontconfig/fontconfig> | HPND-sell-variant | base | qtbase (`fontconfig`): font discovery on Linux. Static, reading the system's and the user's configuration (§5.5) | Linux | Approved 2026-12-10 |
-| libxkbcommon | 1.13.3, 2026-12-07 (under three days; 1.13.2 until then) | <https://github.com/xkbcommon/libxkbcommon> | MIT AND X11 | base | qtbase (`xkbcommon`) and qtwayland: keyboard maps under Wayland; fcitx5-qt. Built without X11 and without xkbregistry (which needs libxml2) | Linux | Approved 2026-12-10 |
+| libxkbcommon | 1.13.3, 2026-12-07 | <https://github.com/xkbcommon/libxkbcommon> | MIT AND X11 | base | qtbase (`xkbcommon`) and qtwayland: keyboard maps under Wayland; fcitx5-qt. Built without X11 and without xkbregistry (which needs libxml2) | Linux | Approved 2026-12-10 |
 | libdbus | 1.16.6 | <https://gitlab.freedesktop.org/dbus/dbus> | AFL-2.1 OR GPL-2.0-or-later | base | qtbase (`dbus`): portals, AT-SPI accessibility, IBus, notifications, the tray icon; QtPdf's Chromium base asks pkg-config for `dbus-1` | Linux | **Decided 2026-12-10:** the library alone, static, linked by Qt (`dbus_linked=ON`) and found by QtPdf. Lost: the system's `libdbus-1.so.3`, loaded by Qt at run time (`dbus_linked=OFF`, as the spikes did) but linked by QtPdf, so a hard dependency anyway |
-| libcups | 2.4.21, 2026-12-08 (under three days; 2.4.20 until then) | <https://github.com/OpenPrinting/cups> | Apache-2.0 WITH LLVM-exception | base | qtbase (`cups`): Qt Print Support's printer list and options on Linux (§5.5) | Linux | **Decided 2026-12-10:** static, with the static OpenSSL below linked in (`--with-tls=openssl`), and without DNS-SD. Lost: static without TLS, talking only to the local `cupsd`; the system's `libcups.so.2`, a hard dependency bringing its own TLS, Avahi and Kerberos libraries. libcups 3 (3.0.5) has no PPD interface, which Qt uses |
+| libcups | 2.4.21, 2026-12-08 | <https://github.com/OpenPrinting/cups> | Apache-2.0 WITH LLVM-exception | base | qtbase (`cups`): Qt Print Support's printer list and options on Linux (§5.5) | Linux | **Decided 2026-12-10:** static, with the static OpenSSL below linked in (`--with-tls=openssl`), and without DNS-SD. Lost: static without TLS, talking only to the local `cupsd`; the system's `libcups.so.2`, a hard dependency bringing its own TLS, Avahi and Kerberos libraries. libcups 3 (3.0.5) has no PPD interface, which Qt uses |
 | OpenSSL | 4.1.1, 2026-12-01 | <https://github.com/openssl/openssl> | Apache-2.0 | base | libcups' TLS, by the developer's decision: printing to IPPS servers directly. Static, with no programs; it serves libcups alone. Qt still loads the system's libssl at run time for KIO, so the static copy's symbols are kept out of the binary's dynamic symbol table (Task 13 checks it). If CUPS 2.4 does not build against OpenSSL 4, the 3.5 long-term line (3.5.10) is the fallback, put to the developer | Linux | **Decided 2026-12-10** with libcups |
 | libspeechd, from speech-dispatcher | 0.12.1, 2025-05-06 | <https://github.com/brailcom/speechd> | LGPL-2.1-or-later | base | qtspeech's speech-dispatcher plugin: text to speech on Linux (§5.5). Only the client library reaches the binary; it links the system's shared GLib, the same copy Qt uses ("Shared, and why") | Linux | flite, Qt's other Linux engine, brings its own voices and bypasses the desktop's speech settings. Approved 2026-12-10 |
 | dotconf | 1.4.1 | <https://github.com/williamh/dotconf> | LGPL-2.1-or-later | base, build only | speech-dispatcher's `configure` requires it for the speech server, which is not installed | Linux | A recipe of our own that compiles only the client library would drop it and libsndfile. Approved 2026-12-10 |
@@ -248,13 +246,13 @@ the Build Tools release in `[msvc]` of `pins/environment.toml`.
 
 | Tool | Version judged | Upstream | Licence | Used by | Platforms | Pinned in | Alternatives; status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Python | 3.15.3, 2026-12-08 (under three days; 3.15.2 until then) | <https://www.python.org/> | PSF-2.0 | QtPdf's build (3.8 or later), Meson, fontconfig's generators, ICU's data build, unpacking the zip release files of the Noto CJK fonts (fonts layer, and the tests of `unpackSource`) | all | `mise.toml` (`python`, python-build-standalone, which has a Windows arm64 build) | The container's Python 3.12 would give Linux a second version. Approved 2026-12-10 |
+| Python | 3.15.3, 2026-12-08 | <https://www.python.org/> | PSF-2.0 | QtPdf's build (3.8 or later), Meson, fontconfig's generators, ICU's data build, unpacking the zip release files of the Noto CJK fonts (fonts layer, and the tests of `unpackSource`) | all | `mise.toml` (`python`, python-build-standalone, which has a Windows arm64 build) | The container's Python 3.12 would give Linux a second version. Approved 2026-12-10 |
 | Meson | 1.12.1, 2026-09-22 | <https://github.com/mesonbuild/meson> | Apache-2.0 | dav1d, Little CMS, libxkbcommon, fontconfig, libdbus, wayland-protocols, HarfBuzz, pkgconf | all | `mise.toml` (`pipx:meson`) | Ubuntu's Meson would serve Linux alone, at another version. Approved 2026-12-10; its use for Little CMS approved 2026-12-11 |
 | pkgconf | 3.0.11 | <https://github.com/pkgconf/pkgconf> | ISC | FFmpeg's configure, QtPdf's gn (`dbus-1`), Qt's and ECM's package lookups | macOS, Windows | `[[tool]]`, built from source | Linux uses apt's `pkg-config`. Approved 2026-12-10 |
 | NASM | 3.02 | <https://www.nasm.us/> | BSD-2-Clause | The x86 assembly of FFmpeg, dav1d and libjpeg-turbo | Windows x64, Linux x64 | Windows x64: `[[tool]]` (the official archive); Linux x64: `[[apt]]` `nasm` | Building without assembly makes decoding several times slower. Approved 2026-12-10 |
 | gperf | 3.3 | <https://www.gnu.org/software/gperf/> | GPL-3.0-or-later | KCodecs, fontconfig | Linux | `[[apt]]` `gperf` | Approved 2026-12-10 |
 | Bison | 3.8.2 | <https://www.gnu.org/software/bison/> | GPL-3.0-or-later | Solid's predicate parser, libxkbcommon | Linux | `[[apt]]` `bison` | Approved 2026-12-10 |
-| flex | 2.7.18, 2026-12-09 (under three days) | <https://github.com/westes/flex> | BSD-3-Clause-flex | Solid | Linux | `[[apt]]` `flex` | Approved 2026-12-10 |
+| flex | 2.7.18, 2026-12-09 | <https://github.com/westes/flex> | BSD-3-Clause-flex | Solid | Linux | `[[apt]]` `flex` | Approved 2026-12-10 |
 | gettext's `msgfmt` and `msgmerge` | 1.0 (macOS); MSYS2's, 0.22.5 in the base release 2026-11-20 (Windows); Ubuntu's on Linux | <https://www.gnu.org/software/gettext/> | GPL-3.0-or-later | KDE's i18n macros in every project that finds KF6I18n, and KDE's catalogues | all | Linux: `[[apt]]` `gettext`; macOS: the base layer's gettext build; Windows: the `msys2` `[[tool]]`, whose base archive holds MSYS2's gettext as a dependency of its pacman, so the archive's sha256 pins it and Renovate moves it with the base's date; jobs find the programs through `MSGFMT` and `MSGMERGE` | Decided 2026-12-10 with gettext on Windows |
 | zstd, the program | 1.6.0 (macOS); Ubuntu's on Linux | <https://github.com/facebook/zstd> | BSD-3-Clause OR GPL-2.0-only | Unpacking LLVM's `.tar.zst` archives, which need `--long=30` or more | macOS, Linux | Linux: `[[apt]]` `zstd`; macOS: `[[tool]]`, built from the zstd release with Xcode's clang before the toolchain exists | The runner image's own zstd is not pinned. Approved 2026-12-10 |
 | gpgv, the OpenPGP verifier | Ubuntu's | <https://gnupg.org/> | GPL-3.0-or-later | Checking each LLVM archive's `.sig` against the pinned release keys (§5.1) | Linux, one job | `[[apt]]` `gpgv` | **Decided 2026-12-10:** `gpgv` in one Linux job that checks every LLVM file once; each platform then checks the sha256. Lost: an OpenPGP verifier on every platform; Sigstore bundles alone |

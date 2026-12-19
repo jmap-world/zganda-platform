@@ -9,8 +9,6 @@
   "automergeType": "pr",
   "automergeStrategy": "squash",
   "platformAutomerge": false,
-  "minimumReleaseAge": "3 days",
-  "minimumReleaseAgeBehaviour": "timestamp-optional",
   "commitMessagePrefix": "build:",
   "commitMessageAction": "update",
   "commitMessageTopic": "{{depName}}",
@@ -24,7 +22,7 @@
   },
   "customDatasources": {
     "html-index": {
-      "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version. A listing carries no release dates, so minimumReleaseAge does not hold these pins back.",
+      "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version.",
       "format": "html"
     },
     "github-release-numbers": {
@@ -35,14 +33,14 @@
       ]
     },
     "visual-studio-build-tools": {
-      "description": "The releases of Visual Studio Build Tools: the version directories of its manifests in microsoft/winget-pkgs, where Microsoft adds every release. The tree carries no dates, so minimumReleaseAge does not hold the pin back.",
+      "description": "The releases of Visual Studio Build Tools: the version directories of its manifests in microsoft/winget-pkgs, where Microsoft adds every release.",
       "defaultRegistryUrlTemplate": "https://api.github.com/repos/microsoft/winget-pkgs/git/trees/master:manifests/m/Microsoft/VisualStudio/BuildTools",
       "transformTemplates": [
         "{\"releases\": [tree[type = \"tree\" and $contains(path, /^\\d+\\.\\d+\\.\\d+$/)].{\"version\": path}]}"
       ]
     },
     "runner-images-xcode": {
-      "description": "The Xcodes a GitHub-hosted macOS runner image installs, from the image's toolset file in actions/runner-images, named by the pin's packageName (toolset-26 for macos-26). Only releases are taken: links with anything but numbers and dots, such as betas, are left out. The file is the image's definition on the default branch, which can list an Xcode a few days before the image that installs it reaches every runner, and it carries no dates, so minimumReleaseAge does not hold the pin back.",
+      "description": "The Xcodes a GitHub-hosted macOS runner image installs, from the image's toolset file in actions/runner-images, named by the pin's packageName (toolset-26 for macos-26). Only releases are taken: links with anything but numbers and dots, such as betas, are left out. The file is the image's definition on the default branch, which can list an Xcode a few days before the image that installs it reaches every runner.",
       "defaultRegistryUrlTemplate": "https://raw.githubusercontent.com/actions/runner-images/main/images/macos/toolsets/{{packageName}}.json",
       "transformTemplates": [
         "{\"releases\": [xcode.arm64.versions[$contains(link, /^\\d+(?:\\.\\d+)+$/)].{\"version\": link}]}"

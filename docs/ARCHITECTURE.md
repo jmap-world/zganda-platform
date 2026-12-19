@@ -249,7 +249,7 @@ versions in `mise.toml`, the action commits and the Renovate image's digest in t
 Linux container's digest, written again in each workflow job that runs in it (a test keeps the
 copies equal), and the smoke program's crates in `smoke/Cargo.lock`.
 
-Renovate moves every pin, with a three-day minimum release age, through the managers and
+Renovate moves every pin to its latest release as soon as it appears, through the managers and
 datasources of [`renovate.json`](../renovate.json): a `# renovate:` comment above each version in
 `pins/` names its datasource. A pin that moves empties its checksums, and two post-upgrade tasks
 fill them in the same pull request: `bun src/build-tools-pin.ts` fills the compiler and
