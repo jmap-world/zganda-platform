@@ -60,8 +60,9 @@ The developer chose approach 1.
 - **Platforms and variants:** `linux-x64` and `linux-arm64` and their eight variants
   (`src/platform.ts`), with their flags, target CPUs, and the ASan variant, which exists only on
   Linux.
-- **Environment pins:** `linux_container`, the apt snapshot and every apt package
-  (`pins/environment.toml`), and the code that installs them.
+- **Environment pins:** the apt packages that only Linux variant jobs install
+  (`pins/environment.toml`), and `linux_container` and the apt snapshot with the code that
+  installs them, unless a job that stays (below) still runs in that image.
 - **Components:** every component whose `platforms` names only Linux, with its patches and its
   `DEPENDENCIES.md` row: in base, expat, fontconfig, libxkbcommon, wayland-protocols, libdbus,
   openssl, libcups, dotconf, libsndfile, speech-dispatcher, hunspell, libogg, libvorbis, libltdl
@@ -83,6 +84,10 @@ The developer chose approach 1.
 
 ## What stays
 
+- Linux as a CI host. Ubuntu runners keep running the checks, the planning, publishing,
+  Renovate and the shared data layers (fonts). Linux stops being a target, not a host. If the
+  data layers build in the pinned container, the image and the apt packages they install stay,
+  so their layer keys do not change.
 - Code that is shared and still used by macOS or Windows, even when it was written first for
   Linux.
 - The checks that apply to macOS and Windows: compiled paths with Mach-O load commands, needs,
