@@ -3,13 +3,14 @@
 
 import { type Built, SMOKE_DIR, buildAndCheck } from "./build";
 import { PLATFORMS, variantById } from "../platform";
-import { RefusalError, messageOf } from "../lib";
+import { RefusalError, messageOf, run } from "../lib";
 import { env, spawn } from "bun";
 import { readBelow, unpackBelow } from "../below";
 import { checkLayers } from "./variant-layers";
 import { join } from "node:path/posix";
 import { parseArgs } from "node:util";
 import process from "node:process";
+import { toolchainOf } from "../toolchain";
 
 /**
  * The smoke test: the program in `smoke/`, built against a variant's layers the way zganda is
@@ -26,6 +27,12 @@ const NONE = 0;
 const LINE_BREAK = /\r?\n/u;
 const PASSED = /^ok (?<check>\S+)$/u;
 const FAILED = /^FAIL (?<check>[^:\s]+): (?<reason>.*)$/u;
+/**
+ * The symbols of Xlib, its Xkb extension and xcb. expat's `XML_*` and libxkbcommon's `xkb_*` do
+ * not match: an Xlib function is `X`, then a capital, then a lower-case letter.
+ */
+const X11_SYMBOL = /^(?:xcb_|X[A-Z][a-z]|Xkb[A-Z])/u;
+const LAST_FIELD = /(?<name>\S+)\s*$/u;
 /** What the smoke program printed: the checks that passed, and those that failed and why. */
 export interface SmokeResults {
   readonly passed: string[];
@@ -48,6 +55,33 @@ export const parseSmokeOutput = (printed: string): SmokeResults => {
   return results;
 };
 
+/** The symbols among `names` that belong to X11 or xcb, which no variant may link. */
+export const x11Symbols = (names: readonly string[]): string[] =>
+  names.filter((name) => X11_SYMBOL.test(name));
+
+/** The symbol names in `llvm-nm`'s output, defined or not: the last field of each line. */
+export const symbolsOf = (printed: string): string[] =>
+  printed
+    .split(LINE_BREAK)
+    .map((line) => {
+      const { groups: { name = "" } = {} } = LAST_FIELD.exec(line) ?? {};
+      return name;
+    })
+    .filter((name) => name !== "" && !name.endsWith(":"));
+
+/**
+ * Refuses a program that names a symbol of X11 or xcb. On macOS a KDE library finds X11's headers
+ * unless its build is told not to, and a program that linked them would ask for a display server
+ * the platform does not have.
+ */
+const checkNoX11 = async (built: Built): Promise<void> => {
+  const { nm } = toolchainOf(built.dir, built.variant.platform);
+  const found = x11Symbols(symbolsOf(await run([nm, built.program])));
+  if (found.length > NONE) {
+    throw new RefusalError(`the smoke program links X11 or xcb: ${found.join(", ")}`);
+  }
+};
+
 /** What every run of the program reads: where the layers and fixtures are. */
 export const programEnvOf = (dir: string): Record<string, string> => ({
   SMOKE_FIXTURES: join(SMOKE_DIR, "fixtures"),
@@ -56,9 +90,9 @@ export const programEnvOf = (dir: string): Record<string, string> => ({
 
 /**
  * What the program reads when it runs its offscreen checks: the offscreen platform, which reads
- * fonts from one directory, which on Windows must be named. Qt Multimedia decodes in software, with no hardware decoder (an
- * empty list, written `,`), so that the media check runs FFmpeg's own code whatever the runner's
- * graphics.
+ * fonts from one directory, which on Windows must be named. Qt Multimedia decodes in software,
+ * with no hardware decoder (an empty list, written `,`), so that the media check runs FFmpeg's
+ * own code whatever the runner's graphics.
  */
 const runEnvOf = (built: Built): Record<string, string> => {
   const { os } = PLATFORMS[built.variant.platform];
@@ -142,6 +176,7 @@ const runCommand = async (args: readonly string[]): Promise<string> => {
     await unpackLayers(unpack, variant, dir);
   }
   const built = await buildAndCheck(variantById(variant), dir);
+  await checkNoX11(built);
   const { failed, passed } = await runAll(built.program, runEnvOf(built));
   if (failed.length > NONE) {
     const named = failed.map(({ check, reason }) => `${check}: ${reason}`).join("; ");
