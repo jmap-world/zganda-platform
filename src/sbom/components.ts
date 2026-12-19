@@ -22,7 +22,7 @@ const ENABLE_OPTION = /^--enable-(?<kind>[a-z]+)=(?<names>.*)$/u;
 const KINDS = { all: "data", platform: "tool", variant: "library" } as const;
 
 /** The named groups of a match, none when the text does not match. */
-export const groupsOf = (
+const groupsOf = (
   pattern: Readonly<RegExp>,
   text: string,
 ): Readonly<Record<string, string>> => {
