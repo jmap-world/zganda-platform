@@ -19,8 +19,8 @@ version.
   one. Qt 6.12.1, KDE Frameworks 6.32.0, Qt WebEngine 6.140.0, LLVM 23.1.5 and FFmpeg 9.0.3 are
   the versions the spikes built. On 2026-12-19 the rows of the pins moved that day were judged
   again at their new versions: the KDE Frameworks at 6.33.0, libjpeg-turbo, PCRE2,
-  libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg and Qt
-  WebEngine. Every pin takes the latest release, and Renovate moves it as
+  libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg, Qt
+  WebEngine and the smoke program's `cxx`. Every pin takes the latest release, and Renovate moves it as
   soon as a new release appears, with no waiting period, for Bun's packages as for the pins.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new
   version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
@@ -376,7 +376,7 @@ Pinned in `smoke/Cargo.lock` (Task 20).
 
 | Crate | Version judged | Upstream | Licence | Why | Status |
 | --- | --- | --- | --- | --- | --- |
-| `cxx` | 1.0.205, 2026-10-11 | <https://github.com/dtolnay/cxx> | MIT OR Apache-2.0 | The C++ bridge under CXX-Qt | Approved 2026-12-10 |
+| `cxx` | 1.0.206, 2026-12-10 | <https://github.com/dtolnay/cxx> | MIT OR Apache-2.0 | The C++ bridge under CXX-Qt | Approved 2026-12-10 |
 | `cxx-qt`, `cxx-qt-lib`, `cxx-qt-build` | git revision `2e0365c0a18e216b408c484d7a8d80360ddce839` (2026-11-17), the one zganda pins | <https://github.com/KDAB/cxx-qt> | MIT OR Apache-2.0 | The smoke program is built the way zganda is (§5.8) | **Decided 2026-12-10:** zganda's git revision. Lost: the crates.io release 0.10.0 |
 | `serde_json` | 1.0.157, the version `cxx-qt-build` already locks | <https://github.com/serde-rs/json> | MIT OR Apache-2.0 | The file-API reader (`smoke/fileapi`) parses CMake's JSON reply, as the spike's build script did (SPIKES.md, item 1). It adds no crate to `smoke/Cargo.lock`: `cxx-qt-build` depends on it | Approved 2026-12-16 as a direct dependency of `smoke-fileapi` |
 
