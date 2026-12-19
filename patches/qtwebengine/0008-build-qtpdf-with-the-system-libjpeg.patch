@@ -1,0 +1,29 @@
+diff --git a/src/pdf/CMakeLists.txt b/src/pdf/CMakeLists.txt
+index be755d1..309f2f4 100644
+--- a/src/pdf/CMakeLists.txt
++++ b/src/pdf/CMakeLists.txt
+@@ -45,6 +45,13 @@ qt_internal_add_module(Pdf
+     SBOM_INCOMPLETE_3RD_PARTY_DEPENDENCIES
+ )
+ 
++# With the system's libjpeg, gn's own link of the library does not reach the users of a static
++# QtPdf, so the module names it in its link interface.
++if(QT_FEATURE_webengine_system_libjpeg)
++    qt_find_package(WrapJpeg MODULE PROVIDED_TARGETS WrapJpeg::WrapJpeg)
++    qt_internal_extend_target(Pdf LIBRARIES WrapJpeg::WrapJpeg)
++endif()
++
+ add_subdirectory(plugins/imageformats/pdf)
+ 
+ get_install_config(config)
+@@ -249,6 +256,10 @@ foreach(arch ${archs})
+             ARGS use_qt_libjpeg
+             CONDITION QT_FEATURE_webengine_qt_libjpeg
+         )
++        extend_gn_list(gnArgArg
++            ARGS use_system_libjpeg
++            CONDITION QT_FEATURE_webengine_system_libjpeg
++        )
+         extend_gn_list(gnArgArg
+             ARGS use_qt_harfbuzz
+             CONDITION QT_FEATURE_webengine_qt_harfbuzz

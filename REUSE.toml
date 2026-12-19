@@ -197,6 +197,7 @@ path = [
   "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
   "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch",
   "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
+  "patches/qtwebengine/0008-build-qtpdf-with-the-system-libjpeg.patch",
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
   "patches/qtimageformats/**",
 ]

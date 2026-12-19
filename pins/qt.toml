@@ -327,9 +327,16 @@ omitted = ["examples", "tests"]
 # Qt WebEngine has its own version line, not Qt's, so its version moves alone.
 #
 # QtPdf needs neither Node.js nor html5lib: they are checks of the WebEngine module only. pdfium
-# uses Chromium's bundled copies of every third-party library on every platform; every
-# `webengine_system_*` feature is set, and a pinned version that defines one more stops the
-# build. GLib, which Chromium does not bundle, is not used.
+# uses Chromium's bundled copies of the third-party libraries; every `webengine_system_*` feature
+# is set, and a pinned version that defines one more stops the build. GLib, which Chromium does
+# not bundle, is not used. libjpeg is the exception on macOS: the variant's Qt Gui links the base
+# layer's libjpeg-turbo, and Chromium's bundled copy defines the same public functions with a
+# different SIMD dispatch, so a program that links both gets some functions of each. A patch
+# gives QtPdf's gn `use_system_libjpeg`, which Qt passes only to WebEngine, and names the library
+# in QtPdf's link interface. gn finds the library through pkg-config, which Qt turns off on Apple
+# unless the build sets `FEATURE_pkg_config` and keeps the installed qtbase from forcing it off.
+# Qt WebEngine offers the feature only on Unix, and Chromium's pkg-config script returns nothing
+# on Windows, so the Windows variants keep Chromium's copy.
 #
 # The variant's compile flags reach Chromium's objects through Qt's
 # `webengine_pass_extra_cmake_flags`, which gives gn's target toolchain CMAKE_C_FLAGS and
@@ -368,7 +375,6 @@ options = [
   "-DFEATURE_qtpdf_widgets_build=OFF",
   "-DFEATURE_webengine_system_zlib=OFF",
   "-DFEATURE_webengine_system_libpng=OFF",
-  "-DFEATURE_webengine_system_libjpeg=OFF",
   "-DFEATURE_webengine_system_freetype=OFF",
   "-DFEATURE_webengine_system_harfbuzz=OFF",
   "-DFEATURE_webengine_system_lcms2=OFF",
@@ -387,7 +393,12 @@ options = [
   "-DFEATURE_webengine_system_openh264=OFF",
   "-DFEATURE_webengine_system_ffmpeg=OFF",
 ]
-options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
+options_macos = [
+  "-DFEATURE_webengine_system_glib=OFF",
+  "-DFEATURE_webengine_system_libjpeg=ON",
+  "-DQT_SKIP_BUILD_INTERNALS_PKG_CONFIG_FEATURE=ON",
+  "-DFEATURE_pkg_config=ON",
+]
 # QtPdf's `pdf_static_runtime` feature gives gn `qt_uses_static_runtime`, which makes Chromium's
 # code use the static C runtime (/MT), as every other library of the variant does; off, it would
 # use the DLL runtime (/MD). The feature follows qtbase's `static_runtime`, which an installed
@@ -395,7 +406,11 @@ options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
 # `QT_FEATURE_<name>` as the feature's value. Qt's `static_runtime` itself is not given: Qt would
 # then build QtPdf's own objects with the debug runtime (/MTd) in a debug variant, while the
 # hybrid runtime that the installed qtbase exports, as patched there, gives them /MT.
-options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_pdf_static_runtime=ON"]
+options_windows = [
+  "-DFEATURE_webengine_system_glib=OFF",
+  "-DFEATURE_webengine_system_libjpeg=OFF",
+  "-DQT_FEATURE_pdf_static_runtime=ON",
+]
 omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # The first patch: Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG
 # in a debug build; it keeps the static release runtime (/MT) there, as for every other library
@@ -404,7 +419,8 @@ omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # and the third makes Qt's MSVC toolchains give it the variant's flags. The fourth lets QtPdf's
 # configure and gn's build accept LLVM's clang on macOS. The fifth lets Chromium's Apple toolchain
 # append flags given as gn arguments to every compile, and the sixth makes Qt give it the
-# variant's flags.
+# variant's flags. The seventh builds QtPdf with the system's libjpeg when
+# `webengine_system_libjpeg` is on.
 patches = [
   { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
   { file = "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch", sha256 = "e4644a405f6da5ca064bbf3ec6133665b46aebc4294c7d0ca0d7a9e3537c2af8" },
@@ -412,4 +428,5 @@ patches = [
   { file = "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch", sha256 = "703ffff2a1275eeb30fdc76f28e3361f9fba2f1745d648df1f0659115fefca04" },
   { file = "patches/qtwebengine/0006-append-the-extra-flags-to-every-apple-compile.patch", sha256 = "7295fe940cb7edce9d94cc8f0e15e40ca7c68a8bdd18de58aac6a298a1e96a9a" },
   { file = "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch", sha256 = "4117968a90225a8aa6a73105e7561e168d6414b0c8ea05cc984d87a7663588f9" },
+  { file = "patches/qtwebengine/0008-build-qtpdf-with-the-system-libjpeg.patch", sha256 = "29b8a7fb077dfcea6c4b37dafb528f0dff705b3b17c4a94629c307ad177b0e5e" },
 ]
