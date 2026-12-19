@@ -52,6 +52,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
     "kiconthemes-02-static-linktarget.patch",
     "kiconthemes-03-static-engine-plugin.patch",
   ],
+  kio: ["kio-01-kded-modules-as-plugins.patch"],
   kirigami: ["kirigami-01-vcpkg-fix-static-dependencies.patch", "kirigami-02-no-qml-network.patch"],
   "kirigami-addons": ["kirigami-addons-01-internal-contains.patch"],
   knotifications: ["knotifications-01-static-canberra.patch"],

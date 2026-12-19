@@ -1,0 +1,49 @@
+From fa4e5aec757e400006fcd07533c36af7f651c807 Mon Sep 17 00:00:00 2001
+From: Nicolas Fella <nicolas.fella@gmx.de>
+Date: Mon, 14 Dec 2026 12:30:14 +0100
+Subject: [PATCH] Use kcoreaddons_add_plugin for kded modules
+
+---
+ src/kioworkers/remote/kdedmodule/CMakeLists.txt | 6 +++---
+ src/kioworkers/trash/kdedmodule/CMakeLists.txt  | 6 +++---
+ 2 files changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/src/kioworkers/remote/kdedmodule/CMakeLists.txt b/src/kioworkers/remote/kdedmodule/CMakeLists.txt
+index 39631a0b3a..0afb200c96 100644
+--- a/src/kioworkers/remote/kdedmodule/CMakeLists.txt
++++ b/src/kioworkers/remote/kdedmodule/CMakeLists.txt
+@@ -1,7 +1,7 @@
+-add_library(remotedirnotify MODULE remotedirnotify.cpp remotedirnotifymodule.cpp ../debug.cpp)
++kcoreaddons_add_plugin(remotedirnotify INSTALL_NAMESPACE "kf6/kded")
++
++target_sources(remotedirnotify PRIVATE remotedirnotify.cpp remotedirnotifymodule.cpp ../debug.cpp)
+ 
+ target_link_libraries(remotedirnotify KF6::DBusAddons KF6::KIOCore)
+ # Rename target to allow co-installability with plasma-workspace <= 5.9
+ set_target_properties(remotedirnotify PROPERTIES OUTPUT_NAME "remotenotifier")
+-
+-install(TARGETS remotedirnotify DESTINATION ${KDE_INSTALL_PLUGINDIR}/kf6/kded )
+diff --git a/src/kioworkers/trash/kdedmodule/CMakeLists.txt b/src/kioworkers/trash/kdedmodule/CMakeLists.txt
+index 1e5531d3be..1e5b90a078 100644
+--- a/src/kioworkers/trash/kdedmodule/CMakeLists.txt
++++ b/src/kioworkers/trash/kdedmodule/CMakeLists.txt
+@@ -1,4 +1,6 @@
+-add_library(trashdirnotify MODULE
++kcoreaddons_add_plugin(trashdirnotify INSTALL_NAMESPACE "kf6/kded")
++
++target_sources(trashdirnotify PRIVATE
+     trashdirnotify.cpp
+     trashdirnotifymodule.cpp
+ )
+@@ -21,8 +23,6 @@ target_link_libraries(trashdirnotify
+     ${DBUS_LIB}
+ )
+ 
+-install(TARGETS trashdirnotify DESTINATION ${KDE_INSTALL_PLUGINDIR}/kf6/kded)
+-
+ if(BUILD_TESTING)
+     add_subdirectory(tests)
+ endif()
+-- 
+GitLab
+

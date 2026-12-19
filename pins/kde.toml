@@ -518,7 +518,10 @@ platforms = ["linux-x64", "linux-arm64"]
 
 # Linux: needed by plasma-integration.
 # KIO without libacl, whose shared library a static program would need, and without KDED, a
-# daemon of the Plasma desktop.
+# daemon of the Plasma desktop. The patch, upstream's own change, builds the two KDED modules
+# through kcoreaddons_add_plugin, which makes them static plugins in a static build: as plain
+# MODULE libraries they would put the static layers below, compiled for executables (`-fPIE`),
+# into a shared object, which the linker refuses.
 [[component]]
 name = "kio"
 layer = "kde"
@@ -533,6 +536,9 @@ build = "kde"
 options = ["-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON", "-DCMAKE_DISABLE_FIND_PACKAGE_KF6KDED=ON"]
 platforms = ["linux-x64", "linux-arm64"]
 omitted = ["access control lists", "KDED"]
+patches = [
+  { file = "patches/kio/kio-01-kded-modules-as-plugins.patch", sha256 = "c8f7939e4a9838a7c7253406cde507bb2a12b34d3ed4c3399dca9c8b76d4dfc8" },
+]
 
 # The tray or menu-bar icon; on Linux also needed by plasma-integration.
 # The tray icon, or the menu-bar icon on macOS. It finds the X11 headers itself unless told not to.

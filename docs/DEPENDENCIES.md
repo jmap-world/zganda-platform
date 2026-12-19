@@ -170,7 +170,10 @@ expressions are given, and each package's pin records the expression of its tarb
 
 **Patches.** The KDE layer carries the patch set of SPIKES.md (item 1): 17 when first built, with
 the two that drop modules replaced by static-plugin ports, and one more that makes KNotifications'
-package ask pkg-config for a static libcanberra's libraries. Four come from vcpkg at commit
+package ask pkg-config for a static libcanberra's libraries. One more, KIO's commit
+`fa4e5aec757e400006fcd07533c36af7f651c807`, taken unchanged from KIO's own history, builds its two
+KDED modules as static plugins in a static build; KIO 6.34 is the first release to carry it. That
+makes 19 patches. Four come from vcpkg at commit
 `c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT licence, kept with their notice:
 `kirigami/fix-static-dependencies.patch`, `ki18n/fix-qml-dependencies.patch`,
 `kiconthemes/export-qml-modules.patch` and `kcolorscheme/fix-static-dependencies.patch`; ki18n's
