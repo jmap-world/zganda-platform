@@ -452,8 +452,8 @@ patches = [
 name = "ffmpeg"
 layer = "media"
 # renovate: datasource=custom.html-index depName=ffmpeg registryUrl=https://ffmpeg.org/releases/ extractVersion=^ffmpeg-(?<version>\d+\.\d+(?:\.\d+)?)\.tar\.xz$
-version = "9.0.3"
-sha256 = "ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da"
+version = "9.1"
+sha256 = "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433"
 url = "https://ffmpeg.org/releases/ffmpeg-{version}.tar.xz"
 producer = "The FFmpeg developers"
 license = "LGPL-2.1-or-later"
@@ -784,6 +784,6 @@ options_windows-arm64 = ["--arch=aarch64"]
 # library; the third patch writes them as -L.
 patches = [
   { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
-  { file = "patches/ffmpeg/0002-keep-msvc-compiler-options-from-armasm.patch", sha256 = "ce18209dddf5c22ad4f306d6b25b12a79a907e620b1638a66327651e9fbac30c" },
+  { file = "patches/ffmpeg/0002-keep-msvc-compiler-options-from-armasm.patch", sha256 = "b8e34efda2ad3697090ee324856eaca846a98c961bbc62a22136361e1d62f97e" },
   { file = "patches/ffmpeg/0003-write-msvc-library-paths-as-l-in-pkg-config-files.patch", sha256 = "e1e14d57b2f1d0e8fd3d49e5449d0ea977972b5b7ae677c6d6af183e86fffde6" },
 ]

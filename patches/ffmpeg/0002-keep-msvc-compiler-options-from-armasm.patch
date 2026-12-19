@@ -1,11 +1,11 @@
 diff --git a/configure b/configure
-index aeacf37..6b5d3d7 100755
+index aa8382f..98c9b7a 100755
 --- a/configure
 +++ b/configure
-@@ -5166,6 +5166,7 @@ armasm_flags(){
-             # be passed to gas-preprocessor
+@@ -5154,6 +5154,7 @@ armasm_flags(){
              -M[TD]*)                                            ;;
              -guard:signret)                                     ;;
+             -experimental:*)                                    ;;
 +            /*)                                                 ;;
              *)                  echo $flag                      ;;
          esac
