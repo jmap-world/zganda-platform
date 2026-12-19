@@ -20,7 +20,8 @@ version.
   the versions the spikes built. On 2026-12-19 the rows of the pins moved that day were judged
   again at their new versions: the KDE Frameworks at 6.33.0, libjpeg-turbo, PCRE2,
   libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg, Qt
-  WebEngine and the smoke program's `cxx`. Every pin takes the latest release, and Renovate moves it as
+  WebEngine, the smoke program's `cxx`, `jdx/mise-action`, `actions/create-github-app-token`,
+  `renovatebot/github-action` and the Renovate image. Every pin takes the latest release, and Renovate moves it as
   soon as a new release appears, with no waiting period, for Bun's packages as for the pins.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new
   version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
@@ -362,13 +363,13 @@ all, the image included.
 | Action | Version judged | Licence | Why | Status |
 | --- | --- | --- | --- | --- |
 | `actions/checkout` | v7.0.1 | MIT | Every job that reads the repository | Approved 2026-12-09, with the repository's tools |
-| `jdx/mise-action` | v5.5.0 | MIT | Installs mise and the tools `mise.toml` pins, in every job that runs them | Approved 2026-12-09, with the repository's tools |
+| `jdx/mise-action` | v5.6.2 | MIT | Installs mise and the tools `mise.toml` pins, in every job that runs them | Approved 2026-12-09, with the repository's tools |
 | `actions/cache` | v6.1.0 | MIT | Keeps llvm-readobj, the binary-check fixtures and the SPDX schemas between runs of the checks, each by its pinned checksum | In use since 2026-12-10; GitHub's own action, not raised on its own |
 | `actions/upload-artifact`, `actions/download-artifact` | v7.0.2, v8.0.2 | MIT | Hand each layer's archive and record from its job to the jobs above it, the smoke test and `publish.yml`'s push | In use since 2026-12-10; GitHub's own actions, not raised on their own |
 | `actions/attest` | v4.2.2 | MIT | `publish.yml`'s provenance and SBOM attestations, CycloneDX and SPDX 3, in one action (OCI.md) | Approved 2026-12-16, replacing the two wrappers of provenance and SBOM |
-| `actions/create-github-app-token` | v3.4.0 | MIT | The GitHub App token Renovate acts with, narrowed to this repository and the permissions it uses | Follows zganda's Renovate App, as the Renovate action does; 2026-12-17 |
-| `renovatebot/github-action` | v48.0.1 | GPL-3.0-or-later, as its `package.json` declares | Runs Renovate self-hosted in `renovate.yml` | Approved 2026-12-17, pinned as zganda pins it |
-| `ghcr.io/renovatebot/renovate` | 45.15.3 | AGPL-3.0-only | The Renovate the action runs, pinned so that the bot moves itself through a pull request | Approved 2026-12-17, with the action |
+| `actions/create-github-app-token` | v3.5.0 | MIT | The GitHub App token Renovate acts with, narrowed to this repository and the permissions it uses | Follows zganda's Renovate App, as the Renovate action does; 2026-12-17 |
+| `renovatebot/github-action` | v48.0.3 | GPL-3.0-or-later, as its `package.json` declares | Runs Renovate self-hosted in `renovate.yml` | Approved 2026-12-17, pinned as zganda pins it |
+| `ghcr.io/renovatebot/renovate` | 45.43.2 | AGPL-3.0-only | The Renovate the action runs, pinned so that the bot moves itself through a pull request | Approved 2026-12-17, with the action |
 
 ## The smoke program's crates
 
