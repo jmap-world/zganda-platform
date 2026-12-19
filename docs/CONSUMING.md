@@ -214,7 +214,8 @@ Each archive's paths are relative to the prefix. After unpacking, the prefix hol
   every variant `toolchain/toolchain.json`, described below.
 - `host/`: the Qt the build machine runs, with `moc`, `rcc`, `qmlcachegen`, `qmltc` and Qt's
   other tools, which CMake finds through `QT_HOST_PATH`.
-- `bin/`, `include/` and `lib/`: the variant's programs (such as its `qmake`), headers and static
+- `bin/`, `include/` and `lib/`: the variant's programs (such as its `qmake`, a wrapper that runs
+  the host's qmake with `bin/target_qt.conf`, which names the variant's Qt), headers and static
   libraries, with the CMake packages under `lib/cmake/` and the pkg-config files under
   `lib/pkgconfig/`.
 - `plugins/`, `qml/`, `metatypes/` and `mkspecs/`: Qt's and KDE's plugins as static libraries,
@@ -293,7 +294,7 @@ hand, so that a new platform version brings its own values:
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
 | `RUSTFLAGS` | `flags.json`'s `rustflags`, which carry what cross-language LTO needs (`-Clinker-plugin-lto` in a Linux release variant; on macOS rustc cannot drive it, as [`REGISTER.md`](REGISTER.md) records); cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
-| `QMAKE` | `{prefix}/bin/qmake`; on Windows `qmake.exe`, or `qmake.bat` where the variant's Qt was built with a host Qt (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)) |
+| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}/bin/qmake.bat` (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): a wrapper that runs `host/`'s qmake for the variant's Qt, and needs no environment of its own |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |
 
 The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in

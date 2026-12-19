@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import type { LayerHook, PackContext } from "./index";
+import { type Os, PLATFORMS } from "../platform";
 import { type PruneRules, trackInstalls } from "./prune";
 import { RefusalError, mapInBatches } from "../lib";
 import type { BuildContext } from "../recipes";
 import { HOST_DIR } from "../recipes/qt";
-import type { LayerHook } from "./index";
-import { PLATFORMS } from "../platform";
 import { availableParallelism } from "node:os";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import { relocateText } from "./media";
 import { walkTree } from "../tree";
+import { writeQmake } from "./qt-qmake";
 
 /**
  * The two Qt layers' work around their recipes. Qt writes the prefix it was built in into its
  * CMake and qmake files: the prefix itself, FFmpeg's directory, the compilers, the host's Qt.
  * After each module those files are made to find the prefix from where the layer is unpacked,
  * and the path of qtbase's deleted source tree is dropped. The programs that only the build or
- * Qt's own developers use are not packed.
+ * Qt's own developers use are not packed. The qt-base layer adds the variant's qmake
+ * (`writeQmake`), which Qt does not install.
  */
 
 const HOST = `${HOST_DIR}/`;
@@ -161,6 +163,14 @@ const checkHostTools = async (ctx: BuildContext): Promise<void> => {
   }
 };
 
+/** The system of a layer of the variant's Qt, which is always built for a variant. */
+const osOf = (ctx: PackContext): Os => {
+  if (!ctx.variant) {
+    throw new Error("a layer of the variant's Qt was packed with no variant");
+  }
+  return PLATFORMS[ctx.variant.platform].os;
+};
+
 /** The hooks every Qt layer has, each of them. */
 export type QtHook = Required<Pick<LayerHook, "afterComponent" | "beforeComponent" | "beforePack">>;
 
@@ -186,6 +196,9 @@ const hookOf = (rules: PruneRules): QtHook => {
     },
     beforePack: async (ctx): Promise<void> => {
       await tracker.beforePack(ctx.prefix);
+      if (rules.layer === "qt-base") {
+        await writeQmake(ctx.prefix, osOf(ctx));
+      }
     },
   };
 };

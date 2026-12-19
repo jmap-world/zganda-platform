@@ -4,25 +4,19 @@
 import { PLATFORMS, type Variant } from "../platform";
 import { cmakeFence, cmakePython } from "../host-fence";
 import { gettextOptions, libintlOptions, zlibOptions } from "../recipes/kde-consumer";
-import { file } from "bun";
 import { join } from "node:path/posix";
 
 /** What the smoke program's CMake probe and CXX-Qt are given to find the variant's Qt and KDE. */
 
 /**
- * The variant's qmake. A Qt built with a host Qt installs a script that runs the host's qmake
- * for the variant, `qmake` or on Windows `qmake.bat`; a Qt built for the machine it runs on
- * installs the program itself.
+ * The variant's qmake: the wrapper the qt-base layer writes, which runs the host's qmake for the
+ * variant's Qt, `bin/qmake`, or on Windows `bin/qmake.bat`.
  */
-export const qmakeOf = async (variant: Variant, dir: string): Promise<string> => {
-  if (PLATFORMS[variant.platform].os !== "windows") {
-    return join(dir, "bin", "qmake");
+export const qmakeOf = (variant: Variant, dir: string): string => {
+  if (PLATFORMS[variant.platform].os === "windows") {
+    return join(dir, "bin", "qmake.bat");
   }
-  const program = join(dir, "bin", "qmake.exe");
-  if (await file(program).exists()) {
-    return program;
-  }
-  return join(dir, "bin", "qmake.bat");
+  return join(dir, "bin", "qmake");
 };
 
 /**

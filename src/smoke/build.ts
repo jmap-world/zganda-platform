@@ -151,7 +151,7 @@ const buildEnvOf = async (variant: Variant, dir: string): Promise<Record<string,
     CFLAGS: flags.cflags.join(" "),
     CXXFLAGS: flags.cxxflags.join(" "),
     LDFLAGS: flags.ldflags.join(" "),
-    QMAKE: await qmakeOf(variant, dir),
+    QMAKE: qmakeOf(variant, dir),
     SMOKE_CMAKE_ARGS: probeOptions(variant, dir, pythonOf(variant.platform).python).join(
       UNIT_SEPARATOR,
     ),
