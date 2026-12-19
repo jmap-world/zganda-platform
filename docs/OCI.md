@@ -33,7 +33,7 @@ A layer's manifest holds its archive as its one blob, titled with the archive's 
   pushed again has the same digest.
 
 Its tag is `layer-<layer>-<key>-<the first 32 hex digits of the identity>`, for example
-`layer-qt-base-linux-x64-release-x86-64-v3-abababababababababababababababab`. Half the identity
+`layer-qt-base-windows-x64-release-x86-64-v3-abababababababababababababababab`. Half the identity
 leaves headroom within a tag's 128 characters for longer layer names and keys, and the annotation is
 what counts: the plan reuses a layer only when the annotation holds an identity that starts with the
 tag's digits, and its attestation verifies.
@@ -47,9 +47,8 @@ its record names, is refused. The record is attached to the layer as a referrer,
 ## Variants
 
 A variant is an image index whose manifests are its layers, in build order, every layer of
-`layersOfVariant` among them: the toolchain, the host's Qt tools (`qt-tools-base`,
-`qt-tools-rest`), the fonts and, on Linux, the dictionaries. Each entry is annotated with the
-layer it is:
+`layersOfVariant` among them: the toolchain, the host's Qt tools (`qt-tools-base`, `qt-tools-rest`)
+and the fonts. Each entry is annotated with the layer it is:
 
 - `dev.zganda.platform.layer`: the layer's name;
 - `dev.zganda.platform.key`: its key, the platform, the variant or `all`.

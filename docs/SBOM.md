@@ -18,20 +18,15 @@ SHACL shapes, for SPDX.
 
 - **The platform**, the documents' subject: `zganda-platform`, at the commit of this repository it
   was built from, with the variant as a property.
-- **One component for each pin each layer built**, as `<layer>/<name>@<version>`. A pin built in
-  two layers is two components: qtbase is in `qt-tools-base`, for the host's Qt tools, and in
-  `qt-base`. A component's kind comes from its layer's scope (`LAYERS` in `src/layers.ts`): the
-  layers built once per platform, the toolchain and the host's Qt, hold tools, which run on the
-  build machine (CycloneDX `application`); the layers of every platform, fonts and dictionaries,
-  hold data; a variant's layers hold libraries. Each has its producer, version, purl, CPE where
-  the pin gives one, the SHA-256 of the archive the build fetched for it (its source, or for LLVM
-  the platform's binary release), and its licence as an SPDX expression, or
-  `NOASSERTION` where upstream states none for the whole: the dictionaries each carry their own,
-  and their texts ship in `share/zganda-platform/licenses/<component>/`.
-- **LLVM's runtimes on Linux**, `toolchain/llvm-runtimes@<version>`: the toolchain layer builds
-  libc++, libc++abi, libunwind and compiler-rt's builtins from LLVM's source with the platform's
-  hardening, and every program links them statically, so they are a library of the product, not
-  a tool. Their hash is that of the source archive; their options are the runtime build's.
+- **One component for each pin each layer built**, as `<layer>/<name>@<version>`. A pin built in two
+  layers is two components: qtbase is in `qt-tools-base`, for the host's Qt tools, and in `qt-base`.
+  A component's kind comes from its layer's scope (`LAYERS` in `src/layers.ts`): the layers built
+  once per platform, the toolchain and the host's Qt, hold tools, which run on the build machine
+  (CycloneDX `application`); the layer of every platform, fonts, holds data; a variant's layers hold
+  libraries. Each has its producer, version, purl, CPE where the pin gives one, the SHA-256 of the
+  archive the build fetched for it (its source, or for LLVM the platform's binary release), and its
+  licence as an SPDX expression, or `NOASSERTION` where upstream states none for the whole. The
+  licence texts of the data files ship in `share/zganda-platform/licenses/<component>/`.
 - **Patches**, in CycloneDX's `pedigree.patches`, with the patch file as `diff.url`. A CycloneDX
   patch has no hash, so each patch's SHA-256 is a component property
   `zganda-platform:patch-sha256`, as `sha256sum` prints it.
@@ -40,10 +35,7 @@ SHACL shapes, for SPDX.
   CycloneDX, a `software_File` the build `hasOutput` in SPDX), the flags, each component's options,
   the compilers that built it as each reports its version (`compiler:cc`, `compiler:cxx`), every key
   of the layer record's environment (on Windows the pinned compiler's `_MSC_FULL_VER` and the
-  Windows SDK the runner provided; on macOS Xcode; the build tools and their checksums), and on
-  Linux every package apt installed, with the packages it pulled in, as a
-  `pkg:deb/ubuntu/<name>@<version>` purl with its `arch` and `distro`. These packages are not
-  components: none is packed into a layer.
+  Windows SDK the runner provided; on macOS Xcode; the build tools and their checksums).
 - **VEX statements** in CycloneDX, one for each feature a pin leaves out (`omitted`), such as
   FFmpeg's encoders: state `not_affected`, justification `code_not_present`.
 - **FFmpeg's decoders, demuxers and parsers**, as its options enable them, in the properties

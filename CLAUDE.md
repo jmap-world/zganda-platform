@@ -62,9 +62,9 @@ their own, years later, without opening any other document.
    - Don't overdo tests. Write no test that depends on timing, load, runner images or exact
      upstream output, or is otherwise likely to become flaky. Tests check behaviour, not how the
      code is written today.
-7. **Release builds are performance-first.** Release keeps only the hardening that costs about
-   1% or less and that Chrome, Firefox, Apple and the major Linux distributions ship in their
-   release builds, and nothing beyond that. Flags are judged from known practice, not measured.
+7. **Release builds are performance-first.** Release keeps only the hardening that costs about 1% or
+   less and that Chrome, Firefox and Apple ship in their release builds, and nothing beyond that.
+   Flags are judged from known practice, not measured.
 
 ## Questions to the developer
 

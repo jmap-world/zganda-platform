@@ -1,9 +1,9 @@
 # Architecture
 
 zganda-platform builds the native libraries [zganda](https://github.com/jmap-world/zganda) links
-(an LLVM toolchain, the base C libraries, ICU, media, Qt, QtPdf, the KDE libraries, fonts and
-dictionaries) from pinned source, and publishes them to GHCR. Every platform is built natively on
-its own GitHub-hosted runner, in fifteen variants, as thirteen layers. An application pins a
+(an LLVM toolchain, the base C libraries, ICU, media, Qt, QtPdf, the KDE libraries and fonts)
+from pinned source, and publishes them to GHCR. Every platform is built natively on its own
+GitHub-hosted runner, in seven variants, as twelve layers. An application pins a
 variant by digest, verifies its attestation and links against it
 ([`CONSUMING.md`](CONSUMING.md)). The design and its reasons are in
 [`superpowers/specs/2026-12-09-zganda-platform-design.md`](superpowers/specs/2026-12-09-zganda-platform-design.md);
@@ -19,49 +19,48 @@ this page states how the repository carries it out.
 | `cmake/` | CMake scripts the KDE builds and consumers include |
 | `smoke/` | The smoke program, a Rust and CXX-Qt program built against every variant the way zganda is |
 | `test/` | The driver's tests, run by `just test` |
-| `.github/workflows/` | The workflows below; `.github/actions/` holds the MSVC install, the GHCR login, the Ubuntu container's first packages and the download of layer artifacts |
+| `.github/workflows/` | The workflows below; `.github/actions/` holds the MSVC install, the GHCR login and the download of layer artifacts |
 | `mise.toml` | Every tool's version |
 
 ## Platforms, variants and layers
 
-The five platforms and fifteen variants are `PLATFORMS` and `VARIANTS` in
+The three platforms and seven variants are `PLATFORMS` and `VARIANTS` in
 [`src/platform.ts`](../src/platform.ts); each variant's flags are in
 [`src/flags.ts`](../src/flags.ts), and `CONSUMING.md` says what each kind is for.
 
 The layers are `LAYERS` in [`src/layers.ts`](../src/layers.ts), in build order, each with the
 layers it is built on:
 
-- `toolchain`, per platform: LLVM's release, and on Linux its C++ runtime built with the
-  platform's hardening; on Windows only LLVM's object readers, since MSVC compiles.
+- `toolchain`, per platform: LLVM's release; on Windows only LLVM's object readers, since MSVC
+  compiles.
 - `base`, `icu` and `media`, per variant: the C libraries, ICU, and the image, audio and video
   decoders with a decode-only FFmpeg.
 - `qt-tools-base` and `qt-tools-rest`, per platform: the Qt the build machine runs, for its tools.
 - `qt-base`, `qt-declarative` and `qt-rest`, per variant: the variant's Qt, cut in three so that
   each job fits its time limit on the slowest runner.
 - `qtpdf` and `kde`, per variant: QtPdf, built from Qt WebEngine's source, and the KDE libraries.
-- `fonts` and `dictionaries`, once for every platform: data, fetched and not built.
+- `fonts`, once for every platform: data, fetched and not built.
 
 ### Identities
 
 A layer's identity is the hash of everything its build depends on (`IdentityInputs` in
 [`src/identity.ts`](../src/identity.ts)): its pins, the build code (`BUILD_CODE` in
 [`src/build-code.ts`](../src/build-code.ts)) and its patches, the identities of the layers beneath
-it, and its environment, which holds the tool versions a build runs, the pinned container or
-Xcode or MSVC, and what the probe jobs read on the runners: the Windows SDK, and on Linux the
-versions apt resolves for the layer's packages and their dependencies. The plan reuses a layer
-stored at its identity ([Saving and resuming](#saving-and-resuming)) and builds every other. A
-change therefore rebuilds exactly the layers it can affect.
+it, and its environment, which holds the tool versions a build runs, the pinned Xcode or MSVC,
+and what the probe jobs read on the runners: the Windows SDK. The plan reuses a layer stored at
+its identity ([Saving and resuming](#saving-and-resuming)) and builds every other. A change
+therefore rebuilds exactly the layers it can affect.
 
 A build-code file that plainly serves one operating system, listed in `OS_ONLY` of
 `src/build-code.ts`, counts only in the identities of that system's layers, so a fix for Windows
-rebuilds nothing on Linux or macOS. Every other file counts on every system, and a layer of every
-platform (`fonts`, `dictionaries`) counts every file: a file wrongly listed would let a stale layer
+rebuilds nothing on macOS. Every other file counts on every system, and a layer of every platform
+(`fonts`) counts every file: a file wrongly listed would let a stale layer
 be reused, so a file is listed only when it is plainly for one system.
 
 ### Builds
 
-Each platform has its own workflow, named for it: `macos-arm64.yml`, `linux-x64.yml`,
-`linux-arm64.yml`, `windows-x64.yml` and `windows-arm64.yml`. Each calls `platform.yml`, which runs
+Each platform has its own workflow, named for it: `macos-arm64.yml`, `windows-x64.yml` and
+`windows-arm64.yml`. Each calls `platform.yml`, which runs
 the platform's probe, computes the plan (`src/plan.ts`) and builds what is not stored yet: the
 host tools through `tools.yml` when any is missing (`toolchain`, then `base` and `icu` of the
 baseline release variant, then `qt-tools-base` and `qt-tools-rest`, after the LLVM release files
@@ -71,6 +70,10 @@ A variant is a chain of `layer.yml` jobs: `base`; `icu` and `media` together; `q
 release. No variant waits for another, and no platform for another. Started by hand, a platform's
 workflow builds one variant or all of them.
 
+The checks, the plans, publishing, Renovate and the data layers run on `ubuntu-26.04-arm`, the
+runner label written as `runs-on` in those workflows. No layer of a variant is built there: each is
+built on its own platform.
+
 Nothing builds on a push or a pull request: `checks.yml`, which runs `just ci`, is the whole of a
 pull request's CI, and the scheduled builds find an update that breaks a build.
 
@@ -78,16 +81,11 @@ Each job builds at fixed paths ([`src/build-paths.ts`](../src/build-paths.ts)), 
 bytes do not depend on where the repository is checked out, and the layers are relocated when
 packed.
 
-- **Linux** builds run in `ubuntu:24.04` pinned by digest (`linux_container` in
-  [`pins/environment.toml`](../pins/environment.toml)), whose glibc is the oldest a binary built
-  on it runs on. The build steps keep the network: the job's container refuses `unshare`, so a
-  build cannot be put in a namespace without one ([`SPIKES.md`](SPIKES.md)). Every source is
-  fetched and checked in a step before the build, which reads it from the cache.
-- **macOS** builds select the pinned Xcode (`xcode` in `pins/environment.toml`) and target
-  macOS 15.0. The runners carry Homebrew on PATH, and a build must not find a library there, which
-  no consumer has, nor run a program there, which the runner image may change, so every macOS
-  build is fenced from `/opt/homebrew` and `/usr/local`
-  ([`src/host-fence.ts`](../src/host-fence.ts)):
+- **macOS** builds select the pinned Xcode (`xcode` in
+  [`pins/environment.toml`](../pins/environment.toml)) and target macOS 15.0. The runners carry
+  Homebrew on PATH, and a build must not find a library there, which no consumer has, nor run a
+  program there, which the runner image may change, so every macOS build is fenced from
+  `/opt/homebrew` and `/usr/local` ([`src/host-fence.ts`](../src/host-fence.ts)):
   - every build step, the host tools' steps and `git apply` on a source included, runs with no
     directory at or below either prefix on PATH, so CMake, Meson, configure scripts and make find
     no program there, and CMake takes none of them as a prefix; the programs a build needs come
@@ -106,8 +104,7 @@ packed.
   the smoke program: its CMake probe loads the script and its build runs with the fenced PATH, so
   a layer's package that leans on Homebrew fails there. Not fenced: a project's own `if(EXISTS)`
   or glob of a path, as in CMake's deprecated CMakeFindFrameworks module, which only projects on
-  policy CMP0173 OLD load; and the layer hooks' commands, which name their programs by path. Linux
-  builds take system libraries from the pinned container on purpose, and are not fenced.
+  policy CMP0173 OLD load; and the layer hooks' commands, which name their programs by path.
 - **Windows** builds install the Build Tools release `[msvc]` of `pins/environment.toml` pins
   beside the runner's Visual Studio, enter it with its `vcvarsall.bat`, and refuse unless `cl` is
   the pinned compiler. The Windows SDK is the runner image's: it is not pinned, and the probe
@@ -159,22 +156,16 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
   the layer has been stored since the plan was made. Jobs that would build one layer at one
   identity on one ref share one concurrency group (`layer.yml`), so the later ones find it
   stored. A cold rebuild does neither.
-- **`shared.yml`** builds `fonts`, `dictionaries` and each platform's host tools, which the
+- **`shared.yml`** builds `fonts` and each platform's host tools, which the
   platforms' own runs would otherwise wait for. It is a head start, not a gate: Qt's host tools
   must be of the Qt being built, so a platform whose new tools are missing builds them itself,
   and the data layers too.
-- **Linux jobs take their apt packages from `snapshot.ubuntu.com`**, as Ubuntu's archive was at the
-  day's snapshot hour, the latest that has passed (`SNAPSHOT_HOUR_UTC` in `src/apt-snapshot.ts`).
-  `platform.yml` works the time out once and hands it to every job of its run, so that a run which
-  crosses the hour keeps its own. A Linux layer's identity holds the versions of its packages, so
-  packages that changed during the day would make the layers built before useless to the jobs after;
-  the identity holds the versions and not the time, so a day without updates rebuilds nothing.
 - **Steps that use the network** try again after a failure that may pass, so that a host that
   fails for several minutes does not hold back a build or an update. The policy is five attempts,
   30 s, 60 s, 120 s and 240 s apart: it outlasts an outage of several minutes, such as a host that
   times out for over three, and adds at most seven and a half minutes to a failure that does not
   pass. Every job's time limit leaves room for one operation to use the whole of it.
-  - The scripts go through `src/retry.ts`. A command (oras, gh, apt-get, `cargo fetch`) is tried
+  - The scripts go through `src/retry.ts`. A command (oras, gh, `cargo fetch`) is tried
     again whenever it exits with an error, since its exit code does not say why; one that cannot
     start is not. A download (`src/download.ts`) is tried again only when the connection fails,
     stalls for a minute or breaks off, or the host answers 408, 429 or a server error, and waits
@@ -182,11 +173,8 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
     of a local file and a checksum that does not match are refused at once. Renovate's post-upgrade
     tasks download the same way.
   - The workflows' own steps follow the same waits: the GHCR login, the artifact downloads, the
-    runner's apt in `checks.yml`, and the MSVC installer when it exits with one of the codes
-    Microsoft documents for a failed download (5003, 8005, -1073720687). apt in the container
-    makes four attempts, 60 s, 120 s and 240 s apart, seven minutes of waiting, on top of apt's own
-    5 retries: the snapshot service can answer 503 for several minutes, so its first wait is
-    longer, and its window is already that of the policy. mise
+    runner's apt in `checks.yml` and `tools.yml`, and the MSVC installer when it exits with one of
+    the codes Microsoft documents for a failed download (5003, 8005, -1073720687). mise
     (`MISE_HTTP_RETRIES`) and `bun install` (`BUN_CONFIG_HTTP_RETRY_BACKOFF`) retry with their own
     settings, and the actions with theirs: actions/checkout, mise-action, the artifact actions,
     actions/attest and create-github-app-token each retry within seconds, and none can be told
@@ -201,18 +189,19 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
 The cron lines of the scheduled workflows give the day's times, in UTC, spread so that about ten
 runners are busy at most. In order:
 
-- `cold.yml` rebuilds one platform a day, Monday to Friday, before the day's builds.
+- `cold.yml` rebuilds one platform a day, before the day's builds: macOS on Monday, Windows on
+  arm64 on Wednesday and Windows on x64 on Friday.
 - `stall.yml` runs after every platform's second start has had time to finish a short retry.
 - `renovate.yml` runs before the first start of `shared.yml`, so that the day's builds take in
   what merged. `shared.yml` starts again in the afternoon, for what a merge has changed
   since.
-- The platforms start one after another. macOS and Linux start first, a few hours after the
-  shared run: their host tools take one to one and a half hours, so the shared run has stored them
-  by then. Windows starts last, since its host tools take up to five hours, and so needs the
+- The platforms start one after another. macOS starts first, a few hours after the shared run:
+  its host tools take one to one and a half hours, so the shared run has stored them by then.
+  The Windows platforms start last, since their host tools take up to five hours, and so need the
   longest head start.
 - Each platform's workflow has a second start later in the day. It builds only what is missing,
-  such as a layer whose job failed in a way no step can retry (pulling the job's container), or
-  one a later merge changed, and ends within minutes when nothing is.
+  such as a layer whose job failed in a way no step can retry, or one a later merge changed, and
+  ends within minutes when nothing is.
 
 Two starts of one workflow on one ref never overlap and never cancel each other: each scheduled
 workflow has one concurrency group per ref, with `queue: max`, under which a start waits its turn
@@ -223,9 +212,7 @@ would do it at once, is refused by zizmor, and the second start covers it.
 
 `smoke.yml` builds the smoke program against every layer of a variant with the variant's flags,
 checks the binary (its needed libraries, its hardening) and runs its checks: a Kirigami window,
-every QML module, each image, media and PDF format, translations, and on Linux the desktop
-integration under headless Wayland compositors with a mock portal (`src/smoke/desktop.ts`). ASan
-variants run it under the sanitizers.
+every QML module, each image, media and PDF format, and translations.
 
 ## Publishing
 
@@ -256,8 +243,8 @@ pushed from another ref or from a cold rebuild.
   the layers below as the same run rebuilt them, so a layer that fails stops those above it. A layer
   that differs holds only the variants made of it at that identity, until a later cold run
   reproduces it or its identity changes; what is already released stays usable. A layer whose
-  identity has nothing stored is named in the summary, and neither holds nor clears. `fonts` and
-  `dictionaries` are compared in the `linux-x64` run.
+  identity has nothing stored is named in the summary, and neither holds nor clears. `fonts` is
+  compared in the `macos-arm64` run.
 
 [`OCI.md`](OCI.md) gives the artefacts, tags, status records and attestations, and
 [`SBOM.md`](SBOM.md) the two SBOMs. The reasons for building and publishing each platform and
@@ -266,10 +253,9 @@ variant apart are in
 
 ## Pins and Renovate
 
-Every version, checksum and digest is written once, in `pins/`. The exceptions are the tool
-versions in `mise.toml`, the action commits and the Renovate image's digest in the workflows, the
-Linux container's digest, written again in each workflow job that runs in it (a test keeps the
-copies equal), and the smoke program's crates in `smoke/Cargo.lock`.
+Every version, checksum and digest is written once, in `pins/`. The exceptions are the tool versions
+in `mise.toml`, the action commits and the Renovate image's digest in the workflows, and the smoke
+program's crates in `smoke/Cargo.lock`.
 
 Renovate moves every pin to its latest release as soon as it appears, through the managers and
 datasources of [`renovate.json`](../renovate.json): a `# renovate:` comment above each version in
@@ -285,15 +271,15 @@ The marker's `packageName` names the toolset file of the macOS runner label (`to
 `macos-26`) and follows it by hand: when the label moves, the macOS jobs' Xcode check fails, naming
 the Xcode it did not find, until the marker names the new label's file.
 
-The LLVM pin moves only to a release that has every file the toolchain layer downloads. LLVM
-uploads a release's archives, their OpenPGP signatures and their Sigstore bundles over days, and
-some releases never get them all, so Renovate reads LLVM's releases through the `llvm-releases`
-datasource of `renovate.json`. It keeps only a release whose assets hold the source and the five
-platform archives of `pins/toolchain.toml`, each beside its `.sig` and its `.jsonl`, which
-`verify-llvm` and the toolchain jobs check, and leaves out the rest. When the newest release is
-incomplete, the newest complete release above the pin is offered, and each Renovate run reads the
-list again, so a late upload is taken at the next run. A test keeps the datasource's file names
-equal to the pin's urls.
+The LLVM pin moves only to a release that has every file the toolchain layer downloads. LLVM uploads
+a release's archives, their OpenPGP signatures and their Sigstore bundles over days, and some
+releases never get them all, so Renovate reads LLVM's releases through the `llvm-releases`
+datasource of `renovate.json`. It keeps only a release whose assets hold the four archives of
+`pins/toolchain.toml` (the two Windows platforms', macOS's and the Linux arm64 archive the checks
+host reads `llvm-readobj` from), each beside its `.sig` and its `.jsonl`, which `verify-llvm` and
+the toolchain jobs check, and leaves out the rest. When the newest release is incomplete, the newest
+complete release above the pin is offered, and each Renovate run reads the list again, so a late
+upload is taken at the next run. A test keeps the datasource's file names equal to the pin's urls.
 
 The GitHub runner labels are pins too, written in two places: each platform's `runner` in
 `src/platform.ts`, which the layer and smoke jobs run on, and the literal `runs-on` of the other
@@ -304,7 +290,7 @@ refuses a workflow job named for a platform (such as `probe-windows-x64`) whose 
 that platform's `runner`.
 
 Related pins move together: LLVM alone, Qt's modules, Qt WebEngine, KDE Frameworks, Plasma's
-packages, every copy of the Linux container's digest, and the GitHub runner labels.
+packages, and the GitHub runner labels.
 
 The lock files pin what no manifest names: `smoke/Cargo.lock` the crates beneath `cxx` and
 CXX-Qt, and `bun.lock` the packages beneath the scripts' own. Renovate refreshes both once a week,
@@ -315,8 +301,6 @@ What Renovate does not move, and why:
 
 - the LLVM release keys in `pins/keys/`, added by hand when LLVM signs with a new key;
 - the SPDX schemas of `[[schema]]`, fixed by the SBOM's format version;
-- the `[[apt]]` packages, which carry no version: the probe's resolved versions in each Linux
-  layer's identity rebuild a layer whose packages changed;
 - the Windows SDK, which is the runner image's and is not pinned;
 - the url and sha256 of the binary-check fixtures in `test/fixtures/bin/fixtures.toml`, a release
   asset of this repository that changes only when the fixtures are built again;
@@ -359,16 +343,12 @@ Set by the developer, in the repository's settings:
 
 ## Open tolerances that wait on upstream
 
-[`REGISTER.md`](REGISTER.md) lists every accepted gap and tolerance. Two wait on an upstream fix
-and are tested again whenever their pin moves:
+[`REGISTER.md`](REGISTER.md) lists every accepted gap and tolerance. One waits on an upstream fix
+and is tested again whenever its pin moves:
 
 - Qt and KCoreAddons are built without precompiled headers on Windows: the pinned MSVC's code
   generator cannot open a precompiled header named with forward slashes under `/GL`. Tested again
   whenever `[msvc]` moves its compiler ([issue #2](https://github.com/jmap-world/zganda-platform/issues/2)).
-- FFmpeg's and dav1d's x64 assembly objects carry no IBT mark, and the archive marks check lets
-  those objects lack IBT alone. Tested again whenever FFmpeg or dav1d moves; the check refuses an
-  exception that is no longer needed
-  ([issue #3](https://github.com/jmap-world/zganda-platform/issues/3)).
 
 ## Further reading
 
