@@ -351,6 +351,11 @@ symbol missing from the link may need one of those. What a consumer's build must
 - the CMake options `src/recipes/kde-consumer.ts` gives every project that finds the KDE
   packages: `msgfmt` and `msgmerge` for KF6I18n's macros, the base layer's static libintl on
   macOS and Windows, and on Windows its static zlib;
+- Qt found before ECM's find modules go on `CMAKE_MODULE_PATH`, as the probe does: Qt
+  Multimedia's static FFmpeg plugin needs Qt's own `FindFFmpeg`, which defines the targets its
+  link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
+  after those already listed, so ECM's `FindFFmpeg`, which defines `FFmpeg::AVFORMAT` instead,
+  would be taken and the configuration would fail to generate;
 - pkg-config, for `ZgandaPlatformPlugins`;
 - on Linux, every installed KDE package found before the first that needs it, as
   `cmake/find-installed.cmake` in this repository does: many KF6 package files do not find the

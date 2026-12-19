@@ -17,9 +17,6 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-find_package(ECM REQUIRED NO_MODULE)
-list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
-
 set(smoke_qt_components
     Core Gui GuiPrivate Widgets Qml QmlPrivate Quick QuickControls2 Svg Pdf Multimedia)
 if(LINUX)
@@ -27,6 +24,13 @@ if(LINUX)
     list(APPEND smoke_qt_components WaylandClient WaylandClientPrivate DBus)
 endif()
 find_package(Qt6 REQUIRED COMPONENTS ${smoke_qt_components})
+# ECM's find modules, which KDE's package files use, go on the module path only once Qt is found.
+# Qt Multimedia's static FFmpeg plugin finds FFmpeg with Qt's own FindFFmpeg, which defines
+# FFmpeg::avformat and the other lowercase targets its link interface names; Qt appends its
+# module directory after any already set, so ECM's FindFFmpeg, which defines FFmpeg::AVFORMAT,
+# would be found first and the plugin's targets would fail to generate.
+find_package(ECM REQUIRED NO_MODULE)
+list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 if(LINUX)
     # plasma-integration's dependencies (KIO and the rest) do not find all their own static
     # dependencies; every installed KDE package is found first.
