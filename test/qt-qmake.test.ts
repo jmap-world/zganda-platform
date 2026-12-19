@@ -10,9 +10,9 @@ import type { BuildContext } from "../src/recipes";
 import type { LayerName } from "../src/pins";
 import { QT } from "./component-fixture";
 import { contextOf } from "./recipe-support";
+import process from "node:process";
 import { qtHook } from "../src/layers/qt";
 import { tmpdir } from "node:os";
-import process from "node:process";
 
 const variantOn = (os: Os): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
