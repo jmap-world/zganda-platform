@@ -85,8 +85,8 @@ options = ["2D/fonts/NotoColorEmoji.ttf", "tree:2D/fonts/LICENSE"]
 name = "libreoffice-dictionaries"
 layer = "dictionaries"
 # renovate: datasource=github-tags depName=LibreOffice/dictionaries versioning=loose extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
-version = "26.8.3.1"
-sha256 = "8576ed82a7d36d9ce91a0dc2120772b400c0a68290efdc4d2a9616728843bdc4"
+version = "26.8.4.1"
+sha256 = "d132c7ad9b133cdcdb25b4a4531b39303da21cff5a47765fd82a55f9b06c4126"
 url = "https://github.com/LibreOffice/dictionaries/archive/refs/tags/libreoffice-{version}.tar.gz"
 producer = "The Document Foundation"
 license = "NOASSERTION"
