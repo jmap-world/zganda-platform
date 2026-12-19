@@ -6,6 +6,10 @@
  * download hosts now and then answer a server error, or refuse the connection, for a minute or
  * two, and a job that stopped at the first failure would lose hours of work. Compilation is never
  * passed through here: a real failure would take several times as long to report.
+ *
+ * Four attempts, 30 s, 60 s and 120 s apart, outlast an outage of a few minutes and add at most
+ * three and a half minutes of waiting to a failure that does not go away, which every job's time
+ * limit allows for.
  */
 
 import { CommandFailedError, RefusalError, type RunOptions, messageOf, run } from "./lib";
@@ -27,12 +31,40 @@ const FIRST_WAIT_MS = 30_000;
 const DOUBLE = 2;
 const ONE = 1;
 const MS_PER_SECOND = 1000;
+const NO_WAIT = 0;
+/**
+ * The longest wait a failure may ask for. A server that asks for longer, through `Retry-After`, is
+ * tried again after this long all the same: the job's time limit cannot wait for it.
+ */
+const LONGEST_WAIT_MS = 300_000;
 
 const everyError = (): boolean => true;
 
+/** The wait a failure asks for in its `retryAfterMs`, as a server's `Retry-After` gives it. */
+const askedWaitOf = (error: unknown): number => {
+  if (error instanceof Error && "retryAfterMs" in error && typeof error.retryAfterMs === "number") {
+    return error.retryAfterMs;
+  }
+  return NO_WAIT;
+};
+
+/** The wait before the next attempt: the one due, or the longer one the failure asks for. */
+const waitAfter = (error: unknown, dueMs: number): number =>
+  Math.min(Math.max(dueMs, askedWaitOf(error)), LONGEST_WAIT_MS);
+
+/** The wait before the next attempt, said on stderr with the failure, so a job's log shows why. */
+const announcedWait = (what: string, error: unknown, dueMs: number): number => {
+  const wait = waitAfter(error, dueMs);
+  process.stderr.write(
+    `${what} failed (${messageOf(error)}); trying again in ${String(wait / MS_PER_SECOND)} s\n`,
+  );
+  return wait;
+};
+
 /**
- * Runs `attempt` until it succeeds, waiting longer after each failure. An error that `retryable`
- * rejects is thrown at once, as it is. When the last attempt fails, the refusal names `what` and
+ * Runs `attempt` until it succeeds, waiting longer after each failure. A failure whose error has a
+ * `retryAfterMs` waits at least that long, up to five minutes. An error that `retryable` rejects is
+ * thrown at once, as it is. When the last attempt fails, the refusal names `what` and
  * that attempt's error. Each failure that is tried again is reported on stderr, so a job's log
  * shows why it took longer.
  */
@@ -61,10 +93,7 @@ export const retrying = async <Result>(
           { cause: error },
         );
       }
-      process.stderr.write(
-        `${what} failed (${messageOf(error)}); trying again in ${String(waitMs / MS_PER_SECOND)} s\n`,
-      );
-      await sleep(waitMs);
+      await sleep(announcedWait(what, error, waitMs));
       return from(tried + ONE, waitMs * DOUBLE);
     }
   };

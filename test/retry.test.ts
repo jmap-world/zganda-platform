@@ -119,3 +119,34 @@ test("four tries, thirty seconds apart and doubling, unless told otherwise", asy
     DEFAULT_FIRST_WAIT_MS * DOUBLE * DOUBLE,
   ]);
 });
+
+/** An error that carries the wait a server asked for, as a Retry-After header gives it. */
+const askingFor =
+  (retryAfterMs: number): (() => Error) =>
+  () =>
+    Object.assign(new Error("too many requests"), { retryAfterMs });
+
+const ASKED_MS = 90_000;
+const LONGEST_WAIT_MS = 300_000;
+const TOO_LONG_MS = 3_600_000;
+
+test("a failure that asks for a longer wait is given it, and the waits after grow as before", async () => {
+  const { attempt } = failingFirst(TWICE, "fetched", askingFor(ASKED_MS));
+  const { sleep, waits } = recordedSleep();
+  await retrying("fetching", attempt, { firstWaitMs: FIRST_WAIT_MS, sleep });
+  expect(waits).toEqual([ASKED_MS, ASKED_MS]);
+});
+
+test("a failure that asks for a shorter wait than the next one does not shorten it", async () => {
+  const { attempt } = failingFirst(ONCE, "fetched", askingFor(FIRST_WAIT_MS));
+  const { sleep, waits } = recordedSleep();
+  await retrying("fetching", attempt, { firstWaitMs: ASKED_MS, sleep });
+  expect(waits).toEqual([ASKED_MS]);
+});
+
+test("a wait asked for beyond five minutes is cut to five minutes", async () => {
+  const { attempt } = failingFirst(ONCE, "fetched", askingFor(TOO_LONG_MS));
+  const { sleep, waits } = recordedSleep();
+  await retrying("fetching", attempt, { firstWaitMs: FIRST_WAIT_MS, sleep });
+  expect(waits).toEqual([LONGEST_WAIT_MS]);
+});
