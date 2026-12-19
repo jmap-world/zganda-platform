@@ -21,7 +21,8 @@
 
 import { RefusalError, messageOf } from "./lib";
 import { type Table, isTable, parseToml } from "./toml-table";
-import { YAML, argv, fetch, write } from "bun";
+import { YAML, argv, write } from "bun";
+import { fetching } from "./download";
 import process from "node:process";
 import { readFile } from "node:fs/promises";
 
@@ -249,11 +250,11 @@ const channelUrlOf = (version: string): string => {
 
 const textFrom = async (url: string): Promise<string> => {
   process.stderr.write(`downloading ${url}\n`);
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok) {
-    throw new RefusalError(`${url}: the server answered ${String(response.status)}`);
-  }
-  return response.text();
+  const text = await fetching(url, async (answer) => {
+    const read = await answer.text();
+    return read;
+  });
+  return text;
 };
 
 /** What a release pins, from Microsoft's manifests. */

@@ -2,15 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Asset, sourceOf } from "./pins";
-import { RefusalError, messageOf, run, sha256File } from "./lib";
-import { type RetryOptions, retrying, retryingOnly } from "./retry";
+import { RefusalError, run, sha256File } from "./lib";
 import { ZIP_ARCHIVE, unpackZip } from "./unpack-zip";
 import { basename, join } from "node:path/posix";
-import { fetch, write } from "bun";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
+import { download } from "./download";
 import process from "node:process";
 
 const TAR_ARCHIVES = [".tar.xz", ".tar.gz", ".tgz", ".tar.bz2", ".tar.zst"] as const;
@@ -34,67 +33,6 @@ export const sumIfPresent = async (path: string): Promise<string> => {
     }
     throw error;
   }
-};
-
-/**
- * A download that failed in a way a later attempt may not: the host answered a server error, or
- * the connection failed before the body was whole. Any other refusal, such as a missing file or
- * a full disk, stays the same however often it is asked.
- */
-export class DownloadError extends RefusalError {
-  public override name = "DownloadError";
-}
-
-const isDownloadFailure = (error: unknown): boolean => error instanceof DownloadError;
-
-const SUCCESS = 200;
-const REDIRECTS = 300;
-const SERVER_ERRORS = 500;
-
-/** Whether writing `part` failed locally: Bun names that file, a broken transfer does not. */
-export const isLocalWriteFailure = (error: unknown, part: string): boolean =>
-  error instanceof Error && "path" in error && error.path === part;
-
-/** One attempt: a successful answer's body written to `part`, or the refusal of any other. */
-const attemptOf = async (url: string, part: string): Promise<void> => {
-  const broken = (error: unknown): never => {
-    throw new DownloadError(`${url} could not be downloaded: ${messageOf(error)}`, {
-      cause: error,
-    });
-  };
-  const response = await fetch(url, { redirect: "follow" }).catch(broken);
-  const { status } = response;
-  if (status >= SERVER_ERRORS) {
-    throw new DownloadError(`${url} answered ${String(status)}`);
-  }
-  if (status < SUCCESS || status >= REDIRECTS) {
-    throw new RefusalError(`${url} answered ${String(status)}; check the pinned url`);
-  }
-  await write(part, response).catch((error: unknown) => {
-    if (!isLocalWriteFailure(error, part)) {
-      return broken(error);
-    }
-    throw new RefusalError(`${part} could not be written: ${messageOf(error)}`, { cause: error });
-  });
-};
-
-/**
- * Downloads a file to `part`, and refuses an answer that is not a success. A server error or a
- * connection that fails before the body is whole is tried again until the attempts run out; any
- * other answer, or a failed write of `part`, is refused at once: asking again cannot change it.
- */
-export const download = async (
-  url: string,
-  part: string,
-  retry: Readonly<RetryOptions> = {},
-): Promise<void> => {
-  await retrying(
-    `downloading ${url}`,
-    async () => {
-      await attemptOf(url, part);
-    },
-    retryingOnly(isDownloadFailure, retry),
-  );
 };
 
 /** Downloads to `part`, checks the hash, and moves the file to `final`, or removes it. */

@@ -4,11 +4,12 @@
 import { type AssetKey, type Component, sourceOf } from "./pins";
 import { PLATFORMS, type PlatformId } from "./platform";
 import { RefusalError, eachInOrder, run } from "./lib";
-import { download, fetchSource } from "./fetch";
 import { file, write } from "bun";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { Buffer } from "node:buffer";
 import type { RetryOptions } from "./retry";
+import { download } from "./download";
+import { fetchSource } from "./fetch";
 import { isTable } from "./toml-table";
 import { join } from "node:path/posix";
 

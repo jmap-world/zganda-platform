@@ -10,11 +10,12 @@
  * Usage: `bun src/pin-sums.ts [dir]`, where the directory defaults to `pins`.
  */
 
-import { CryptoHasher, argv, fetch, write } from "bun";
+import { CryptoHasher, argv, write } from "bun";
 import { isTable, parseToml } from "./toml-table";
 import { readFile, readdir } from "node:fs/promises";
 import { RefusalError } from "./lib";
 import { expandUrl } from "./sources";
+import { fetching } from "./download";
 import { join } from "node:path/posix";
 import process from "node:process";
 
@@ -156,21 +157,20 @@ export const gapsOf = (path: string, lines: readonly string[]): Gap[] => {
   });
 };
 
-/** The SHA-256 of what an address serves, read as it streams in. */
+/**
+ * The SHA-256 of what an address serves, read as it streams in. A download that fails in a way
+ * that may pass is started again from the beginning, with a new hash.
+ */
 const sumOf = async (url: string): Promise<string> => {
   process.stderr.write(`downloading ${url}\n`);
-  const response = await fetch(url, { redirect: "follow" });
-  if (!response.ok || response.body === null) {
-    throw new RefusalError(`${url}: the server answered ${String(response.status)}; fix the url`);
-  }
-  const hasher = new CryptoHasher("sha256");
-  for await (const chunk of response.body) {
-    if (!(chunk instanceof Uint8Array)) {
-      throw new RefusalError(`${url}: the response is not a stream of bytes`);
+  const sum = await fetching(url, async (answer) => {
+    const hasher = new CryptoHasher("sha256");
+    for await (const chunk of answer.chunks()) {
+      hasher.update(chunk);
     }
-    hasher.update(chunk);
-  }
-  return hasher.digest("hex");
+    return hasher.digest("hex");
+  });
+  return sum;
 };
 
 /**
