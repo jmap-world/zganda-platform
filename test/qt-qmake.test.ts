@@ -12,6 +12,7 @@ import { QT } from "./component-fixture";
 import { contextOf } from "./recipe-support";
 import { qtHook } from "../src/layers/qt";
 import { tmpdir } from "node:os";
+import process from "node:process";
 
 const variantOn = (os: Os): Variant => {
   const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === os);
