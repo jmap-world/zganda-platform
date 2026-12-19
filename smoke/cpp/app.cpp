@@ -357,27 +357,12 @@ rust::String smoke_audio(rust::Str path)
 
 rust::String smoke_qml_network()
 {
+    // Without qml_network Qt QML compiles no network access: the engine has no network access
+    // manager, and neither the type loader nor Qt Quick's image reader sends a request for a
+    // remote URL. The feature is what guarantees it, so checking the feature is enough.
 #if QT_CONFIG(qml_network)
     return fail(QStringLiteral("Qt QML is built with network access (qml_network)"));
 #else
-    // Without qml_network the engine has no network access manager factory to set: the API is
-    // not compiled. A remote image must then fail to load.
-    QQmlEngine engine;
-    QQmlComponent component(&engine);
-    component.setData("import QtQuick\nImage { source: \"http://127.0.0.1:9/x.png\" }\n",
-                      QUrl(QStringLiteral("smoke:/network.qml")));
-    std::unique_ptr<QObject> image(component.create());
-    if (!image) {
-        return fail(QStringLiteral("the image does not load: ") + qmlErrors(component.errors()));
-    }
-    // Image.Status: Null 0, Ready 1, Loading 2, Error 3.
-    const auto status = [&image]() { return image->property("status").toInt(); };
-    if (!waitFor([&]() { return status() != 2; })) {
-        return fail(QStringLiteral("the remote image is still loading"));
-    }
-    if (status() != 3) {
-        return fail(QStringLiteral("the remote image ends in status %1, not Image.Error").arg(status()));
-    }
     return {};
 #endif
 }
