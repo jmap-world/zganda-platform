@@ -182,6 +182,10 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
     expect(optionsOf("kio", variant)).toContain("-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON");
   });
 
+  test("KIO is built without precompiled headers", () => {
+    expect(optionsOf("kio", variant)).toContain("-DENABLE_PCH=OFF");
+  });
+
   test("fcitx5-qt builds its Qt 6 plugin alone, as a static plugin without X11", () => {
     expectAll(optionsOf("fcitx5-qt", variant), [
       "-DBUILD_ONLY_PLUGIN=ON",

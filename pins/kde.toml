@@ -521,7 +521,10 @@ platforms = ["linux-x64", "linux-arm64"]
 # daemon of the Plasma desktop. The patch, upstream's own change, builds the two KDED modules
 # through kcoreaddons_add_plugin, which makes them static plugins in a static build: as plain
 # MODULE libraries they would put the static layers below, compiled for executables (`-fPIE`),
-# into a shared object, which the linker refuses.
+# into a shared object, which the linker refuses. KIO is built without precompiled headers: it
+# shares one header among targets with the same POSITION_INDEPENDENT_CODE, which the recipe sets
+# on every target, so the executables, compiled with -fPIE, would reuse a header built with
+# -fPIC, and clang refuses that.
 [[component]]
 name = "kio"
 layer = "kde"
@@ -533,7 +536,11 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kio@{version}"
 build = "kde"
-options = ["-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON", "-DCMAKE_DISABLE_FIND_PACKAGE_KF6KDED=ON"]
+options = [
+  "-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON",
+  "-DCMAKE_DISABLE_FIND_PACKAGE_KF6KDED=ON",
+  "-DENABLE_PCH=OFF",
+]
 platforms = ["linux-x64", "linux-arm64"]
 omitted = ["access control lists", "KDED"]
 patches = [
