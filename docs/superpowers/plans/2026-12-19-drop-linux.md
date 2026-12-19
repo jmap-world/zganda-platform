@@ -95,7 +95,7 @@ plasma-integration, fcitx5-qt.
   `layers/toolchain.ts`, `layers/qtpdf.ts`, `recipes/llvm-release.ts`, `recipes/autotools.ts`,
   `recipes/kde.ts`, `smoke/*.ts`, `checks/*.ts`, `apt-install.ts`, `apt-snapshot.ts`)
 - Delete: `src/smoke/desktop*.ts`, ELF-only check code, `smoke/expect/needs-linux-*.txt`,
-  `cmake/find-installed.cmake` if only Linux uses it, the dictionaries layer if only Linux holds
+  the dictionaries layer if only Linux holds
   it (`src/layers.ts` line with `dictionaries`, `src/recipes/data.ts`, its pins and data)
 - Delete: `.github/workflows/linux-arm64.yml`, `.github/workflows/linux-x64.yml`
 - Modify: `.github/workflows/*.yml` (Linux arms of reusable workflows: the Linux probe jobs,
@@ -121,21 +121,24 @@ plasma-integration, fcitx5-qt.
 - [ ] **Step 3: Remove the platforms** in `src/platform.ts`, then run `mise exec -- just types`
   (or the gate's type-check recipe) and delete each Linux branch it reports. Where a branch
   chose between Linux and one other OS, keep the other OS's arm exactly.
-- [ ] **Step 4: Decide the data layers' host.** Read `src/plan.ts --data` and `shared.yml`: if
+- [ ] **Step 4: Keep `cmake/find-installed.cmake`.** The smoke probe includes it on Linux only
+  today, but macOS and Windows may need it too (four KF6 QML plugins are not found there without
+  it); leave the file, and leave its Linux-only inclusion for a separate fix.
+- [ ] **Step 5: Decide the data layers' host.** Read `src/plan.ts --data` and `shared.yml`: if
   the data layers run in `linux_container`, keep the container pin, its action and the apt
   packages their jobs list, and delete the rest; otherwise delete all of them.
-- [ ] **Step 5: Remove the Linux workflows and arms,** then run `fish -c 'just workflows'`.
+- [ ] **Step 6: Remove the Linux workflows and arms,** then run `fish -c 'just workflows'`.
   Expected: exit 0. Grep `renovate.json` for every deleted component, apt package and the
-  container; none remains unless Step 4 kept it. Run
+  container; none remains unless Step 5 kept it. Run
   `mise exec -- bunx --bun renovate-config-validator renovate.json` if the repository already
   uses it, otherwise the check `just ci` runs on `renovate.json`.
-- [ ] **Step 6: Run `fish -c 'just ci'`** after committing. Expected: exit 0, and
+- [ ] **Step 7: Run `fish -c 'just ci'`** after committing. Expected: exit 0, and
   `grep -rniE 'linux|wayland|\belf\b|apt|asan' src test .github cmake smoke` shows only the CI
-  host uses Step 4 kept, Rust target triples or tool names that are not about the Linux target,
+  host uses Step 5 kept, Rust target triples or tool names that are not about the Linux target,
   each listed in the report.
-- [ ] **Step 7: Compare the remaining variants' plans** with Task 1's Step 1 files. Expected:
+- [ ] **Step 8: Compare the remaining variants' plans** with Task 1's Step 1 files. Expected:
   identical except layer keys.
-- [ ] **Step 8: Commit** (several commits by area are fine: `platform:`, `ci:`, `smoke:`,
+- [ ] **Step 9: Commit** (several commits by area are fine: `platform:`, `ci:`, `smoke:`,
   `checks:`).
 
 ### Task 3: Rewrite the evergreen documents
