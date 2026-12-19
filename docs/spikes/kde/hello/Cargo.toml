@@ -8,7 +8,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-cxx = "=1.0.205"
+cxx = "=1.0.206"
 cxx-qt = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839" }
 cxx-qt-lib = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839", default-features = false, features = [
   "qt_gui",
