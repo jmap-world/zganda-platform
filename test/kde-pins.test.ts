@@ -70,7 +70,7 @@ const LINUX: readonly PlatformId[] = ["linux-x64", "linux-arm64"];
 const WINDOWS: readonly PlatformId[] = ["windows-x64", "windows-arm64"];
 
 describe.each(cases(VARIANTS))("%s: every KDE build", (_id, variant) => {
-  test("is static, and builds no tests, documentation, Python bindings or app templates", () => {
+  test("is static, builds no tests, documentation, bindings or templates, sets no run path", () => {
     for (const entry of builtFor(variant)) {
       expectAll(kdeOptions(entry, variant, PLACES), [
         "-DBUILD_SHARED_LIBS=OFF",
@@ -78,6 +78,7 @@ describe.each(cases(VARIANTS))("%s: every KDE build", (_id, variant) => {
         "-DBUILD_QCH=OFF",
         "-DBUILD_PYTHON_BINDINGS=OFF",
         "-DKDE_INSTALL_APP_TEMPLATES=OFF",
+        "-DKDE_SKIP_RPATH_SETTINGS=ON",
       ]);
     }
   });

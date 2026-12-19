@@ -29,6 +29,11 @@ export interface KdePlaces {
  * there; the directories are given instead, as Qt lays them out under the prefix. They are typed
  * `PATH` on the command line: CMake turns an untyped relative value of a `PATH` cache variable
  * into an absolute path below the directory configure runs in.
+ *
+ * ECM's `KDECMakeSettings` gives every program and library it installs on Linux and macOS a run
+ * path to the prefix's `lib`, for the shared libraries a KDE build would install there. The
+ * layers hold static libraries only, so the run path finds nothing, and it names the build
+ * machine's prefix, which no consumer has: it is turned off.
  */
 const COMMON: readonly string[] = [
   "-DBUILD_SHARED_LIBS=OFF",
@@ -39,6 +44,7 @@ const COMMON: readonly string[] = [
   "-DBUILD_DESIGNERPLUGIN=OFF",
   "-DBUILD_PYTHON_BINDINGS=OFF",
   "-DKDE_INSTALL_APP_TEMPLATES=OFF",
+  "-DKDE_SKIP_RPATH_SETTINGS=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Designer=ON",
   "-DKDE_INSTALL_USE_QT_SYS_PATHS=ON",
