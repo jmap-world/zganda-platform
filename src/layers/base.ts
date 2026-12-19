@@ -55,10 +55,8 @@ export const missingKept = (name: string, added: readonly string[]): string[] =>
   missingIn(KEPT, name, added);
 
 const RULES: PruneRules = {
-  buildOnly: [],
   kept: KEPT,
   layer: "base",
-  unpacked: {},
   unshipped: UNSHIPPED,
 };
 

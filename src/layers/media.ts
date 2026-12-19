@@ -44,10 +44,8 @@ export const MEDIA_KEPT: Readonly<Record<string, readonly string[]>> = {
 const MEDIA_UNSHIPPED: readonly string[] = ["share/doc/", "share/info/", "share/man/"];
 
 const MEDIA_RULES: PruneRules = {
-  buildOnly: [],
   kept: MEDIA_KEPT,
   layer: "media",
-  unpacked: {},
   unshipped: MEDIA_UNSHIPPED,
 };
 

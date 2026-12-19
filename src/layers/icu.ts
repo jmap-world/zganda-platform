@@ -34,10 +34,8 @@ export const ICU_KEPT: Readonly<Record<string, readonly string[]>> = {
 };
 
 const ICU_RULES: PruneRules = {
-  buildOnly: [],
   kept: ICU_KEPT,
   layer: "icu",
-  unpacked: {},
   unshipped: [],
 };
 

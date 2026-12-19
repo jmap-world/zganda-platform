@@ -52,10 +52,8 @@ const KDE_UNSHIPPED: readonly string[] = [
 ];
 
 const KDE_RULES: PruneRules = {
-  buildOnly: [],
   kept: {},
   layer: "kde",
-  unpacked: {},
   unshipped: KDE_UNSHIPPED,
 };
 

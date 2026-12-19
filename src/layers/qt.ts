@@ -86,10 +86,8 @@ export type VariantQtLayer = "qt-base" | "qt-declarative" | "qt-rest" | "qtpdf";
  * configuration.
  */
 const qtRulesOf = (layer: VariantQtLayer): PruneRules => ({
-  buildOnly: [],
   kept: { qttranslations: ["translations/qtbase_de.qm", "translations/"] },
   layer,
-  unpacked: {},
   unshipped: ["bin/", "doc/", "libexec/"],
 });
 
@@ -98,19 +96,15 @@ const HOST_UNSHIPPED: readonly string[] = [`${HOST}doc/`, `${HOST}lib/pkgconfig/
 
 /** The rules of the first layer of the host's Qt. */
 const QT_TOOLS_BASE_RULES: PruneRules = {
-  buildOnly: [],
   kept: {},
   layer: "qt-tools-base",
-  unpacked: {},
   unshipped: HOST_UNSHIPPED,
 };
 
 /** The rules of the second: the Linguist program is built with the tools but not needed. */
 const QT_TOOLS_REST_RULES: PruneRules = {
-  buildOnly: [],
   kept: {},
   layer: "qt-tools-rest",
-  unpacked: {},
   unshipped: [`${HOST}bin/linguist`, `${HOST}bin/Linguist.app/`, ...HOST_UNSHIPPED],
 };
 

@@ -22,10 +22,6 @@ export interface PruneRules {
   readonly kept: Readonly<Record<string, readonly string[]>>;
   /** What no component without a list of kept files ships, by path or by the start of a path. */
   readonly unshipped: readonly string[];
-  /** Components built only for a later component's build, of which nothing is packed. */
-  readonly buildOnly: readonly string[];
-  /** Kept files that later components build with, deleted before packing. */
-  readonly unpacked: Readonly<Record<string, readonly string[]>>;
 }
 
 const NONE = 0;
@@ -129,31 +125,9 @@ const afterInstall = async (
   return added.filter((path) => shipped(path));
 };
 
-/**
- * Deletes the build-only packages and files, relocates what is left, and returns the components
- * built.
- */
-const pruneAndRelocate = async (
-  rules: PruneRules,
-  prefix: string,
-  installed: Installed,
-): Promise<string[]> => {
-  const isUnpacked = (name: string, path: string): boolean =>
-    rules.buildOnly.includes(name) || startsWithAny(path, rules.unpacked[name] ?? []);
-  const entries = [...installed.entries()];
-  await deleteAll(
-    prefix,
-    entries.flatMap(([name, paths]: readonly [string, readonly string[]]) =>
-      paths.filter((path) => isUnpacked(name, path)),
-    ),
-  );
-  await relocateAll(
-    prefix,
-    entries.flatMap(([name, paths]: readonly [string, readonly string[]]) =>
-      paths.filter((path) => !isUnpacked(name, path)),
-    ),
-  );
-  return [...installed.keys()];
+/** Relocates the package files the components installed and the layer ships. */
+const relocateInstalled = async (prefix: string, installed: Installed): Promise<void> => {
+  await relocateAll(prefix, [...installed.values()].flat());
 };
 
 /** The record one build of a layer keeps of what its components installed. */
@@ -162,8 +136,8 @@ export interface InstallTracker {
   readonly beforeComponent: (ctx: BuildContext) => Promise<void>;
   /** Deletes what the component installed and the layer does not ship, and records the rest. */
   readonly afterComponent: (ctx: BuildContext) => Promise<void>;
-  /** Readies the prefix for packing, and returns the components built. */
-  readonly beforePack: (prefix: string) => Promise<string[]>;
+  /** Readies the prefix for packing. */
+  readonly beforePack: (prefix: string) => Promise<void>;
 }
 
 /** A fresh record of what one build of a layer installs, pruned by the layer's rules. */
@@ -177,9 +151,8 @@ export const trackInstalls = (rules: PruneRules): InstallTracker => {
     beforeComponent: async (ctx): Promise<void> => {
       before = await filesIn(ctx.prefix);
     },
-    beforePack: async (prefix): Promise<string[]> => {
-      const built = await pruneAndRelocate(rules, prefix, installed);
-      return built;
+    beforePack: async (prefix): Promise<void> => {
+      await relocateInstalled(prefix, installed);
     },
   };
 };
