@@ -53,6 +53,10 @@ env:
   # By default mise gives up on a list of versions that takes over 3 s to arrive, and does not
   # retry it.
   MISE_FETCH_REMOTE_VERSIONS_TIMEOUT: 30s
+  # bun install tries a failed request again five times, after a wait that doubles from 50 ms
+  # unless told otherwise, about two seconds in all. From 5 s the waits add up to two and a half
+  # minutes, which outlasts a short outage of the npm registry.
+  BUN_CONFIG_HTTP_RETRY_BACKOFF: "5000"
 
 jobs:
   # The layer, pushed under its tag, attested and verified as a consumer verifies it.

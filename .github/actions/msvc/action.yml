@@ -50,11 +50,26 @@ runs:
         $dir = Join-Path $env:RUNNER_TEMP 'msvc\install'
         $arguments = @('--quiet', '--wait', '--norestart', '--nocache', '--installPath', $dir)
         foreach ($component in $components) { $arguments += @('--add', $component) }
-        $installer = Start-Process -FilePath $env:BOOTSTRAPPER -ArgumentList $arguments -Wait -PassThru
+        # The installer downloads the toolset from Microsoft's servers. Three of its documented exit
+        # codes say that a download failed: 5003 (the bootstrapper could not download the
+        # installer), 8005 (a downloaded payload did not verify) and -1073720687 (no connection).
+        # These are run again after a wait that doubles, into the same directory, where the
+        # installer takes up what it left; any other failure is reported at once.
+        $transient = @(5003, 8005, -1073720687)
+        $waits = @(30, 60, 120)
+        $attempt = 0
+        while ($true) {
+          $installer = Start-Process -FilePath $env:BOOTSTRAPPER -ArgumentList $arguments -Wait -PassThru
+          $code = $installer.ExitCode
+          if ($code -notin $transient -or $attempt -ge $waits.Count) { break }
+          Write-Output "the Build Tools installer failed with exit code $code; trying again in $($waits[$attempt]) s"
+          Start-Sleep -Seconds $waits[$attempt]
+          $attempt++
+        }
         # 3010: installed, and a restart is needed to finish what does not concern the toolset.
-        if ($installer.ExitCode -notin @(0, 3010)) {
+        if ($code -notin @(0, 3010)) {
           Get-ChildItem $env:TEMP -Filter 'dd_*.log' | ForEach-Object { Write-Output "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
-          throw "the Build Tools installer failed with exit code $($installer.ExitCode)"
+          throw "the Build Tools installer failed with exit code $code"
         }
         "dir=$dir" >> $env:GITHUB_OUTPUT
 
