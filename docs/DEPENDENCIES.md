@@ -244,7 +244,7 @@ test's `smoke/expect/needs-linux-*.txt` lists them. None is a static-linking fai
 ## Tools
 
 Build tools, apart from the repository's own (Bun, just, uv, REUSE, actionlint, zizmor, pinact,
-betterleaks, jq, CMake 4.5.1 and Ninja 1.13.2, already in `mise.toml` and approved with Task 1).
+betterleaks, jq, CMake 4.5.2 and Ninja 1.13.2, already in `mise.toml` and approved with Task 1).
 "Pinned in" says where the version is written: `mise.toml` when mise provides the tool on all
 five platforms, otherwise a `[[tool]]` entry in `pins/environment.toml`, or an `[[apt]]` entry
 there for the Linux container (without a version: see the next section). MSVC is pinned through
