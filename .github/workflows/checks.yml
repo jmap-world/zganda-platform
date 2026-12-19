@@ -54,7 +54,7 @@ jobs:
         run: |
           retry() {
             local wait
-            for wait in 30 60 120; do
+            for wait in 30 60 120 240; do
               "$@" && return 0
               echo "'$*' failed; trying again in ${wait} s" >&2
               sleep "$wait"

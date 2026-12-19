@@ -170,9 +170,10 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
   packages that changed during the day would make the layers built before useless to the jobs after;
   the identity holds the versions and not the time, so a day without updates rebuilds nothing.
 - **Steps that use the network** try again after a failure that may pass, so that a host that
-  fails for a few minutes does not hold back a build or an update. The policy is four attempts,
-  30 s, 60 s and 120 s apart: it outlasts an outage of a few minutes and adds at most three and a
-  half minutes to a failure that does not pass, which every job's time limit allows for.
+  fails for several minutes does not hold back a build or an update. The policy is five attempts,
+  30 s, 60 s, 120 s and 240 s apart: it outlasts an outage of several minutes, such as a host that
+  times out for over three, and adds at most seven and a half minutes to a failure that does not
+  pass. Every job's time limit leaves room for one operation to use the whole of it.
   - The scripts go through `src/retry.ts`. A command (oras, gh, apt-get, `cargo fetch`) is tried
     again whenever it exits with an error, since its exit code does not say why; one that cannot
     start is not. A download (`src/download.ts`) is tried again only when the connection fails,
@@ -180,10 +181,12 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
     at least as long as a `Retry-After` asks, up to five minutes; any other answer, a failed write
     of a local file and a checksum that does not match are refused at once. Renovate's post-upgrade
     tasks download the same way.
-  - The workflows' own steps follow the same waits: the GHCR login, the artifact downloads, and
-    the MSVC installer when it exits with one of the codes Microsoft documents for a failed
-    download (5003, 8005, -1073720687). apt in the container waits 60 s, 120 s and 240 s, since
-    the snapshot service can answer 503 for several minutes, on top of apt's own 5 retries. mise
+  - The workflows' own steps follow the same waits: the GHCR login, the artifact downloads, the
+    runner's apt in `checks.yml`, and the MSVC installer when it exits with one of the codes
+    Microsoft documents for a failed download (5003, 8005, -1073720687). apt in the container
+    makes four attempts, 60 s, 120 s and 240 s apart, seven minutes of waiting, on top of apt's own
+    5 retries: the snapshot service can answer 503 for several minutes, so its first wait is
+    longer, and its window is already that of the policy. mise
     (`MISE_HTTP_RETRIES`) and `bun install` (`BUN_CONFIG_HTTP_RETRY_BACKOFF`) retry with their own
     settings, and the actions with theirs: actions/checkout, mise-action, the artifact actions,
     actions/attest and create-github-app-token each retry within seconds, and none can be told

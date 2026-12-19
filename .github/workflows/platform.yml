@@ -165,7 +165,10 @@ jobs:
     name: probe (windows-x64)
     if: ${{ inputs.platform == 'windows-x64' }}
     runs-on: windows-2025
-    timeout-minutes: 20
+    # The probe takes a few minutes, the MSVC install about two of them. The limit leaves room for
+    # the bootstrapper's download and the installer each to be tried again for their full seven
+    # and a half minutes of waiting.
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -193,7 +196,10 @@ jobs:
     name: probe (windows-arm64)
     if: ${{ inputs.platform == 'windows-arm64' }}
     runs-on: windows-11-arm
-    timeout-minutes: 20
+    # The probe takes a few minutes, the MSVC install about two of them. The limit leaves room for
+    # the bootstrapper's download and the installer each to be tried again for their full seven
+    # and a half minutes of waiting.
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:

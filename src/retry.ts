@@ -7,9 +7,9 @@
  * two, and a job that stopped at the first failure would lose hours of work. Compilation is never
  * passed through here: a real failure would take several times as long to report.
  *
- * Four attempts, 30 s, 60 s and 120 s apart, outlast an outage of a few minutes and add at most
- * three and a half minutes of waiting to a failure that does not go away, which every job's time
- * limit allows for.
+ * Five attempts, 30 s, 60 s, 120 s and 240 s apart, outlast an outage of several minutes and add
+ * at most seven and a half minutes of waiting to a failure that does not go away, which every
+ * job's time limit allows for.
  */
 
 import { CommandFailedError, RefusalError, type RunOptions, messageOf, run } from "./lib";
@@ -17,7 +17,7 @@ import { sleep as bunSleep } from "bun";
 import process from "node:process";
 
 export interface RetryOptions {
-  /** How many attempts are made in all; 4 unless given. */
+  /** How many attempts are made in all; 5 unless given. */
   readonly tries?: number;
   /** The wait before the second attempt, doubled after each later failure; 30 s unless given. */
   readonly firstWaitMs?: number;
@@ -26,7 +26,7 @@ export interface RetryOptions {
   readonly sleep?: (ms: number) => Promise<void>;
 }
 
-const TRIES = 4;
+const TRIES = 5;
 const FIRST_WAIT_MS = 30_000;
 const DOUBLE = 2;
 const ONE = 1;

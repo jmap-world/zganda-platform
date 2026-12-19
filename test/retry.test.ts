@@ -10,7 +10,7 @@ const DOUBLE = 2;
 const ONCE = 1;
 const TWICE = 2;
 const THREE_TIMES = 3;
-const DEFAULT_TRIES = 4;
+const DEFAULT_TRIES = 5;
 const DEFAULT_FIRST_WAIT_MS = 30_000;
 
 /** An attempt that fails a number of times, then returns its value, counting its calls. */
@@ -108,7 +108,7 @@ test("an error that a retry cannot change is thrown at once, as it is", async ()
   expect(waits).toEqual([]);
 });
 
-test("four tries, thirty seconds apart and doubling, unless told otherwise", async () => {
+test("five tries, thirty seconds apart and doubling, unless told otherwise", async () => {
   const { attempt, calls } = failingFirst(Infinity, "never");
   const { sleep, waits } = recordedSleep();
   await rejection(retrying("reading", attempt, { sleep }));
@@ -117,6 +117,7 @@ test("four tries, thirty seconds apart and doubling, unless told otherwise", asy
     DEFAULT_FIRST_WAIT_MS,
     DEFAULT_FIRST_WAIT_MS * DOUBLE,
     DEFAULT_FIRST_WAIT_MS * DOUBLE * DOUBLE,
+    DEFAULT_FIRST_WAIT_MS * DOUBLE * DOUBLE * DOUBLE,
   ]);
 });
 

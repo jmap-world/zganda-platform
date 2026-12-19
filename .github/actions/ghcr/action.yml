@@ -24,12 +24,12 @@ runs:
         TOKEN: ${{ inputs.token }}
         ACTOR: ${{ github.actor }}
       run: |
-        for wait in 30 60 120 stop; do
+        for wait in 30 60 120 240 stop; do
           if printf '%s' "$TOKEN" | mise exec -- oras login ghcr.io --username "$ACTOR" --password-stdin; then
             exit 0
           fi
           if [ "$wait" = stop ]; then
-            echo "oras could not log in to ghcr.io after four attempts" >&2
+            echo "oras could not log in to ghcr.io after five attempts" >&2
             exit 1
           fi
           echo "oras could not log in to ghcr.io; trying again in ${wait} s" >&2

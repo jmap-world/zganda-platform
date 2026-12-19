@@ -41,7 +41,9 @@ jobs:
   stall:
     name: stall
     runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
+    # The checks take a minute; the rest is room for a GHCR request that is tried again for its
+    # full seven and a half minutes of waiting, and for bun install's own retries.
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: read # the variant, platform and repro status records
