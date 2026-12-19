@@ -90,8 +90,10 @@ packed.
     no program there, and CMake takes none of them as a prefix; the programs a build needs come
     from Xcode (`/usr/bin`), mise, the tools layer and the layers below;
   - CMake loads [`cmake/homebrew-fence.cmake`](../cmake/homebrew-fence.cmake), which sets
-    `CMAKE_IGNORE_PREFIX_PATH` to both prefixes and `CMAKE_IGNORE_PATH` to their `bin`, `sbin`,
-    `lib`, `include` and `Frameworks` directories, which some find modules name by path;
+    `CMAKE_IGNORE_PREFIX_PATH` to both prefixes, and to MacPorts' `/opt/local` and Fink's `/sw`,
+    which CMake also counts as system prefixes, and `CMAKE_IGNORE_PATH` to the `bin`, `sbin`,
+    `lib`, `include` and `Frameworks` directories of the two, which some find modules name by
+    path;
   - Meson's CMake dependency lookups load the same script through the native file
     `cmake/homebrew-fence.ini`;
   - pkg-config's `PKG_CONFIG_LIBDIR` is the layers' directories alone;

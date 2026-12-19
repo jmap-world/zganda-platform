@@ -21,7 +21,8 @@ import { dirname } from "node:path/posix";
  *   runs with no directory at or below either prefix on PATH, so CMake, Meson, configure scripts
  *   and make find no program there, and CMake takes none of them as a prefix.
  * - CMake loads `cmake/homebrew-fence.cmake` before the project, which ignores both prefixes and
- *   the directories under them that find modules name by path.
+ *   the directories under them that find modules name by path, and the prefixes of MacPorts and
+ *   Fink, which CMake also counts as system prefixes.
  * - Meson's CMake dependency lookups load the same script, through `cmake/homebrew-fence.ini`.
  * - pkg-config reads the layers' directories alone: `PKG_CONFIG_LIBDIR` replaces its defaults.
  * - CMake is given the Python to run, mise's, by path: FindPython looks for Python frameworks in
