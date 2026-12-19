@@ -19,7 +19,7 @@ version.
   one. Qt 6.12.1, KDE Frameworks 6.32.0, Qt WebEngine 6.140.0, LLVM 23.1.5 and FFmpeg 9.0.3 are
   the versions the spikes built. On 2026-12-19 the rows of the pins moved that day were judged
   again at their new versions: the KDE Frameworks at 6.33.0, libjpeg-turbo, PCRE2,
-  libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg, Qt
+  LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg, Qt
   WebEngine, the smoke program's `cxx`, `jdx/mise-action`, `actions/create-github-app-token`,
   `renovatebot/github-action` and the Renovate image. Every pin takes the latest release, and
   Renovate moves it as soon as a new release appears, with no waiting period, for Bun's packages
@@ -33,7 +33,7 @@ version.
   archive, 23.1.8 no Windows x64 archive either, and 23.1.6 and 23.1.8 no signature for each
   archive.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new
-  version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
+  version appears in the listing Renovate reads: bzip2, gettext and
   libiconv from their download directories, MSYS2's base archive and its packages from
   repo.msys2.org, gas-preprocessor, pinned by commit, the Visual Studio Build Tools release from
   microsoft/winget-pkgs, and Xcode from the macOS runner image's toolset file in
@@ -84,20 +84,6 @@ not a component, provides the macOS SDK and the linker.
 | FreeType | 2.15.0 | <https://freetype.org/> | FTL OR GPL-2.0-or-later | base | qtbase (`system_freetype`): the font engine on Linux and Qt's fallback engine elsewhere; fontconfig | all | Qt's bundled copy. Approved 2026-12-10 |
 | HarfBuzz | 15.2.0, 2026-11-19 | <https://github.com/harfbuzz/harfbuzz> | MIT-Modern-Variant | base | qtbase (`system_harfbuzz`): text shaping for every script (rule 21) | all | Qt's bundled copy. Approved 2026-12-10 |
 | PCRE2 | 10.50, 2026-12-15 | <https://github.com/PCRE2Project/pcre2> | BSD-3-Clause WITH PCRE2-exception | base | qtbase (`system_pcre2`): `QRegularExpression` | all | Qt's bundled copy. Approved 2026-12-10 |
-| Expat | 2.11.0, 2026-11-23 | <https://github.com/libexpat/libexpat> | MIT | base | fontconfig's configuration parser | Linux | libxml2, which fontconfig also accepts, is larger. Approved 2026-12-10 |
-| fontconfig | 2.18.4, 2026-11-18 | <https://gitlab.freedesktop.org/fontconfig/fontconfig> | HPND-sell-variant | base | qtbase (`fontconfig`): font discovery on Linux. Static, reading the system's and the user's configuration (§5.5) | Linux | Approved 2026-12-10 |
-| libxkbcommon | 1.13.3, 2026-12-07 | <https://github.com/xkbcommon/libxkbcommon> | MIT AND X11 | base | qtbase (`xkbcommon`) and qtwayland: keyboard maps under Wayland; fcitx5-qt. Built without X11 and without xkbregistry (which needs libxml2) | Linux | Approved 2026-12-10 |
-| libdbus | 1.16.6 | <https://gitlab.freedesktop.org/dbus/dbus> | AFL-2.1 OR GPL-2.0-or-later | base | qtbase (`dbus`): portals, AT-SPI accessibility, IBus, notifications, the tray icon; QtPdf's Chromium base asks pkg-config for `dbus-1` | Linux | **Decided 2026-12-10:** the library alone, static, linked by Qt (`dbus_linked=ON`) and found by QtPdf. Lost: the system's `libdbus-1.so.3`, loaded by Qt at run time (`dbus_linked=OFF`, as the spikes did) but linked by QtPdf, so a hard dependency anyway |
-| libcups | 2.4.21, 2026-12-08 | <https://github.com/OpenPrinting/cups> | Apache-2.0 WITH LLVM-exception | base | qtbase (`cups`): Qt Print Support's printer list and options on Linux (§5.5) | Linux | **Decided 2026-12-10:** static, with the static OpenSSL below linked in (`--with-tls=openssl`), and without DNS-SD. Lost: static without TLS, talking only to the local `cupsd`; the system's `libcups.so.2`, a hard dependency bringing its own TLS, Avahi and Kerberos libraries. libcups 3 (3.0.5) has no PPD interface, which Qt uses |
-| OpenSSL | 4.1.1, 2026-12-01 | <https://github.com/openssl/openssl> | Apache-2.0 | base | libcups' TLS, by the developer's decision: printing to IPPS servers directly. Static, with no programs; it serves libcups alone. Qt still loads the system's libssl at run time for KIO, so the static copy's symbols are kept out of the binary's dynamic symbol table (Task 13 checks it). If CUPS 2.4 does not build against OpenSSL 4, the 3.5 long-term line (3.5.10) is the fallback, put to the developer | Linux | **Decided 2026-12-10** with libcups |
-| libspeechd, from speech-dispatcher | 0.12.1, 2025-05-06 | <https://github.com/brailcom/speechd> | LGPL-2.1-or-later | base | qtspeech's speech-dispatcher plugin: text to speech on Linux (§5.5). Only the client library reaches the binary; it links the system's shared GLib, the same copy Qt uses ("Shared, and why") | Linux | flite, Qt's other Linux engine, brings its own voices and bypasses the desktop's speech settings. Approved 2026-12-10 |
-| dotconf | 1.4.1 | <https://github.com/williamh/dotconf> | LGPL-2.1-or-later | base, build only | speech-dispatcher's `configure` requires it for the speech server, which is not installed | Linux | A recipe of our own that compiles only the client library would drop it and libsndfile. Approved 2026-12-10 |
-| libsndfile | 1.2.2, 2023-08-13 | <https://github.com/libsndfile/libsndfile> | LGPL-2.1-or-later | base, build only | As dotconf; built with every external codec off | Linux | As dotconf. Approved 2026-12-10 |
-| Hunspell | 1.7.6, 2026-10-26 | <https://github.com/hunspell/hunspell> | MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later | base | Sonnet's spell-checking back end on Linux (§5.4); macOS and Windows use the system's checker | Linux | Sonnet's other back ends: Hspell and Voikko serve one language each, and Aspell has fewer maintained dictionaries. Approved 2026-12-10 |
-| libcanberra | 0.30, 2012 | <https://0pointer.de/lennart/projects/libcanberra/> | LGPL-2.1-or-later | base | KNotifications 6.33 requires it on Linux (`find_package(Canberra REQUIRED)`) to play a notification's sound | Linux | **Decided 2026-12-10:** static, with its PulseAudio driver built into the library; it links the system's libpulse, which becomes a hard dependency ("Shared, and why"). Lost: a patch making Canberra optional in KNotifications; the system's shared `libcanberra.so.0` |
-| libvorbis | 1.3.7, 2020-07-04 | <https://github.com/xiph/vorbis> | BSD-3-Clause | base | libcanberra decodes its Ogg Vorbis sound files with it (`libvorbisfile`) | Linux | **Decided 2026-12-10** with libcanberra |
-| libogg | 1.3.6, 2025-06-16 | <https://github.com/xiph/ogg> | BSD-3-Clause | base | libvorbis's container layer | Linux | **Decided 2026-12-10** with libcanberra |
-| libltdl, from GNU Libtool | 2.6.2 | <https://www.gnu.org/software/libtool/> | LGPL-2.1-or-later | base | libcanberra's driver loader, needed to build it even with the driver built in | Linux | **Decided 2026-12-10** with libcanberra |
 | GNU gettext: libintl and the tools `msgfmt` and `msgmerge` | 1.0, 2026-01-28 | <https://www.gnu.org/software/gettext/> | LGPL-2.1-or-later (libintl); GPL-3.0-or-later (the tools, build only) | base | KI18n's catalogue loading (libintl, §5.4); KDE's i18n macros run the tools for every project that finds KF6I18n (SPIKES.md, item 1). Linux takes libintl from glibc and the tools from apt | macOS, Windows | macOS: the whole release built from source with the platform's LLVM, approved 2026-12-10. **Windows, decided 2026-12-10:** libintl alone, from the release's `gettext-runtime` directory, built with MSVC by the platform's own recipe through MSYS2, and patched to link no DLL version resource into the static library; the tools come from MSYS2's own gettext (see MSYS2 below), at build time only, never packed. Lost: the tools built with MSVC (Autoconf 2.72 tests that fail under MSVC, an internal compiler error under link-time code generation, and no ARM64 resource compiler); vcpkg's `gettext[tools]` at a pinned vcpkg commit (the spike's route) |
 | GNU libiconv | 1.19.1 | <https://www.gnu.org/software/libiconv/> | LGPL-2.1-or-later | base | gettext needs an iconv on Windows, which has none; macOS and Linux have one in their C library | Windows | **Decided 2026-12-10** with gettext on Windows |
 
@@ -144,7 +130,6 @@ under its own licence).
 | qtdeclarative | qt-tools-rest, qt-declarative | QML, Qt Quick, Quick Controls, Quick Test, the QML tools; `qml_network` and `qml_debug` off | all | Approved 2026-12-10 |
 | qtsvg | qt-rest | SVG icons (Breeze) and images | all | Approved 2026-12-10 |
 | qtimageformats | qt-rest | WebP and TIFF plugins against the platform's libraries; ICNS, TGA and WBMP | all | Approved 2026-12-10 |
-| qtwayland | qt-rest | The Wayland platform plugin, shell integrations, `text-input-v3`, `xdg-activation`, the `adwaita` and `bradient` decorations (§5.5); no compositor | Linux | Approved 2026-12-10 |
 | qtmultimedia | qt-rest | Playback and camera through FFmpeg (§5.4); spatial audio and Quick 3D off; GStreamer off; VAAPI on, with FFmpeg | all | **Decided 2026-12-10:** on Linux, PipeWire loaded at run time (`pipewire_symbolloader`), PulseAudio off. Lost: PulseAudio linked; both |
 | qtspeech | qt-rest | Qt TextToSpeech: speech-dispatcher on Linux, AVSpeechSynthesizer on macOS, WinRT and SAPI on Windows (SAPI needs MSVC's ATL); flite off | all | Approved 2026-12-10 |
 | qttranslations | qt-rest | Qt's own catalogues in every language (§5.4) | all | Approved 2026-12-10 |
@@ -154,8 +139,7 @@ under its own licence).
 ### KDE
 
 The libraries the interface needs directly (Kirigami, Kirigami Addons, KI18n, KCoreAddons, KConfig,
-KIconThemes, qqc2-desktop-style, the Breeze style, Sonnet, KImageFormats, and on Linux
-plasma-integration and fcitx5-qt), the ones the design adds (§5.4, §5.5), and what those require
+KIconThemes, qqc2-desktop-style, the Breeze style, Sonnet, KImageFormats), the ones the design adds (§5.4, §5.5), and what those require
 on each platform, read from their `find_package` calls. Of zganda's 31, KConfigWidgets, KXmlGui and
 KCMUtils are left out: nothing kept requires them.
 Frameworks come from <https://download.kde.org/stable/frameworks/6.33/>, Plasma's from
@@ -172,20 +156,11 @@ expressions are given, and each package's pin records the expression of its tarb
 | KNotifications | 6.33.0 | LGPL-2.0-or-later AND LGPL-2.1-or-later | Notifications with actions (§5.5): D-Bus on Linux, with libcanberra for sounds; SnoreToast on Windows; the system's on macOS | all | Approved 2026-12-10; libcanberra decided with its own entry |
 | KStatusNotifierItem | 6.33.0 | LGPL-2.0-or-later | The tray or menu-bar icon (§5.5); `WITHOUT_X11` | all | Approved 2026-12-10 |
 | KImageFormats | 6.33.0 | LGPL-2.1-or-later | AVIF, HEIF and JPEG XL images (§5.4), JPEG 2000, OpenEXR and camera raw, and the formats that need no library | all | **Decided 2026-12-10:** the further formats JPEG 2000, OpenEXR and camera raw added. Lost: only the design's three |
-| Plasma Wayland Protocols | 1.23.0 | LGPL-2.1-or-later AND MIT | Build: protocol files KGuiAddons and KWindowSystem generate code from | Linux | Approved 2026-12-10 |
-| wayland-protocols | 1.50, 2026-10-29 | MIT | Build: KWindowSystem 6.33 needs 1.46 or later, Ubuntu 24.04 has 1.34 (SPIKES.md, item 1); built with Meson in the `base` layer | Linux | Approved 2026-12-10 |
-| KDBusAddons, KCodecs, KItemViews, KService, Solid, KCompletion, KBookmarks, KJobWidgets, KIO | 6.33.0 | LGPL-2.0-or-later AND LGPL-2.1-or-later | What plasma-integration requires (KIO and its chain); Solid with `UDEV_DISABLED`, KIO without libacl | Linux | Approved 2026-12-10 |
-| KGlobalAccel | 6.33.0 | LGPL-2.0-or-later AND LGPL-2.1-or-later | What Kirigami Addons requires on Linux | Linux | Approved 2026-12-10 |
-| plasma-integration | 6.8.4 | LGPL-2.0-or-later | The Plasma platform theme, built in as a static plugin (§5.5) | Linux | Approved 2026-12-10 |
-| fcitx5-qt, the Qt 6 input-context plugin | 5.1.17 | BSD-3-Clause AND LGPL-2.1-or-later | Fcitx 5 input methods where text-input does not reach them, such as on GNOME (§5.5). Upstream offers `BUILD_ONLY_PLUGIN` and `BUILD_STATIC_PLUGIN`; X11 off. Needs ECM and libxkbcommon | Linux | **Decided 2026-12-10:** built, linked in. Lost: input methods through `text-input-v3` and IBus only |
 | SnoreToast | 0.9.3 | LGPL-3.0-only | KNotifications' Windows toast back end; without it KNotifications falls back to D-Bus and Canberra, which Windows lacks. It is a separate program that KNotifications starts, so zganda will ship it beside its executable | Windows | Approved 2026-12-10 |
 
-**Patches.** The KDE layer carries the patch set of SPIKES.md (item 1): 17 when first built, with
-the two that drop modules replaced by static-plugin ports, and one more that makes KNotifications'
-package ask pkg-config for a static libcanberra's libraries. One more, KIO's commit
-`fa4e5aec757e400006fcd07533c36af7f651c807`, taken unchanged from KIO's own history, builds its two
-KDED modules as static plugins in a static build; KIO 6.34 is the first release to carry it. That
-makes 19 patches. Four come from vcpkg at commit
+**Patches.** The KDE layer carries the patch set of SPIKES.md (item 1), with the two that drop
+modules replaced by static-plugin ports, and one more that makes KNotifications' package ask
+pkg-config for a static libcanberra's libraries; 16 patches in all. Four come from vcpkg at commit
 `c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT licence, kept with their notice:
 `kirigami/fix-static-dependencies.patch`, `ki18n/fix-qml-dependencies.patch`,
 `kiconthemes/export-qml-modules.patch` and `kcolorscheme/fix-static-dependencies.patch`; ki18n's
