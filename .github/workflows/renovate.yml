@@ -57,8 +57,9 @@ jobs:
       queue: max
     runs-on: ubuntu-26.04-arm
     # The post-upgrade tasks download every file of a moved pin to write its checksum, and an
-    # LLVM release is six archives of about a gigabyte each.
-    timeout-minutes: 60
+    # LLVM release is six archives of about a gigabyte each. Up to 15 minutes go to waiting
+    # between the runs of Renovate below.
+    timeout-minutes: 75
     # For the App's key, not a deployment: the environment's branch policy still holds without
     # one, and a daily run would otherwise bury the deployment history.
     environment:
@@ -84,17 +85,31 @@ jobs:
 
       # No checkout. Renovate clones the repository through the token and reads renovate.json
       # from the default branch.
-      - uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
-        with:
+      #
+      # Renovate is run up to three times, 5 and then 10 minutes apart. When a datasource's host
+      # answers a server error or 429, Renovate stops the whole repository with
+      # `external-host-error`, so that a failed lookup is not taken for a package without updates;
+      # it tries such a request again only twice, within seconds, and has no setting to wait
+      # longer. exitCodeForErrors makes it exit with an error when a run ends so, where it would
+      # exit with success and update nothing, so that the step fails and is run again after the
+      # wait, and the job fails, where it can be seen, when the last run does. A run that fails for
+      # a reason that will not pass is run three times all the same; a run again does what the
+      # next scheduled run would. The App token lasts an hour, which covers the waits, two runs
+      # that fail at their lookups, and a third that succeeds.
+      - id: first
+        continue-on-error: true
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with: &renovate-with
           token: ${{ steps.token.outputs.token }}
           # The action's own default is the floating major tag. Renovate's github-actions manager
           # reads a tag and digest from this input and moves both, so the bot updates itself
           # through a pull request like everything else.
           renovate-image: ghcr.io/renovatebot/renovate:45.43.2@sha256:d07df53b6057cd53919e23d1c20938dd7d0fd35a2c557b9550ea73fafbe00346
-        env:
+        env: &renovate-env
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
+          RENOVATE_EXIT_CODE_FOR_ERRORS: "true"
           # Commits go through the API, which GitHub signs as the App.
           RENOVATE_PLATFORM_COMMIT: enabled
           # The kill switch, failing closed: Renovate merges only while PLATFORM_AUTOMERGE is
@@ -109,3 +124,19 @@ jobs:
           # second command onto one. Renovate parses the value as JSON5, which reads a backslash
           # before a dot as the dot alone, so the backslash is doubled to reach the pattern as one.
           RENOVATE_ALLOWED_COMMANDS: '["^bun src/build-tools-pin\\.ts$", "^bun src/pin-sums\\.ts pins$"]'
+      - name: Wait before running Renovate again
+        if: ${{ steps.first.outcome == 'failure' }}
+        run: sleep 300
+      - id: second
+        if: ${{ steps.first.outcome == 'failure' }}
+        continue-on-error: true
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with: *renovate-with
+        env: *renovate-env
+      - name: Wait before running Renovate a third time
+        if: ${{ steps.second.outcome == 'failure' }}
+        run: sleep 600
+      - if: ${{ steps.second.outcome == 'failure' }}
+        uses: renovatebot/github-action@cd01a7e29b5091242878d716318b19d554f7ee30 # v48.0.3
+        with: *renovate-with
+        env: *renovate-env
