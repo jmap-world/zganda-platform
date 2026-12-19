@@ -22,6 +22,7 @@ afterAll(async () => {
 });
 
 const WINDOWS = process.platform === "win32";
+const MACOS = process.platform === "darwin";
 const TERMINATOR = 0;
 /** The program's path in the prefix, with Windows' suffix. */
 const SUFFIXES: Readonly<Partial<Record<string, string>>> = { win32: ".exe" };
@@ -45,7 +46,11 @@ const commandsFor = (source: string, object: string, program: string): string[][
  * A prefix holding the program, compiled with debug information from a source in the prefix, so
  * that on ELF and Mach-O the debug information names the prefix whatever the strings hold.
  */
-const programIn = async (body: string, declarations = ""): Promise<string> => {
+const programIn = async (
+  body: string,
+  declarations = "",
+  linkOptions: (prefix: string) => string[] = () => [],
+): Promise<string> => {
   const prefix = await mkdtemp(join(root, "prefix-"));
   const source = join(prefix, "demo.c");
   await file(source).write(
@@ -58,33 +63,48 @@ const programIn = async (body: string, declarations = ""): Promise<string> => {
     join(prefix, PROGRAM),
   );
   await run(compile, { cwd: prefix });
-  await run(link, { cwd: prefix });
+  await run([...link, ...linkOptions(prefix)], { cwd: prefix });
   return prefix;
 };
 
+/** A section as `llvm-readobj --sections` prints it, with the lines given before its type. */
+const section = (name: string, type: string, more: readonly string[] = []): string =>
+  ["  Section {", `    Name: ${name} (5F)`, ...more, `    Type: ${type}`, "  }"].join("\n");
+/** The line that names a Mach-O section's segment. */
+const inSegment = (segment: string): string[] => [`    Segment: ${segment} (5F)`];
+const PROGBITS = "SHT_PROGBITS (0x1)";
+
 test("the sections searched leave out ELF's symbol table, but not its dynamic symbols", () => {
-  const printed = [
-    "    Name: .dynstr (17)",
-    "    Name: .rodata (27)",
-    "    Name: .comment (40)",
-    "    Name: .symtab (49)",
-    "    Name: .strtab (57)",
-    "    Name: .strtab.extra (65)",
-  ].join("\n");
+  const printed = [".dynstr", ".rodata", ".comment", ".symtab", ".strtab", ".strtab.extra"]
+    .map((name) => section(name, PROGBITS))
+    .join("\n");
   expect(sectionsToSearch(printed)).toEqual([".dynstr", ".rodata", ".comment", ".strtab.extra"]);
 });
 
 test("the sections searched leave out DWARF's, on ELF and on Mach-O", () => {
   const printed = [
-    "    Name: .rodata (27)",
-    "    Name: .debug_info (101)",
-    "    Name: .zdebug_str (130)",
-    "    Name: __cstring (5F 5F 63)",
-    "    Name: __debug_line (5F 5F 64)",
-    "    Name: __apple_names (5F 5F 61)",
-    "    Name: __cstring (5F 5F 63)",
+    section(".rodata", PROGBITS),
+    section(".debug_info", PROGBITS),
+    section(".zdebug_str", PROGBITS),
+    section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
+    section("__debug_line", "Regular (0x0)", inSegment("__DWARF")),
+    section("__apple_names", "Regular (0x0)", inSegment("__DWARF")),
+    section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
   ].join("\n");
   expect(sectionsToSearch(printed)).toEqual([".rodata", "__cstring"]);
+});
+
+test("the sections searched leave out those that take no bytes in the file", () => {
+  const printed = [
+    section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
+    section("__bss", "ZeroFill (0x1)", inSegment("__DATA")),
+    section("__common", "ZeroFill (0x1)", inSegment("__DATA")),
+    section("__thread_bss", "ThreadLocalZerofill (0x12)", inSegment("__DATA")),
+    section("__huge", "0xC", inSegment("__DATA")),
+    section(".data", PROGBITS),
+    section(".bss", "SHT_NOBITS (0x8)"),
+  ].join("\n");
+  expect(sectionsToSearch(printed)).toEqual(["__cstring", ".data"]);
 });
 
 test("only the dumped strings are read, not the header that names the file", () => {
@@ -161,6 +181,36 @@ test.skipIf(WINDOWS)(
     expect(bytes).toContain(root);
     const found = await findCompiledPaths(prefix, [PROGRAM], {
       needles: [root],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([]);
+  },
+  COMPILE_TIMEOUT,
+);
+
+test.skipIf(!MACOS)(
+  "a Mach-O program with a run path into the prefix is reported",
+  async () => {
+    const prefix = await programIn('  puts("hello");', "", (at) => [`-Wl,-rpath,${at}/lib`]);
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: [root],
+      readobj: READOBJ,
+    });
+    expect(found).toEqual([{ file: PROGRAM, needle: `${prefix}/lib` }]);
+  },
+  COMPILE_TIMEOUT,
+);
+
+test.skipIf(!MACOS)(
+  "the header of a Mach-O program is not read as the strings of a zero-fill section",
+  async () => {
+    // A zero-fill section larger than the load commands, whose segment names are no paths.
+    const prefix = await programIn(
+      '  big[0] = 1;\n  printf("%d\\n", big[sizeof big - 1]);',
+      "static char big[1 << 16];",
+    );
+    const found = await findCompiledPaths(prefix, [PROGRAM], {
+      needles: ["__LINKEDIT"],
       readobj: READOBJ,
     });
     expect(found).toEqual([]);

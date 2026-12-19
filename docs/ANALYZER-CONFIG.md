@@ -131,6 +131,15 @@ A grant lives in a tool's configuration with its reason, and here.
   left there keep the builds reproducible. The dynamic symbols, `.dynsym` and `.dynstr`, and
   every other section are still searched; Mach-O's and PE's symbol tables are in no section, so
   were never searched. Chosen by the developer on 2026-12-16.
+- The relocation check also reads the strings of a Mach-O file's load commands that hold a path
+  or a name (`LC_RPATH`, `LC_LOAD_DYLIB` and its weak, re-export, lazy and upward forms,
+  `LC_ID_DYLIB`, the dynamic linker, the umbrella and client names, `LC_DYLD_ENVIRONMENT`),
+  which are in no section, so that a run path or an install name into the prefix is refused on
+  macOS as ELF's run path in `.dynstr` is on Linux. It leaves out the sections that take no bytes
+  in the file, ELF's `SHT_NOBITS` and Mach-O's zero-fill sections: `llvm-readobj --string-dump`
+  prints a Mach-O zero-fill section from file offset 0, so the header and load commands were read
+  as its strings, and only when the section was larger than their offset. Chosen by the developer
+  on 2026-12-19.
 - The archive marks check (`src/checks/archive-marks.ts`) reads every ELF object of every archive
   a layer adds on x64 Linux, the toolchain layer apart, and refuses one without IBT and SHSTK: a
   program carries the marks only when every object it links does, and the binary check sees
