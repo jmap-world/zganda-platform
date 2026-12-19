@@ -19,6 +19,7 @@ import { hostStepEnv } from "../host-fence";
 import { isTable } from "../toml-table";
 import { pythonOf } from "../host-checks";
 import { readFile } from "node:fs/promises";
+import { runRetrying } from "../retry";
 import { which } from "bun";
 
 /**
@@ -181,7 +182,9 @@ export const programPath = (variant: Variant, targetDir: string): string => {
 /**
  * Builds the program into a target directory of its own, and returns its path. Rust is
  * optimised in every variant but debug, as cargo-fuzz also builds it. Cargo runs with the PATH of
- * a build step and its own directory, which the probe's CMake inherits.
+ * a build step and its own directory, which the probe's CMake inherits. The crates are fetched
+ * first, in a step of their own that is tried again when the registry fails, so that the build,
+ * which is never tried again, finds them all in cargo's cache.
  */
 export const buildProgram = async (
   variant: Variant,
@@ -190,9 +193,13 @@ export const buildProgram = async (
 ): Promise<string> => {
   const { args } = profileOf(variant);
   const manifest = join(SMOKE_DIR, "Cargo.toml");
+  const env = hostStepEnv(buildEnv, ["cargo"]);
+  await runRetrying("cargo fetch", ["cargo", "fetch", "--locked", "--manifest-path", manifest], {
+    run: { env, showOutput: true },
+  });
   await run(
     ["cargo", "build", "--locked", ...args, "--manifest-path", manifest, "--target-dir", targetDir],
-    { env: hostStepEnv(buildEnv, ["cargo"]), showOutput: true },
+    { env, showOutput: true },
   );
   return programPath(variant, targetDir);
 };
