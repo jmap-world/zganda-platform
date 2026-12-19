@@ -34,6 +34,13 @@ const LLVM: Component = found;
 const DEARMORED_SHA256 = "8c00e9c6d0f747736e83b5ee4b86349c7167d3d6cba88d41a6560c93d7b0dd1b";
 const PASS = 0;
 const FAIL = 1;
+const TRIES = 2;
+const ONCE = 1;
+/** Waits for nothing: these tests are about what is refused, not about how long it waits. */
+const noWait = async (): Promise<void> => {
+  await Promise.resolve();
+};
+const QUICK = { sleep: noWait, tries: TRIES };
 
 /** What a promise rejects with; fails the test when it resolves. */
 const rejection = async (promise: Readonly<Promise<unknown>>): Promise<unknown> => {
@@ -126,7 +133,7 @@ describe.skipIf(process.platform === "win32")("the check of every file", () => {
   test("a bad bundle is a refusal in the check of every file too", async () => {
     const { cache, release } = await cached();
     await withStubs({ gh: FAIL, gpgv: PASS }, async () => {
-      const paths = { cache, repoRoot: ".", scratch: join(cache, "keys") };
+      const paths = { cache, repoRoot: ".", retry: QUICK, scratch: join(cache, "keys") };
       const error = await rejection(verifyReleases(release, ["macos-arm64"], paths));
       expect(error).toBeInstanceOf(RefusalError);
       expect(String(error)).toContain("Sigstore bundle");
@@ -148,5 +155,22 @@ describe.skipIf(process.platform === "win32")("the check of every file", () => {
       }),
     );
     expect(left).toEqual([false, false, false]);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the retries of the check of every file", () => {
+  test("a bundle check that fails is tried again before the release is refused", async () => {
+    const { cache, release } = await cached();
+    const waits: number[] = [];
+    const recorded = async (ms: number): Promise<void> => {
+      waits.push(ms);
+      await Promise.resolve();
+    };
+    const retry = { sleep: recorded, tries: TRIES };
+    await withStubs({ gh: FAIL, gpgv: PASS }, async () => {
+      const paths = { cache, repoRoot: ".", retry, scratch: join(cache, "keys") };
+      await rejection(verifyReleases(release, ["macos-arm64"], paths));
+    });
+    expect(waits).toHaveLength(TRIES - ONCE);
   });
 });

@@ -4,10 +4,10 @@
 import { type AssetKey, type Component, sourceOf } from "./pins";
 import { PLATFORMS, type PlatformId } from "./platform";
 import { RefusalError, eachInOrder, run } from "./lib";
+import { type RetryOptions, runRetrying } from "./retry";
 import { file, write } from "bun";
 import { mkdir, rename, rm } from "node:fs/promises";
 import { Buffer } from "node:buffer";
-import type { RetryOptions } from "./retry";
 import { download } from "./download";
 import { fetchSource } from "./fetch";
 import { isTable } from "./toml-table";
@@ -180,6 +180,8 @@ export interface VerifyPaths {
   readonly cache: string;
   readonly repoRoot: string;
   readonly scratch: string;
+  /** How each bundle check is tried again; the defaults of `retrying` when absent. */
+  readonly retry?: Readonly<RetryOptions>;
 }
 
 /** The workflow that signs a file: the source and the binaries have one each. */
@@ -190,27 +192,35 @@ const signerOf = (key: AssetKey): string => {
   return SIGNER.binaries;
 };
 
-/** Checks a file's Sigstore bundle: made by LLVM's release workflow for this very file. */
-const verifyBundle = async (archive: string, key: AssetKey): Promise<void> => {
+/**
+ * Checks a file's Sigstore bundle: made by LLVM's release workflow for this very file. gh reads
+ * Sigstore's trusted root over the network and exits with an error both when that fails and when
+ * the bundle does not verify, so every failure is tried again before the file is refused.
+ */
+const verifyBundle = async (
+  archive: string,
+  key: AssetKey,
+  retry: Readonly<RetryOptions> = {},
+): Promise<void> => {
   const signer = signerOf(key);
-  await run([
-    "gh",
-    "attestation",
-    "verify",
-    archive,
-    "--repo",
-    LLVM_REPOSITORY,
-    "--bundle",
-    `${archive}${BUNDLE_SUFFIX}`,
-    "--signer-workflow",
-    signer,
-  ]).catch((error: unknown) => {
+  const bundle = `${archive}${BUNDLE_SUFFIX}`;
+  const cmd = ["gh", "attestation", "verify", archive, "--repo", LLVM_REPOSITORY];
+  await runRetrying(
+    `checking ${bundle}`,
+    [...cmd, "--bundle", bundle, "--signer-workflow", signer],
+    {
+      retry,
+    },
+  ).catch((error: unknown) => {
     throw new RefusalError(
       `${archive} does not match its Sigstore bundle from ${signer}: do not use this release`,
       { cause: error },
     );
   });
 };
+
+/** A toolchain job checks its bundles once: `verify-llvm` checked them, trying again, before. */
+const CHECKED_BEFORE: Readonly<RetryOptions> = { tries: 1 };
 
 /** Checks a file's OpenPGP signature against the binary keyring. */
 const verifySignature = async (archive: string, keyring: string): Promise<void> => {
@@ -239,7 +249,7 @@ export const verifyBundles = async (
     async ({ key }: Readonly<{ key: AssetKey }>) => {
       const archive = await fetchSource(llvm, key, cache);
       await fetchBeside(sourceOf(llvm, key).url, archive, BUNDLE_SUFFIX);
-      await verifyBundle(archive, key);
+      await verifyBundle(archive, key, CHECKED_BEFORE);
     },
   );
 };
@@ -275,7 +285,7 @@ export const verifyReleases = async (
         await fetchBeside(url, archive, BUNDLE_SUFFIX),
         await fetchBeside(url, archive, SIGNATURE_SUFFIX),
       ];
-      await verifyBundle(archive, key);
+      await verifyBundle(archive, key, paths.retry);
       await verifySignature(archive, keyring);
       await Promise.all(
         [archive, ...signatures].map(async (path) => {
