@@ -75,6 +75,29 @@ const asmDefinitions = ({ flags, variant }: Compiled): string[] => {
 };
 
 /**
+ * The compilers and flags of Objective-C and Objective-C++, which are settings of their own in
+ * CMake: it does not take them from those of C and C++. Qt and KDE compile their macOS code as
+ * Objective-C++, a few `.cpp` files of Qt's among it. Without these definitions that code gets
+ * none of the variant's flags, the path maps among them, but the build type's own flags, and a
+ * compiler CMake searches for itself. No other system compiles Objective-C.
+ */
+const objcDefinitions = ({ flags, toolchain, variant }: Compiled): string[] => {
+  if (PLATFORMS[variant.platform].os !== "macos") {
+    return [];
+  }
+  return [
+    `-DCMAKE_OBJC_COMPILER=${toolchain.cc}`,
+    `-DCMAKE_OBJCXX_COMPILER=${toolchain.cxx}`,
+    `-DCMAKE_OBJC_FLAGS=${flags.cflags.join(" ")}`,
+    `-DCMAKE_OBJCXX_FLAGS=${flags.cxxflags.join(" ")}`,
+    ...CONFIGS.flatMap((config) => [
+      `-DCMAKE_OBJC_FLAGS_${config}=`,
+      `-DCMAKE_OBJCXX_FLAGS_${config}=`,
+    ]),
+  ];
+};
+
+/**
  * The archiver is the toolchain's `llvm-ar`, so that the archives of ThinLTO bitcode get a symbol
  * index. Libraries go to `lib` on every system, as Meson's do. CMake's FindZLIB is told that zlib
  * is static: only then does it look for the names zlib gives a static library with MSVC
@@ -98,6 +121,7 @@ const definitions = (
     `-DCMAKE_C_FLAGS=${flags.cflags.join(" ")}`,
     `-DCMAKE_CXX_FLAGS=${flags.cxxflags.join(" ")}`,
     ...asmDefinitions(compiled),
+    ...objcDefinitions(compiled),
     ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=${ldflags}`),
     `-DCMAKE_C_COMPILER=${toolchain.cc}`,
     `-DCMAKE_CXX_COMPILER=${toolchain.cxx}`,
