@@ -99,13 +99,6 @@ precedence = "override"
 SPDX-FileCopyrightText = "Meta Platforms, Inc. and affiliates"
 SPDX-License-Identifier = "BSD-3-Clause OR GPL-2.0-only"
 
-# PCRE2's static libraries named plainly with MSVC, under PCRE2's licence.
-[[annotations]]
-path = "patches/pcre2/**"
-precedence = "override"
-SPDX-FileCopyrightText = "1997-2026 University of Cambridge"
-SPDX-License-Identifier = "BSD-3-Clause WITH PCRE2-exception"
-
 # libjpeg-turbo's static library named plainly with MSVC, under libjpeg-turbo's licence.
 [[annotations]]
 path = "patches/libjpeg-turbo/**"
@@ -127,7 +120,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
-# Changes to CUPS's sources: one taken from CUPS's own history, and changes to its build files.
+# Changes to CUPS's build files, under CUPS's licence.
 [[annotations]]
 path = "patches/libcups/**"
 precedence = "override"

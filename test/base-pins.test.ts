@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { BUILD_ONLY, KEPT, missingKept } from "../src/layers/base";
-import { type Component, readEnvironment, readPins } from "../src/pins";
+import { type Component, optionsFor, readEnvironment, readPins } from "../src/pins";
 import { type Flags, type Toolchain, flagsFor } from "../src/flags";
 import { PLATFORMS, type PlatformId, VARIANTS } from "../src/platform";
 import { PREFIX, TOOLCHAIN } from "./recipe-support";
@@ -229,6 +229,15 @@ test("a kept file named in full that a component did not install is reported mis
 });
 
 const WINDOWS = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "windows");
+
+test("PCRE2's MSVC static libraries keep the plain names Qt looks for, through an option", () => {
+  if (!WINDOWS) {
+    throw new Error("VARIANTS has no Windows variant");
+  }
+  const pcre2 = named("pcre2");
+  expect(optionsFor(pcre2, WINDOWS)).toContain("-DPCRE2_STATIC_LIBRARY_POSTFIX=");
+  expect(pcre2.patches).toEqual([]);
+});
 
 test("flagsJson parses back to the same flags, with the keys of every object sorted", () => {
   if (!WINDOWS) {

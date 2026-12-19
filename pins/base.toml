@@ -137,8 +137,8 @@ patches = [
 name = "libjpeg-turbo"
 layer = "base"
 # renovate: datasource=github-releases depName=libjpeg-turbo/libjpeg-turbo
-version = "3.2.1"
-sha256 = "c27ad72a68da151177929aa969ae773a2da5ac2af9ce946079314fdac8cece7f"
+version = "3.2.2"
+sha256 = "6d47c2b56790451c118a7a5d6a905c7a0f0ca51ba7adeaf5321f576d95ed385a"
 url = "https://github.com/libjpeg-turbo/libjpeg-turbo/releases/download/{version}/libjpeg-turbo-{version}.tar.gz"
 producer = "The libjpeg-turbo Project"
 license = "IJG AND BSD-3-Clause AND Zlib"
@@ -241,8 +241,8 @@ patches = [
 name = "pcre2"
 layer = "base"
 # renovate: datasource=github-releases depName=PCRE2Project/pcre2 extractVersion=^pcre2-(?<version>.+)$
-version = "10.49"
-sha256 = "929f0b20e62879252a15886b06c89f1edef61a363cbd5826fb041080a5e557ae"
+version = "10.50"
+sha256 = "6b82c13aec938cc8187e31d067277160ebd2262524c3ecd2dbf392511d623e4d"
 url = "https://github.com/PCRE2Project/pcre2/releases/download/pcre2-{version}/pcre2-{version}.tar.gz"
 producer = "The PCRE2 Project"
 license = "BSD-3-Clause WITH PCRE2-exception"
@@ -260,11 +260,10 @@ options = [
   "-DPCRE2_SUPPORT_LIBEDIT=OFF",
 ]
 # With MSVC PCRE2 adds -static to its static libraries' names, to keep them apart from the
-# shared libraries' import libraries, while its pkg-config files name them without it. With no
-# shared libraries built, the patch leaves the names as the pkg-config files give them.
-patches = [
-  { file = "patches/pcre2/0001-name-the-static-libraries-plainly-when-no-shared-ones-are-built.patch", sha256 = "df8f297b47239f14a9f02c7fa27afbc559f4b3c99db1044e19b6ccb36329c7d0" },
-]
+# shared libraries' import libraries. With no shared library built there is nothing to clash
+# with, and an empty postfix gives the names Qt's FindWrapSystemPCRE2 looks for when PCRE2's
+# CMake package is not used; the pkg-config files follow the option.
+options_windows = ["-DPCRE2_STATIC_LIBRARY_POSTFIX="]
 
 [[component]]
 name = "expat"
@@ -319,8 +318,8 @@ platforms = ["linux-x64", "linux-arm64"]
 name = "libxkbcommon"
 layer = "base"
 # renovate: datasource=github-tags depName=xkbcommon/libxkbcommon extractVersion=^xkbcommon-(?<version>.+)$
-version = "1.13.2"
-sha256 = "acc4d5f7c3cbba5f9f8d08d8bdbeede84ecede46792f47929aa9321873385528"
+version = "1.13.3"
+sha256 = "b50339154ec5351fe985cfa874cd3367e1e656b2688a1f23f3ed856fbb94d6f2"
 url = "https://github.com/xkbcommon/libxkbcommon/archive/refs/tags/xkbcommon-{version}.tar.gz"
 producer = "The xkbcommon authors"
 license = "MIT AND X11"
@@ -422,8 +421,8 @@ patches = [
 name = "libcups"
 layer = "base"
 # renovate: datasource=github-releases depName=OpenPrinting/cups extractVersion=^v(?<version>.+)$
-version = "2.4.20"
-sha256 = "ab4d9cd7f3e58060091d2b24972223d6401675f11c49b65abf4f6ef31dea22ff"
+version = "2.4.21"
+sha256 = "7ec48cf2a818266a31f8c38cb4c986c689f7776605de83b352a55e7281bea70f"
 url = "https://github.com/OpenPrinting/cups/releases/download/v{version}/cups-{version}-source.tar.gz"
 producer = "OpenPrinting"
 license = "Apache-2.0 WITH LLVM-exception"
@@ -453,7 +452,6 @@ options = [
 ]
 platforms = ["linux-x64", "linux-arm64"]
 patches = [
-  { file = "patches/libcups/0001-fix-destination-enumeration-without-dns-sd.patch", sha256 = "77d6a3f954abf3ec1777537ad22306d0c78844836fa648b0599bdbb962fcddb1" },
   { file = "patches/libcups/0002-install-no-message-catalogues-with-the-library.patch", sha256 = "253125654ff8943046c32feb071328ce5f1f68deeb8ddcddb9d75b1ad6b18904" },
   { file = "patches/libcups/0003-name-the-system-libraries-for-static-linking.patch", sha256 = "74897d38c78a46db6b54c40941b3d6018037f6b0ccde614494968f77b0bfc917" },
   { file = "patches/libcups/0004-name-the-openssl-libraries-for-static-linking.patch", sha256 = "b4e52bf3e4190c74fb9e510c3489027ac7ea2ffed35420895ebcfcc1f99ec571" },
