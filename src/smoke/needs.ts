@@ -20,7 +20,7 @@ const NONE = 0;
 const MACOS_SYSTEM = ["/System/Library/", "/usr/lib/"];
 /** Windows' API sets, which the loader maps to system DLLs, and which no file is named after. */
 const API_SET = /^(?:api|ext)-ms-/iu;
-const SHARED_LIBRARY = /\.(?:dll|dylib)$/iu;
+const SHARED_LIBRARY = /\.(?:dll|dylib|so(?:\.\d+)*)$/iu;
 const SYSTEM32 = "C:/Windows/System32";
 
 /** Where the libraries a program needs may come from. */
