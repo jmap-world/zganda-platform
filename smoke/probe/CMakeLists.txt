@@ -19,6 +19,10 @@ set(CMAKE_AUTOMOC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS
     Core Gui GuiPrivate Widgets Qml QmlPrivate Quick QuickControls2 Svg Pdf Multimedia)
+# QML modules go under `:/qt/qml/`, a directory of the engine's default import path. With the old
+# prefix, `:/`, the engine finds no qmldir for the module: it knows only the module the plugin
+# registers, which holds none of the module's QML types.
+qt_policy(SET QTP0001 NEW)
 # ECM's find modules, which KDE's package files use, go on the module path only once Qt is found.
 # Qt Multimedia's static FFmpeg plugin finds FFmpeg with Qt's own FindFFmpeg, which defines
 # FFmpeg::avformat and the other lowercase targets its link interface names; Qt appends its
