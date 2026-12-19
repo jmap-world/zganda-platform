@@ -77,9 +77,10 @@ const asmDefinitions = ({ flags, variant }: Compiled): string[] => {
 /**
  * The compilers and flags of Objective-C and Objective-C++, which are settings of their own in
  * CMake: it does not take them from those of C and C++. Qt and KDE compile their macOS code as
- * Objective-C++, a few `.cpp` files of Qt's among it. Without these definitions that code gets
- * none of the variant's flags, the path maps among them, but the build type's own flags, and a
- * compiler CMake searches for itself. No other system compiles Objective-C.
+ * Objective-C++, a few `.cpp` files of Qt's among it. Without these definitions that code is
+ * compiled by a compiler CMake searches for itself, with the build type's own flags only: it
+ * gets none of the variant's flags, so none of its path maps either. No other system compiles
+ * Objective-C.
  */
 const objcDefinitions = ({ flags, toolchain, variant }: Compiled): string[] => {
   if (PLATFORMS[variant.platform].os !== "macos") {

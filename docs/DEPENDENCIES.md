@@ -21,8 +21,11 @@ version.
   again at their new versions: the KDE Frameworks at 6.33.0, libjpeg-turbo, PCRE2,
   libxkbcommon, libcups, LibreOffice's dictionaries, MSYS2, the Build Tools, FFmpeg, Qt
   WebEngine, the smoke program's `cxx`, `jdx/mise-action`, `actions/create-github-app-token`,
-  `renovatebot/github-action` and the Renovate image. Every pin takes the latest release, and Renovate moves it as
-  soon as a new release appears, with no waiting period, for Bun's packages as for the pins.
+  `renovatebot/github-action` and the Renovate image. Every pin takes the latest release, and
+  Renovate moves it as soon as a new release appears, with no waiting period, for Bun's packages
+  as for the pins. LLVM is the exception: it stays at 23.1.5, since 23.1.6 to 23.1.8 publish no
+  macOS arm64 archive, 23.1.8 no Windows x64 archive either, and 23.1.6 and 23.1.8 no signature
+  for each archive. Renovate's LLVM pull request fails in `pin-sums` until a release has them.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new
   version appears in the listing Renovate reads: bzip2, libcanberra, GNU Libtool, gettext and
   libiconv from their download directories, MSYS2's base archive and its packages from
