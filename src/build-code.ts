@@ -56,13 +56,7 @@ export const BUILD_CODE: readonly string[] = [
  * so for that system alone. A file that decides by itself which systems it acts on stays out.
  */
 export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
-  linux: [
-    "src/apt-install.ts",
-    "src/apt-snapshot.ts",
-    "src/checks/fortifiable.ts",
-    "src/crt.ts",
-    "src/layers/base-openssl.ts",
-  ],
+  linux: ["src/apt-install.ts", "src/apt-snapshot.ts", "src/checks/fortifiable.ts", "src/crt.ts"],
   macos: ["cmake/homebrew-fence.cmake", "cmake/homebrew-fence.ini"],
   windows: [
     "cmake/windows-fence.cmake",

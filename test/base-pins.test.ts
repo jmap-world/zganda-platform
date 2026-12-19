@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { BUILD_ONLY, KEPT, missingKept } from "../src/layers/base";
 import { type Component, readEnvironment, readPins } from "../src/pins";
+import { KEPT, missingKept } from "../src/layers/base";
 import { PLATFORMS, type PlatformId, VARIANTS } from "../src/platform";
 import { PREFIX, TOOLCHAIN, flagsOf } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
@@ -15,7 +15,6 @@ const PINS = await readPins("pins", { forBuild: true });
 const ENVIRONMENT = await readEnvironment("pins");
 const BASE = PINS.filter((entry) => entry.layers.includes("base"));
 const NOT_FOUND = -1;
-const LINUX: readonly PlatformId[] = ["linux-x64", "linux-arm64"];
 
 const named = (name: string): Component => {
   const found = BASE.find((entry) => entry.name === name);
@@ -33,34 +32,14 @@ const named = (name: string): Component => {
 const SWITCHED_OFF: Readonly<Record<string, readonly string[]>> = {
   brotli: ["-DBROTLI_BUILD_TOOLS=OFF", "-DBROTLI_DISABLE_TESTS=ON"],
   bzip2: ["-DBZIP2_SKIP_TOOLS=ON"],
-  dotconf: [],
-  expat: [
-    "-DEXPAT_BUILD_TOOLS=OFF",
-    "-DEXPAT_BUILD_EXAMPLES=OFF",
-    "-DEXPAT_BUILD_TESTS=OFF",
-    "-DEXPAT_BUILD_DOCS=OFF",
-  ],
-  fontconfig: ["-Ddoc=disabled", "-Dtests=disabled", "-Dtools=disabled"],
   freetype: [],
   gettext: ["--disable-java", "--disable-csharp", "--disable-libasprintf", "--without-emacs"],
   "gettext-runtime": ["--disable-java", "--disable-csharp", "--disable-libasprintf"],
   harfbuzz: ["-Dtests=disabled", "-Ddocs=disabled", "-Dutilities=disabled"],
-  hunspell: [],
-  libcanberra: ["--disable-gtk-doc"],
-  libcups: ["--with-components=libcups"],
-  libdbus: ["-Dmessage_bus=false", "-Dtools=false", "-Dmodular_tests=disabled"],
   libiconv: [],
   "libjpeg-turbo": ["-DWITH_TURBOJPEG=OFF", "-DWITH_TOOLS=OFF", "-DWITH_TESTS=OFF"],
-  libltdl: [],
-  libogg: ["-DINSTALL_DOCS=OFF", "-DBUILD_TESTING=OFF"],
   libpng: ["-DPNG_TESTS=OFF", "-DPNG_TOOLS=OFF"],
-  libsndfile: ["-DBUILD_PROGRAMS=OFF", "-DBUILD_EXAMPLES=OFF", "-DBUILD_TESTING=OFF"],
-  libvorbis: [],
-  libxkbcommon: ["-Denable-tools=false", "-Denable-docs=false"],
-  openssl: ["no-apps", "no-tests", "no-docs"],
   pcre2: ["-DPCRE2_BUILD_PCRE2GREP=OFF", "-DPCRE2_BUILD_TESTS=OFF"],
-  "speech-dispatcher": ["--disable-python", "--disable-doc"],
-  "wayland-protocols": ["-Dtests=false"],
   xz: ["-DXZ_DOC=OFF", "-DBUILD_TESTING=OFF"],
   zlib: ["-DZLIB_BUILD_TESTING=OFF"],
   zstd: ["-DZSTD_BUILD_PROGRAMS=OFF", "-DZSTD_BUILD_TESTS=OFF", "-DZSTD_BUILD_CONTRIB=OFF"],
@@ -68,23 +47,9 @@ const SWITCHED_OFF: Readonly<Record<string, readonly string[]>> = {
 
 /** The base libraries each one is built against, which must come before it in the file. */
 const USES: Readonly<Record<string, readonly string[]>> = {
-  fontconfig: ["freetype", "expat"],
   freetype: ["zlib", "bzip2", "libpng", "brotli"],
   harfbuzz: ["freetype"],
-  libcanberra: ["libvorbis", "libogg", "libltdl"],
-  libcups: ["openssl", "zlib"],
-  libdbus: ["expat"],
   libpng: ["zlib"],
-  libvorbis: ["libogg"],
-  "speech-dispatcher": ["dotconf", "libsndfile"],
-};
-
-const aptJobsOf = (name: string): readonly string[] => {
-  const found = ENVIRONMENT.apt.find((entry) => entry.name === name);
-  if (!found) {
-    return [];
-  }
-  return found.jobs;
 };
 
 /** The options of `wanted` that the component lacks. */
@@ -110,56 +75,6 @@ test("each component comes after the base libraries it is built against", () => 
       expect(order.indexOf(used)).not.toBe(NOT_FOUND);
       expect(order.indexOf(used)).toBeLessThan(order.indexOf(name));
     }
-  }
-});
-
-test("fontconfig reads the system's and the user's configuration, and builds no cache", () => {
-  expect(
-    lacking("fontconfig", ["-Dsysconfdir=/etc", "-Dlocalstatedir=/var", "-Dcache-build=disabled"]),
-  ).toEqual([]);
-});
-
-test("libdbus builds the library alone, with no message bus and no tools", () => {
-  expect(lacking("libdbus", ["-Dmessage_bus=false", "-Dtools=false"])).toEqual([]);
-  expect(named("libdbus").platforms).toEqual(LINUX);
-});
-
-test("libcups uses the layer's OpenSSL and no DNS-SD, and keeps only the library", () => {
-  expect(
-    lacking("libcups", ["--with-components=libcups", "--with-tls=openssl", "--with-dnssd=no"]),
-  ).toEqual([]);
-  expect(named("libcups").platforms).toEqual(LINUX);
-  const { libcups: kept = [] } = KEPT;
-  expect(kept.filter((path) => path.startsWith("bin/") || path.startsWith("sbin/"))).toEqual([]);
-});
-
-test("OpenSSL is static, for libcups alone, with no programs, tests or documentation", () => {
-  const openssl = named("openssl");
-  expect(openssl.build).toBe("openssl");
-  expect(lacking("openssl", ["no-shared", "no-apps", "no-tests", "no-docs"])).toEqual([]);
-  expect(openssl.platforms).toEqual(LINUX);
-});
-
-test("libcanberra builds its PulseAudio driver in, and links the system's libpulse", () => {
-  expect(lacking("libcanberra", ["--enable-pulse", "--with-builtin=pulse"])).toEqual([]);
-  expect(named("libcanberra").platforms).toEqual(LINUX);
-  expect(aptJobsOf("libpulse-dev")).toContain("base");
-});
-
-test("speech-dispatcher builds only its client library, against the system's GLib", () => {
-  const speech = named("speech-dispatcher");
-  expect(speech.platforms).toEqual(LINUX);
-  expect(speech.patches.map((patch) => patch.file)).toContain(
-    "patches/speech-dispatcher/0002-build-only-the-client-library.patch",
-  );
-  expect(KEPT["speech-dispatcher"]).toContain("lib/libspeechd.a");
-  expect(aptJobsOf("libglib2.0-dev")).toContain("base");
-});
-
-test("dotconf and libsndfile are built only for speech-dispatcher's configure, and packed nowhere", () => {
-  expect([...BUILD_ONLY].toSorted()).toEqual(["dotconf", "libsndfile"]);
-  for (const name of BUILD_ONLY) {
-    expect(named(name).platforms).toEqual(LINUX);
   }
 });
 

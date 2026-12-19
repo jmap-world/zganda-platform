@@ -43,13 +43,7 @@ if (!LINUX) {
 const UNIX: Variant = LINUX;
 
 const BUILD_TYPE = { asan: "RelWithDebInfo", debug: "Debug", release: "Release" } as const;
-const COMPILE_RECIPES: readonly BuildSystem[] = [
-  "cmake",
-  "meson",
-  "autotools",
-  "configure",
-  "openssl",
-];
+const COMPILE_RECIPES: readonly BuildSystem[] = ["cmake", "meson", "autotools", "configure"];
 
 interface CmakeCase {
   readonly what: string;

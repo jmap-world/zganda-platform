@@ -152,14 +152,6 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
     }
   });
 
-  test("qtwayland is a client with both decoration plugins, and no compositor", () => {
-    const options = optionsOf("qtwayland", variant);
-    expectAll(options, ["-DFEATURE_wayland_decoration_adwaita=ON", "-DFEATURE_wayland_server=OFF"]);
-    // The bradient decoration has no feature of its own: it is built with the Wayland client.
-    expect(options).not.toContain("-DFEATURE_wayland_client=OFF");
-    expect(optionsOf("qtbase", variant)).not.toContain("-DFEATURE_wayland_client=OFF");
-  });
-
   test("Qt Multimedia plays sound through PipeWire, loaded at run time, and decodes with VAAPI", () => {
     expectAll(optionsOf("qtmultimedia", variant), [
       "-DFEATURE_gstreamer=OFF",
@@ -210,21 +202,12 @@ describe("optimisation across modules", () => {
 });
 
 describe("modules", () => {
-  test("the variant's Qt is built in three layers, in order, qtwayland on Linux only", () => {
-    const rest = [
-      "qtsvg",
-      "qtimageformats",
-      "qtwayland",
-      "qtmultimedia",
-      "qtspeech",
-      "qttranslations",
-    ];
+  test("the variant's Qt is built in three layers, in order", () => {
+    const rest = ["qtsvg", "qtimageformats", "qtmultimedia", "qtspeech", "qttranslations"];
     for (const platform of PLATFORM_IDS) {
       expect(namesIn("qt-base", platform)).toEqual(["qtbase", "qtshadertools"]);
       expect(namesIn("qt-declarative", platform)).toEqual(["qtdeclarative"]);
-      expect(namesIn("qt-rest", platform)).toEqual(
-        rest.filter((name) => name !== "qtwayland" || PLATFORMS[platform].os === "linux"),
-      );
+      expect(namesIn("qt-rest", platform)).toEqual(rest);
       for (const layer of VARIANT_QT_LAYERS) {
         const pinned = namesIn(layer, platform);
         const listed: readonly string[] = QT_MODULES[layer];

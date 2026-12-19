@@ -12,7 +12,6 @@ import { kde } from "./kde";
 import { llvmRelease } from "./llvm-release";
 import { longSpelling } from "../build-paths";
 import { meson } from "./meson";
-import { openssl } from "./openssl";
 import { qt } from "./qt";
 
 export type { BuildContext, FlagsView, Recipe, Step } from "./common";
@@ -26,7 +25,6 @@ export const RECIPES: Readonly<Partial<Record<BuildSystem, Recipe>>> = {
   kde,
   "llvm-release": llvmRelease,
   meson,
-  openssl,
   qt,
 };
 

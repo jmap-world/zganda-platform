@@ -125,32 +125,28 @@ const leftOf = async (paths: readonly string[]): Promise<string[]> => {
 
 test("a component with kept files keeps only those; another loses what no component ships", async () => {
   const hook = baseHook();
-  await build(hook, "libcanberra", [
-    "bin/canberra-boot",
-    "include/canberra.h",
-    "lib/libcanberra.a",
-    "lib/pkgconfig/libcanberra.pc",
-    "share/doc/libcanberra/README",
+  await build(hook, "gettext-runtime", [
+    "bin/gettext",
+    "include/libintl.h",
+    "lib/libintl.a",
+    "share/doc/gettext/README",
   ]);
   await build(hook, "zlib", ["include/zlib.h", "lib/libz.a", "share/man/man3/zlib.3"]);
-  const kept = ["include/canberra.h", "lib/pkgconfig/libcanberra.pc", "lib/libz.a"];
-  const gone = ["bin", "share/doc/libcanberra", "share/man"];
+  const kept = ["include/libintl.h", "lib/libintl.a", "lib/libz.a"];
+  const gone = ["bin", "share/doc/gettext", "share/man"];
   expect(await leftOf([...kept, ...gone])).toEqual(kept);
 });
 
 test("a component that does not install a file it is kept for stops the build", async () => {
-  await expectRefusal(build(baseHook(), "libcanberra", ["lib/libcanberra.a"]), [
-    "include/canberra.h",
+  await expectRefusal(build(baseHook(), "gettext-runtime", ["lib/libintl.a"]), [
+    "include/libintl.h",
   ]);
 });
 
-test("packing drops the build-only packages, relocates package files and writes the flags", async () => {
+test("packing relocates package files and writes the flags", async () => {
   const hook = baseHook();
-  await build(hook, "dotconf", ["include/dotconf.h", "lib/libdotconf.a"]);
   await build(hook, "zlib", ["lib/libz.a", "lib/pkgconfig/zlib.pc"]);
   await packed(hook);
-  expect(await exists("lib/libdotconf.a")).toBe(false);
-  expect(await exists("include/dotconf.h")).toBe(false);
   expect(await file(join(prefix, "lib/pkgconfig/zlib.pc")).text()).toBe(
     `prefix=\${pcfiledir}/../..\nLibs: -L\${pcfiledir}/../../lib -lz\n`,
   );
@@ -166,43 +162,6 @@ test("packing relocates a CMake package file in a share/<name>/cmake/ directory"
   expect(await file(join(prefix, "share/ECM/cmake/ECMConfig.cmake")).text()).toBe(
     `${PACKAGE_INIT}set(PREFIX "\${PACKAGE_PREFIX_DIR}")\n`,
   );
-});
-
-const OPENSSL_INSTALLED = [
-  "include/openssl/ssl.h",
-  "lib/cmake/OpenSSL/OpenSSLConfig.cmake",
-  "lib/libcrypto.a",
-  "lib/libssl.a",
-  "lib/pkgconfig/libcrypto.pc",
-  "lib/pkgconfig/libssl.pc",
-  "lib/pkgconfig/openssl.pc",
-];
-
-test("OpenSSL keeps its headers and pkg-config files for libcups, and no CMake files", async () => {
-  await build(baseHook(), "openssl", OPENSSL_INSTALLED);
-  const built = [
-    "include/openssl/ssl.h",
-    "lib/libcrypto.a",
-    "lib/libssl.a",
-    "lib/pkgconfig/openssl.pc",
-  ];
-  expect(await leftOf([...built, "lib/cmake"])).toEqual(built);
-});
-
-test("OpenSSL packs only its archives, so that Qt's FindOpenSSL finds none in the prefix", async () => {
-  const hook = baseHook();
-  await build(hook, "openssl", OPENSSL_INSTALLED);
-  await packed(hook);
-  const archives = ["lib/libcrypto.a", "lib/libssl.a"];
-  expect(await leftOf([...archives, "include/openssl", "lib/pkgconfig", "lib/cmake"])).toEqual(
-    archives,
-  );
-});
-
-test("each build of the layer starts with nothing recorded", async () => {
-  await build(baseHook(), "dotconf", ["lib/libdotconf.a"]);
-  await packed(baseHook());
-  expect(await exists("lib/libdotconf.a")).toBe(true);
 });
 
 test("packing a base build without the variant's flags is refused, not skipped", async () => {

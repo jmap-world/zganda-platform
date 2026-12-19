@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Component, optionsFor } from "../src/pins";
-import { JOBS, PREFIX, TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
+import { PREFIX, TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { RECIPES, type Step } from "../src/recipes";
 import { expect, test } from "bun:test";
 import { ALPHA } from "./component-fixture";
+import type { Component } from "../src/pins";
 import { MSYS2_BASH } from "../src/recipes/autotools";
 import { sumOf } from "./pins-support";
 
@@ -25,7 +25,7 @@ const variantOn = (os: string): Variant => {
 const LINUX = variantOn("linux");
 const WINDOWS = variantOn("windows");
 
-const stepsOf = (build: "autotools" | "meson" | "openssl", variant: Variant): Step[] => {
+const stepsOf = (build: "autotools" | "meson", variant: Variant): Step[] => {
   const { [build]: recipe } = RECIPES;
   if (!recipe) {
     throw new Error(`no recipe for ${build}`);
@@ -90,14 +90,6 @@ test("the autotools recipe names the Windows target for configure, and no target
     expect(windows.cmd).toContain(`--host=${HOSTS[arch]}`);
     expect(linux.cmd.filter((arg) => arg.startsWith("--host="))).toEqual([]);
   }
-});
-
-test("the openssl recipe runs OpenSSL's Configure, then installs the libraries and headers alone", () => {
-  expect(stepsOf("openssl", LINUX).map((step) => step.cmd)).toEqual([
-    ["perl", "./Configure", `--prefix=${PREFIX}`, "--libdir=lib", ...optionsFor(ALPHA, LINUX)],
-    ["make", `-j${String(JOBS)}`],
-    ["make", "install_dev"],
-  ]);
 });
 
 test("the meson recipe names MSVC's linker on Windows, which another link.exe on PATH would hide", () => {

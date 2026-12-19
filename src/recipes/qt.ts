@@ -12,13 +12,13 @@ import { dirname } from "node:path/posix";
 /**
  * The modules of the variant's Qt, by layer, each a CMake project of its own, built into the
  * prefix in this order: each finds the modules before it there, in its own layer or a layer
- * below. qtwayland is built on Linux only. Qt WebEngine's source, in the `qtpdf` layer, builds
+ * below. Qt WebEngine's source, in the `qtpdf` layer, builds
  * QtPdf with the rest of WebEngine off.
  */
 export const QT_MODULES = {
   "qt-base": ["qtbase", "qtshadertools"],
   "qt-declarative": ["qtdeclarative"],
-  "qt-rest": ["qtsvg", "qtimageformats", "qtwayland", "qtmultimedia", "qtspeech", "qttranslations"],
+  "qt-rest": ["qtsvg", "qtimageformats", "qtmultimedia", "qtspeech", "qttranslations"],
   qtpdf: ["qtwebengine"],
 } as const;
 

@@ -30,7 +30,6 @@ const BUILD_SYSTEMS = [
   "meson",
   "autotools",
   "configure",
-  "openssl",
   "qt",
   "kde",
   "data",

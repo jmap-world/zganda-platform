@@ -2,10 +2,10 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # Imported targets for the static Qt plugins the KDE layer installs without a CMake package:
-# KImageFormats' image format plugins, Sonnet's spelling back ends and fcitx5-qt's input method
-# plugin. Each target, ZgandaPlatform::<name>, names the plugin's archive and the targets it links,
-# and carries its plugin class in QT_PLUGIN_CLASS_NAME, as Qt's own plugin targets do. A program
-# links the target and imports the plugin with Q_IMPORT_PLUGIN(<class>).
+# KImageFormats' image format plugins and Sonnet's spelling back ends. Each target,
+# ZgandaPlatform::<name>, names the plugin's archive and the targets it links, and carries its
+# plugin class in QT_PLUGIN_CLASS_NAME, as Qt's own plugin targets do. A program links the target
+# and imports the plugin with Q_IMPORT_PLUGIN(<class>).
 #
 # Each line below gives the systems the plugin is built for, its name, its directory under the
 # prefix, its class and the targets it links. The layer refuses to ship a build in which an archive
@@ -50,13 +50,6 @@ _zganda_pkg_config(ZgandaLibRaw libraw)
 if(UNIX)
   find_dependency(Qt6 COMPONENTS PrintSupport)
 endif()
-if(LINUX)
-  find_dependency(hunspell CONFIG)
-  find_dependency(Qt6 COMPONENTS DBus Widgets WaylandClient WaylandGlobalPrivate)
-  find_dependency(Qt6GuiPrivate CONFIG)
-  find_dependency(Qt6WaylandClientPrivate CONFIG)
-  _zganda_pkg_config(ZgandaXkbCommon xkbcommon)
-endif()
 
 _zganda_plugin(ALL kimg_ani plugins/imageformats ANIPlugin Qt6::Gui)
 _zganda_plugin(ALL kimg_avif plugins/imageformats QAVIFPlugin Qt6::Gui avif)
@@ -84,14 +77,7 @@ _zganda_plugin(ALL kimg_tga plugins/imageformats TGAPlugin Qt6::Gui)
 _zganda_plugin(ALL kimg_tim plugins/imageformats TIMPlugin Qt6::Gui)
 _zganda_plugin(ALL kimg_xcf plugins/imageformats XCFPlugin Qt6::Gui)
 
-_zganda_plugin(LINUX sonnet_hunspell plugins/kf6/sonnet HunspellClient
-  KF6::SonnetCore hunspell::hunspell)
 _zganda_plugin(APPLE sonnet_nsspellchecker plugins/kf6/sonnet NSSpellCheckerClient
   KF6::SonnetCore "-framework AppKit")
 _zganda_plugin(WIN32 sonnet_ispellchecker plugins/kf6/sonnet ISpellCheckerClient
   KF6::SonnetCore)
-
-_zganda_plugin(LINUX fcitx5platforminputcontextplugin plugins/platforminputcontexts
-  QFcitx5PlatformInputContextPlugin
-  Qt6::Core Qt6::Gui Qt6::GuiPrivate Qt6::DBus Qt6::Widgets PkgConfig::ZgandaXkbCommon
-  Qt6::WaylandGlobalPrivate Qt6::WaylandClient Qt6::WaylandClientPrivate)

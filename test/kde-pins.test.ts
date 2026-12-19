@@ -52,12 +52,10 @@ const PATCHES: Readonly<Record<string, string[]>> = {
     "kiconthemes-02-static-linktarget.patch",
     "kiconthemes-03-static-engine-plugin.patch",
   ],
-  kio: ["kio-01-kded-modules-as-plugins.patch"],
   kirigami: ["kirigami-01-vcpkg-fix-static-dependencies.patch", "kirigami-02-no-qml-network.patch"],
   "kirigami-addons": ["kirigami-addons-01-internal-contains.patch"],
   knotifications: ["knotifications-01-static-canberra.patch"],
   kwindowsystem: ["kwindowsystem-01-static-wayland-plugin.patch"],
-  "plasma-integration": ["plasma-integration-01-static-theme.patch"],
   "qqc2-desktop-style": [
     "qqc2-desktop-style-01-static.patch",
     "qqc2-desktop-style-02-static-linktarget.patch",
@@ -66,7 +64,6 @@ const PATCHES: Readonly<Record<string, string[]>> = {
 };
 
 const NONE = 0;
-const LINUX: readonly PlatformId[] = ["linux-x64", "linux-arm64"];
 const WINDOWS: readonly PlatformId[] = ["windows-x64", "windows-arm64"];
 
 describe.each(cases(VARIANTS))("%s: every KDE build", (_id, variant) => {
@@ -178,22 +175,6 @@ describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
     );
   });
 
-  test("Solid uses no UDev, and KIO no libacl and no precompiled headers", () => {
-    expect(optionsOf("solid", variant)).toContain("-DUDEV_DISABLED=ON");
-    expect(optionsOf("kio", variant)).toContain("-DCMAKE_DISABLE_FIND_PACKAGE_ACL=ON");
-    expect(optionsOf("kio", variant)).toContain("-DENABLE_PCH=OFF");
-  });
-
-  test("fcitx5-qt builds its Qt 6 plugin alone, as a static plugin without X11", () => {
-    expectAll(optionsOf("fcitx5-qt", variant), [
-      "-DBUILD_ONLY_PLUGIN=ON",
-      "-DBUILD_STATIC_PLUGIN=ON",
-      "-DENABLE_QT5=OFF",
-      "-DENABLE_X11=OFF",
-      "-DCMAKE_INSTALL_QT6PLUGINDIR:PATH=plugins",
-    ]);
-  });
-
   test("gettext's tools are apt's", () => {
     expectAll(optionsOf("ki18n", variant), [
       "-DGETTEXT_MSGFMT_EXECUTABLE=/usr/bin/msgfmt",
@@ -261,9 +242,7 @@ describe.each(cases(onWindows))("%s: Windows", (_id, variant) => {
 });
 
 describe("where each component is built", () => {
-  test("fcitx5-qt and plasma-integration are built on Linux, SnoreToast on Windows", () => {
-    expect(named("fcitx5-qt").platforms).toEqual(LINUX);
-    expect(named("plasma-integration").platforms).toEqual(LINUX);
+  test("SnoreToast is built on Windows", () => {
     expect(named("snoretoast").platforms).toEqual(WINDOWS);
   });
 });

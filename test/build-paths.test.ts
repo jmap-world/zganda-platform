@@ -17,7 +17,7 @@ describe("the prefix a recipe is given on Windows", () => {
       expect(prefixFor(build, WINDOWS)).toBe(LONG);
     });
   }
-  for (const build of ["autotools", "configure", "meson", "openssl"] as const) {
+  for (const build of ["autotools", "configure", "meson"] as const) {
     test(`${build} gets the short name, which holds no space`, () => {
       expect(prefixFor(build, WINDOWS)).toBe(WINDOWS);
       expect(prefixFor(build, WINDOWS)).not.toContain(" ");

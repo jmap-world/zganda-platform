@@ -265,33 +265,6 @@ patches = [
   { file = "patches/qtimageformats/0001-leave-the-tiff-codec-targets-found-above-local.patch", sha256 = "b2cf16dd29e1e24f097cdce1fb9e27b73ebf93c0401fb265eadf71ed86337ec3" },
 ]
 
-# qtbase holds the Wayland platform plugin and the bradient decoration; this module adds the
-# adwaita decoration and the shell integrations, and no compositor.
-[[component]]
-name = "qtwayland"
-layer = "qt-rest"
-# renovate: datasource=github-tags depName=qt/qtwayland extractVersion=^v(?<version>\d+\.\d+\.\d+)$
-version = "6.12.1"
-sha256 = "226cafcfd3b8c009f178d157d0772f902f6ee693ee39d219aba50eef0473c143"
-url = "https://download.qt.io/official_releases/qt/{minor}/{version}/submodules/qtwayland-everywhere-src-{version}.tar.xz"
-producer = "The Qt Company"
-license = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
-purl = "pkg:generic/qt/qtwayland@{version}"
-cpe = "cpe:2.3:a:qt:qt:{version}:*:*:*:*:*:*:*"
-build = "qt"
-options = [
-  "-DQT_BUILD_EXAMPLES=OFF",
-  "-DQT_BUILD_TESTS=OFF",
-  "-DQT_BUILD_BENCHMARKS=OFF",
-  "-DQT_GENERATE_SBOM=OFF",
-  "-DQT_USE_DEFAULT_CMAKE_OPTIMIZATION_FLAGS=ON",
-  "-DFEATURE_wayland_server=OFF",
-  "-DFEATURE_wayland_decoration_adwaita=ON",
-]
-options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
-platforms = ["linux-x64", "linux-arm64"]
-omitted = ["the compositor", "examples", "tests"]
-
 [[component]]
 name = "qtmultimedia"
 layer = "qt-rest"

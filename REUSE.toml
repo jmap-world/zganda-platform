@@ -71,26 +71,12 @@ precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 Jean-loup Gailly and Mark Adler"
 SPDX-License-Identifier = "Zlib"
 
-# A change to Hunspell's CMake build, under Hunspell's licence.
-[[annotations]]
-path = "patches/hunspell/**"
-precedence = "override"
-SPDX-FileCopyrightText = ["2002-2022 Németh László", "The Hunspell contributors"]
-SPDX-License-Identifier = "MPL-1.1 OR GPL-2.0-or-later OR LGPL-2.1-or-later"
-
 # A change to HarfBuzz's build files, under HarfBuzz's licence.
 [[annotations]]
 path = "patches/harfbuzz/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2010-2026 The HarfBuzz authors"
 SPDX-License-Identifier = "MIT-Modern-Variant"
-
-# An option of libxkbcommon's build files, under their licence.
-[[annotations]]
-path = "patches/libxkbcommon/**"
-precedence = "override"
-SPDX-FileCopyrightText = "The xkbcommon authors"
-SPDX-License-Identifier = "MIT"
 
 # zstd's static library named plainly with MSVC, under zstd's licence.
 [[annotations]]
@@ -112,41 +98,6 @@ path = "patches/libpng/**"
 precedence = "override"
 SPDX-FileCopyrightText = "1995-2026 The PNG Reference Library Authors"
 SPDX-License-Identifier = "libpng-2.0"
-
-# A CMake build for dotconf, under dotconf's licence.
-[[annotations]]
-path = "patches/dotconf/**"
-precedence = "override"
-SPDX-FileCopyrightText = "2026 Aryan Ameri <github@aryan.ameri.coffee>"
-SPDX-License-Identifier = "LGPL-2.1-or-later"
-
-# Changes to CUPS's build files, under CUPS's licence.
-[[annotations]]
-path = "patches/libcups/**"
-precedence = "override"
-SPDX-FileCopyrightText = "OpenPrinting"
-SPDX-License-Identifier = "Apache-2.0 WITH LLVM-exception"
-
-# Changes to libcanberra's configure script, which Autoconf generates under this licence.
-[[annotations]]
-path = "patches/libcanberra/**"
-precedence = "override"
-SPDX-FileCopyrightText = "1992-2012 Free Software Foundation, Inc."
-SPDX-License-Identifier = "FSFUL"
-
-# Changes to OpenSSL's build files.
-[[annotations]]
-path = "patches/openssl/**"
-precedence = "override"
-SPDX-FileCopyrightText = "The OpenSSL Project Authors"
-SPDX-License-Identifier = "Apache-2.0"
-
-# Changes to speech-dispatcher's build files.
-[[annotations]]
-path = "patches/speech-dispatcher/**"
-precedence = "override"
-SPDX-FileCopyrightText = "Brailcom, o.p.s."
-SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Automake's `ar-lib` wrapper, added to gettext's sources.
 [[annotations]]
@@ -345,20 +296,11 @@ path = [
   "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch",
   "patches/qqc2-desktop-style/**",
   "patches/sonnet/**",
-  "patches/plasma-integration/**",
   "patches/knotifications/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
 SPDX-License-Identifier = "LGPL-2.0-or-later"
-
-# KIO's commit that builds its KDED modules as plugins, taken unchanged from KIO's history. The
-# CMake files it changes have no header, so it is under KIO's licence.
-[[annotations]]
-path = "patches/kio/**"
-precedence = "override"
-SPDX-FileCopyrightText = "KDE contributors"
-SPDX-License-Identifier = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 
 [[annotations]]
 path = "patches/ki18n/ki18n-02-static-linktarget.patch"

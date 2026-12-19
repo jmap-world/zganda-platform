@@ -25,7 +25,7 @@ import { walkTree } from "../tree";
  *   installs in `bin/` or `lib/libexec/` are left out unless its CMake package names them: those
  *   are the tools a consumer's build runs, such as `kconfig_compiler`, and the programs a library
  *   starts, such as SnoreToast. A package that names a file it did not ship fails to load.
- * - KImageFormats, Sonnet's back ends and fcitx5-qt install static plugins that no CMake package
+ * - KImageFormats and Sonnet's back ends install static plugins that no CMake package
  *   names. The layer adds one, `cmake/ZgandaPlatformPluginsConfig.cmake`, with an imported target
  *   for each, and checks that every archive it names was built.
  * - On Windows, breeze-icons' archive is unpacked again with MSYS2's GNU tar, which makes its
