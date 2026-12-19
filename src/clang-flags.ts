@@ -9,16 +9,12 @@ import type { Kind, Level, Platform } from "./platform";
  */
 
 /**
- * The oldest CPU a level runs on, and the CPU its code is scheduled for. macOS runs on the M1 and
- * later and is tuned for the newest Apple core LLVM knows. Tuning changes no instruction a CPU
- * must support. Only macOS compiles with these flags, so the entries of the other levels are not
- * read; the table has an entry for every level so that the type stays total.
+ * The oldest CPU a level runs on, and the CPU its code is scheduled for. Only macOS compiles with
+ * these flags, so only its level has an entry: it runs on the M1 and later and is tuned for the
+ * newest Apple core LLVM knows. Tuning changes no instruction a CPU must support.
  */
-export const C_LEVEL: Readonly<Record<Level, readonly string[]>> = {
+export const C_LEVEL: Readonly<Partial<Record<Level, readonly string[]>>> = {
   "apple-m1": ["-mcpu=apple-m1", "-mtune=apple-m5"],
-  "armv8.2-a": ["-march=armv8.2-a+rcpc", "-mtune=neoverse-n1"],
-  "x86-64-v2": ["-march=x86-64-v2"],
-  "x86-64-v3": ["-march=x86-64-v3"],
 };
 
 /**
