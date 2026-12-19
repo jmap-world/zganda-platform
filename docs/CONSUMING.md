@@ -267,10 +267,15 @@ own. It holds the variant's `Flags` of `src/flags.ts`, with its keys sorted:
 Both files write the paths of the build machine as placeholders, which the consumer fills in
 before use, as `fillPlaceholders` in [`src/smoke/build.ts`](../src/smoke/build.ts) does:
 
-- `{prefix}`: the directory the layers are unpacked into.
+- `{prefix}`: the directory the layers are unpacked into. On macOS and Linux the C and C++ flags
+  map it to `zganda-platform` in debug information and file names (`-ffile-prefix-map`), so that
+  the `__FILE__` of a header under it, such as Qt's in `Q_ASSERT`, does not depend on where the
+  layers are unpacked. Windows has no such map yet: CMake builds are given the prefix by its long
+  name, which holds a space.
 - `{build}`: the directory the consumer builds its sources in. The flags map it to `.` in debug
   information and file names (`-ffile-prefix-map`, `--remap-path-prefix`, `/pathmap`), so the
-  outputs do not depend on where the source is checked out.
+  outputs do not depend on where the source is checked out. Its map comes after the prefix's, so
+  a build tree inside the prefix is still written as `.`.
 - `{sdk}`: on macOS, the SDK the selected Xcode provides, as `xcrun --sdk macosx --show-sdk-path`
   prints it.
 

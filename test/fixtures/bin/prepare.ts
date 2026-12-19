@@ -64,7 +64,8 @@ const toolchainRoot = async (): Promise<string> => {
 };
 
 const toolchain = toolchainIn(await toolchainRoot(), platform);
-const context = { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch };
+// The fixtures are built against no layers; the toolchain's headers stand where the prefix's are.
+const context = { buildRoot: SOURCE_DIR, epoch: env.sourceDateEpoch, prefix: toolchain.root };
 const flags = flagsFor(variant, toolchain, Object.assign(context, await sdkOf(platform)));
 const out = join(work, "flags");
 await mkdir(out, { recursive: true });

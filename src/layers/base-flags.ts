@@ -82,6 +82,7 @@ export const writeFlags = async (ctx: BasePack): Promise<void> => {
   const portable = flagsFor(variant, portableToolchain(toolchain, prefix), {
     buildRoot: PLACEHOLDERS.build,
     epoch: Number(flags.env["SOURCE_DATE_EPOCH"]),
+    prefix: PLACEHOLDERS.prefix,
     sdk: PLACEHOLDERS.sdk,
   });
   const path = join(prefix, FLAGS_FILE);

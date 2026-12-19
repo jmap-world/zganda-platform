@@ -3,12 +3,12 @@
 
 import { BUILD_ONLY, KEPT, missingKept } from "../src/layers/base";
 import { type Component, readEnvironment, readPins } from "../src/pins";
-import { type Flags, type Toolchain, flagsFor } from "../src/flags";
 import { PLATFORMS, type PlatformId, VARIANTS } from "../src/platform";
-import { PREFIX, TOOLCHAIN } from "./recipe-support";
+import { PREFIX, TOOLCHAIN, flagsOf } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
 import { flagsJson, portableToolchain } from "../src/layers/base-flags";
 import { relocateCmake, relocatePc } from "../src/layers/base-relocate";
+import type { Toolchain } from "../src/flags";
 import { byCodeUnits } from "../src/tree";
 
 const PINS = await readPins("pins", { forBuild: true });
@@ -234,7 +234,7 @@ test("flagsJson parses back to the same flags, with the keys of every object sor
   if (!WINDOWS) {
     throw new Error("VARIANTS has no Windows variant");
   }
-  const flags: Flags = flagsFor(WINDOWS, TOOLCHAIN, { buildRoot: "/work", epoch: 1 });
+  const flags = flagsOf(WINDOWS);
   const text = flagsJson(flags);
   expect(JSON.parse(text)).toEqual(flags);
   expect(text.endsWith("}\n")).toBe(true);

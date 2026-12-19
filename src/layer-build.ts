@@ -61,7 +61,7 @@ export const layerBuildWith =
       return shared;
     }
     const toolchain = request.toolchain ?? toolchainOf(request.deps, built.platform);
-    const context = { buildRoot: request.work, epoch: env.sourceDateEpoch };
+    const context = { buildRoot: request.work, epoch: env.sourceDateEpoch, prefix: request.deps };
     const sdk = await host.sdkOf(built.platform);
     const flags = flagsFor(built, toolchain, Object.assign(context, sdk));
     return Object.assign(shared, { built, flags, toolchain }, host.pythonOf(built.platform));

@@ -6,11 +6,13 @@ import {
   C_LEVEL,
   LIBCXX_HARDENING,
   NO_KIND_FLAGS,
+  RUST_LEVEL,
   UNIX_KIND,
   UNIX_LINK_KIND,
   UNIX_RUST_KIND,
+  pathMaps,
 } from "./clang-flags";
-import { type Kind, type Level, PLATFORMS, type Platform, type Variant } from "./platform";
+import { type Kind, PLATFORMS, type Platform, type Variant } from "./platform";
 import {
   MSVC_ARCH_LINK,
   MSVC_KIND,
@@ -49,6 +51,8 @@ export interface Flags {
 export interface FlagsContext {
   /** The directory the sources are built in, written as `.` in every output. */
   readonly buildRoot: string;
+  /** The directory of the layers below, written as `PREFIX_NAME` on macOS and Linux. */
+  readonly prefix: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
   /** The macOS SDK of the pinned Xcode, which a macOS variant compiles and links against. */
@@ -63,23 +67,6 @@ interface Input {
 }
 
 const OLDEST_MACOS = "15.0";
-
-/**
- * Rust's compiler takes CPU names, not architecture levels, and its `v8.2a` feature is unstable.
- * An Arm level is therefore the generic CPU plus the features Armv8.2-A makes mandatory that
- * rustc names stably, and RCpc as in C. Its only option to tune for a CPU, `-Ztune-cpu`, is
- * unstable, so Rust code is scheduled for the oldest CPU of the level.
- */
-const RUST_LEVEL: Readonly<Record<Level, readonly string[]>> = {
-  "apple-m1": ["-Ctarget-cpu=apple-m1"],
-  "armv8-a": ["-Ctarget-cpu=generic"],
-  "armv8.2-a": [
-    "-Ctarget-cpu=generic",
-    "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb,+rcpc",
-  ],
-  "x86-64-v2": ["-Ctarget-cpu=x86-64-v2"],
-  "x86-64-v3": ["-Ctarget-cpu=x86-64-v3"],
-};
 
 /** What one of macOS and Linux adds to the flags every variant of both has. */
 interface UnixSystem {
@@ -214,7 +201,7 @@ const unixFlags = (input: Input, os: Exclude<Platform["os"], "windows">): Flags 
     "-fstack-protector-strong",
     CONTROL_FLOW[platform.arch],
     "-fPIE",
-    `-ffile-prefix-map=${ctx.buildRoot}=.`,
+    ...pathMaps(ctx.prefix, ctx.buildRoot),
     ...system.compile,
     ...system.compileKind[variant.kind],
     ...sdk.options,
@@ -257,6 +244,7 @@ const windowsFlags = (input: Input): Flags => {
     "/MT",
     // `cl` ignores `/pathmap:` without it, with warning D9007.
     "/experimental:deterministic",
+    // Only the build tree, for the reason `pathMaps` gives.
     `/pathmap:${ctx.buildRoot}=.`,
     ...MSVC_PROJECT_DEFINES,
   ];

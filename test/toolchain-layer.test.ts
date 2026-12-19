@@ -106,6 +106,7 @@ describe("toolchain.json", () => {
     const text = JSON.stringify(record);
     expect(text).toContain("-fcf-protection=full");
     expect(text).toContain("-ffile-prefix-map={build}=.");
+    expect(text).toContain("-ffile-prefix-map={prefix}=zganda-platform");
     expect(Object.keys(record["placeholders"] ?? {}).toSorted()).toEqual([
       "{build}",
       "{prefix}",

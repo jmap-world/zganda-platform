@@ -147,6 +147,7 @@ export const toolchainRecord = (
   const flags = flagsFor(variant, toolchainOf(PLACEHOLDERS.prefix, variant.platform), {
     buildRoot: PLACEHOLDERS.build,
     epoch,
+    prefix: PLACEHOLDERS.prefix,
     sdk: PLACEHOLDERS.sdk,
   });
   const shared = {

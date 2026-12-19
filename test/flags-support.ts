@@ -17,13 +17,19 @@ export const TOOLCHAIN: Toolchain = {
   root: "/opt/toolchain",
 };
 export const BUILD_ROOT = "/work/build";
+export const PREFIX = "/zp/prefix";
 export const SDK = "/Applications/Xcode.app/MacOSX.sdk";
 export const EPOCH = 1_765_324_800;
 export const NO_VARIANTS = 0;
 
 /** The flags of the variant with this id. */
 export const flagsOf = (id: string): Flags =>
-  flagsFor(variantById(id), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
+  flagsFor(variantById(id), TOOLCHAIN, {
+    buildRoot: BUILD_ROOT,
+    epoch: EPOCH,
+    prefix: PREFIX,
+    sdk: SDK,
+  });
 
 export const expectAll = (list: readonly string[], wanted: readonly string[]): void => {
   for (const flag of wanted) {

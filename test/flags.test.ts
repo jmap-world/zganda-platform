@@ -5,6 +5,7 @@ import {
   BUILD_ROOT,
   EPOCH,
   NO_VARIANTS,
+  PREFIX,
   SDK,
   TOOLCHAIN,
   everyList,
@@ -15,6 +16,8 @@ import {
 import { VARIANTS, variantById } from "../src/platform";
 import { expect, test } from "bun:test";
 import { flagsFor } from "../src/flags";
+
+const NOT_FOUND = -1;
 
 test("linux-x64-release-x86-64-v3 is optimised, hardened and links libc++ statically", () => {
   const flags = flagsOf("linux-x64-release-x86-64-v3");
@@ -118,7 +121,12 @@ test("macOS keeps the M1 as its oldest CPU and tunes for the M5", () => {
 
 test("no Rust flag uses rustc's unstable CPU tuning", () => {
   for (const variant of VARIANTS) {
-    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
+    const flags = flagsFor(variant, TOOLCHAIN, {
+      buildRoot: BUILD_ROOT,
+      epoch: EPOCH,
+      prefix: PREFIX,
+      sdk: SDK,
+    });
     expect(flags.rustflags.filter((flag) => flag.includes("tune-cpu"))).toEqual([]);
   }
 });
@@ -175,7 +183,11 @@ test("a macOS variant compiles and links against the SDK it is given, and refuse
   expect(flags.env["SDKROOT"]).toBe(SDK);
   expect(flagsOf("linux-arm64-debug").env["SDKROOT"]).toBeUndefined();
   expect(() =>
-    flagsFor(variantById("macos-arm64-debug"), TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH }),
+    flagsFor(variantById("macos-arm64-debug"), TOOLCHAIN, {
+      buildRoot: BUILD_ROOT,
+      epoch: EPOCH,
+      prefix: PREFIX,
+    }),
   ).toThrow("macOS SDK");
 });
 
@@ -244,7 +256,12 @@ test("every Windows variant, debug included, compiles with the security cookie o
   const windows = VARIANTS.filter((variant) => variant.id.startsWith("windows-"));
   expect(windows.length).toBeGreaterThan(NO_VARIANTS);
   for (const variant of windows) {
-    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
+    const flags = flagsFor(variant, TOOLCHAIN, {
+      buildRoot: BUILD_ROOT,
+      epoch: EPOCH,
+      prefix: PREFIX,
+      sdk: SDK,
+    });
     expect(flags.cflags).toContain("/GS");
     expect(flags.cflags).not.toContain("/GS-");
   }
@@ -252,8 +269,22 @@ test("every Windows variant, debug included, compiles with the security cookie o
 
 test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => {
   for (const variant of VARIANTS) {
-    const flags = flagsFor(variant, TOOLCHAIN, { buildRoot: BUILD_ROOT, epoch: EPOCH, sdk: SDK });
+    const flags = flagsFor(variant, TOOLCHAIN, {
+      buildRoot: BUILD_ROOT,
+      epoch: EPOCH,
+      prefix: PREFIX,
+      sdk: SDK,
+    });
     expect(flags.env["SOURCE_DATE_EPOCH"]).toBe(String(EPOCH));
     expect(flags.rustflags.some((flag) => flag.startsWith("-Ctarget-cpu="))).toBe(true);
+  }
+});
+
+test("macOS and Linux map the prefix to a name of its own, and the build tree after it", () => {
+  for (const id of ["macos-arm64-debug", "linux-arm64-debug", "linux-x64-release-x86-64-v3"]) {
+    const { cflags } = flagsOf(id);
+    const prefixMap = cflags.indexOf(`-ffile-prefix-map=${PREFIX}=zganda-platform`);
+    expect(prefixMap).toBeGreaterThan(NOT_FOUND);
+    expect(cflags.indexOf(`-ffile-prefix-map=${BUILD_ROOT}=.`)).toBeGreaterThan(prefixMap);
   }
 });
