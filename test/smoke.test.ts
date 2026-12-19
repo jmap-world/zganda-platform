@@ -4,11 +4,17 @@
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
 import { RefusalError } from "../src/lib";
+import { SMOKE_DIR } from "../src/smoke/build";
 import { cmakeFence } from "../src/host-fence";
+import { existsSync } from "node:fs";
 import { foreignNeeds } from "../src/smoke/needs";
 import { probeOptions } from "../src/smoke/probe";
 import { toolchainOf } from "../src/toolchain";
 import { variantById } from "../src/platform";
+
+test("SMOKE_DIR is a path native tools open: the smoke crate's manifest is found there", () => {
+  expect(existsSync(`${SMOKE_DIR}/Cargo.toml`)).toBe(true);
+});
 
 test("parseSmokeOutput reads one pass and one failure with its reason", () => {
   expect(parseSmokeOutput("ok window\nFAIL pdf: blank\n")).toEqual({

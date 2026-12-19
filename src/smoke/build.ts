@@ -6,7 +6,7 @@ import { PLATFORMS, type PlatformId, type Variant } from "../platform";
 import { RefusalError, run } from "../lib";
 import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
 import { checkLlvm, llvmOfRustc } from "../checks/llvm";
-import { dirname, join, resolve } from "node:path/posix";
+import { dirname, join } from "node:path/posix";
 import { probeOptions, qmakeOf } from "./probe";
 import { FLAGS_FILE } from "../layers/base-flags";
 import { MSVC_KEYS } from "../probe";
@@ -17,6 +17,7 @@ import { checkMsvc } from "../checks/msvc";
 import { checkNeeds } from "./needs";
 import { hostStepEnv } from "../host-fence";
 import { isTable } from "../toml-table";
+import nodePath from "node:path";
 import { pythonOf } from "../host-checks";
 import { readFile } from "node:fs/promises";
 import { runRetrying } from "../retry";
@@ -28,8 +29,14 @@ import { which } from "bun";
  * `share/zganda-platform/flags.json` gives consumers.
  */
 
-/** The smoke program's crate, also the directory `{build}` of the flags stands for. */
-export const SMOKE_DIR = resolve(import.meta.dir, "..", "..", "smoke").replaceAll("\\", "/");
+/**
+ * The smoke program's crate, also the directory `{build}` of the flags stands for. The host's own
+ * path module resolves it, since a POSIX resolve does not see a Windows drive as a root and gives
+ * a path without its drive letter, which native tools cannot open.
+ */
+export const SMOKE_DIR = nodePath
+  .resolve(import.meta.dir, "..", "..", "smoke")
+  .replaceAll("\\", "/");
 const NONE = 0;
 /** The separator of the arguments in `CARGO_ENCODED_RUSTFLAGS`, which may hold spaces. */
 export const UNIT_SEPARATOR = "\u001F";
