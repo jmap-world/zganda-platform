@@ -114,6 +114,15 @@ rust::String fail(const QString &reason)
     return toRust(reason);
 }
 
+// The URL of QML given to QQmlComponent::setData. It must be a local URL: for any other, the
+// type loader fetches the qmldir of the URL's directory over the network, which a QML engine
+// built without qml_network never does, and the component stays in QQmlComponent::Loading,
+// without an error. Nothing is read from it.
+QUrl sourceUrl(const char *name)
+{
+    return QUrl(QStringLiteral("qrc:/smoke/") + QLatin1String(name));
+}
+
 // Whether an image has a pixel unlike its first, which a blank page has not.
 bool hasContent(const QImage &image)
 {
@@ -254,9 +263,12 @@ rust::String smoke_import(rust::Str uri)
     const QString module = qstring(uri);
     QQmlComponent component(engine);
     component.setData(QStringLiteral("import %1\nimport QtQml\nQtObject {}\n").arg(module).toUtf8(),
-                      QUrl(QStringLiteral("smoke:/imports.qml")));
+                      sourceUrl("imports.qml"));
     if (component.isError()) {
         return fail(module + QStringLiteral(": ") + qmlErrors(component.errors()));
+    }
+    if (!component.isReady()) {
+        return fail(module + QStringLiteral(": the import does not finish loading"));
     }
     return {};
 }
