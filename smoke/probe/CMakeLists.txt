@@ -37,6 +37,7 @@ find_package(KF6IconThemes REQUIRED)
 find_package(KF6I18n REQUIRED)
 find_package(KF6Sonnet REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
+find_package(KF6Notifications REQUIRED)
 find_package(Breeze REQUIRED)
 find_package(ZgandaPlatformPlugins REQUIRED)
 

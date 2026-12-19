@@ -307,6 +307,20 @@ SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.am
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
+path = "patches/kwindowsystem/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+# The QML module's build file is under BSD-3-Clause; the package file has no header, and is under
+# the project's licence.
+[[annotations]]
+path = "patches/knotifications/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
+SPDX-License-Identifier = "BSD-3-Clause AND LGPL-2.0-or-later"
+
+[[annotations]]
 path = "patches/kconfig/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]

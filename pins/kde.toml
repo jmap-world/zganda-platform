@@ -255,6 +255,8 @@ patches = [
 omitted = ["the Aspell, Hspell and Voikko back ends"]
 
 # Needed by Breeze.
+# The patch exports the QML plugin, named with the package's namespace, and makes the static
+# package find Qt QML, which the plugin links.
 [[component]]
 name = "kwindowsystem"
 layer = "kde"
@@ -267,6 +269,9 @@ license = "LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kwindowsystem@{version}"
 build = "kde"
 options = []
+patches = [
+  { file = "patches/kwindowsystem/kwindowsystem-01-static-qml-module.patch", sha256 = "3d5a4b335a009b9d06a846077fc19f08db2bea688cf47aad61443079564a7f65" },
+]
 
 # Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The
@@ -331,6 +336,8 @@ platforms = ["windows-x64", "windows-arm64"]
 
 # Notifications with actions.
 # Notifications through SnoreToast on Windows and through the system's on macOS.
+# The patch exports the QML plugin, named with the package's namespace, and makes the static
+# package find Qt QML, which the plugin links.
 [[component]]
 name = "knotifications"
 layer = "kde"
@@ -344,6 +351,9 @@ purl = "pkg:generic/kde/knotifications@{version}"
 build = "kde"
 options = []
 options_windows = ["-DWITH_SNORETOAST=ON"]
+patches = [
+  { file = "patches/knotifications/knotifications-01-static-qml-module.patch", sha256 = "a4a2eb6b59d8d079feeeafe3e573a4cee9256aa23a4387d60c4215757ea9b70f" },
+]
 
 # The tray or menu-bar icon.
 # The tray icon, or the menu-bar icon on macOS. It finds the X11 headers itself unless told not to.

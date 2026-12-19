@@ -56,6 +56,8 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   ],
   kirigami: ["kirigami-01-vcpkg-fix-static-dependencies.patch", "kirigami-02-no-qml-network.patch"],
   "kirigami-addons": ["kirigami-addons-01-internal-contains.patch"],
+  knotifications: ["knotifications-01-static-qml-module.patch"],
+  kwindowsystem: ["kwindowsystem-01-static-qml-module.patch"],
   "qqc2-desktop-style": [
     "qqc2-desktop-style-01-static.patch",
     "qqc2-desktop-style-02-static-linktarget.patch",

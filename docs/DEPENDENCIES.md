@@ -154,7 +154,7 @@ expressions are given, and each package's pin records the expression of its tarb
 | KImageFormats | 6.33.0 | LGPL-2.1-or-later | AVIF, HEIF and JPEG XL images (§5.4), JPEG 2000, OpenEXR and camera raw, and the formats that need no library | all | **Decided 2026-12-10:** the further formats JPEG 2000, OpenEXR and camera raw added. Lost: only the design's three |
 | SnoreToast | 0.9.3 | LGPL-3.0-only | KNotifications' Windows toast back end; without it KNotifications falls back to D-Bus and Canberra, which Windows lacks. It is a separate program that KNotifications starts, so zganda will ship it beside its executable | Windows | Approved 2026-12-10 |
 
-**Patches.** The KDE layer carries 16 patches: the static-build ports of SPIKES.md (item 1), among
+**Patches.** The KDE layer carries 18 patches: the static-build ports of SPIKES.md (item 1), among
 them the static-plugin ports of Breeze's style, the desktop style's plugins and KIconThemes' icon
 engine. Four come from vcpkg at commit `c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT
 licence, kept with their notice: `kirigami/fix-static-dependencies.patch`,
