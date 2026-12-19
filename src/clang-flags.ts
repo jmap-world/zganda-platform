@@ -75,15 +75,25 @@ export const LIBCXX_HARDENING: Readonly<Record<Kind, string>> = {
 };
 
 /**
- * In release, the C inside Rust crates and the platform's C are optimised together. Rust links
- * with `-nodefaultlibs`, and clang adds the sanitizer runtimes only when `-fsanitize=` is on the
- * link line, so the ASan variants pass it to the link; without it the instrumented libraries
- * leave `__asan_*` and `__ubsan_*` undefined. Debug Rust keeps frame pointers, as debug C does.
+ * Rust links with `-nodefaultlibs`, and clang adds the sanitizer runtimes only when `-fsanitize=`
+ * is on the link line, so the ASan variants pass it to the link; without it the instrumented
+ * libraries leave `__asan_*` and `__ubsan_*` undefined. Debug Rust keeps frame pointers, as debug
+ * C does.
+ *
+ * In a Linux release, the Rust crates and the C and C++ of the libraries are optimised together
+ * by the linker. Not on macOS: rustc answers `-Clinker-plugin-lto` with `-plugin-opt=` options,
+ * which lld takes but neither Apple's ld64 nor ld64.lld does, and nothing stops rustc from passing
+ * them (rust-lang/rust#60059). There Rust is compiled to machine code, and ld64 still optimises
+ * the libraries' C and C++ bitcode together through the toolchain's libLTO.
  */
-export const UNIX_RUST_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  asan: [`-Clink-arg=${SANITIZE}`],
-  debug: ["-Cforce-frame-pointers=yes"],
-  release: ["-Clinker-plugin-lto"],
+const RUST_ASAN = [`-Clink-arg=${SANITIZE}`];
+const RUST_DEBUG = ["-Cforce-frame-pointers=yes"];
+
+export const UNIX_RUST_KIND: Readonly<
+  Record<Exclude<Platform["os"], "windows">, Readonly<Record<Kind, readonly string[]>>>
+> = {
+  linux: { asan: RUST_ASAN, debug: RUST_DEBUG, release: ["-Clinker-plugin-lto"] },
+  macos: { asan: RUST_ASAN, debug: RUST_DEBUG, release: [] },
 };
 
 export const NO_KIND_FLAGS: Readonly<Record<Kind, readonly string[]>> = {

@@ -285,7 +285,7 @@ hand, so that a new platform version brings its own values:
 | --- | --- |
 | `CC`, `CXX`, `AR` | `flags.json`'s `env` |
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
-| `RUSTFLAGS` | `flags.json`'s `rustflags`, which carry what cross-language LTO needs (`-Clinker-plugin-lto` in a release variant on macOS and Linux); cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
+| `RUSTFLAGS` | `flags.json`'s `rustflags`, which carry what cross-language LTO needs (`-Clinker-plugin-lto` in a Linux release variant; on macOS rustc cannot drive it, as [`REGISTER.md`](REGISTER.md) records); cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
 | `QMAKE` | `{prefix}/bin/qmake`; on Windows `qmake.exe`, or `qmake.bat` where the variant's Qt was built with a host Qt (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)) |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |

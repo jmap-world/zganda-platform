@@ -204,8 +204,9 @@ const sdkFlags = ({ ctx, platform, variant }: Input): SdkFlags => {
   return { env: { SDKROOT: sdk }, options: ["-isysroot", sdk] };
 };
 
-const unixFlags = (input: Input, system: UnixSystem): Flags => {
+const unixFlags = (input: Input, os: Exclude<Platform["os"], "windows">): Flags => {
   const { variant, platform, tc, ctx } = input;
+  const system = UNIX[os];
   const sdk = sdkFlags(input);
   const cflags = [
     ...C_LEVEL[variant.level],
@@ -230,7 +231,7 @@ const unixFlags = (input: Input, system: UnixSystem): Flags => {
     ],
     rustflags: [
       ...RUST_LEVEL[variant.level],
-      ...UNIX_RUST_KIND[variant.kind],
+      ...UNIX_RUST_KIND[os][variant.kind],
       ...system.rustLink(tc),
       ...system.linkKind[variant.kind].map((arg) => `-Clink-arg=${arg}`),
       remapRust(input),
@@ -294,5 +295,5 @@ export const flagsFor = (variant: Variant, tc: Toolchain, ctx: FlagsContext): Fl
   if (platform.os === "windows") {
     return windowsFlags(input);
   }
-  return unixFlags(input, UNIX[platform.os]);
+  return unixFlags(input, platform.os);
 };

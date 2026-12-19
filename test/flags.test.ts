@@ -139,8 +139,8 @@ test("linux-x64-asan instruments compile and link, without _FORTIFY_SOURCE", () 
 });
 
 test(
-  "macos-arm64-release-apple-m1 is hardened and uses LLVM's libLTO, " +
-    "without -fstack-clash-protection, which clang ignores on Mach-O",
+  "macos-arm64-release-apple-m1 is hardened and uses LLVM's libLTO, without " +
+    "-fstack-clash-protection, which clang ignores on Mach-O, nor -Clinker-plugin-lto",
   () => {
     const flags = flagsOf("macos-arm64-release-apple-m1");
     expectAll(flags.cflags, [
@@ -153,10 +153,18 @@ test(
     ]);
     expectAll(flags.cxxflags, ["-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST"]);
     expectAll(flags.ldflags, [`-Wl,-lto_library,${TOOLCHAIN.root}/lib/libLTO.dylib`]);
-    expectAll(flags.rustflags, ["-Ctarget-cpu=apple-m1", "-Clinker-plugin-lto"]);
+    expectAll(flags.rustflags, [
+      "-Ctarget-cpu=apple-m1",
+      `-Clink-arg=-Wl,-lto_library,${TOOLCHAIN.root}/lib/libLTO.dylib`,
+    ]);
     expect(flags.env["MACOSX_DEPLOYMENT_TARGET"]).toBe("15.0");
     expect(flags.env["ZERO_AR_DATE"]).toBe("1");
-    expectNone(everyList(flags), ["-fuse-ld=lld", "-stdlib=libc++", "-fstack-clash-protection"]);
+    expectNone(everyList(flags), [
+      "-fuse-ld=lld",
+      "-stdlib=libc++",
+      "-fstack-clash-protection",
+      "-Clinker-plugin-lto",
+    ]);
   },
 );
 
