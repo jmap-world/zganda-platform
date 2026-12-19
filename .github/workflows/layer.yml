@@ -66,7 +66,7 @@ concurrency:
 
 env:
   # renovate: datasource=github-releases depName=jdx/mise extractVersion=^v(?<version>.+)$
-  MISE_VERSION: 2026.12.12
+  MISE_VERSION: 2026.12.13
   # mise retries a failed download this many times, backing off between tries.
   MISE_HTTP_RETRIES: "5"
   # By default mise gives up on a list of versions that takes over 3 s to arrive, and does not
