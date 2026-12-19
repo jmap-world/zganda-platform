@@ -139,7 +139,7 @@ const sdkFlags = ({ ctx, variant }: Input): SdkFlags => {
 const macosFlags = (input: Input): Flags => {
   const { variant, platform, tc, ctx } = input;
   const level = C_LEVEL[variant.level];
-  if (level === undefined) {
+  if (typeof level !== "object") {
     throw new RefusalError(
       `no macOS flags for \`${variant.id}\`: macOS builds release and debug variants at apple-m1`,
     );
