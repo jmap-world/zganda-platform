@@ -169,10 +169,29 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
   crosses the hour keeps its own. A Linux layer's identity holds the versions of its packages, so
   packages that changed during the day would make the layers built before useless to the jobs after;
   the identity holds the versions and not the time, so a day without updates rebuilds nothing.
-- **Steps that use the network** (apt, mise, source downloads, GHCR, signing and verifying,
-  GitHub's API) try several times with a growing wait (`src/retry.ts`). Compilation is never
-  tried again, since a real failure would take several times as long to report, and a checksum
-  that does not match is never tried again.
+- **Steps that use the network** try again after a failure that may pass, so that a host that
+  fails for a few minutes does not hold back a build or an update. The policy is four attempts,
+  30 s, 60 s and 120 s apart: it outlasts an outage of a few minutes and adds at most three and a
+  half minutes to a failure that does not pass, which every job's time limit allows for.
+  - The scripts go through `src/retry.ts`. A command (oras, gh, apt-get, `cargo fetch`) is tried
+    again whenever it exits with an error, since its exit code does not say why; one that cannot
+    start is not. A download (`src/download.ts`) is tried again only when the connection fails,
+    stalls for a minute or breaks off, or the host answers 408, 429 or a server error, and waits
+    at least as long as a `Retry-After` asks, up to five minutes; any other answer, a failed write
+    of a local file and a checksum that does not match are refused at once. Renovate's post-upgrade
+    tasks download the same way.
+  - The workflows' own steps follow the same waits: the GHCR login, the artifact downloads, and
+    the MSVC installer when it exits with one of the codes Microsoft documents for a failed
+    download (5003, 8005, -1073720687). apt in the container waits 60 s, 120 s and 240 s, since
+    the snapshot service can answer 503 for several minutes, on top of apt's own 5 retries. mise
+    (`MISE_HTTP_RETRIES`) and `bun install` (`BUN_CONFIG_HTTP_RETRY_BACKOFF`) retry with their own
+    settings, and the actions with theirs: actions/checkout, mise-action, the artifact actions,
+    actions/attest and create-github-app-token each retry within seconds, and none can be told
+    to wait longer.
+  - Compilation is never tried again, since a real failure would take several times as long to
+    report. The smoke program's crates are fetched, and tried again, before cargo builds it.
+  - A toolchain job checks its LLVM files' Sigstore bundles once: `verify-llvm` checked them,
+    trying again, before it started.
 
 ### The day
 
@@ -302,7 +321,11 @@ What Renovate does not move, and why:
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
 a GitHub App, every day before the shared run starts the day's builds, after every push to `main`,
-when a person edits the dependency dashboard, and on request. A Renovate pull request runs
+when a person edits the dependency dashboard, and on request. When a datasource's host answers a
+server error or 429, Renovate stops the repository with `external-host-error` and updates nothing;
+it tries such a request again only twice, within seconds. The workflow therefore sets
+`exitCodeForErrors`, so that such a run exits with an error, runs Renovate up to three times, 5
+and then 10 minutes apart, and fails the job when the last run fails. A Renovate pull request runs
 `checks.yml` like any other, and Renovate merges it, with a squash through the API, once every check
 has passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate
 opens pull requests and merges none. The scheduled builds after the merge find an update that breaks
