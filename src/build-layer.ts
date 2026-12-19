@@ -48,7 +48,7 @@ export interface LayerRecord {
   readonly components: readonly ComponentRecord[];
   /** The variant's flags; empty for a layer of every platform, which compiles nothing. */
   readonly flags: FlagsView;
-  /** The identity's environment, the installed apt packages and the MSVC versions included. */
+  /** The identity's environment, the MSVC versions included. */
   readonly environment: Readonly<Record<string, string>>;
   /** The compilers, `cc` and `cxx`, each as the version it reports. */
   readonly tools: Readonly<Record<string, string>>;
@@ -139,10 +139,10 @@ const plannedOf = async (
 };
 
 /**
- * Given the plan, refuses an identity other than the plan's, naming the apt packages or Windows
- * SDK that differ from what the plan's probe saw; then, since a planned build may be published,
- * refuses a machine other than the one its identity describes: another Xcode, or a build tool
- * missing or hidden on PATH.
+ * Given the plan, refuses an identity other than the plan's, naming the Windows SDK that differs
+ * from what the plan's probe saw; then, since a planned build may be published, refuses a machine
+ * other than the one its identity describes: another Xcode, or a build tool missing or hidden on
+ * PATH.
  */
 const checkPlanned = async (
   request: BuildRequest,
@@ -169,7 +169,7 @@ const identityFor = async (
   const { env, pins } = sources;
   const [below, probed] = await Promise.all([
     identitiesBelow(layer, request.deps, variant),
-    probeHost(layer.name, env, built),
+    probeHost(env, built),
   ]);
   const inputs = await gatherInputs(layer, { below, env, pins, probed, repoRoot }, variant);
   const computed = { environment: inputs.environment, identity: identityOf(inputs) };

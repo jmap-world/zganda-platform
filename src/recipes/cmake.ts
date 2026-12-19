@@ -16,7 +16,6 @@ import { optionsFor } from "../pins";
 
 /** The build type of each kind, for the projects that read it to choose code paths. */
 const BUILD_TYPE: Readonly<Record<Kind, string>> = {
-  asan: "RelWithDebInfo",
   debug: "Debug",
   release: "Release",
 };
@@ -62,10 +61,8 @@ const windowsDefinitions = ({ variant }: Compiled): string[] => {
 /**
  * The flags of a project's assembly sources (`.S`, preprocessed and assembled by clang), which
  * CMake does not take from the C flags. Without them an object of assembly lacks what the
- * variant's flags give the code around it: on x64 Linux the control-flow marks that
- * `-fcf-protection` turns on through `<cet.h>`, without which no program linking the object
- * carries them, and on macOS the deployment target. With MSVC the C flags are `cl`'s, which
- * assembles nothing; MASM and armasm are languages of their own.
+ * variant's flags give the code around it, such as the deployment target. With MSVC the C flags
+ * are `cl`'s, which assembles nothing; MASM and armasm are languages of their own.
  */
 const asmDefinitions = ({ flags, variant }: Compiled): string[] => {
   if (isWindows(variant)) {

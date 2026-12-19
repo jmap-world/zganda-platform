@@ -10,7 +10,7 @@ export const ALPHA: Component = {
   license: "MIT",
   name: "alpha",
   options: ["-DCOMMON=ON"],
-  optionsBy: { linux: ["-DOS=linux"] },
+  optionsBy: { windows: ["-DOS=windows"] },
   patches: [{ file: "patches/alpha/fix.patch", sha256: sumOf("2") }],
   producer: "The Alpha Project",
   purl: "pkg:generic/alpha@1.2.3",
@@ -26,15 +26,14 @@ export const EXCLUDED_MODULES = [
   "src/build-pin.ts",
   "src/layer-environment.ts",
   "src/probe.ts",
-  "src/apt-probe.ts",
   "src/runtime-packages.ts",
 ];
 
 /** A component of the base layer downloaded per platform, as LLVM's release is. */
 export const DELTA: Component = {
   assets: {
-    "linux-arm64": { sha256: sumOf("d"), url: "https://example.org/delta-{version}-a.tar.xz" },
-    "linux-x64": { sha256: sumOf("e"), url: "https://example.org/delta-{version}-x.tar.xz" },
+    "windows-arm64": { sha256: sumOf("d"), url: "https://example.org/delta-{version}-a.zip" },
+    "windows-x64": { sha256: sumOf("e"), url: "https://example.org/delta-{version}-x.zip" },
   },
   build: "cmake",
   layers: ["base"],
@@ -44,7 +43,7 @@ export const DELTA: Component = {
   options: [],
   optionsBy: {},
   patches: [],
-  platforms: ["linux-x64", "linux-arm64"],
+  platforms: ["windows-x64", "windows-arm64"],
   producer: "The Delta Project",
   purl: "pkg:generic/delta@4.0",
   version: "4.0",

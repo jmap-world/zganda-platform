@@ -24,7 +24,6 @@ SPDX-License-Identifier = "GPL-3.0-only"
 [[annotations]]
 path = [
   "smoke/Cargo.lock",
-  "smoke/expect/*.txt",
   "smoke/fixtures/image.*",
   "smoke/fixtures/video-*.mp4",
   "smoke/fixtures/audio.opus",

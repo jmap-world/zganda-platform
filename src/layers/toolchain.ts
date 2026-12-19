@@ -2,23 +2,14 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type BuildContext, type Compiled, compiledOf } from "../recipes/common";
-import {
-  LINUX_TRIPLES,
-  RUNTIME_ARCHIVES,
-  installRelease,
-  projectSourceOf,
-  tripleOf,
-} from "../recipes/llvm-release";
 import { PLATFORMS, type PlatformId, type Variant } from "../platform";
-import { RefusalError, jsonText, run } from "../lib";
+import { RefusalError, jsonText } from "../lib";
 import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
-import { buildCrtObjects, replaceCrtObjects } from "../crt";
-import { dirname, join } from "node:path/posix";
-import { fetchSource, unpackSource } from "../fetch";
 import { msvcRecord, readMsvc } from "../recipes/msvc";
 import type { LayerHook } from "./index";
-import { checkMarks } from "../checks/llvm";
 import { flagsFor } from "../flags";
+import { installRelease } from "../recipes/llvm-release";
+import { join } from "node:path/posix";
 import { readEnvironment } from "../pins";
 import { verifyBundles } from "../llvm-signatures";
 import { write } from "bun";
@@ -26,29 +17,9 @@ import { write } from "bun";
 /**
  * The toolchain layer's work around the `llvm-release` recipe. Before the release's files are
  * read, their sha256 and Sigstore bundles are checked. Before the recipe, the release's programs
- * and clang's resource directory are copied into the layer, and on Linux the llvm-project source
- * is unpacked for the C++ runtime the recipe builds. After it, on Linux:
- * compiler-rt's C start and end objects are built again with the platform's flags, and every
- * object of the runtime archives, of the builtins and of the start objects is checked for the
- * control-flow marks, and the C++ runtime's archives for the stack protector. Last, on every
- * platform, `toolchain/toolchain.json` is written.
+ * and, on macOS, clang's resource directory are copied into the layer. After it,
+ * `toolchain/toolchain.json` is written.
  */
-
-/** The GNU property features every hardened object carries on each Linux architecture. */
-const MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
-  arm64: ["BTI", "PAC"],
-  x64: ["IBT", "SHSTK"],
-};
-
-/**
- * The marks checked on the start objects and the builtins. On arm64 they are compiled with
- * `-mbranch-protection=standard` like everything else, but no program carries BTI and PAC while
- * glibc's own start files lack them, so only x64's are checked.
- */
-const OBJECT_MARKS: Readonly<Record<"x64" | "arm64", readonly string[]>> = {
-  arm64: [],
-  x64: MARKS.x64,
-};
 
 /** Placeholders in the recorded flags, for the paths each consumer chooses. */
 export const PLACEHOLDERS = {
@@ -57,57 +28,10 @@ export const PLACEHOLDERS = {
   sdk: "{sdk}",
 } as const;
 
-const isLinux = (platform: PlatformId): boolean => PLATFORMS[platform].os === "linux";
-
-/** Copies the release's files into the layer, and unpacks the source on Linux. */
+/** Copies the release's files into the layer. */
 const beforeLlvm = async (ctx: BuildContext): Promise<void> => {
   const { variant } = compiledOf(ctx, "llvm-release");
-  const { platform } = variant;
-  await installRelease(ctx.source, join(ctx.prefix, TOOLCHAIN_DIR), platform);
-  if (isLinux(platform)) {
-    const archive = await fetchSource(ctx.component, "source", ctx.cache);
-    const unpacked = await unpackSource(archive, dirname(projectSourceOf(ctx)));
-    if (unpacked !== projectSourceOf(ctx)) {
-      throw new Error(
-        `the llvm-project source unpacked to ${unpacked}, not ${projectSourceOf(ctx)}`,
-      );
-    }
-  }
-};
-
-/** The builtins archive clang links into every program, as clang itself names it. */
-const builtinsOf = async (cc: string): Promise<string> => {
-  const printed = await run([cc, "--rtlib=compiler-rt", "-print-libgcc-file-name"]);
-  return printed.trim();
-};
-
-/**
- * Builds compiler-rt's start and end objects with the variant's flags into the resource
- * directory, then refuses the layer unless the runtime archives, the builtins and those objects
- * carry the platform's marks and the C++ runtime's archives call the stack protector. The
- * builtins are checked for the marks alone: most of them have no buffer for the stack protector
- * to guard.
- */
-const hardenLinux = async (ctx: BuildContext, compiled: Compiled): Promise<void> => {
-  const { flags, toolchain, variant } = compiled;
-  const objects = await buildCrtObjects({
-    cc: toolchain.cc,
-    cflags: flags.cflags,
-    out: join(dirname(ctx.build), "crt"),
-    source: projectSourceOf(ctx),
-  });
-  const runtimeDir = await replaceCrtObjects(toolchain.cc, objects);
-  const { arch } = PLATFORMS[variant.platform];
-  const libDir = join(toolchain.root, "lib", tripleOf(variant.platform));
-  const starts = ["clang_rt.crtbegin.o", "clang_rt.crtend.o"].map((name) => join(runtimeDir, name));
-  await checkMarks(
-    {
-      archives: RUNTIME_ARCHIVES.map((name) => join(libDir, name)),
-      objects: [...starts, await builtinsOf(toolchain.cc)],
-    },
-    { archives: MARKS[arch], objects: OBJECT_MARKS[arch] },
-    toolchain,
-  );
+  await installRelease(ctx.source, join(ctx.prefix, TOOLCHAIN_DIR), variant.platform);
 };
 
 /** What `toolchain.json` records of the system the layer was built on. */
@@ -120,10 +44,7 @@ export const systemRecord = async (
     return msvcRecord(await readMsvc(), platform);
   }
   const env = await readEnvironment(join(repoRoot, "pins"));
-  if (os === "macos") {
-    return { xcode: env.xcode };
-  }
-  return { container: env.linuxContainer, triple: LINUX_TRIPLES[platform] };
+  return { xcode: env.xcode };
 };
 
 /** What the record of a toolchain layer is made from. */
@@ -179,13 +100,9 @@ const writeRecord = async (ctx: BuildContext, compiled: Compiled): Promise<void>
   await write(join(ctx.prefix, TOOLCHAIN_DIR, "toolchain.json"), jsonText(record));
 };
 
-/** Hardens and checks the Linux start objects and runtime, then writes the record. */
+/** Writes the record. */
 const afterLlvm = async (ctx: BuildContext): Promise<void> => {
-  const compiled = compiledOf(ctx, "llvm-release");
-  if (isLinux(compiled.variant.platform)) {
-    await hardenLinux(ctx, compiled);
-  }
-  await writeRecord(ctx, compiled);
+  await writeRecord(ctx, compiledOf(ctx, "llvm-release"));
 };
 
 /** The hooks of the toolchain layer, which act on its `llvm-release` component alone. */

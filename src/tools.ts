@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type PlatformId, hostPlatform, variantById } from "./platform";
+import { type LayerName, layerNameOf } from "./layer-names";
+import { type PlatformId, variantById } from "./platform";
 import { RefusalError, eachInOrder, messageOf, run } from "./lib";
 import {
   type ToolContext,
@@ -16,7 +17,6 @@ import { appendFile } from "node:fs/promises";
 import { buildPathsOf } from "./build-paths";
 import { fetchSource } from "./fetch";
 import { hostStepEnv } from "./host-fence";
-import { layerNameOf } from "./layer-names";
 import { parseArgs } from "node:util";
 import path from "node:path";
 import process from "node:process";
@@ -63,14 +63,6 @@ const exportInstall = async (
   }
 };
 
-/** The platform tools are installed for: the variant's, or this machine's. */
-const platformFor = (variant: string | undefined): PlatformId => {
-  if (typeof variant !== "string") {
-    return hostPlatform();
-  }
-  return variantById(variant).platform;
-};
-
 interface InstallRequest {
   readonly tools: readonly Tool[];
   readonly platform: PlatformId;
@@ -78,7 +70,14 @@ interface InstallRequest {
   readonly cache: string;
 }
 
-const requestOf = async (args: readonly string[]): Promise<InstallRequest> => {
+/** What `install` was asked: a layer, the variant it is built as, if any, and the cache. */
+interface InstallArgs {
+  readonly layer: LayerName;
+  readonly variant?: string;
+  readonly cache: string;
+}
+
+const argsOf = (args: readonly string[]): InstallArgs => {
   const { values } = parseArgs({
     args: [...args],
     options: {
@@ -90,16 +89,20 @@ const requestOf = async (args: readonly string[]): Promise<InstallRequest> => {
   if (typeof values.layer !== "string") {
     throw new RefusalError(USAGE);
   }
-  const platform = platformFor(values.variant);
+  const given = { cache: values.cache ?? "build/sources", layer: layerNameOf(values.layer) };
+  if (typeof values.variant !== "string") {
+    return given;
+  }
+  return Object.assign(given, { variant: values.variant });
+};
+
+/** What to install for a layer's job, on the variant's platform. */
+const requestOf = async (given: InstallArgs, variant: string): Promise<InstallRequest> => {
+  const { platform } = variantById(variant);
   const env = await readEnvironment();
-  const tools = toolsFor(env.tools, layerNameOf(values.layer), platform);
+  const tools = toolsFor(env.tools, given.layer, platform);
   checkOrder(tools);
-  return {
-    cache: values.cache ?? "build/sources",
-    platform,
-    root: buildPathsOf(platform).tools,
-    tools,
-  };
+  return { cache: given.cache, platform, root: buildPathsOf(platform).tools, tools };
 };
 
 /** MSVC's `link.exe` beside the `cl` vcvarsall put on PATH, on Windows. */
@@ -113,7 +116,11 @@ const linkerOf = (platform: PlatformId): Pick<ToolContext, "msvcLink"> => {
 
 /** Downloads, installs and hands on each tool a layer's job needs, in table order. */
 const install = async (args: readonly string[]): Promise<string> => {
-  const { cache, platform, root, tools } = await requestOf(args);
+  const given = argsOf(args);
+  if (typeof given.variant !== "string") {
+    return "a layer of every platform is built with no variant, and needs no tool";
+  }
+  const { cache, platform, root, tools } = await requestOf(given, given.variant);
   await eachInOrder(tools, async (tool) => {
     const archive = await fetchSource(tool, platform, cache);
     const context: ToolContext = Object.assign(linkerOf(platform), { archive, platform, root });

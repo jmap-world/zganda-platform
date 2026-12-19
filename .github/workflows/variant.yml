@@ -13,8 +13,8 @@ on:
     inputs:
       plan:
         description: >-
-          JSON object of one variant of the platform's plan: its `variant`, `runner`, `container`
-          and `smoke` layers as the plan gives them; `builds`, whether this run builds any layer
+          JSON object of one variant of the platform's plan: its `variant`, `runner` and `smoke`
+          layers as the plan gives them; `builds`, whether this run builds any layer
           of the variant, its host tools included; and `layers` holding, under each layer of the
           chain, a list of its plan entry when this run builds it, and an empty list otherwise.
         type: string
@@ -23,11 +23,6 @@ on:
         description: The name of the artifact holding the probes the plan computed every identity from.
         type: string
         required: true
-      snapshot:
-        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
-        type: string
-        required: false
-        default: ""
       cold:
         description: Build even what is stored, and neither push nor release anything.
         type: boolean
@@ -79,12 +74,10 @@ jobs:
       key: ${{ matrix.key }}
       variant: ${{ matrix.variant }}
       runner: ${{ matrix.runner }}
-      container: ${{ matrix.container }}
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
       probed: ${{ inputs.probed }}
-      snapshot: ${{ inputs.snapshot }}
       cold: ${{ inputs.cold }}
 
   icu:
@@ -232,9 +225,7 @@ jobs:
     with:
       variant: ${{ fromJSON(inputs.plan).variant }}
       runner: ${{ fromJSON(inputs.plan).runner }}
-      container: ${{ fromJSON(inputs.plan).container }}
       layers: ${{ toJSON(fromJSON(inputs.plan).smoke) }}
-      snapshot: ${{ inputs.snapshot }}
       cold: ${{ inputs.cold }}
 
   # The variant's SBOMs, written from the records of the layers the smoke program linked, and

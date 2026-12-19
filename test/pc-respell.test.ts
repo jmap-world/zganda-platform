@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 
 const WINDOWS = BUILD_PATHS.windows.prefix;
 const LONG = "C:/Program Files/zganda-platform";
-const LINUX = BUILD_PATHS.linux.prefix;
+const MACOS = BUILD_PATHS.macos.prefix;
 
 /** A pkg-config file as CMake writes it for a library installed in `prefix`. */
 const pcOf = (prefix: string): string =>
@@ -47,7 +47,7 @@ test("a path outside the prefix that merely starts like it is left alone", () =>
 });
 
 test("a pkg-config file of a prefix with one name is left as it is", () => {
-  expect(respellPc(pcOf(LINUX), LINUX)).toBe(pcOf(LINUX));
+  expect(respellPc(pcOf(MACOS), MACOS)).toBe(pcOf(MACOS));
 });
 
 const DIRS = ["lib/pkgconfig", "share/pkgconfig", "lib/cmake"];

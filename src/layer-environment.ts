@@ -2,17 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import type { Environment, LayerName, Tool } from "./pins";
-import { MSVC_KEYS, type Probed, aptVersionsOf, fullVersionOf } from "./probe";
+import { MSVC_KEYS, type Probed, fullVersionOf } from "./probe";
 import type { PlatformId, Variant } from "./platform";
 import { RefusalError } from "./lib";
 import type { Repository } from "./build-code";
 
 /**
  * The names of the keys of an identity's environment, which layer records and SBOMs repeat.
- * `MSVC_KEYS` and `APT_KEY_PREFIX` name the Windows and apt keys.
+ * `MSVC_KEYS` names the Windows keys.
  */
 export const ENVIRONMENT_KEYS = {
-  linuxContainer: "linux_container",
   sourceDateEpoch: "source_date_epoch",
   variant: "variant",
   xcode: "xcode",
@@ -91,36 +90,13 @@ export interface EnvironmentSources {
 }
 
 /**
- * The container, and the version the probe read of every package in the dependency closure of
- * the apt packages the layer's jobs install.
- */
-const linuxEnvironment = (
-  layer: LayerName,
-  platform: "linux-x64" | "linux-arm64",
-  { env, probed }: EnvironmentSources,
-): Record<string, string> => {
-  const { [platform]: probe } = probed.apt;
-  if (!probe) {
-    throw new RefusalError(`no apt probe for ${platform}: run the probe job on ${platform} first`);
-  }
-  const names = env.apt.filter((entry) => entry.jobs.includes(layer)).map((entry) => entry.name);
-  return Object.assign(aptVersionsOf(probe, names), {
-    [ENVIRONMENT_KEYS.linuxContainer]: env.linuxContainer,
-  });
-};
-
-/**
  * What a layer's builds run in on its platform. On Windows the compiler is the pinned one, the
  * same for every job of a run, and the SDK the one the probe of the platform's runner read.
  */
 const platformEnvironment = (
-  layer: LayerName,
   platform: PlatformId,
   sources: EnvironmentSources,
 ): Record<string, string> => {
-  if (platform === "linux-x64" || platform === "linux-arm64") {
-    return linuxEnvironment(layer, platform, sources);
-  }
   if (platform === "macos-arm64") {
     return { [ENVIRONMENT_KEYS.xcode]: sources.env.xcode };
   }
@@ -148,7 +124,7 @@ export const environmentOf = (
   }
   return Object.assign(
     commonEnvironment(layer, sources, built.platform),
-    platformEnvironment(layer, built.platform, sources),
+    platformEnvironment(built.platform, sources),
     { [ENVIRONMENT_KEYS.variant]: built.id },
   );
 };

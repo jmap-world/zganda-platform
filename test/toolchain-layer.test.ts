@@ -82,29 +82,23 @@ test("the check of the release refuses a build without a variant", async () => {
 });
 
 describe("toolchain.json", () => {
-  const LINUX = variantById("linux-x64-release-x86-64-v2");
+  const MACOS = variantById("macos-arm64-release-apple-m1");
 
   test("records LLVM, the variant, its flags with placeholders, and the system", () => {
     const record = toolchainRecord(
-      { epoch: EPOCH, llvm: "23.1.5", variant: LINUX },
-      { container: "image@sha256:0", triple: "x86_64-unknown-linux-gnu" },
+      { epoch: EPOCH, llvm: "23.1.5", variant: MACOS },
+      { xcode: "26.6" },
     );
-    expect(record).toMatchObject({
-      container: "image@sha256:0",
-      llvm: "23.1.5",
-      triple: "x86_64-unknown-linux-gnu",
-      variant: LINUX.id,
-    });
+    expect(record).toMatchObject({ llvm: "23.1.5", variant: MACOS.id, xcode: "26.6" });
     expect(Object.keys(record).toSorted()).toEqual([
-      "container",
       "flags",
       "llvm",
       "placeholders",
-      "triple",
       "variant",
+      "xcode",
     ]);
     const text = JSON.stringify(record);
-    expect(text).toContain("-fcf-protection=full");
+    expect(text).toContain("{sdk}");
     expect(text).toContain("-ffile-prefix-map={build}=.");
     expect(text).toContain("-ffile-prefix-map={prefix}=zganda-platform");
     expect(Object.keys(record["placeholders"] ?? {}).toSorted()).toEqual([
@@ -114,11 +108,7 @@ describe("toolchain.json", () => {
     ]);
   });
 
-  test("records the container and triple on Linux, and Xcode on macOS", async () => {
-    expect(await systemRecord(".", "linux-arm64")).toEqual({
-      container: ENV.linuxContainer,
-      triple: "aarch64-unknown-linux-gnu",
-    });
+  test("records Xcode on macOS", async () => {
     expect(await systemRecord(".", "macos-arm64")).toEqual({ xcode: ENV.xcode });
   });
 });

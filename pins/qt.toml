@@ -80,20 +80,6 @@ options = [
   "-DFEATURE_system_textmarkdownreader=OFF",
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON", "-DFEATURE_ltcg=ON"]
-# KIO needs Qt's TLS classes, which on Linux only the OpenSSL backend gives; Qt loads libssl at
-# run time. D-Bus and CUPS are the base layer's static libraries; GLib is the system's.
-options_linux = [
-  "-DFEATURE_openssl=ON",
-  "-DFEATURE_openssl_runtime=ON",
-  "-DFEATURE_wayland=ON",
-  "-DFEATURE_wayland_server=OFF",
-  "-DFEATURE_xkbcommon=ON",
-  "-DFEATURE_fontconfig=ON",
-  "-DFEATURE_dbus=ON",
-  "-DFEATURE_dbus_linked=ON",
-  "-DFEATURE_cups=ON",
-  "-DFEATURE_glib=ON",
-]
 options_macos = ["-DFEATURE_openssl=OFF"]
 # Qt's hybrid C runtime: the compiler's runtime static (/MT), the Universal CRT dynamic, as the
 # variant's flags link it. No precompiled headers: MSVC 14.52's code generator cannot open a
@@ -289,15 +275,6 @@ options = [
   "-DFEATURE_spatialaudio_quick3d=OFF",
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
-# Sound through PipeWire, which Qt loads at run time; hardware decoding through VAAPI, which
-# FFmpeg links.
-options_linux = [
-  "-DFEATURE_gstreamer=OFF",
-  "-DINPUT_pipewire=yes",
-  "-DFEATURE_pipewire=ON",
-  "-DFEATURE_pulseaudio=OFF",
-  "-DFEATURE_vaapi=ON",
-]
 omitted = ["spatial audio", "GStreamer", "PulseAudio", "examples", "tests"]
 
 [[component]]
@@ -321,8 +298,6 @@ options = [
   "-DFEATURE_flite=OFF",
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
-# The desktop's speech settings apply through speech-dispatcher, the base layer's client library.
-options_linux = ["-DFEATURE_speechd=ON"]
 omitted = ["flite", "examples", "tests"]
 
 [[component]]
@@ -354,7 +329,7 @@ omitted = ["examples", "tests"]
 # QtPdf needs neither Node.js nor html5lib: they are checks of the WebEngine module only. pdfium
 # uses Chromium's bundled copies of every third-party library on every platform; every
 # `webengine_system_*` feature is set, and a pinned version that defines one more stops the
-# build. The one library taken from the system is GLib on Linux, which Chromium does not bundle.
+# build. GLib, which Chromium does not bundle, is not used.
 #
 # The variant's compile flags reach Chromium's objects through Qt's
 # `webengine_pass_extra_cmake_flags`, which gives gn's target toolchain CMAKE_C_FLAGS and
@@ -412,9 +387,6 @@ options = [
   "-DFEATURE_webengine_system_openh264=OFF",
   "-DFEATURE_webengine_system_ffmpeg=OFF",
 ]
-# pdfium uses Chromium's bundled copy of each library on every platform; GLib, which Chromium does
-# not bundle, is the system's on Linux, where Qt's own GLib event loop takes it too.
-options_linux = ["-DFEATURE_webengine_system_glib=ON"]
 options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
 # QtPdf's `pdf_static_runtime` feature gives gn `qt_uses_static_runtime`, which makes Chromium's
 # code use the static C runtime (/MT), as every other library of the variant does; off, it would
@@ -424,14 +396,6 @@ options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
 # then build QtPdf's own objects with the debug runtime (/MTd) in a debug variant, while the
 # hybrid runtime that the installed qtbase exports, as patched there, gives them /MT.
 options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_pdf_static_runtime=ON"]
-# The ASan variants build Chromium's part as a sanitizer build: Qt passes gn `is_asan`, `is_ubsan`
-# and `is_ubsan_vptr` from ECM_ENABLE_SANITIZERS when its `webengine_sanitizer` feature is on.
-# Chromium then adds no `_FORTIFY_SOURCE` of its own, which AddressSanitizer does not intercept,
-# and defines the macros that make its code leave allocation to the sanitizer. The feature is
-# defined in WebEngineCore's configure, which a QtPdf build does not read, so it is given as
-# `QT_FEATURE_`, as `static_runtime` is. QtPdf is a static library: no sanitizer runtime is
-# linked into it, and the program links the toolchain layer's.
-options_asan = ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"]
 omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # The first patch: Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG
 # in a debug build; it keeps the static release runtime (/MT) there, as for every other library

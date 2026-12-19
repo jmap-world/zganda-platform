@@ -17,7 +17,7 @@ const NONE = 0;
 const SHOWN = 10;
 const PARENT = -1;
 const NEXT = 1;
-/** The links followed in one path before it is taken as a cycle, the limit Linux uses. */
+/** The links followed in one path before it is taken as a cycle. */
 const MAX_HOPS = 40;
 
 /** Whether something is at a path, and whether it is a directory, without following a link. */

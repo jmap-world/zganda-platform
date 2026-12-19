@@ -4,7 +4,7 @@
 import { type BuildRequest, buildLayer } from "./build-layer";
 import { type LayerSpec, layerNamed } from "./layers";
 import { RefusalError, messageOf } from "./lib";
-import { hostPlatform, variantById } from "./platform";
+import { hostOf, variantById } from "./platform";
 import { LAYER_NAMES } from "./pins";
 import { buildPathsOf } from "./build-paths";
 import { file } from "bun";
@@ -111,7 +111,7 @@ export const requestOf = async (args: readonly string[]): Promise<BuildRequest> 
   }
   const layer = layerOf(name);
   const chosen = variantPart(layer, values);
-  const paths = buildPathsOf((chosen.variant ?? { platform: hostPlatform() }).platform);
+  const paths = buildPathsOf((chosen.variant ?? { platform: hostOf() }).platform);
   if (typeof values.out !== "string") {
     throw new RefusalError(`\`--out\` is required; ${USAGE}`);
   }

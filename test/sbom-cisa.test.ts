@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { CISA_ELEMENTS, cisaGaps } from "../src/sbom/cisa";
-import { LINUX_RECORDS, META, PINS } from "./sbom-fixture";
+import { MACOS_RECORDS, META, PINS } from "./sbom-fixture";
 import { cycloneDxRemovals, spdxRemovals } from "./sbom-removals";
 import { expect, test } from "bun:test";
 import { componentPackages } from "../src/sbom/spdx-read";
@@ -13,7 +13,7 @@ import { toCycloneDx } from "../src/sbom/cyclonedx";
 import { toSpdx } from "../src/sbom/spdx";
 import { without } from "./sbom-support";
 
-const MODEL = modelFrom(LINUX_RECORDS, PINS, META);
+const MODEL = modelFrom(MACOS_RECORDS, PINS, META);
 const REF = "toolchain/llvm@23.1.5";
 const [LLVM] = componentPackages(toSpdx(MODEL));
 const DOCUMENTS = {

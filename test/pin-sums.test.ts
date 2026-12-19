@@ -86,7 +86,7 @@ test("pin-sums writes checksums that the loader reads, keeping the one already s
   const [one, two] = await readPins(dir, { forBuild: true });
   expect(one).toMatchObject({ sha256: TARBALL_SUM });
   expect(two).toMatchObject({
-    assets: { "linux-x64": { sha256: sumOf("8") }, source: { sha256: TARBALL_SUM } },
+    assets: { "macos-arm64": { sha256: sumOf("8") }, source: { sha256: TARBALL_SUM } },
   });
 });
 

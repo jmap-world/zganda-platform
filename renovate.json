@@ -33,10 +33,10 @@
       ]
     },
     "llvm-releases": {
-      "description": "LLVM's releases, offered only once a release has every file pins/toolchain.toml downloads, the source and the archive of each platform, each beside its OpenPGP signature (`.sig`) and its Sigstore bundle (`.jsonl`), which verify-llvm and the toolchain jobs check. LLVM uploads the archives of a release over days and sometimes never, so the newest tag can lack one; a release without them is not offered, an older release that has them is, and every run reads the list again, so a late upload is taken at the next run. The file names must match the pin's urls, which a test checks. Drafts, pre-releases and tags other than llvmorg-X.Y.Z are left out. The 30 newest releases cover more than a year of LLVM's releases.",
+      "description": "LLVM's releases, offered only once a release has every file pins/toolchain.toml downloads, the archive of each platform and of the Linux arm64 checks host, each beside its OpenPGP signature (`.sig`) and its Sigstore bundle (`.jsonl`), which verify-llvm and the toolchain jobs check. LLVM uploads the archives of a release over days and sometimes never, so the newest tag can lack one; a release without them is not offered, an older release that has them is, and every run reads the list again, so a late upload is taken at the next run. The file names must match the pin's urls, which a test checks. Drafts, pre-releases and tags other than llvmorg-X.Y.Z are left out. The 30 newest releases cover more than a year of LLVM's releases.",
       "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/releases?per_page=30",
       "transformTemplates": [
-        "{\"releases\": [$[$not(draft) and $not(prerelease) and $contains(tag_name, /^llvmorg-\\d+\\.\\d+\\.\\d+$/) and ($version := $substringAfter(tag_name, \"llvmorg-\"); $names := assets.name; $files := [\"llvm-project-{version}.src.tar.xz\", \"LLVM-{version}-macOS-ARM64.tar.zst\", \"LLVM-{version}-Linux-X64.tar.zst\", \"LLVM-{version}-Linux-ARM64.tar.zst\", \"clang+llvm-{version}-x86_64-pc-windows-msvc.tar.zst\", \"clang+llvm-{version}-aarch64-pc-windows-msvc.tar.zst\"].$replace($, \"{version}\", $version); $required := $files.($file := $; [\"\", \".sig\", \".jsonl\"].($file & $)); $count($required[$ in $names]) = $count($required))].{\"version\": $substringAfter(tag_name, \"llvmorg-\"), \"releaseTimestamp\": published_at}]}"
+        "{\"releases\": [$[$not(draft) and $not(prerelease) and $contains(tag_name, /^llvmorg-\\d+\\.\\d+\\.\\d+$/) and ($version := $substringAfter(tag_name, \"llvmorg-\"); $names := assets.name; $files := [\"LLVM-{version}-macOS-ARM64.tar.zst\", \"LLVM-{version}-Linux-ARM64.tar.zst\", \"clang+llvm-{version}-x86_64-pc-windows-msvc.tar.zst\", \"clang+llvm-{version}-aarch64-pc-windows-msvc.tar.zst\"].$replace($, \"{version}\", $version); $required := $files.($file := $; [\"\", \".sig\", \".jsonl\"].($file & $)); $count($required[$ in $names]) = $count($required))].{\"version\": $substringAfter(tag_name, \"llvmorg-\"), \"releaseTimestamp\": published_at}]}"
       ]
     },
     "visual-studio-build-tools": {
@@ -80,7 +80,7 @@
       }
     },
     {
-      "description": "LLVM moves alone, in a pull request of its own: its six archives are a gigabyte each, and every layer is built with it.",
+      "description": "LLVM moves alone, in a pull request of its own: its four archives are a gigabyte each, and every layer is built with it.",
       "matchDepNames": ["llvm/llvm-project"],
       "groupName": "LLVM"
     },
@@ -100,32 +100,15 @@
       "groupName": "KDE Frameworks"
     },
     {
-      "description": "Plasma's packages, Breeze and plasma-integration, move together, releases only: patch levels 80 and up are betas, which download.kde.org/stable does not carry.",
+      "description": "Plasma's packages, such as Breeze, move together, releases only: patch levels 80 and up are betas, which download.kde.org/stable does not carry.",
       "matchDepNames": ["plasma/**"],
       "allowedVersions": "!/^\\d+\\.\\d+\\.(8|9)\\d$/",
       "groupName": "Plasma"
     },
     {
-      "description": "The Linux container stays on Ubuntu 24.04, whose glibc 2.39 is the oldest a binary built on it runs on; only the tag's digest moves. Its digest is written in pins/environment.toml and in the workflows' container lines (a test checks they are equal), so every copy moves in one pull request.",
-      "matchDatasources": ["docker"],
-      "matchDepNames": ["ubuntu"],
-      "allowedVersions": "/^24\\.04$/",
-      "groupName": "Linux container"
-    },
-    {
       "description": "The GitHub runner labels move together, in one pull request: the github-actions manager reads each literal runs-on of the workflows, and a regex manager the runner of each platform in src/platform.ts, which the layer and smoke jobs run on. A probe job must run on the image its platform's layers build on, and a test refuses a workflow job named for a platform whose runs-on differs from that platform's runner.",
       "matchDatasources": ["github-runners"],
       "groupName": "GitHub runners"
-    },
-    {
-      "description": "D-Bus releases its stable lines with an even minor version; an odd minor is a development release.",
-      "matchDepNames": ["dbus/dbus"],
-      "allowedVersions": "/^\\d+\\.\\d*[02468]\\.\\d+$/"
-    },
-    {
-      "description": "libcups 3 has no PPD interface, which Qt Print Support uses, so the CUPS pin stays on the 2 line.",
-      "matchDepNames": ["OpenPrinting/cups"],
-      "allowedVersions": "<3"
     }
   ],
   "customManagers": [
@@ -142,14 +125,14 @@
     },
     {
       "customType": "regex",
-      "description": "The version of each entry of pins/*.toml with one asset per platform, and the six asset checksums beneath it, which the update empties for pin-sums to fill. They must stay adjacent and in this order: source, macos-arm64, linux-x64, linux-arm64, windows-x64, windows-arm64.",
+      "description": "The version of each entry of pins/*.toml with one asset per platform, and the four asset checksums beneath it, which the update empties for pin-sums to fill. They must stay adjacent and in this order: macos-arm64, linux-arm64, windows-x64, windows-arm64.",
       "managerFilePatterns": ["/^pins/[^/]+\\.toml$/"],
       "matchStringsStrategy": "recursive",
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nassets\\.source\\.sha256 = \"[0-9a-f]*\"\\n(?:assets\\.[a-z0-9-]+\\.sha256 = \"[0-9a-f]*\"\\n){5}",
-        "version = \"(?<currentValue>[^\"\\n]+)\"\\nassets\\.source\\.sha256 = \"[0-9a-f]*\"\\nassets\\.macos-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.linux-x64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.linux-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-x64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-arm64\\.sha256 = \"[0-9a-f]*\"\\n"
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nassets\\.macos-arm64\\.sha256 = \"[0-9a-f]*\"\\n(?:assets\\.[a-z0-9-]+\\.sha256 = \"[0-9a-f]*\"\\n){3}",
+        "version = \"(?<currentValue>[^\"\\n]+)\"\\nassets\\.macos-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.linux-arm64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-x64\\.sha256 = \"[0-9a-f]*\"\\nassets\\.windows-arm64\\.sha256 = \"[0-9a-f]*\"\\n"
       ],
-      "autoReplaceStringTemplate": "version = \"{{{newValue}}}\"\nassets.source.sha256 = \"\"\nassets.macos-arm64.sha256 = \"\"\nassets.linux-x64.sha256 = \"\"\nassets.linux-arm64.sha256 = \"\"\nassets.windows-x64.sha256 = \"\"\nassets.windows-arm64.sha256 = \"\"\n"
+      "autoReplaceStringTemplate": "version = \"{{{newValue}}}\"\nassets.macos-arm64.sha256 = \"\"\nassets.linux-arm64.sha256 = \"\"\nassets.windows-x64.sha256 = \"\"\nassets.windows-arm64.sha256 = \"\"\n"
     },
     {
       "customType": "regex",
@@ -190,15 +173,6 @@
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+) packageName=(?<packageName>\\S+)\\nxcode = \"(?<currentValue>[^\"\\n]+)\"\\n"
       ],
       "versioningTemplate": "loose"
-    },
-    {
-      "customType": "regex",
-      "description": "The image of the Linux jobs in pins/environment.toml, a tag pinned by its digest.",
-      "managerFilePatterns": ["/^pins/environment\\.toml$/"],
-      "matchStrings": [
-        "# renovate: datasource=docker depName=(?<depName>\\S+)\\nlinux_container = \"[^:\"]+:(?<currentValue>[^@\"]+)@(?<currentDigest>sha256:[0-9a-f]{64})\""
-      ],
-      "datasourceTemplate": "docker"
     }
   ]
 }

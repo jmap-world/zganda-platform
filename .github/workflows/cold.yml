@@ -6,18 +6,16 @@
 # made of it at that identity, until a later cold run reproduces it or its identity changes; what
 # is already released stays usable. A layer whose identity has nothing stored, because an input
 # moved since, has nothing to be compared with: the summary names it, and it neither holds nor
-# clears. `fonts` and `dictionaries` are built by every platform's run, which its smoke tests
-# need, and compared in the linux-x64 run alone. One platform a day, Monday to Friday, at 01:17
-# UTC, before the day's builds; started by hand, it rebuilds the platform chosen.
+# clears. `fonts` is built by every platform's run, which its smoke tests need, and compared in
+# the macos-arm64 run alone. One platform a day, on Monday, Wednesday and Friday, at 01:17 UTC,
+# before the day's builds; started by hand, it rebuilds the platform chosen.
 name: cold
 
 on:
   # One line for each weekday, so that the line that started a run names its platform.
   schedule:
     - cron: "17 1 * * 1"
-    - cron: "17 1 * * 2"
     - cron: "17 1 * * 3"
-    - cron: "17 1 * * 4"
     - cron: "17 1 * * 5"
   workflow_dispatch:
     inputs:
@@ -27,8 +25,6 @@ on:
         required: true
         options:
           - macos-arm64
-          - linux-x64
-          - linux-arm64
           - windows-x64
           - windows-arm64
 
@@ -74,9 +70,7 @@ jobs:
           if [ -z "$platform" ]; then
             case "$SCHEDULE" in
               "17 1 * * 1") platform=macos-arm64 ;;
-              "17 1 * * 2") platform=linux-arm64 ;;
-              "17 1 * * 3") platform=linux-x64 ;;
-              "17 1 * * 4") platform=windows-arm64 ;;
+              "17 1 * * 3") platform=windows-arm64 ;;
               "17 1 * * 5") platform=windows-x64 ;;
               *)
                 echo "no platform is rebuilt for the schedule \"$SCHEDULE\"" >&2
@@ -159,7 +153,7 @@ jobs:
     name: compare ${{ matrix.layer }}@${{ matrix.key }}
     needs: [choose, build]
     if: >-
-      ${{ !cancelled() && needs.choose.outputs.platform == 'linux-x64' &&
+      ${{ !cancelled() && needs.choose.outputs.platform == 'macos-arm64' &&
       needs.build.outputs.data != '' && needs.build.outputs.data != '[]' }}
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 60

@@ -56,12 +56,10 @@ test("the approved configuration has no violation", () => {
   expect(checkFfmpegConfig(CONFIG_H, COMPONENTS_H)).toEqual([]);
 });
 
-test("the approved configuration of each platform's hardware decoders has no violation", () => {
-  const linux = configuring(adding("--enable-vaapi", "--enable-libdrm"));
+test("the approved configuration of the Windows hardware decoders has no violation", () => {
   const windows = configuring(
     adding("--toolchain=msvc", "--target-os=win64", "--enable-d3d11va", "--enable-dxva2"),
   );
-  expect(checkFfmpegConfig(linux, enabling("H264_VAAPI_HWACCEL"))).toEqual([]);
   expect(checkFfmpegConfig(windows, enabling("HEVC_D3D11VA_HWACCEL"))).toEqual([]);
 });
 

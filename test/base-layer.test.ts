@@ -18,15 +18,15 @@ import { file } from "bun";
 import { refuseUnfoundLibraries } from "../src/checks/pkg-config-libs";
 import { tmpdir } from "node:os";
 
-const linuxVariant = (): Variant => {
-  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "linux");
+const macosVariant = (): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "macos");
   if (!found) {
-    throw new Error("VARIANTS has no Linux variant");
+    throw new Error("VARIANTS has no macOS variant");
   }
   return found;
 };
-const LINUX = linuxVariant();
-const WINDOWS = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "windows") ?? LINUX;
+const MACOS = macosVariant();
+const WINDOWS = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "windows") ?? MACOS;
 
 let prefix = "";
 
@@ -54,7 +54,7 @@ const contextFor = (name: string): BuildContext => {
     url: "https://example.org/{version}.tar.xz",
     version: ALPHA.version,
   };
-  return Object.assign(contextOf(LINUX, component), { prefix });
+  return Object.assign(contextOf(MACOS, component), { prefix });
 };
 
 const exists = async (path: string): Promise<boolean> => {
@@ -112,7 +112,7 @@ const packed = async (hook: LayerHook): Promise<void> => {
   if (!hook.beforePack) {
     throw new Error("the base layer has no pack hook");
   }
-  await hook.beforePack({ flags: flagsOf(LINUX), prefix, toolchain: TOOLCHAIN, variant: LINUX });
+  await hook.beforePack({ flags: flagsOf(MACOS), prefix, toolchain: TOOLCHAIN, variant: MACOS });
 };
 
 /** Which of the paths are left in the prefix, as files or directories. */

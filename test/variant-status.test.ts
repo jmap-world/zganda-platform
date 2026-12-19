@@ -24,7 +24,7 @@ const ONE = 1;
 const VARIANT = "windows-arm64-release-armv8.2-a";
 const ALL = VARIANTS.map((variant) => variant.id);
 const ALL_PLATFORMS = Object.values(PLATFORMS).map((platform) => platform.id);
-const OTHER = "linux-x64-debug";
+const OTHER = "macos-arm64-debug";
 
 /** The time `hours` before now, as RFC 3339. */
 const ago = (hours: number): string => new Date(NOW.getTime() - hours * MS_PER_HOUR).toISOString();
@@ -93,7 +93,7 @@ const reported = (
 });
 
 test("each platform without a report, or with one older than 36 hours, is named", () => {
-  const [stale = "linux-x64", missing = "linux-arm64", ...rest] = ALL_PLATFORMS;
+  const [stale = "macos-arm64", missing = "windows-arm64", ...rest] = ALL_PLATFORMS;
   const found = [
     reported(stale, STALL_HOURS + ONE),
     ...rest.map((each) => reported(each, STALL_HOURS - ONE)),

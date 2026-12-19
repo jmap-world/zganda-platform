@@ -11,7 +11,6 @@ import {
   removeRepos,
   repoOf,
   withComponent,
-  withDpkg,
   withFile,
   withMsvc,
   withTool,
@@ -31,7 +30,7 @@ import { runtimePackages } from "../src/runtime-packages";
 
 afterAll(removeRepos);
 
-const IDENTITY_COUNT = 137;
+const IDENTITY_COUNT = 66;
 const NONE = 0;
 const LAST = -1;
 const ONE = 1;
@@ -53,9 +52,9 @@ test("allIdentities returns one distinct identity for every layer and key", asyn
 test("identities scoped to a platform are its keys and those of `all`, unchanged", async () => {
   const [all, scoped] = await Promise.all([
     identitiesOf(BASE_WORLD),
-    identitiesOf(BASE_WORLD, ["linux-arm64"]),
+    identitiesOf(BASE_WORLD, ["windows-arm64"]),
   ]);
-  const wanted = [...all.keys()].filter((key) => /@(?:linux-arm64|all$)/u.test(key));
+  const wanted = [...all.keys()].filter((key) => /@(?:windows-arm64|all$)/u.test(key));
   expect(wanted.length).toBeGreaterThan(NONE);
   expect([...scoped.keys()].toSorted()).toEqual(wanted.toSorted());
   for (const [key, identity] of scoped) {
@@ -63,45 +62,12 @@ test("identities scoped to a platform are its keys and those of `all`, unchanged
   }
 });
 
-test("an apt package changes only the layers whose jobs install it, and those above", async () => {
-  const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libdbus-1-dev", "1.14.10-5"));
-  expect(keys).toContain("qt-base@linux-x64-debug");
-  expect(keys).toContain("kde@linux-x64-release-x86-64-v3");
-  for (const key of keys) {
-    expect(key).toMatch(/^(?:qt-base|qt-declarative|qt-rest|qtpdf|kde)@linux-x64-/u);
-  }
-});
-
-test("a dependency changes only the layers whose apt closure holds it, and those above", async () => {
-  const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libsystemd0", "255.4-1ubuntu8.7"));
-  expect(keys).toContain("qt-base@linux-x64-debug");
-  for (const key of keys) {
-    expect(key).toMatch(/^(?:qt-base|qt-declarative|qt-rest|qtpdf|kde)@linux-x64-/u);
-  }
-});
-
-test("a package that no layer's apt closure holds changes no identity", async () => {
-  const keys = await differing(
-    BASE_WORLD,
-    withDpkg(BASE_WORLD, "zlib1g", "1:1.3.dfsg-3.1ubuntu2.2"),
-  );
-  expect(keys).toHaveLength(NONE);
-});
-
 test("a [[tool]] changes only the layers of its jobs and those above, on its platforms", async () => {
   const keys = await differing(BASE_WORLD, withTool(BASE_WORLD, "pkgconf", { version: "3.0.12" }));
   expect(keys).toContain("base@macos-arm64-debug");
   expect(keys).toContain("kde@windows-arm64-debug");
   for (const key of keys) {
-    expect(key).not.toMatch(/@linux-|^toolchain@|@all$/u);
-  }
-});
-
-test("the apt probe of linux-x64 changes no other platform's identity", async () => {
-  const keys = await differing(BASE_WORLD, withDpkg(BASE_WORLD, "libc6", "2.39-0ubuntu8.5"));
-  expect(keys).toContain("toolchain@linux-x64");
-  for (const key of keys) {
-    expect(key).toMatch(/@linux-x64/u);
+    expect(key).not.toMatch(/^toolchain@|@all$/u);
   }
 });
 
@@ -131,7 +97,7 @@ test.each([
   expect(keys).toHaveLength(NONE);
 });
 
-const SYSTEMS: readonly Os[] = ["linux", "macos", "windows"];
+const SYSTEMS: readonly Os[] = ["macos", "windows"];
 
 test.each(SYSTEMS.filter((os) => OS_ONLY[os].length > NONE))(
   "changing a file only %s uses changes that system's identities and the `all` ones alone",
@@ -165,7 +131,7 @@ test("a file one system owns that git does not track is refused, by its path", a
 test("a file that more than one system owns is refused, naming it once", async () => {
   const root = await repoOf(BASE_WORLD.files);
   const path = "src/flags.ts";
-  const reading = readRepository(root, { linux: [path], macos: [path], windows: [path] });
+  const reading = readRepository(root, { macos: [path], windows: [path] });
   await expectRefusal(reading, [path]);
   const message = await reading.then(() => "", messageOf);
   expect(message.split(path)).toHaveLength(TWO);
@@ -174,7 +140,7 @@ test("a file that more than one system owns is refused, naming it once", async (
 test("a file git tracks that is not build code is refused when listed for one system", async () => {
   const root = await repoOf(BASE_WORLD.files);
   const [path = ""] = EXCLUDED_MODULES;
-  await expectRefusal(readRepository(root, { linux: [], macos: [path], windows: [] }), [path]);
+  await expectRefusal(readRepository(root, { macos: [path], windows: [] }), [path]);
 });
 
 test("every file listed for one system is build code of this repository", async () => {
@@ -291,8 +257,8 @@ test("the packages hashed are those installed for package.json's dependencies", 
 test("changing a component asset's download address leaves every identity unchanged", async () => {
   const world = withComponent(BASE_WORLD, "delta", {
     assets: {
-      "linux-arm64": { sha256: sumOf("d"), url: "https://mirror.example.org/delta-a.tar.xz" },
-      "linux-x64": { sha256: sumOf("e"), url: "https://mirror.example.org/delta-x.tar.xz" },
+      "windows-arm64": { sha256: sumOf("d"), url: "https://mirror.example.org/delta-a.zip" },
+      "windows-x64": { sha256: sumOf("e"), url: "https://mirror.example.org/delta-x.zip" },
     },
   });
   expect(await differing(BASE_WORLD, world)).toHaveLength(NONE);

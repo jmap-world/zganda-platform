@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { PLATFORMS, type PlatformId } from "./platform";
+import { HOST_IDS, type HostId } from "./platform";
 import { type Table, oneOf, onlyKeys, refuse, tableAt, text } from "./toml-table";
 import { RefusalError } from "./lib";
 
@@ -10,7 +10,8 @@ export interface Asset {
   readonly sha256: string;
 }
 
-export type AssetKey = PlatformId | "source";
+/** The asset of a host, or of the source. */
+export type AssetKey = HostId | "source";
 
 /** Where a source comes from: exactly one of `url` with `sha256`, or `assets`, is set. */
 export interface Source {
@@ -31,10 +32,7 @@ const PLACEHOLDERS: ReadonlySet<string> = new Set(["{version}", "{minor}"]);
 const MAJOR_AND_MINOR = 2;
 const START = 0;
 const NONE = 0;
-const assetKeyOf = oneOf<AssetKey>(
-  [...Object.values(PLATFORMS).map((platform) => platform.id), "source"],
-  "asset platform",
-);
+const assetKeyOf = oneOf<AssetKey>([...HOST_IDS, "source"], "asset platform");
 
 /**
  * A checksum: 64 lowercase hex characters. An empty one is a gap that `pin-sums` fills, accepted

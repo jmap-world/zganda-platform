@@ -32,7 +32,7 @@ export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
  * section of its own, which the link removes when nothing uses it and folds when it equals
  * another.
  */
-export const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
+export const MSVC_KIND: Readonly<Record<Kind, readonly string[]>> = {
   debug: ["/O1", "/Z7", "/DQT_FORCE_ASSERTS"],
   release: ["/O2", "/GL", "/DNDEBUG", "/Gy", "/Gw"],
 };
@@ -43,7 +43,7 @@ export const MSVC_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]
  */
 const OPTIMISE_LINK = "/OPT:REF,ICF";
 
-export const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
+export const MSVC_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
   debug: ["/DEBUG"],
   release: ["/LTCG", OPTIMISE_LINK],
 };
@@ -52,7 +52,7 @@ export const MSVC_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly str
  * The libraries hold `/GL` objects, which link.exe links only with `/LTCG`. A debug link adds
  * nothing here: rustc passes `/DEBUG` itself when it emits debug information.
  */
-export const MSVC_RUST_LINK_KIND: Readonly<Record<Exclude<Kind, "asan">, readonly string[]>> = {
+export const MSVC_RUST_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
   debug: [],
   release: ["/LTCG", OPTIMISE_LINK],
 };

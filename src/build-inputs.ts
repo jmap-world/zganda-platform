@@ -1,20 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import {
-  APT_KEY_PREFIX,
-  type AptProbe,
-  DPKG_QUERY_FORMAT,
-  MSVC_KEYS,
-  type Probed,
-  belowKeys,
-  readAptProbe,
-  readProbe,
-} from "./identity";
 import type { Environment, LayerName } from "./pins";
-import { RefusalError, run } from "./lib";
+import { MSVC_KEYS, type Probed, belowKeys, readProbe } from "./identity";
 import { file, spawn } from "bun";
 import type { LayerSpec } from "./layers";
+import { RefusalError } from "./lib";
 import type { Variant } from "./platform";
 import { isTable } from "./toml-table";
 import { join } from "node:path/posix";
@@ -46,37 +37,21 @@ export const bannerOf = async (program: string): Promise<string> => {
   return banner;
 };
 
-/** The installed versions of the dependency closure of the layer's own apt packages. */
-const aptProbe = async (layer: LayerName, env: Environment): Promise<AptProbe> => {
-  const installed = await run(["dpkg-query", "-W", "-f", DPKG_QUERY_FORMAT]);
-  const own = env.apt.filter((entry) => entry.jobs.includes(layer));
-  return readAptProbe(installed, own);
-};
-
 /**
- * What this runner provides that a layer's identity holds: on Linux, the versions of the dependency
- * closure of the layer's own apt packages, since a layer job installs only those; on Windows, the
- * Windows SDK that vcvarsall set up, after `cl` is checked to be the pinned compiler. macOS, and
- * a layer of every platform, have nothing to read.
+ * What this runner provides that a layer's identity holds: on Windows, the Windows SDK that
+ * vcvarsall set up, after `cl` is checked to be the pinned compiler. macOS, and a layer of every
+ * platform, have nothing to read.
  */
-export const probeHost = async (
-  layer: LayerName,
-  env: Environment,
-  built?: Variant,
-): Promise<Probed> => {
+export const probeHost = async (env: Environment, built?: Variant): Promise<Probed> => {
   if (!built) {
-    return { apt: {}, msvc: {} };
+    return { msvc: {} };
   }
   const { platform } = built;
-  if (platform === "linux-x64" || platform === "linux-arm64") {
-    const apt = await aptProbe(layer, env);
-    return { apt: { [platform]: apt }, msvc: {} };
-  }
   if (platform === "windows-x64" || platform === "windows-arm64") {
     const banner = await bannerOf("cl");
-    return { apt: {}, msvc: { [platform]: readProbe(process.env, banner, env.msvc.compiler) } };
+    return { msvc: { [platform]: readProbe(process.env, banner, env.msvc.compiler) } };
   }
-  return { apt: {}, msvc: {} };
+  return { msvc: {} };
 };
 
 /** The file a layer's record is written to, in the output directory and under `--deps`. */
@@ -133,13 +108,12 @@ export const identitiesBelow = async (
 
 /**
  * Whether an environment key holds what a probe read on a runner, and so can differ between the
- * plan's runner and this one: an apt package's version, or the Windows SDK. The compiler is
- * pinned, so every job of a run has the plan's.
+ * plan's runner and this one: the Windows SDK. The compiler is pinned, so every job of a run has
+ * the plan's.
  */
-const isProbedKey = (key: string): boolean =>
-  key.startsWith(APT_KEY_PREFIX) || key === MSVC_KEYS.sdk;
+const isProbedKey = (key: string): boolean => key === MSVC_KEYS.sdk;
 
-/** Each apt or SDK entry whose value differs between the planned and this runner's environment. */
+/** The SDK entry, when its value differs between the planned and this runner's environment. */
 const probedDifferences = (
   planned: Readonly<Record<string, string>>,
   here: Readonly<Record<string, string>>,
@@ -159,7 +133,7 @@ const differencesOf = (
 ): string => {
   const differences = probedDifferences(planned, here);
   if (differences.length === NONE) {
-    return "no apt package or Windows SDK differs, so the layers below or the repository do";
+    return "the Windows SDK does not differ, so the layers below or the repository do";
   }
   return differences.join("; ");
 };
@@ -172,8 +146,8 @@ export interface Computed {
 
 /**
  * Refuses to build a layer whose identity differs from the one the plan computed, naming both
- * and every apt package or Windows SDK that differs between the two environments: this runner's
- * SDK or packages are then not the ones the plan saw.
+ * and the Windows SDK when it differs between the two environments: this runner's SDK is then
+ * not the one the plan saw.
  */
 export const checkIdentity = (planned: Computed, here: Computed): void => {
   if (planned.identity === here.identity) {
@@ -193,10 +167,7 @@ export const checkPlannedProbe = (planned: Probed, built?: Variant): void => {
     return;
   }
   const { platform } = built;
-  const missing =
-    ((platform === "linux-x64" || platform === "linux-arm64") && !planned.apt[platform]) ||
-    ((platform === "windows-x64" || platform === "windows-arm64") && !planned.msvc[platform]);
-  if (missing) {
+  if ((platform === "windows-x64" || platform === "windows-arm64") && !planned.msvc[platform]) {
     throw new RefusalError(
       `the plan's probe has no probe of ${platform}: pass the probe the plan computed the identities from, with every platform's probe in it`,
     );

@@ -16,7 +16,7 @@ include(CMakeFindDependencyMacro)
 get_filename_component(_zganda_prefix "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 
 # Defines one plugin's target when the plugin is built for this system: on every system for ALL,
-# and otherwise where CMake's variable of that name, UNIX, LINUX, APPLE or WIN32, is true. A
+# and otherwise where CMake's variable of that name, UNIX, APPLE or WIN32, is true. A
 # second find_package() in the same directory finds the target already defined.
 function(_zganda_plugin systems name dir class)
   if(TARGET ZgandaPlatform::${name} OR (NOT systems STREQUAL "ALL" AND NOT ${systems}))

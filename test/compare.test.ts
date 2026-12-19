@@ -35,14 +35,14 @@ const FILES: Readonly<Record<string, string>> = {
   "share/données/Ü.txt": "Unicode name\n",
 };
 
-const BASE = { key: "linux-x64-release-x86-64-v2", layer: "base" };
+const BASE = { key: "windows-x64-release-x86-64-v2", layer: "base" };
 
 /** The archive `packLayer` makes of the files, each built anew in its own directory. */
 const packed = async (files: Readonly<Record<string, string>>): Promise<string> => {
   const dir = await mkdtemp(join(root, "case-"));
   const prefix = join(dir, "prefix");
   await writeFiles(prefix, files);
-  const out = join(dir, "base-linux-x64.tar.gz");
+  const out = join(dir, "base-windows-x64.tar.gz");
   await packLayer(request(prefix, Object.keys(files), out));
   return out;
 };
@@ -155,7 +155,7 @@ const THIS_RUN = "https://github.com/jmap-world/zganda-platform/actions/runs/2";
 const IDENTITY_LENGTH = 64;
 const QT = {
   identity: "2".repeat(IDENTITY_LENGTH),
-  key: "linux-x64-release-x86-64-v3",
+  key: "windows-x64-release-x86-64-v3",
   layer: "qt-base",
 };
 const WINDOWS_MEDIA = {

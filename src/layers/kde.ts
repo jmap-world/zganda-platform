@@ -87,7 +87,6 @@ const PLUGIN_LINE = /^_zganda_plugin\((?<systems>\w+) (?<name>\S+) (?<dir>\S+)/g
 
 /** The words of a plugin's line that select each operating system, as CMake's variables do. */
 const PLUGIN_SYSTEMS: Readonly<Record<Os, readonly string[]>> = {
-  linux: ["ALL", "UNIX", "LINUX"],
   macos: ["ALL", "UNIX", "APPLE"],
   windows: ["ALL", "WIN32"],
 };

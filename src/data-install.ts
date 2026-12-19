@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 /**
- * Installs the files of a data component, such as fonts or dictionaries, into a layer's prefix,
- * and records each one with its component in the layer's manifest.
+ * Installs the files of a data component, such as fonts, into a layer's prefix, and records each
+ * one with its component in the layer's manifest.
  *
  * The files are the ones the patterns select from the unpacked source. A pattern is a glob
  * relative to the source; one that starts with `!` takes files out of the selection. Each file
@@ -65,7 +65,7 @@ export interface DataInstall {
 /** A file of a layer: where it is below the prefix, the component it came from, and its kind. */
 export interface DataFile {
   readonly component: string;
-  /** `data` for a font or a dictionary, `licence` for a licence or README file. */
+  /** `data` for a font, `licence` for a licence or README file. */
   readonly kind: "data" | "licence";
   readonly path: string;
 }

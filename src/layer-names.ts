@@ -17,7 +17,6 @@ export const LAYER_NAMES = [
   "qtpdf",
   "kde",
   "fonts",
-  "dictionaries",
 ] as const;
 export type LayerName = (typeof LAYER_NAMES)[number];
 
@@ -29,21 +28,3 @@ export const layerNameOf = (name: string): LayerName => {
   }
   return found;
 };
-
-/**
- * The layers whose Linux jobs run in the container and install packages with apt. `fonts` and
- * `dictionaries` are built once for every platform, outside it.
- */
-export const CONTAINER_LAYERS = [
-  "toolchain",
-  "base",
-  "icu",
-  "media",
-  "qt-tools-base",
-  "qt-tools-rest",
-  "qt-base",
-  "qt-declarative",
-  "qt-rest",
-  "qtpdf",
-  "kde",
-] as const satisfies readonly LayerName[];

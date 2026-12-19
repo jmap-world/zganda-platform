@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { CONTAINER_LAYERS, LAYER_NAMES, type LayerName } from "./layer-names";
 import { type Component, ENVIRONMENT_FILE, platformsOf, readPins } from "./components";
+import { LAYER_NAMES, type LayerName } from "./layer-names";
 import { type Source, address, checksum, readSource } from "./sources";
 import {
   type Table,
@@ -34,21 +34,6 @@ export interface Tool extends Source {
   readonly jobs: readonly LayerName[];
 }
 
-/**
- * A package installed with apt in the Linux container. It has no version: apt installs what the
- * pinned image's archive offers, and each job reads and records what it installed.
- */
-/**
- * A job of the Linux container that installs apt packages: a layer's build, the smoke test, or
- * the check of LLVM's release signatures that runs before every toolchain build.
- */
-export type AptJob = LayerName | "smoke" | "verify-llvm";
-
-export interface AptPackage {
-  readonly name: string;
-  readonly jobs: readonly AptJob[];
-}
-
 /** A document schema the tests validate against. */
 export interface Schema {
   readonly name: string;
@@ -74,19 +59,14 @@ export interface BuildTools {
 }
 
 export interface Environment {
-  /** The image every Linux job runs in, named by its digest. */
-  readonly linuxContainer: string;
   readonly xcode: string;
   readonly msvc: BuildTools;
   readonly sourceDateEpoch: number;
   readonly tools: readonly Tool[];
-  readonly apt: readonly AptPackage[];
   readonly schemas: readonly Schema[];
 }
 
 const layerOf = oneOf(LAYER_NAMES, "layer");
-const aptJobOf = oneOf([...CONTAINER_LAYERS, "smoke", "verify-llvm"], "apt job");
-const CONTAINER = /^[^\s@]+@sha256:[0-9a-f]{64}$/u;
 const THREE_NUMBERS = /^\d+\.\d+\.\d+$/u;
 const NO_TIME = 0;
 const NONE = 0;
@@ -146,18 +126,6 @@ const toolOf = (table: Table, path: string, components: readonly Component[]): T
   });
 };
 
-const aptOf = (table: Table, path: string): AptPackage => {
-  const where = labelOf(table, "[[apt]]", path);
-  if ("version" in table) {
-    refuse(where, "`version` is not a key of an apt package: apt installs what the image offers");
-  }
-  onlyKeys(table, ["name", "jobs"], where);
-  return {
-    jobs: texts(table, "jobs", where).map((name) => aptJobOf(name, where)),
-    name: text(table, "name", where),
-  };
-};
-
 const schemaOf = (table: Table, path: string): Schema => {
   const where = labelOf(table, "[[schema]]", path);
   onlyKeys(table, ["name", "url", "sha256"], where);
@@ -166,17 +134,6 @@ const schemaOf = (table: Table, path: string): Schema => {
     sha256: checksum(table, where, true),
     url: address(text(table, "url", where), where, false),
   };
-};
-
-const containerOf = (table: Table, path: string): string => {
-  const container = text(table, "linux_container", path);
-  if (!CONTAINER.test(container)) {
-    refuse(
-      path,
-      "`linux_container` must name the image by its digest: `<name>:<tag>@sha256:<hex>`",
-    );
-  }
-  return container;
 };
 
 /** A version of three dot-separated numbers, such as a Build Tools release or `cl`'s version. */
@@ -218,14 +175,8 @@ export const readEnvironment = async (dir = "pins"): Promise<Environment> => {
     readTable(path),
     readPins(dir, { forBuild: true }),
   ]);
-  onlyKeys(
-    table,
-    ["linux_container", "xcode", "source_date_epoch", "msvc", "tool", "apt", "schema"],
-    path,
-  );
+  onlyKeys(table, ["xcode", "source_date_epoch", "msvc", "tool", "schema"], path);
   const found: Environment = {
-    apt: tablesAt(table, "apt", path).map((entry) => aptOf(entry, path)),
-    linuxContainer: containerOf(table, path),
     msvc: buildToolsOf(table, path),
     schemas: tablesAt(table, "schema", path).map((entry) => schemaOf(entry, path)),
     sourceDateEpoch: epochOf(table, path),
@@ -233,7 +184,6 @@ export const readEnvironment = async (dir = "pins"): Promise<Environment> => {
     xcode: text(table, "xcode", path),
   };
   for (const [what, entries] of Object.entries({
-    apt: found.apt,
     schema: found.schemas,
     tool: found.tools,
   })) {

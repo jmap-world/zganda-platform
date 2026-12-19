@@ -10,8 +10,8 @@ import {
 } from "../src/publish";
 import { expect, test } from "bun:test";
 
-const VARIANT = "linux-arm64-release-armv8-a";
-const OTHER = "linux-arm64-debug";
+const VARIANT = "windows-arm64-release-armv8.2-a";
+const OTHER = "windows-arm64-debug";
 const DIGEST_LENGTH = 64;
 const RUN = "https://github.com/jmap-world/zganda-platform/actions/runs/7";
 

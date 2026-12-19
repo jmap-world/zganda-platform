@@ -19,9 +19,9 @@ import { variantById } from "../src/platform";
 
 afterAll(removeRepos);
 
-const V3 = "linux-x64-release-x86-64-v3";
+const V3 = "windows-x64-release-x86-64-v3";
 
-test("LAYERS holds the thirteen layers in build order, with their scope and direct edges", () => {
+test("LAYERS holds the twelve layers in build order, with their scope and direct edges", () => {
   expect(LAYERS.map((layer) => [layer.name, layer.scope, layer.below])).toEqual([
     ["toolchain", "platform", []],
     ["base", "variant", ["toolchain"]],
@@ -35,20 +35,19 @@ test("LAYERS holds the thirteen layers in build order, with their scope and dire
     ["qtpdf", "variant", ["qt-rest"]],
     ["kde", "variant", ["qt-rest"]],
     ["fonts", "all", []],
-    ["dictionaries", "all", []],
   ]);
   expect(LAYERS.map((layer) => layer.name)).toEqual([...LAYER_NAMES]);
 });
 
 test("the host's Qt is keyed by platform and gathered from the baseline release variant", async () => {
-  expect(layerKey(layerNamed("qt-tools-base"), variantById(V3))).toBe("linux-x64");
-  expect(layerKey(layerNamed("qt-tools-rest"), variantById(V3))).toBe("linux-x64");
+  expect(layerKey(layerNamed("qt-tools-base"), variantById(V3))).toBe("windows-x64");
+  expect(layerKey(layerNamed("qt-tools-rest"), variantById(V3))).toBe("windows-x64");
   const [fromV3, fromBaseline] = await Promise.all([
     inputsIn(BASE_WORLD, "qt-tools-base", V3),
-    inputsIn(BASE_WORLD, "qt-tools-base", "linux-x64-release-x86-64-v2"),
+    inputsIn(BASE_WORLD, "qt-tools-base", "windows-x64-release-x86-64-v2"),
   ]);
-  expect(fromV3.environment["variant"]).toBe("linux-x64-release-x86-64-v2");
-  expect(Object.keys(fromV3.below)).toContain("base@linux-x64-release-x86-64-v2");
+  expect(fromV3.environment["variant"]).toBe("windows-x64-release-x86-64-v2");
+  expect(Object.keys(fromV3.below)).toContain("base@windows-x64-release-x86-64-v2");
   expect(identityOf(fromV3)).toBe(identityOf(fromBaseline));
 });
 
@@ -81,36 +80,28 @@ test("closureOf gives every layer beneath, in build order", () => {
 const keysOf = (id: string): string[] =>
   layersOfVariant(variantById(id)).map((entry) => `${entry.layer}@${entry.key}`);
 
-test("a variant holds the fonts, and the dictionaries on Linux only", () => {
-  expect(keysOf("linux-x64-debug")).toEqual([
-    "toolchain@linux-x64",
-    "base@linux-x64-debug",
-    "icu@linux-x64-debug",
-    "media@linux-x64-debug",
-    "qt-tools-base@linux-x64",
-    "qt-tools-rest@linux-x64",
-    "qt-base@linux-x64-debug",
-    "qt-declarative@linux-x64-debug",
-    "qt-rest@linux-x64-debug",
-    "qtpdf@linux-x64-debug",
-    "kde@linux-x64-debug",
+test("a variant holds its own layers, its platform's and the fonts, in build order", () => {
+  expect(keysOf("windows-x64-debug")).toEqual([
+    "toolchain@windows-x64",
+    "base@windows-x64-debug",
+    "icu@windows-x64-debug",
+    "media@windows-x64-debug",
+    "qt-tools-base@windows-x64",
+    "qt-tools-rest@windows-x64",
+    "qt-base@windows-x64-debug",
+    "qt-declarative@windows-x64-debug",
+    "qt-rest@windows-x64-debug",
+    "qtpdf@windows-x64-debug",
+    "kde@windows-x64-debug",
     "fonts@all",
-    "dictionaries@all",
   ]);
   expect(keysOf("macos-arm64-debug")).toContain("fonts@all");
-  expect(keysOf("macos-arm64-debug")).not.toContain("dictionaries@all");
 });
 
 test("gatherInputs refuses a Windows layer without its MSVC probe", async () => {
   const world = merged(BASE_WORLD, { probed: merged(BASE_WORLD.probed, { msvc: {} }) });
   const gathered = inputsIn(world, "base", "windows-arm64-debug");
   await expectRefusal(gathered, ["windows-arm64"]);
-});
-
-test("gatherInputs refuses a Linux layer without its apt probe", async () => {
-  const world = merged(BASE_WORLD, { probed: merged(BASE_WORLD.probed, { apt: {} }) });
-  const gathered = inputsIn(world, "kde", "linux-arm64-asan");
-  await expectRefusal(gathered, ["linux-arm64"]);
 });
 
 test("gatherInputs refuses identities below that are not the direct edges", async () => {
@@ -121,7 +112,7 @@ test("gatherInputs refuses identities below that are not the direct edges", asyn
     Object.assign(sources, { below }),
     variantById(V3),
   );
-  await expectRefusal(gathered, ["qt-tools-rest@linux-x64"]);
+  await expectRefusal(gathered, ["qt-tools-rest@windows-x64"]);
 });
 
 test("gatherInputs refuses a variant for a layer of every platform", async () => {

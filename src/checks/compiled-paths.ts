@@ -12,26 +12,18 @@ import { loadCommandStringsOf } from "./load-commands";
  * directory or a file name, is one the program may open on a consumer's machine, where nothing
  * is there. The strings of every section are searched, except those of the debug information:
  * the prefix maps of the compile flags rewrite most of those, and a debugger only reads what is
- * left. ELF's symbol table, `.symtab` with its names in `.strtab`, is left out too: it is never
- * loaded, so a path in it is never opened and changes nothing the program does on a consumer's
- * machine. An assembler such as NASM names each object's source file there by the path it was
- * given, and no released NASM rewrites it. Every build runs in the same fixed work directory, so
- * the paths left there do not make two builds differ. The dynamic symbols a program loads are in
- * `.dynsym` and `.dynstr`, which are searched, and with them ELF's run path. Mach-O keeps its run
- * paths, install names and the libraries to load in load commands, which are in no section, so
- * the strings those commands hold are searched as well. Sections that take no bytes in the file
- * are not searched. Mach-O keeps its symbol table and debug map in no section, and PE keeps its
- * symbol table, when it has one, outside the sections, so neither is searched. Archives are not searched: a release variant's hold ThinLTO bitcode, whose
+ * left. Mach-O keeps its run paths, install names and the libraries to load in load commands,
+ * which are in no section, so the strings those commands hold are searched as well. Sections
+ * that take no bytes in the file are not searched. Mach-O keeps its symbol table and debug map in
+ * no section, and PE keeps its symbol table, when it has one, outside the sections, so neither is
+ * searched. Archives are not searched: a release variant's hold ThinLTO bitcode, whose
  * strings no tool lists by section, and what an archive compiles in is tested where a program is
  * built and run against the layers unpacked at another path. Strings are searched both as 8-bit
  * text and as UTF-16LE, in which Qt stores the strings it compiles in.
  */
 
-/**
- * The sections left out, none of which is loaded: DWARF's, `.debug_*` and `.zdebug_*` on ELF
- * and `__debug_*` and `__apple_*` on Mach-O, and ELF's symbol table, `.symtab` and `.strtab`.
- */
-const LEFT_OUT = /^(?:\.z?debug|__debug|__apple_|\.symtab$|\.strtab$)/u;
+/** The sections left out, none of which is loaded: DWARF's, `__debug_*` and `__apple_*`. */
+const LEFT_OUT = /^(?:__debug|__apple_)/u;
 const SECTION_START = /^\s*Section \{$/mu;
 const SECTION_NAME = /^\s*Name: (?<name>\S+) \(/mu;
 const SECTION_TYPE = /^\s*Type: (?<type>.*)$/mu;
@@ -42,7 +34,6 @@ const TYPE_NUMBER = /(?<number>0x[\da-f]+)\)?$/iu;
  * as `llvm-readobj` prints them.
  */
 const ZERO_FILL: ReadonlySet<string> = new Set(["0x1", "0xc", "0x12"]);
-const NO_BITS = "SHT_NOBITS";
 const NONE = 0;
 const LINE_BREAK = /\r?\n/u;
 const STRING_LINE = /^\[\s*(?<offset>[\da-f]+)\] (?<text>.*)$/u;
@@ -54,23 +45,20 @@ const SINGLE = 1;
 const RUN_BREAK = "\0";
 
 /**
- * Whether a section takes no bytes in the file: ELF's `SHT_NOBITS` and Mach-O's zero-fill
- * sections, such as `.bss` and `__bss`. A Mach-O zero-fill section has file offset 0, so
+ * Whether a section takes no bytes in the file: Mach-O's zero-fill sections, such as `__bss`. A
+ * Mach-O zero-fill section has file offset 0, so
  * `llvm-readobj --string-dump` would print the start of the file, the header and the load
  * commands, as if they were its strings, as far as the section's size reaches.
  */
 const takesNoBytes = (section: string): boolean => {
   const { groups: { type = "" } = {} } = SECTION_TYPE.exec(section) ?? {};
-  if (type.startsWith(NO_BITS)) {
-    return true;
-  }
   const { groups: { number = "" } = {} } = TYPE_NUMBER.exec(type) ?? {};
   return SEGMENT.test(section) && ZERO_FILL.has(number.toLowerCase());
 };
 
 /**
- * The names of the sections `llvm-readobj --sections` lists, but for the debug information, ELF's
- * symbol table and the sections that take no bytes in the file.
+ * The names of the sections `llvm-readobj --sections` lists, but for the debug information and
+ * the sections that take no bytes in the file.
  */
 export const sectionsToSearch = (printed: string): string[] => {
   const names = new Set<string>();

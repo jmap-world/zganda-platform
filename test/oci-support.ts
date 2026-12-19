@@ -21,7 +21,7 @@ import { layersOfVariant } from "../src/layers";
 import { tmpdir } from "node:os";
 import { variantById } from "../src/platform";
 
-export const LINUX = "linux-x64-release-x86-64-v3";
+export const WINDOWS = "windows-x64-release-x86-64-v3";
 export const MACOS = "macos-arm64-release-apple-m1";
 
 /** The annotations every variant's index needs, as a release gives them. */

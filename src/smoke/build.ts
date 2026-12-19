@@ -36,8 +36,6 @@ export const UNIT_SEPARATOR = "\u001F";
 
 /** Rust's name for each platform's target, which cargo's linker variable is named after. */
 const TARGETS: Readonly<Record<PlatformId, string>> = {
-  "linux-arm64": "aarch64-unknown-linux-gnu",
-  "linux-x64": "x86_64-unknown-linux-gnu",
   "macos-arm64": "aarch64-apple-darwin",
   "windows-arm64": "aarch64-pc-windows-msvc",
   "windows-x64": "x86_64-pc-windows-msvc",
@@ -120,20 +118,14 @@ const msvcLinker = (): string => {
 };
 
 /**
- * The linker cargo gives rustc: on Linux the toolchain's clang, which runs lld and reads the
- * bitcode of a ThinLTO link; on Windows MSVC's `link.exe` by its full path, since Git's shell puts
- * its own `link` first on PATH. On macOS the system's `cc` runs ld64, which the flags point at the
- * toolchain's libLTO.
+ * The linker cargo gives rustc: on Windows MSVC's `link.exe` by its full path, since Git's shell
+ * puts its own `link` first on PATH. On macOS the system's `cc` runs ld64, which the flags point
+ * at the toolchain's libLTO.
  */
-const linkerEnv = (variant: Variant, tc: Toolchain): Record<string, string> => {
+const linkerEnv = (variant: Variant): Record<string, string> => {
   const target = TARGETS[variant.platform].toUpperCase().replaceAll("-", "_");
-  const name = `CARGO_TARGET_${target}_LINKER`;
-  const { os } = PLATFORMS[variant.platform];
-  if (os === "linux") {
-    return { [name]: tc.cc };
-  }
-  if (os === "windows") {
-    return { [name]: msvcLinker() };
+  if (PLATFORMS[variant.platform].os === "windows") {
+    return { [`CARGO_TARGET_${target}_LINKER`]: msvcLinker() };
   }
   return {};
 };
@@ -146,7 +138,7 @@ const linkerEnv = (variant: Variant, tc: Toolchain): Record<string, string> => {
  */
 const buildEnvOf = async (variant: Variant, dir: string): Promise<Record<string, string>> => {
   const flags = await readFlags(variant, dir);
-  return Object.assign(flags.env, linkerEnv(variant, toolchainOf(dir, variant.platform)), {
+  return Object.assign(flags.env, linkerEnv(variant), {
     CARGO_ENCODED_RUSTFLAGS: flags.rustflags.join(UNIT_SEPARATOR),
     CFLAGS: flags.cflags.join(" "),
     CXXFLAGS: flags.cxxflags.join(" "),
@@ -247,7 +239,7 @@ export const buildAndCheck = async (variant: Variant, dir: string): Promise<Buil
   await checkCompilers(variant, dir);
   const program = await buildProgram(variant, buildEnv, targetDirOf(variant));
   const tc = toolchainOf(dir, variant.platform);
-  await checkNeeds({ program, readobj: tc.readobj, variant }, { dir, root: join(SMOKE_DIR, "..") });
+  await checkNeeds({ program, readobj: tc.readobj, variant }, dir);
   await checkHardened(program, variant, tc);
   return { buildEnv, dir, program, variant };
 };

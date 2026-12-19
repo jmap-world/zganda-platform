@@ -417,8 +417,8 @@ options = [
 # Its MSVC build runs through automake's `ar-lib` wrapper, which the release lacks. With MSVC its
 # header marks the API as imported from a DLL unless LIBRAW_NODLL is defined, which no consumer
 # defines; the second patch makes the header declare the static library the layer ships. The third
-# takes -lstdc++ out of the pkg-config files: it is GNU's C++ library, which neither MSVC, macOS
-# nor these Linux builds, which use libc++, link; a C++ consumer links its own.
+# takes -lstdc++ out of the pkg-config files: it is GNU's C++ library, which neither MSVC nor macOS
+# links; a C++ consumer links its own.
 [[component]]
 name = "libraw"
 layer = "media"
@@ -760,10 +760,6 @@ enable.hwaccel = [
   "wmv3_vaapi",
 ]
 options_macos = ["--enable-videotoolbox"]
-# VAAPI links the system's shared libva, libva-drm and libdrm, which every Linux program linking
-# Qt Multimedia then needs.
-options_linux = ["--enable-vaapi", "--enable-libdrm"]
-options_linux-x64 = ["--x86asmexe=nasm"]
 # With MSVC, lzma.h declares its functions imported from a DLL unless LZMA_API_STATIC is defined;
 # CMake consumers get the define from liblzma's package, and configure's test needs it given.
 options_windows = [

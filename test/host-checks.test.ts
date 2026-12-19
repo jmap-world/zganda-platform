@@ -11,8 +11,6 @@ import { toolsFor } from "../src/tool-installs";
 
 const ENV = await readEnvironment(join(import.meta.dir, "..", "pins"));
 const NO_TOOLS: Environment = {
-  apt: ENV.apt,
-  linuxContainer: ENV.linuxContainer,
   msvc: ENV.msvc,
   schemas: ENV.schemas,
   sourceDateEpoch: ENV.sourceDateEpoch,
@@ -272,9 +270,6 @@ test("a PATHEXT without dots still finds the batch file that hides the program",
 });
 
 const MISE_PYTHON = "/mise/bin/python3";
-const searchesNothing = (): string => {
-  throw new Error("PATH is not searched");
-};
 
 test("a macOS build runs the python3 that PATH finds first", () => {
   const asked: string[] = [];
@@ -291,8 +286,4 @@ const findsInMise = (name: string): string => ["D:", "mise", `${name}.exe`].join
 
 test("a Windows build runs the python that PATH finds first, with forward slashes", () => {
   expect(pythonWith(findsInMise)("windows-arm64")).toEqual({ python: "D:/mise/python.exe" });
-});
-
-test("Linux builds are given no Python", () => {
-  expect(pythonWith(searchesNothing)("linux-x64")).toEqual({});
 });

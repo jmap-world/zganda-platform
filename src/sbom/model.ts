@@ -11,26 +11,18 @@
  * every element of CISA's minimum elements, agree with each other, and pass their validators.
  */
 
-import { APT_KEY_PREFIX, ENVIRONMENT_KEYS } from "../identity";
 import { type Component, readPins } from "../pins";
-import { PLATFORMS, variantById } from "../platform";
 import { RefusalError, messageOf, run } from "../lib";
-import {
-  type SbomBuild,
-  type SbomComponent,
-  type SbomModel,
-  type SbomPackage,
-  subjectRef,
-} from "./common";
-import { componentsOf, groupsOf } from "./components";
+import { type SbomBuild, type SbomComponent, type SbomModel, subjectRef } from "./common";
 import type { LayerRecord } from "../build-layer";
 import { archiveName } from "../build-inputs";
+import { componentsOf } from "./components";
 import { parseArgs } from "node:util";
 import process from "node:process";
 import { readRecords } from "./records";
 import { writeSboms } from "./write";
 
-export type { SbomBuild, SbomComponent, SbomModel, SbomPackage, SbomProperty } from "./common";
+export type { SbomBuild, SbomComponent, SbomModel, SbomProperty } from "./common";
 
 /** The SBOM's author, and the platform's producer. */
 const AUTHOR = "The zganda project";
@@ -38,61 +30,16 @@ const TOOL_NAME = "zganda-platform sbom";
 const SUBJECT_NAME = "zganda-platform";
 
 const TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u;
-/** Debian's names of the architectures. */
-const DEB_ARCH = { arm64: "arm64", x64: "amd64" } as const;
-/** `<image>:<tag>@sha256:<digest>`. */
-const CONTAINER = /^(?<image>[^:@]+):(?<tag>[^@]+)@/u;
-const NONE = 0;
 /** The prefix of a compiler's key in a build's environment. */
 const COMPILER_KEY_PREFIX = "compiler:";
 
-/** The container a Linux build ran in, as purl's namespace and `distro` qualifier name it. */
-const distroOf = (
-  record: Readonly<LayerRecord>,
-): { readonly name: string; readonly release: string } => {
-  const container = record.environment[ENVIRONMENT_KEYS.linuxContainer] ?? "";
-  const { image = "", tag = "" } = groupsOf(CONTAINER, container);
-  if (image === "" || tag === "") {
-    throw new RefusalError(
-      `layer \`${record.layer}\` records apt packages but no container image with a tag; rebuild it`,
-    );
-  }
-  return { name: image, release: `${image}-${tag}` };
-};
-
-/** Debian's name of the architecture a build ran on. */
-const debArchOf = (record: Readonly<LayerRecord>): string => {
-  const variant = record.environment[ENVIRONMENT_KEYS.variant] ?? "";
-  return DEB_ARCH[PLATFORMS[variantById(variant).platform].arch];
-};
-
-/** The apt packages a Linux build installed, each with its installed version, as `pkg:deb`. */
-const packagesOf = (record: Readonly<LayerRecord>): SbomPackage[] => {
-  const { environment } = record;
-  const installed = Object.keys(environment)
-    .filter((key) => key.startsWith(APT_KEY_PREFIX))
-    .map((key) => ({ name: key.slice(APT_KEY_PREFIX.length), version: environment[key] ?? "" }));
-  if (installed.length === NONE) {
-    return [];
-  }
-  const distro = distroOf(record);
-  const arch = debArchOf(record);
-  return installed.map((entry: Readonly<{ name: string; version: string }>) => ({
-    name: entry.name,
-    purl: `pkg:deb/${distro.name}/${encodeURIComponent(entry.name)}@${encodeURIComponent(entry.version)}?arch=${arch}&distro=${distro.release}`,
-    version: entry.version,
-  }));
-};
-
 /**
- * The environment a build ran in, as its record gives it, its apt packages apart, and the
- * compilers that built it, each as the version it reports.
+ * The environment a build ran in, as its record gives it, and the compilers that built it, each
+ * as the version it reports.
  */
 const environmentOf = (record: Readonly<LayerRecord>): Record<string, string> => {
   const { environment, tools } = record;
-  const kept = Object.keys(environment)
-    .filter((key) => !key.startsWith(APT_KEY_PREFIX))
-    .map((key) => [key, environment[key] ?? ""] as const);
+  const kept = Object.keys(environment).map((key) => [key, environment[key] ?? ""] as const);
   const compilers = Object.keys(tools).map(
     (key) => [`${COMPILER_KEY_PREFIX}${key}`, tools[key] ?? ""] as const,
   );
@@ -112,7 +59,6 @@ const buildOf = (
   flags: record.flags,
   identity: record.identity,
   layer: record.layer,
-  packages: packagesOf(record),
   ref: `${record.layer}@${record.key}`,
 });
 

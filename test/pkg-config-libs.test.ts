@@ -88,7 +88,7 @@ test("refuseUnfoundLibraries refuses a Windows layer's package file, and passes 
       "media",
       "lib/pkgconfig/libde265.pc names -lde265",
     ]);
-    await refuseUnfoundLibraries("media", prefix, variantOn("linux"));
+    await refuseUnfoundLibraries("media", prefix, variantOn("macos"));
     await refuseUnfoundLibraries("media", prefix);
   } finally {
     await rm(prefix, { force: true, recursive: true });

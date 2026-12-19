@@ -20,11 +20,8 @@ const loadEnvironment = async (text: string): Promise<Environment> => {
   return readEnvironment(dir);
 };
 
-test("readEnvironment returns the environment, its tools, its apt packages and its schemas", async () => {
+test("readEnvironment returns the environment, its tools and its schemas", async () => {
   expect(await loadEnvironment(ENVIRONMENT)).toEqual({
-    apt: [{ jobs: ["toolchain", "smoke"], name: "libc6-dev" }],
-    linuxContainer:
-      "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
     msvc: {
       compiler: "19.52.37032",
       sha256: sumOf("5"),
@@ -50,7 +47,6 @@ test("readEnvironment returns the environment, its tools, its apt packages and i
 });
 
 const TOOL_JOBS = 'jobs = ["base", "kde"]';
-const APT_JOBS = 'jobs = ["toolchain", "smoke"]';
 
 const REFUSALS: readonly (readonly [string, string, string, readonly string[]])[] = [
   [
@@ -59,27 +55,12 @@ const REFUSALS: readonly (readonly [string, string, string, readonly string[]])[
     `${TOOL_JOBS}\nmirror = "x"`,
     ["`pkgconf`", "mirror"],
   ],
-  ["an unknown key in an [[apt]]", APT_JOBS, `${APT_JOBS}\nhold = true`, ["`libc6-dev`", "hold"]],
-  [
-    "a version in an [[apt]]",
-    APT_JOBS,
-    `${APT_JOBS}\nversion = "2.39-0ubuntu8"`,
-    ["`libc6-dev`", "version"],
-  ],
   [
     "an unknown key in a [[schema]]",
     'name = "cyclonedx-1.7"',
     'name = "cyclonedx-1.7"\nformat = "json"',
     ["format"],
   ],
-  ["an [[apt]] job of fonts", APT_JOBS, 'jobs = ["toolchain", "fonts"]', ["`libc6-dev`", "fonts"]],
-  [
-    "an [[apt]] job of dictionaries",
-    APT_JOBS,
-    'jobs = ["dictionaries"]',
-    ["`libc6-dev`", "dictionaries"],
-  ],
-  ["an [[apt]] job of all", APT_JOBS, 'jobs = ["all"]', ["`libc6-dev`", "all"]],
   [
     "a [[tool]] job that is no layer",
     TOOL_JOBS,
@@ -120,7 +101,6 @@ const REFUSALS: readonly (readonly [string, string, string, readonly string[]])[
     ["[msvc]", "compiler"],
   ],
   ["an empty [msvc] sha256", sumOf("5"), "", ["[msvc]", "sha256"]],
-  ["a container without a digest", "ubuntu:24.04@sha256:", "ubuntu:24.04@", ["linux_container"]],
 ];
 
 for (const [what, from, to, fragments] of REFUSALS) {
@@ -137,7 +117,7 @@ const BUILT_TOOL = '[[tool]]\nname = "alpha"\ncomponent = "alpha"\njobs = ["tool
 const loadWithTool = async (tool: string): Promise<Environment> => {
   const dir = await dirWith({
     "case.toml": VALID,
-    "environment.toml": changed(ENVIRONMENT, "[[apt]]", `${tool}\n[[apt]]`),
+    "environment.toml": changed(ENVIRONMENT, "[[schema]]", `${tool}\n[[schema]]`),
   });
   return readEnvironment(dir);
 };
@@ -184,5 +164,5 @@ test("the repository's pin table loads for a build, every checksum filled", asyn
   const all = await readPins(REPOSITORY_PINS, { forBuild: true });
   expect(all.map((entry) => entry.name)).toContain("llvm");
   const environment = await readEnvironment(REPOSITORY_PINS);
-  expect(environment.apt.map((entry) => entry.name)).toContain("libc6-dev");
+  expect(environment.tools.map((entry) => entry.name)).toContain("pkgconf");
 });

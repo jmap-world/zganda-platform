@@ -21,17 +21,7 @@ export {
   TOOL_KEY_PREFIX,
   TOOL_SHA256_SUFFIX,
 } from "./layer-environment";
-export {
-  APT_KEY_PREFIX,
-  type AptProbe,
-  DPKG_QUERY_FORMAT,
-  aptVersionsOf,
-  MSVC_KEYS,
-  type MsvcProbe,
-  type Probed,
-  readAptProbe,
-  readProbe,
-} from "./probe";
+export { MSVC_KEYS, type MsvcProbe, type Probed, readProbe } from "./probe";
 
 /**
  * The version of the way identities are computed. It is hashed into every identity, so that

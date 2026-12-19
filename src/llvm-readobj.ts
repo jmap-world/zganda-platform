@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Component, readPins, sourceOf } from "./pins";
-import { PLATFORMS, type PlatformId, hostPlatform } from "./platform";
+import { type HostId, hostOf, osOfHost } from "./platform";
 import { RefusalError, messageOf } from "./lib";
 import { basename, join } from "node:path/posix";
 import { fetchSource, unpackMember } from "./fetch";
@@ -12,8 +12,8 @@ import process from "node:process";
 
 /**
  * Installs the `llvm-readobj` of the pinned LLVM release, which the binary checks read every
- * format with, from the release archive of this machine's platform. Only that one program is
- * unpacked: the archive holds over 7 GB of tools. `sha256` prints the archive's checksum, which a
+ * format with, from the release archive of this machine. Only that one program is unpacked: the
+ * archive holds over 7 GB of tools. `sha256` prints the archive's checksum, which a
  * workflow keys its cache of the program on.
  */
 
@@ -36,9 +36,9 @@ const exists = async (path: string): Promise<boolean> => {
   }
 };
 
-/** The file name of `llvm-readobj` on a platform. */
-export const readobjName = (platform: PlatformId): string => {
-  if (PLATFORMS[platform].os === "windows") {
+/** The file name of `llvm-readobj` on a host. */
+export const readobjName = (host: HostId): string => {
+  if (osOfHost(host) === "windows") {
     return "llvm-readobj.exe";
   }
   return "llvm-readobj";
@@ -58,7 +58,7 @@ const llvmOf = async (pinsDir: string): Promise<Component> => {
  * The archive's one top-level directory: every LLVM release archive is named after the directory
  * it holds.
  */
-const topDirectory = (llvm: Component, platform: PlatformId): string => {
+const topDirectory = (llvm: Component, platform: HostId): string => {
   const name = basename(new URL(sourceOf(llvm, platform).url).pathname);
   if (!name.endsWith(ARCHIVE_SUFFIX)) {
     throw new RefusalError(
@@ -69,7 +69,7 @@ const topDirectory = (llvm: Component, platform: PlatformId): string => {
 };
 
 /** The checksum of the pinned LLVM archive of a platform. */
-export const llvmSha256 = async (platform: PlatformId, pinsDir = "pins"): Promise<string> => {
+export const llvmSha256 = async (platform: HostId, pinsDir = "pins"): Promise<string> => {
   const llvm = await llvmOf(pinsDir);
   return sourceOf(llvm, platform).sha256;
 };
@@ -77,7 +77,7 @@ export const llvmSha256 = async (platform: PlatformId, pinsDir = "pins"): Promis
 /** Unpacks `llvm-readobj` from the pinned release archive of a platform into `dir`. */
 const unpackReadobj = async (
   dir: string,
-  platform: PlatformId,
+  platform: HostId,
   paths: Readonly<{ cache: string; pinsDir: string }>,
 ): Promise<string> => {
   const name = readobjName(platform);
@@ -98,7 +98,7 @@ const unpackReadobj = async (
  */
 export const installReadobj = async (
   dir: string,
-  platform: PlatformId,
+  platform: HostId,
   paths: Readonly<{ cache: string; pinsDir: string }>,
 ): Promise<string> => {
   const installed = join(dir, readobjName(platform));
@@ -111,7 +111,7 @@ export const installReadobj = async (
 
 const main = async (args: readonly string[]): Promise<string> => {
   const [command, dir = DEFAULT_DIR, ...rest] = args;
-  const platform = hostPlatform();
+  const platform = hostOf();
   if (command === "sha256" && args.length === ONE) {
     const sum = await llvmSha256(platform);
     return sum;

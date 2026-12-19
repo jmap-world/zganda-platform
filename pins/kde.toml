@@ -11,8 +11,8 @@
 # options here are each project's own, and come after those. Upstream KDE supports no static build
 # of these packages: the patches export the QML plugins and Qt plugins a static program must link,
 # and name the link targets `qmldir` files and package files refer to. Every patch of a component
-# is applied on every platform the component is built for, in order; one that changes only Linux
-# or Windows code is inert elsewhere.
+# is applied on every platform the component is built for, in order; one that changes only one
+# system's code is inert elsewhere.
 
 # Build: the CMake modules every KDE project is built with.
 [[component]]
@@ -120,7 +120,7 @@ patches = [
 # and the icon themes need, and zstd archives: `WITH_LIBZSTD=OFF` only makes zstd optional, and
 # KArchive finds the base layer's libzstd through pkg-config. The `WITH_*=OFF` options only make
 # a library optional, so the libraries left out are also kept from being found: OpenSSL would
-# otherwise be taken from the base layer on Linux or from the build machine elsewhere.
+# otherwise be taken from the build machine.
 [[component]]
 name = "karchive"
 layer = "kde"
@@ -222,8 +222,8 @@ options = []
 
 # Needed by the interface: spell checking in text fields.
 # The desktop style's text fields import Sonnet's QML module, which the patch exports with its
-# plugin. Spelling is checked with Hunspell on Linux, where the base layer builds it, and with the
-# system's checker on macOS and Windows; the other back ends' libraries are never looked for.
+# plugin. Spelling is checked with the system's checker on macOS and Windows; the other back ends'
+# libraries, Hunspell's among them, are never looked for.
 [[component]]
 name = "sonnet"
 layer = "kde"
@@ -241,7 +241,6 @@ options = [
   "-DCMAKE_DISABLE_FIND_PACKAGE_HSPELL=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_VOIKKO=ON",
 ]
-options_linux = ["-DCMAKE_REQUIRE_FIND_PACKAGE_HUNSPELL=ON"]
 options_macos = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
 options_windows = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
 patches = [
@@ -262,7 +261,6 @@ license = "LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kwindowsystem@{version}"
 build = "kde"
 options = []
-options_linux = ["-DKWINDOWSYSTEM_X11=OFF", "-DKWINDOWSYSTEM_WAYLAND=ON"]
 
 # Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The

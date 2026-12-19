@@ -11,7 +11,6 @@ import {
   withBuildTool,
   withBuildTools,
   withComponent,
-  withDpkg,
   withFile,
   withMsvc,
   withTool,
@@ -22,7 +21,7 @@ import { sumOf } from "./pins-support";
 
 afterAll(removeRepos);
 
-const LINUX = "linux-x64-release-x86-64-v2";
+const RELEASE = "windows-x64-release-x86-64-v2";
 const MACOS = "macos-arm64-debug";
 const WINDOWS = "windows-x64-debug";
 
@@ -40,92 +39,81 @@ interface Change {
 const CHANGES: readonly Change[] = [
   {
     change: (world) => withAlpha(world, { version: "1.2.4" }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a component's version",
   },
   {
     change: (world) => withAlpha(world, { sha256: sumOf("9") }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a component's sha256",
   },
   {
     change: (world) => withAlpha(world, { build: "meson" }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a component's build system",
   },
   {
     change: (world) => withAlpha(world, { name: "alpha-ng" }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a component's name",
   },
   {
     change: (world) =>
       withComponent(world, "delta", {
         assets: {
-          "linux-arm64": {
-            sha256: sumOf("d"),
-            url: "https://example.org/delta-{version}-a.tar.xz",
-          },
-          "linux-x64": { sha256: sumOf("f"), url: "https://example.org/delta-{version}-x.tar.xz" },
+          "windows-arm64": { sha256: sumOf("d"), url: "https://example.org/delta-{version}-a.zip" },
+          "windows-x64": { sha256: sumOf("f"), url: "https://example.org/delta-{version}-x.zip" },
         },
       }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "the sha256 of a component's asset",
   },
   {
     change: (world) => withComponent(world, "delta", { omitted: ["the examples", "the tests"] }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a component's omitted features",
   },
   {
     change: (world) =>
-      withComponent(world, "delta", { platforms: ["linux-x64", "linux-arm64", "macos-arm64"] }),
-    variant: LINUX,
+      withComponent(world, "delta", { platforms: ["windows-x64", "windows-arm64", "macos-arm64"] }),
+    variant: RELEASE,
     what: "a component's platforms",
   },
   {
     change: (world) => withAlpha(world, { options: ["-DCOMMON=OFF"] }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "one option",
   },
   {
-    change: (world) => withAlpha(world, { optionsBy: { linux: ["-DOS=other"] } }),
-    variant: LINUX,
+    change: (world) => withAlpha(world, { optionsBy: { windows: ["-DOS=other"] } }),
+    variant: RELEASE,
     what: "one option of the operating system",
   },
   {
     change: (world) =>
       withAlpha(world, { patches: [{ file: "patches/alpha/fix.patch", sha256: sumOf("a") }] }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a patch's sha256",
   },
   {
     change: (world) => withFile(world, "patches/alpha/fix.patch", "--- a/x\n+++ b/y\n"),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a patch file's content",
   },
   {
     change: (world) => withFile(world, "src/flags.ts", "export const level = 2;\n"),
-    variant: LINUX,
+    variant: RELEASE,
     what: "one byte of a BUILD_CODE file",
   },
   {
     change: (world) => withFile(world, "src/recipes/new.ts", ""),
-    variant: LINUX,
+    variant: RELEASE,
     what: "a new BUILD_CODE file",
   },
   {
     change: (world) => merged(world, { belowSeed: "second" }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "an identity below",
-  },
-  {
-    change: (world) =>
-      merged(world, {
-        env: merged(world.env, { linuxContainer: `ubuntu:24.04@sha256:${sumOf("b")}` }),
-      }),
-    variant: LINUX,
-    what: "the container digest",
   },
   {
     change: (world) => merged(world, { env: merged(world.env, { xcode: "26.7" }) }),
@@ -135,27 +123,27 @@ const CHANGES: readonly Change[] = [
   {
     change: (world) =>
       merged(world, { env: merged(world.env, { sourceDateEpoch: 1_767_225_601 }) }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "source_date_epoch",
   },
   ...BUILD_TOOLS.map((name): Change => ({
     change: (world) => withBuildTool(world, name),
-    variant: LINUX,
+    variant: RELEASE,
     what: `the version of build tool ${name}`,
   })),
   {
     change: (world) => withTool(world, "generator", { version: "2.2" }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "the version of a [[tool]] the layer's jobs install",
   },
   {
     change: (world) =>
       withTool(world, "generator", {
         assets: {
-          "linux-x64": { sha256: sumOf("c"), url: "https://example.org/gen-{version}.zip" },
+          "windows-x64": { sha256: sumOf("c"), url: "https://example.org/gen-{version}.zip" },
         },
       }),
-    variant: LINUX,
+    variant: RELEASE,
     what: "the sha256 of a [[tool]] the layer's jobs install",
   },
   {
@@ -174,16 +162,6 @@ const CHANGES: readonly Change[] = [
     variant: WINDOWS,
     what: "the pinned compiler",
   },
-  {
-    change: (world) => withDpkg(world, "libc6-dev", "2.39-0ubuntu8.5"),
-    variant: LINUX,
-    what: "the installed version of an apt package the layer's jobs install",
-  },
-  {
-    change: (world) => withDpkg(world, "libcrypt1", "1:4.4.36-4build2"),
-    variant: LINUX,
-    what: "the installed version of a package those apt packages depend on",
-  },
 ];
 
 test.each(CHANGES.map((entry) => [entry.what, entry] as const))(
@@ -199,15 +177,15 @@ test.each(CHANGES.map((entry) => [entry.what, entry] as const))(
 
 test("a new file of the smoke test keeps every identity", async () => {
   const [before, after] = await Promise.all([
-    identityIn(BASE_WORLD, LINUX),
-    identityIn(withFile(BASE_WORLD, "src/smoke/new-check.ts", ""), LINUX),
+    identityIn(BASE_WORLD, RELEASE),
+    identityIn(withFile(BASE_WORLD, "src/smoke/new-check.ts", ""), RELEASE),
   ]);
   expect(after).toBe(before);
 });
 
 test("changing the key alone gives a new identity", async () => {
-  const inputs = await inputsIn(BASE_WORLD, "base", LINUX);
-  const rekeyed = merged(inputs, { key: "linux-x64-release-x86-64-v3" });
+  const inputs = await inputsIn(BASE_WORLD, "base", RELEASE);
+  const rekeyed = merged(inputs, { key: "windows-x64-release-x86-64-v3" });
   expect(identityOf(rekeyed)).not.toBe(identityOf(inputs));
 });
 
@@ -236,7 +214,7 @@ test("identityOf does not depend on the order of the keys", async () => {
 });
 
 test("the identity scheme is part of every identity", async () => {
-  const inputs = await inputsIn(BASE_WORLD, "base", LINUX);
+  const inputs = await inputsIn(BASE_WORLD, "base", RELEASE);
   expect(inputs.scheme).toBe(IDENTITY_SCHEME);
   const next = merged(inputs, { scheme: IDENTITY_SCHEME + IDENTITY_SCHEME });
   expect(identityOf(next)).not.toBe(identityOf(inputs));

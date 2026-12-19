@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# The base libraries: compression, images, text, fonts, and on Linux the desktop's services. One
-# [[component]] per release tarball. Every key is described by src/components.ts, which reads
-# this file.
+# The base libraries: compression, images, text and fonts. One [[component]] per release tarball.
+# Every key is described by src/components.ts, which reads this file.
 #
 # Renovate reads the `# renovate:` comment above each `version`, and its update empties the
 # `sha256` on the next line; `bun src/pin-sums.ts pins` then fills it from the new tarball. So the
@@ -78,9 +77,6 @@ options = [
   "-DXZ_NLS=OFF",
   "-DBUILD_TESTING=OFF",
 ]
-# CMake refuses an AddressSanitizer build that would sandbox xz's programs with Landlock, even with
-# every program off; only those programs use the sandbox, so turning it off loses nothing.
-options_asan = ["-DXZ_SANDBOX=no"]
 
 [[component]]
 name = "bzip2"

@@ -4,10 +4,14 @@
 import { BUILD_TIMEOUT, REPO_ROOT, rejection, removeRoot, requestIn, root } from "./build-support";
 import { type LayerBuild, buildComponent } from "../src/build-steps";
 import { afterAll, expect, test } from "bun:test";
+import { BUILDS_HERE } from "./build-host";
 import { BUILD_PATHS } from "../src/build-paths";
 import type { BuildContext } from "../src/recipes";
 import { join } from "node:path/posix";
 import { readPins } from "../src/pins";
+
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+const buildTest = test.skipIf(!BUILDS_HERE);
 
 afterAll(removeRoot);
 
@@ -47,7 +51,7 @@ const prefixHandedTo = async (build: string): Promise<string> => {
   return seen;
 };
 
-test.each(["cmake", "qt", "kde"])(
+buildTest.each(["cmake", "qt", "kde"])(
   "a %s component is handed the Windows prefix by its long name",
   async (build) => {
     expect(await prefixHandedTo(build)).toBe(LONG);
@@ -55,7 +59,7 @@ test.each(["cmake", "qt", "kde"])(
   BUILD_TIMEOUT,
 );
 
-test.each(["autotools", "meson", "configure"])(
+buildTest.each(["autotools", "meson", "configure"])(
   "a %s component is handed the Windows prefix by its short name",
   async (build) => {
     expect(await prefixHandedTo(build)).toBe(WINDOWS);

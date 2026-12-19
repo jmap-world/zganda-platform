@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { LINUX_RECORDS, META, PINS } from "./sbom-fixture";
+import { MACOS_RECORDS, META, PINS } from "./sbom-fixture";
 import { afterAll, expect, test } from "bun:test";
 import { fetchSchemas, validateCycloneDx, validateSpdx } from "../src/sbom/validate";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -17,7 +17,7 @@ import { without } from "./sbom-support";
 import { write } from "bun";
 import { writeSboms } from "../src/sbom/write";
 
-const MODEL = modelFrom(LINUX_RECORDS, PINS, META);
+const MODEL = modelFrom(MACOS_RECORDS, PINS, META);
 const VALIDATOR_TIMEOUT = 120_000;
 const dir = await mkdtemp(join(tmpdir(), "sbom-test-"));
 const schemas = await fetchSchemas(await readEnvironment("pins"));

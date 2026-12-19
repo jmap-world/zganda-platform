@@ -121,7 +121,6 @@ fn main() {
     builder = unsafe {
         builder.cc_builder(move |cc| {
             cc.file("cpp/app.cpp");
-            cc.file("cpp/desktop.cpp");
             for source in &sources {
                 cc.file(source);
             }

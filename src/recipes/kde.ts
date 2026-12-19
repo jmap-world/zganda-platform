@@ -8,12 +8,6 @@ import { gettextOptions, libintlOptions, zlibOptions } from "./kde-consumer";
 import { HOST_DIR } from "./qt";
 import { cmakeSteps } from "./cmake";
 
-/** Where a KDE build finds the layers below, and the checkout that holds its CMake helpers. */
-export interface KdePlaces {
-  readonly prefix: string;
-  readonly repoRoot: string;
-}
-
 /**
  * The options every KDE build has, whatever its platform: a static build with no tests,
  * documentation, examples, Qt Designer plugins or Python bindings. Translations are built.
@@ -30,10 +24,10 @@ export interface KdePlaces {
  * `PATH` on the command line: CMake turns an untyped relative value of a `PATH` cache variable
  * into an absolute path below the directory configure runs in.
  *
- * ECM's `KDECMakeSettings` gives every program and library it installs on Linux and macOS a run
- * path to the prefix's `lib`, for the shared libraries a KDE build would install there. The
- * layers hold static libraries only, so the run path finds nothing, and it names the build
- * machine's prefix, which no consumer has: it is turned off.
+ * ECM's `KDECMakeSettings` gives every program and library it installs on macOS a run path to
+ * the prefix's `lib`, for the shared libraries a KDE build would install there. The layers hold
+ * static libraries only, so the run path finds nothing, and it names the build machine's prefix,
+ * which no consumer has: it is turned off.
  */
 const COMMON: readonly string[] = [
   "-DBUILD_SHARED_LIBS=OFF",
@@ -54,45 +48,24 @@ const COMMON: readonly string[] = [
   "-DECM_MKSPECS_INSTALL_DIR:PATH=mkspecs/modules",
 ];
 
-/**
- * The options of every KDE build on Linux: Wayland without X11, under each name the projects
- * use for it, and `find-installed.cmake` run before each project, since many KF6 package files do
- * not find what their static link interface names.
- */
-const linuxOptions = ({ repoRoot }: KdePlaces): string[] => [
-  "-DWITH_X11=OFF",
-  "-DWITHOUT_X11=ON",
-  "-DWITH_WAYLAND=ON",
-  `-DCMAKE_PROJECT_INCLUDE=${repoRoot}/cmake/find-installed.cmake`,
-];
-
-/** The options of every KDE build on Windows. */
-const windowsOptions = (variant: Variant, { prefix }: KdePlaces): string[] => [
-  ...zlibOptions(variant, prefix),
-  ...libintlOptions("windows", prefix),
-];
-
 /** The options of each operating system's KDE builds. */
-const osOptions = (variant: Variant, places: KdePlaces): string[] => {
+const osOptions = (variant: Variant, prefix: string): string[] => {
   const { os } = PLATFORMS[variant.platform];
-  if (os === "linux") {
-    return linuxOptions(places);
-  }
   if (os === "macos") {
-    return libintlOptions(os, places.prefix);
+    return libintlOptions(os, prefix);
   }
-  return windowsOptions(variant, places);
+  return [...zlibOptions(variant, prefix), ...libintlOptions(os, prefix)];
 };
 
 /**
  * A KDE component's options for a variant: those every KDE build has, then the host's Qt, whose
  * tools the build runs, and the component's own last, so that they decide.
  */
-export const kdeOptions = (entry: Component, variant: Variant, places: KdePlaces): string[] => [
+export const kdeOptions = (entry: Component, variant: Variant, prefix: string): string[] => [
   ...COMMON,
-  ...osOptions(variant, places),
-  ...gettextOptions(PLATFORMS[variant.platform].os, places.prefix),
-  `-DQT_HOST_PATH=${places.prefix}/${HOST_DIR}`,
+  ...osOptions(variant, prefix),
+  ...gettextOptions(PLATFORMS[variant.platform].os, prefix),
+  `-DQT_HOST_PATH=${prefix}/${HOST_DIR}`,
   ...optionsFor(entry, variant),
 ];
 
@@ -100,8 +73,7 @@ export const kdeOptions = (entry: Component, variant: Variant, places: KdePlaces
 export const kde = (ctx: BuildContext): Step[] =>
   cmakeSteps(ctx, {
     install: ctx.prefix,
-    optionsOf: (compiled) =>
-      kdeOptions(ctx.component, compiled.variant, { prefix: ctx.prefix, repoRoot: ctx.repoRoot }),
+    optionsOf: (compiled) => kdeOptions(ctx.component, compiled.variant, ctx.prefix),
     recipe: "kde",
     search: [ctx.prefix],
   });

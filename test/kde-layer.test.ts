@@ -106,17 +106,17 @@ describe("the plugin package", () => {
   const PACKAGE = [
     "_zganda_plugin(ALL kimg_qoi plugins/imageformats QOIPlugin Qt6::Gui)",
     "_zganda_plugin(UNIX kimg_eps plugins/imageformats EPSPlugin Qt6::Gui Qt6::PrintSupport)",
-    "_zganda_plugin(LINUX sonnet_hunspell plugins/kf6/sonnet HunspellClient",
-    "  KF6::SonnetCore hunspell::hunspell)",
+    "_zganda_plugin(APPLE sonnet_nsspellchecker plugins/kf6/sonnet NSSpellCheckerClient",
+    "  KF6::SonnetCore)",
     "_zganda_plugin(WIN32 sonnet_ispellchecker plugins/kf6/sonnet ISpellCheckerClient",
     "  KF6::SonnetCore)",
   ].join("\n");
 
   test("each system is given the archives of the plugins built for it", () => {
-    expect(pluginArchives(PACKAGE, "linux")).toEqual([
+    expect(pluginArchives(PACKAGE, "macos")).toEqual([
       "plugins/imageformats/libkimg_qoi.a",
       "plugins/imageformats/libkimg_eps.a",
-      "plugins/kf6/sonnet/libsonnet_hunspell.a",
+      "plugins/kf6/sonnet/libsonnet_nsspellchecker.a",
     ]);
     expect(pluginArchives(PACKAGE, "windows")).toEqual([
       "plugins/imageformats/kimg_qoi.lib",

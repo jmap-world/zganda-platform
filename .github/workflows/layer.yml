@@ -28,11 +28,6 @@ on:
         description: The runner label the layer is built on.
         type: string
         required: true
-      container:
-        description: The image a Linux job runs in, by digest; empty elsewhere. Only whether it is empty counts.
-        type: string
-        required: false
-        default: ""
       identity:
         description: The identity the plan computed for the layer, which the build must match.
         type: string
@@ -49,11 +44,6 @@ on:
         description: The name of the artifact holding the probes the plan computed every identity from.
         type: string
         required: true
-      snapshot:
-        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
-        type: string
-        required: false
-        default: ""
       cold:
         description: Build even when the layer is stored, and push nothing.
         type: boolean
@@ -90,7 +80,6 @@ env:
   KEY: ${{ inputs.key }}
   VARIANT: ${{ inputs.variant }}
   IDENTITY: ${{ inputs.identity }}
-  SNAPSHOT: ${{ inputs.snapshot }}
 
 jobs:
   # Another workflow may have stored the layer since the plan was made; and a layer below may be
@@ -147,25 +136,14 @@ jobs:
           if [ "$COLD" = true ]; then args+=(--cold); fi
           mise exec -- bun src/job.ts "${args[@]}" >> "$GITHUB_OUTPUT"
 
-  # Two jobs, of which one runs: a job's image cannot be chosen by an expression and still be seen
-  # to be pinned, so the Linux image is written here with its digest, equal to `linux_container`
-  # in pins/environment.toml (a test checks it), and the other systems run on the runner itself.
-  # Both run the same steps.
-  container:
+  build:
     name: build
     needs: [look]
-    if: >-
-      ${{ !cancelled() && !failure() && inputs.build && inputs.container != '' &&
-      needs.look.outputs.stored != 'true' }}
+    if: ${{ !cancelled() && !failure() && inputs.build && needs.look.outputs.stored != 'true' }}
     runs-on: ${{ inputs.runner }}
-    container:
-      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
-      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
-      volumes:
-        - /etc/ssl/certs:/runner-certs:ro
     # A job may run for six hours at most; the margin leaves time to upload what was built.
     timeout-minutes: 330
-    permissions: &build-permissions
+    permissions:
       contents: read
       actions: read # the layers below, from artifacts of this run and of the branch's earlier runs
       packages: read # the layers below, from GHCR
@@ -173,27 +151,10 @@ jobs:
     defaults:
       run:
         shell: bash
-    steps: &steps
-      # The image lacks git, so this first checkout downloads the files alone, to reach the
-      # action that installs it; the second is a git repository, which the build needs.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ inputs.container != '' }}
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/container
-        if: ${{ inputs.container != '' }}
-        with:
-          snapshot: ${{ inputs.snapshot }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # The container runs as root, and the checkout belongs to the runner's user, so git refuses
-      # the repository as of dubious ownership. The build lists its files with git, for the
-      # identity.
-      - name: Trust the checkout
-        if: ${{ inputs.container != '' }}
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       # The prefix is on C:, which windows-2025 leaves with 26 to 29 GiB free, and the variant's Qt
       # layers unpack the host's Qt into the prefix beneath their own: a release qt-base ran out of
@@ -284,22 +245,13 @@ jobs:
         with:
           arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
-      # The layer's own packages, by name, after every package of the image is upgraded, as the
-      # probe installed them. build.ts compares the dependency closure of what they installed
-      # with the closure the probe saw, and refuses to build on packages the identity does not
-      # describe.
-      - name: Install the layer's apt packages
-        if: ${{ inputs.container != '' }}
-        run: mise exec -- bun src/job.ts apt-install "$LAYER" --snapshot "$SNAPSHOT"
-
       # build.ts builds at fixed paths on each system, BUILD_PATHS in src/build-paths.ts, which
       # names them here too: the prefix, the work directory and the build tools' directory. On
       # Windows the prefix is under C:/Program Files, which only an administrator can create, as
       # the runner's user is; autotools builds are given it by its 8.3 short name and CMake builds
       # by its long name. Where C:/Program Files has no short name, the short name would be an
       # ordinary directory at the root of C:, which any user may create, so the job stops unless
-      # the short name names the long one. Outside the container the job's user is given the
-      # directories.
+      # the short name names the long one. The job's user is given the directories.
       - name: Name the build directories
         id: paths
         run: mise exec -- bun src/job.ts paths >> "$GITHUB_OUTPUT"
@@ -316,7 +268,7 @@ jobs:
             echo "$SHORT_NAME is not the short name of $LONG_NAME on this runner" >&2
             exit 1
           fi
-          if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
+          if [ "$RUNNER_OS" = Windows ]; then
             mkdir -p "$PREFIX" "$WORK" "$TOOLS"
           else
             sudo mkdir -p "$PREFIX" "$WORK" "$TOOLS"
@@ -383,8 +335,7 @@ jobs:
           if [ -n "$VARIANT" ]; then args+=(--variant "$VARIANT"); fi
           mise exec -- bun src/job.ts "${args[@]}"
 
-      # Each component's build directory is deleted once it is installed. The build keeps the
-      # network: the container refuses `unshare`, whose network namespace would take it away.
+      # Each component's build directory is deleted once it is installed.
       - name: Build the layer
         env:
           PROBED: ${{ runner.temp }}/probed/probed.json
@@ -401,28 +352,14 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  runner:
-    name: build
-    needs: [look]
-    if: >-
-      ${{ !cancelled() && !failure() && inputs.build && inputs.container == '' &&
-      needs.look.outputs.stored != 'true' }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 330
-    permissions: *build-permissions
-    defaults:
-      run:
-        shell: bash
-    steps: *steps
-
   # The layer just built, pushed and signed from this run's artifact. Only `main` publishes, and
   # a cold run only compares what it built.
   publish:
     name: publish
-    needs: [container, runner]
+    needs: [build]
     if: >-
       ${{ !cancelled() && !failure() && github.ref == 'refs/heads/main' && !inputs.cold &&
-      (needs.container.result == 'success' || needs.runner.result == 'success') }}
+      needs.build.result == 'success' }}
     permissions:
       contents: read
       packages: write # oras push, and the attestation pushed beside the layer

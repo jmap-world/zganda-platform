@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { APT_KEY_PREFIX, ENVIRONMENT_KEYS, MISE_KEY_PREFIX, MSVC_KEYS } from "../src/identity";
+import { ENVIRONMENT_KEYS, MISE_KEY_PREFIX, MSVC_KEYS } from "../src/identity";
 import type { Component } from "../src/pins";
 import type { LayerRecord } from "../src/build-layer";
 import { sumOf } from "./pins-support";
 
 const QT_VERSION = "6.12.1";
-const LINUX = "linux-x64-release-x86-64-v2";
+const MACOS = "macos-arm64-release-apple-m1";
 const WINDOWS = "windows-x64-release-x86-64-v2";
 
 type PinFields = Readonly<
@@ -62,10 +62,10 @@ export const PINS: readonly Component[] = [
   }),
   pin({
     build: "data",
-    layers: ["dictionaries"],
+    layers: ["fonts"],
     license: "NOASSERTION",
-    name: "dictionaries",
-    version: "26.8.2.2",
+    name: "noto",
+    version: "2026.12.01",
   }),
 ];
 
@@ -78,14 +78,14 @@ const FLAGS = {
 };
 const NO_FLAGS = { cflags: [], cxxflags: [], env: {}, ldflags: [], rustflags: [] };
 
-/** The environment of a Linux layer: the container, apt's versions and a build tool. */
-const linuxEnvironment = (variant: string): Record<string, string> => ({
-  [`${APT_KEY_PREFIX}libc6-dev`]: "2.39-0ubuntu8.4",
-  [`${APT_KEY_PREFIX}libva-dev`]: "2.20.0-2build1",
-  [ENVIRONMENT_KEYS.linuxContainer]:
-    "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
+/** The pinned Xcode a macOS layer was built with. */
+export const XCODE = "26.6";
+
+/** The environment of a macOS layer: the pinned Xcode and a build tool. */
+const macosEnvironment = (variant: string): Record<string, string> => ({
   [ENVIRONMENT_KEYS.sourceDateEpoch]: "1767225600",
   [ENVIRONMENT_KEYS.variant]: variant,
+  [ENVIRONMENT_KEYS.xcode]: XCODE,
   [`${MISE_KEY_PREFIX}cmake`]: "4.5.1",
 });
 
@@ -122,24 +122,24 @@ const qtbase = (options: readonly string[]): LayerRecord["components"][number] =
   version: QT_VERSION,
 });
 
-/** The records of a Linux variant's layers: its toolchain, Qt twice, its media and data. */
-export const LINUX_RECORDS: readonly LayerRecord[] = [
+/** The records of a macOS variant's layers: its toolchain, Qt twice, its media and data. */
+export const MACOS_RECORDS: readonly LayerRecord[] = [
   record({
     components: [{ name: "llvm", options: [], patches: [], sha256: sumOf("3"), version: "23.1.5" }],
-    environment: linuxEnvironment(LINUX),
-    key: "linux-x64",
+    environment: macosEnvironment(MACOS),
+    key: "macos-arm64",
     layer: "toolchain",
   }),
   record({
     components: [qtbase(["-DFEATURE_gui=OFF"])],
-    environment: linuxEnvironment(LINUX),
-    key: "linux-x64",
+    environment: macosEnvironment(MACOS),
+    key: "macos-arm64",
     layer: "qt-tools-base",
   }),
   record({
-    components: [qtbase(["-DFEATURE_xcb=OFF"])],
-    environment: linuxEnvironment(LINUX),
-    key: LINUX,
+    components: [qtbase(["-DFEATURE_metal=ON"])],
+    environment: macosEnvironment(MACOS),
+    key: MACOS,
     layer: "qt-base",
   }),
   record({
@@ -157,24 +157,24 @@ export const LINUX_RECORDS: readonly LayerRecord[] = [
         version: "9.0.3",
       },
     ],
-    environment: linuxEnvironment(LINUX),
-    key: LINUX,
+    environment: macosEnvironment(MACOS),
+    key: MACOS,
     layer: "media",
   }),
   record({
     components: [
       {
-        name: "dictionaries",
-        options: ["*/*.dic"],
+        name: "noto",
+        options: ["fonts/*/*.ttf"],
         patches: [],
         sha256: sumOf("6"),
-        version: "26.8.2.2",
+        version: "2026.12.01",
       },
     ],
     environment: { [ENVIRONMENT_KEYS.sourceDateEpoch]: "1767225600" },
     flags: NO_FLAGS,
     key: "all",
-    layer: "dictionaries",
+    layer: "fonts",
     tools: {},
   }),
 ];
@@ -209,5 +209,5 @@ const metaOf = (
   version: "0123abc",
 });
 
-export const META = metaOf(LINUX);
+export const META = metaOf(MACOS);
 export const WINDOWS_META = metaOf(WINDOWS);

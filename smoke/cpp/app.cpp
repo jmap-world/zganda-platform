@@ -47,23 +47,16 @@
 #include <QtPlugin>
 #include <QtQml/qtqml-config.h>
 
-#include <QtGui/private/qguiapplication_p.h>
 #include <QtQml/private/qqmlmetatype_p.h>
-#include <qpa/qplatformtheme.h>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <memory>
-#include <typeinfo>
 
 Q_IMPORT_PLUGIN(StylePlugin)           // Breeze's QStyle
 Q_IMPORT_PLUGIN(KirigamiPlasmaFactory) // Kirigami's platform plugin, from qqc2-desktop-style
 Q_IMPORT_PLUGIN(KIconEnginePlugin)     // KIconThemes' icon engine
-#if defined(Q_OS_LINUX)
-Q_IMPORT_PLUGIN(KdePlatformThemePlugin) // plasma-integration's platform theme
-Q_IMPORT_PLUGIN(KWaylandPlugin)         // KWindowSystem's Wayland back end
-#endif
 
 namespace smoke {
 
@@ -120,25 +113,6 @@ rust::String fail(const QString &reason)
 {
     return toRust(reason);
 }
-
-#if defined(Q_OS_LINUX)
-// The platform theme zganda chooses on Linux unless the user named one. On KDE Plasma Qt picks
-// plasma-integration's theme by itself. Elsewhere Qt would fall back to a generic theme that
-// follows neither the desktop's colour scheme nor its file dialog, so Qt's portal theme is asked
-// for: it reads both from xdg-desktop-portal, and keeps the desktop's own theme, such as Qt's
-// GNOME theme, for everything else.
-void choosePlatformTheme()
-{
-    if (!qEnvironmentVariableIsEmpty("QT_QPA_PLATFORMTHEME")) {
-        return;
-    }
-    const QList<QByteArray> desktops = qgetenv("XDG_CURRENT_DESKTOP").toUpper().split(':');
-    if (desktops.contains(QByteArrayLiteral("KDE"))) {
-        return;
-    }
-    qputenv("QT_QPA_PLATFORMTHEME", QByteArrayLiteral("xdgdesktopportal"));
-}
-#endif
 
 // Whether an image has a pixel unlike its first, which a blank page has not.
 bool hasContent(const QImage &image)
@@ -206,9 +180,6 @@ bool firstMessage(const QByteArray &mo, QByteArray *original, QByteArray *transl
 rust::String smoke_start()
 {
     qInstallMessageHandler(smoke::messageHandler);
-#if defined(Q_OS_LINUX)
-    choosePlatformTheme();
-#endif
     static int argc = 1;
     static char name[] = "smoke";
     static char *argv[] = {name, nullptr};
@@ -235,12 +206,6 @@ rust::String smoke_window()
     if (QApplication::style()->name().compare(QLatin1String("breeze"), Qt::CaseInsensitive) != 0) {
         failures.append(QStringLiteral("the QStyle is %1, not Breeze").arg(QApplication::style()->name()));
     }
-#if defined(Q_OS_LINUX)
-    QPlatformTheme *theme = QGuiApplicationPrivate::platformTheme();
-    if (theme == nullptr || std::strstr(typeid(*theme).name(), "KdePlatformTheme") == nullptr) {
-        failures.append(QStringLiteral("plasma-integration's platform theme is not in use"));
-    }
-#endif
     if (QIcon::fromTheme(QStringLiteral("document-open")).isNull()) {
         failures.append(QStringLiteral("the icon theme has no document-open; theme %1, fallback %2")
                             .arg(QIcon::themeName(), QIcon::fallbackThemeName()));

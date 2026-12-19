@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Variant, hostPlatform, variantById } from "../src/platform";
+import { type Variant, hostOf, variantById } from "../src/platform";
+import { buildPlatform } from "./build-host";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { readobjName } from "../src/llvm-readobj";
@@ -13,7 +14,7 @@ const REPO_ROOT = process.cwd().replaceAll("\\", "/");
  * The pinned release's `llvm-readobj`, which `bun src/llvm-readobj.ts install` puts in
  * build/llvm-readobj, and which every test of the binary checks reads the fixtures with.
  */
-export const READOBJ = join(REPO_ROOT, "build/llvm-readobj", readobjName(hostPlatform()));
+export const READOBJ = join(REPO_ROOT, "build/llvm-readobj", readobjName(hostOf()));
 if (!statSync(READOBJ, { throwIfNoEntry: false })) {
   throw new Error(`${READOBJ} is missing: run \`bun src/llvm-readobj.ts install\` first`);
 }
@@ -28,23 +29,10 @@ export interface FixtureSet {
   readonly checks: readonly string[];
 }
 
-const ELF = ["bind-now", "fortify", "nx-stack", "pie", "relro", "stack-protector"];
 // The PE sets of the published fixtures may also hold no-gs.exe, which no check reads.
 const PE = ["dynamic-base", "guard-cf", "high-entropy-va", "nx-compat"];
 
 export const FIXTURE_SETS: readonly FixtureSet[] = [
-  {
-    checks: [...ELF, "cet"],
-    format: "elf-x64",
-    suffix: "",
-    variant: variantById("linux-x64-release-x86-64-v2"),
-  },
-  {
-    checks: ELF,
-    format: "elf-arm64",
-    suffix: "",
-    variant: variantById("linux-arm64-release-armv8-a"),
-  },
   {
     checks: ["pie", "stack-protector"],
     format: "macho-arm64",
@@ -78,9 +66,9 @@ if (!statSync(FIXTURES, { throwIfNoEntry: false })) {
 export const fixtureOf = (set: FixtureSet, name: string): string =>
   join(FIXTURES, set.format, `${name}${set.suffix}`);
 
-/** The fixtures of the format this machine builds. */
+/** The fixtures of the format the tests that build produce. */
 export const hostFixtureSet = (): FixtureSet => {
-  const platform = hostPlatform();
+  const platform = buildPlatform();
   const found = FIXTURE_SETS.find((set) => set.variant.platform === platform);
   if (!found) {
     throw new Error(`no fixtures of ${platform}`);

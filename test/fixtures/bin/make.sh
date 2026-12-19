@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Builds the ELF or Mach-O fixtures of the binary checks from hello.c: `hardened`, with every flag
+# Builds the Mach-O fixtures of the binary checks from hello.c: `hardened`, with every flag
 # of the platform's release variant, and one `no-<check>` for each check, built without the flag
 # that check looks for. Where the toolchain would turn the property on by default, the flag's
 # opposite is added too, so that the fixture lacks it. build.txt records the compiler and every
 # command line.
 #
 # The fixtures are not kept in the repository: they are the asset of a prerelease of it, which
-# fixtures.toml names by URL and sha256, and `just setup` unpacks into build/fixtures/bin. To
-# build them again:
+# fixtures.toml names by URL and sha256, and `just setup` unpacks into build/fixtures/bin. The
+# published asset also holds ELF sets, which no test reads. To build them again:
 #   1. Restore .github/workflows/fixtures.yml from the commit that removed it, set its push
 #      trigger's branch, and push: it builds every set on its own runner (make.sh here, make.ps1
 #      on Windows). Remove the workflow again once the release is published.
@@ -40,21 +40,6 @@ while IFS= read -r line; do ldflags+=("$line"); done <"$flags_dir/ldflags.txt"
 
 # Each removal: the check, the flag left out, and the flag added in its place, if any.
 case "$(uname -s)-$(uname -m)" in
-Linux-x86_64 | Linux-aarch64)
-  removals=(
-    "pie|-pie|-no-pie"
-    "bind-now|-Wl,-z,now|-Wl,-z,lazy"
-    "relro|-Wl,-z,relro|-Wl,-z,norelro"
-    "nx-stack|-Wl,-z,noexecstack|-Wl,-z,execstack"
-    "stack-protector|-fstack-protector-strong|-fno-stack-protector"
-    "fortify|-D_FORTIFY_SOURCE=3|-U_FORTIFY_SOURCE"
-  )
-  if [[ "$(uname -m)" == x86_64 ]]; then
-    removals+=("cet|-fcf-protection=full|-fcf-protection=none")
-  else
-    removals+=("bti-pac|-mbranch-protection=standard|-mbranch-protection=none")
-  fi
-  ;;
 Darwin-arm64)
   # LLVM's clang finds the macOS SDK through SDKROOT; CMake passes it as CMAKE_OSX_SYSROOT.
   SDKROOT="$(xcrun --show-sdk-path)"
@@ -77,12 +62,6 @@ record="$out/build.txt"
   echo "compiler: $CC"
   [[ -z "${SDKROOT:-}" ]] || echo "SDKROOT: $SDKROOT"
   "$CC" --version | head -n 1
-  [[ ! -s "$flags_dir/crt.txt" ]] || cat "$flags_dir/crt.txt"
-  # The C library and the start files a Linux fixture links come from these packages.
-  if [[ "$(uname -s)" == Linux ]]; then
-    echo "packages:"
-    dpkg-query -W -f '  ${Package} ${Version}\n' libc6-dev libgcc-13-dev linux-libc-dev
-  fi
   echo
 } >"$record"
 
@@ -118,12 +97,6 @@ for removal in "${removals[@]}"; do
   build "no-$check" ${kept_c[@]+"${kept_c[@]}"} ${extra[@]+"${extra[@]}"} hello.c \
     ${kept_ld[@]+"${kept_ld[@]}"}
 done
-
-# A program of this file alone, with branch protection, on which the reading of the BTI and PAC
-# property is tested: glibc's start files carry no such property, so no other fixture has it.
-if [[ "$(uname -s)-$(uname -m)" == Linux-aarch64 ]]; then
-  build bti-start -O2 -mbranch-protection=standard -nostdlib -static -fuse-ld=lld bti-start.c
-fi
 
 # MH_PIE is bit 0x200000 of the little-endian flags word at offset 24 of a 64-bit Mach-O header,
 # so it is bit 0x20 of the byte at offset 26. Clearing it breaks the code signature, which the

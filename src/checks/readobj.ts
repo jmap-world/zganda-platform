@@ -4,7 +4,7 @@
 import { run } from "../lib";
 
 /**
- * Reading binaries with `llvm-readobj`, which reads ELF, Mach-O and PE alike on every host, in its
+ * Reading binaries with `llvm-readobj`, which reads Mach-O and PE alike on every host, in its
  * default LLVM output style. That style is a tree: a line ending in `{`, or in `[` with an
  * optional note in parentheses after it, opens a node named by the text before it, a line of
  * `}` or `]` closes it, and every other line is a leaf, `Key: value` or a bare item such as a flag

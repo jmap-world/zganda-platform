@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import {
-  CONTAINER,
   IDENTITIES,
   NOTHING_STORED,
   everyEntry,
@@ -10,7 +9,7 @@ import {
   named,
   sourcesWith,
 } from "./plan-support";
-import { PLATFORMS, variantsOf } from "../src/platform";
+import { LINUX_HOST, PLATFORMS, variantsOf } from "../src/platform";
 import {
   type PlanEntry,
   type PlatformPlan,
@@ -76,7 +75,6 @@ test("a platform's plan holds its host tools, its variants' own layers, and the 
       VARIANT_LAYERS.map((layer) => `${layer}@${variant.variant}`),
     );
     expect(variant).toMatchObject({ runner: PLATFORMS["macos-arm64"].runner });
-    expect(variant).not.toHaveProperty("container");
   }
   expect(named(planned.data)).toEqual(["fonts@all"]);
 });
@@ -109,41 +107,37 @@ test("a variant's smoke test is given every layer the variant is made of, in bui
   }
 });
 
-test("one Linux variant is planned alone in the container, its data layers outside it", () => {
-  const planned = planPlatform("linux-x64", "linux-x64-debug", SOURCES);
-  expect(onlyVariant(planned)).toMatchObject({
-    container: CONTAINER,
-    variant: "linux-x64-debug",
-  });
-  expect(named(planned.data)).toEqual(["fonts@all", "dictionaries@all"]);
+test("one variant is planned alone, its data layers on the Linux runner", () => {
+  const planned = planPlatform("windows-x64", "windows-x64-debug", SOURCES);
+  expect(onlyVariant(planned)).toMatchObject({ variant: "windows-x64-debug" });
+  expect(named(planned.data)).toEqual(["fonts@all"]);
   for (const entry of [...planned.tools, ...onlyVariant(planned).layers]) {
-    expect(entry).toMatchObject({ container: CONTAINER, runner: PLATFORMS["linux-x64"].runner });
+    expect(entry).toMatchObject({ runner: PLATFORMS["windows-x64"].runner });
   }
-  const shared = PLATFORMS["linux-arm64"].runner;
-  expect(planned.data.map((entry) => entry.container ?? entry.runner)).toEqual([shared, shared]);
+  expect(planned.data.map((entry) => entry.runner)).toEqual([LINUX_HOST.runner]);
 });
 
 test("below holds every layer the build unpacks, keyed for the entry's variant, in build order", () => {
-  const planned = planPlatform("linux-x64", "linux-x64-debug", SOURCES);
+  const planned = planPlatform("windows-x64", "windows-x64-debug", SOURCES);
   const kde = entryNamed(onlyVariant(planned).layers, "kde");
   expect(named(kde.below)).toEqual([
-    "toolchain@linux-x64",
-    "base@linux-x64-debug",
-    "icu@linux-x64-debug",
-    "media@linux-x64-debug",
-    "qt-tools-base@linux-x64",
-    "qt-tools-rest@linux-x64",
-    "qt-base@linux-x64-debug",
-    "qt-declarative@linux-x64-debug",
-    "qt-rest@linux-x64-debug",
+    "toolchain@windows-x64",
+    "base@windows-x64-debug",
+    "icu@windows-x64-debug",
+    "media@windows-x64-debug",
+    "qt-tools-base@windows-x64",
+    "qt-tools-rest@windows-x64",
+    "qt-base@windows-x64-debug",
+    "qt-declarative@windows-x64-debug",
+    "qt-rest@windows-x64-debug",
   ]);
   const rest = entryNamed(planned.tools, "qt-tools-rest");
-  expect(rest.variant).toBe("linux-x64-release-x86-64-v2");
+  expect(rest.variant).toBe("windows-x64-release-x86-64-v2");
   expect(named(rest.below)).toEqual([
-    "toolchain@linux-x64",
-    "base@linux-x64-release-x86-64-v2",
-    "icu@linux-x64-release-x86-64-v2",
-    "qt-tools-base@linux-x64",
+    "toolchain@windows-x64",
+    "base@windows-x64-release-x86-64-v2",
+    "icu@windows-x64-release-x86-64-v2",
+    "qt-tools-base@windows-x64",
   ]);
 });
 
@@ -152,14 +146,11 @@ test("with no variant chosen, only the host tools are planned", () => {
   expect(named(planned.tools)).toEqual(toolsOf("windows-x64", "windows-x64-release-x86-64-v2"));
   expect(planned.variants).toEqual([]);
   expect(planned.data).toEqual([]);
-  for (const entry of planned.tools) {
-    expect(entry).not.toHaveProperty("container");
-  }
 });
 
-/** Plans Windows x64 with a variant of Linux x64. */
+/** Plans Windows x64 with a variant of Windows arm64. */
 const planningAnotherPlatforms = (): PlatformPlan =>
-  planPlatform("windows-x64", "linux-x64-debug", SOURCES);
+  planPlatform("windows-x64", "windows-arm64-debug", SOURCES);
 
 test("a variant of another platform is refused, naming the platform's variants", () => {
   expect(planningAnotherPlatforms).toThrow(RefusalError);
@@ -196,18 +187,18 @@ test("a layer stored at another identity is built", () => {
 
 test("with nothing stored, as in a cold plan, every entry is built", () => {
   expect(
-    everyEntry(planPlatform("linux-arm64", "all", SOURCES)).every((entry) => entry.build),
+    everyEntry(planPlatform("windows-arm64", "all", SOURCES)).every((entry) => entry.build),
   ).toBe(true);
   expect(planData(IDENTITIES, NOTHING_STORED).every((entry) => entry.build)).toBe(true);
 });
 
 test("the data layers are planned once, with nothing below and no variant", () => {
   const data = planData(IDENTITIES, NOTHING_STORED);
-  expect(named(data)).toEqual(["fonts@all", "dictionaries@all"]);
+  expect(named(data)).toEqual(["fonts@all"]);
   for (const entry of data) {
     expect(entry).toMatchObject({ below: [], identity: fakeIdentity(`${entry.layer}@all`) });
     expect(entry).not.toHaveProperty("variant");
   }
   const stored = planData(IDENTITIES, (layer) => layer.layer === "fonts");
-  expect(stored.map((entry) => entry.build)).toEqual([false, true]);
+  expect(stored.map((entry) => entry.build)).toEqual([false]);
 });

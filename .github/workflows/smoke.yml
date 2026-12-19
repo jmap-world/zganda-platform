@@ -18,20 +18,10 @@ on:
         description: The runner label of the variant's platform.
         type: string
         required: true
-      container:
-        description: The image a Linux job runs in, by digest; empty elsewhere. Only whether it is empty counts.
-        type: string
-        required: false
-        default: ""
       layers:
         description: JSON list of every layer of the variant, each with its layer, key and identity.
         type: string
         required: true
-      snapshot:
-        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
-        type: string
-        required: false
-        default: ""
       cold:
         description: Take each layer only from what this run rebuilt, as a cold build does.
         type: boolean
@@ -53,23 +43,13 @@ env:
   # minutes, which outlasts a short outage of the npm registry.
   BUN_CONFIG_HTTP_RETRY_BACKOFF: "5000"
   VARIANT: ${{ inputs.variant }}
-  SNAPSHOT: ${{ inputs.snapshot }}
 
-# Two jobs, of which one runs, as in layer.yml: the Linux image is written here with its digest,
-# equal to `linux_container` in pins/environment.toml (a test checks it), and the other systems
-# run on the runner itself. Both run the same steps.
 jobs:
-  container:
+  smoke:
     name: smoke
-    if: ${{ inputs.container != '' }}
     runs-on: ${{ inputs.runner }}
-    container:
-      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
-      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
-      volumes:
-        - /etc/ssl/certs:/runner-certs:ro
     timeout-minutes: 120
-    permissions: &permissions
+    permissions:
       contents: read
       actions: read # the layers, from artifacts of this run and of the branch's earlier runs
       packages: read # the layers, from GHCR
@@ -77,24 +57,10 @@ jobs:
     defaults:
       run:
         shell: bash
-    steps: &steps
-      # The image lacks git, so this first checkout downloads the files alone, to reach the
-      # action that installs it; the second is a git repository, which the build needs.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: ${{ inputs.container != '' }}
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/container
-        if: ${{ inputs.container != '' }}
-        with:
-          snapshot: ${{ inputs.snapshot }}
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Trust the checkout
-        if: ${{ inputs.container != '' }}
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Put the temporary directory on drive D
         if: ${{ runner.os == 'Windows' }}
@@ -130,25 +96,15 @@ jobs:
         with:
           arch: ${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}
 
-      # The smoke job's packages, by name, after every package of the image is upgraded: the
-      # development files the link needs, the run-time libraries and the test tools. The versions
-      # installed are recorded in the log and uploaded with the result.
-      - name: Install the smoke job's apt packages
-        if: ${{ inputs.container != '' }}
-        run: |
-          mise exec -- bun src/job.ts apt-install smoke --snapshot "$SNAPSHOT"
-          dpkg-query -W -f '${Package} ${Version}\n' | tee "$RUNNER_TEMP/dpkg.txt"
-
       # The layers are unpacked into a directory of their own, not the prefix they were built
-      # in, as a consumer unpacks them. Outside the container the job's user is given it.
+      # in, as a consumer unpacks them. The job's user is given it.
       - name: Create the directories
         run: |
           case "$RUNNER_OS" in
-            Linux) root=/zp ;;
             macOS) root=/opt/zp ;;
             Windows) root=D:/zp ;;
           esac
-          if [ "$(id -u)" = 0 ] || [ "$RUNNER_OS" = Windows ]; then
+          if [ "$RUNNER_OS" = Windows ]; then
             mkdir -p "$root/smoke" "$root/tools"
           else
             sudo mkdir -p "$root/smoke" "$root/tools"
@@ -215,16 +171,6 @@ jobs:
           mise exec -- bun src/smoke/smoke.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" \
             --layers "$RUNNER_TEMP/layers.json" --artifacts "$RUNNER_TEMP/layers" 2>&1 | tee "$RUNNER_TEMP/smoke.txt"
 
-      # The program built above, run again under headless weston and sway, each in a private
-      # D-Bus session with a mock xdg-desktop-portal, for each desktop name. The compositors, the
-      # session bus, the mock and the font are among the smoke job's apt packages, whose versions
-      # the step that installs them records.
-      - name: Run the Linux desktop checks
-        if: ${{ runner.os == 'Linux' }}
-        run: |
-          mise exec -- bun src/smoke/desktop.ts run --variant "$VARIANT" --platform-dir "$PLATFORM_DIR" 2>&1 \
-            | tee "$RUNNER_TEMP/desktop.txt"
-
       # Written only when every step before it passed.
       - name: Record that the smoke test passed
         run: touch "$RUNNER_TEMP/passed"
@@ -235,19 +181,6 @@ jobs:
           name: smoke-${{ inputs.variant }}
           path: |
             ${{ runner.temp }}/smoke.txt
-            ${{ runner.temp }}/desktop.txt
-            ${{ runner.temp }}/dpkg.txt
             ${{ runner.temp }}/passed
           if-no-files-found: warn
           overwrite: true
-
-  runner:
-    name: smoke
-    if: ${{ inputs.container == '' }}
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 120
-    permissions: *permissions
-    defaults:
-      run:
-        shell: bash
-    steps: *steps

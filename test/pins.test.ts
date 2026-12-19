@@ -41,16 +41,16 @@ test("readPins loads a valid table in file order", async () => {
   expect(all.map((entry) => entry.name)).toEqual(["alpha", "beta", "gamma"]);
   expect(byName(all, "beta")).toMatchObject({
     patches: [],
-    platforms: ["linux-x64", "linux-arm64"],
+    platforms: ["windows-x64", "windows-arm64"],
   });
   expect(byName(all, "gamma").assets).toEqual({
-    "linux-x64": {
-      sha256: sumOf("4"),
-      url: "https://example.org/gamma-{version}-linux-x64.tar.zst",
-    },
     "macos-arm64": {
       sha256: sumOf("5"),
       url: "https://example.org/gamma-{version}-macos-arm64.tar.zst",
+    },
+    "windows-x64": {
+      sha256: sumOf("4"),
+      url: "https://example.org/gamma-{version}-windows-x64.tar.zst",
     },
   });
 });
@@ -66,10 +66,10 @@ test("readPins reads every key of a component", async () => {
     omitted: ["the network back end"],
     options: ["-DCOMMON=ON"],
     optionsBy: {
-      linux: ["-DOS=linux"],
-      "linux-x64": ["-DPLATFORM=linux-x64"],
       macos: ["-DOS=macos"],
       release: ["-DKIND=release"],
+      windows: ["-DOS=windows"],
+      "windows-x64": ["-DPLATFORM=windows-x64"],
     },
     patches: [{ file: "patches/alpha/fix.patch", sha256: sumOf("2") }],
     producer: "The Alpha Project",
@@ -122,8 +122,12 @@ for (const [what, from, to, fragment] of REFUSALS) {
 }
 
 test("readPins refuses an unknown platform in `platforms`", async () => {
-  const text = changed(VALID, '["linux-x64", "linux-arm64"]', '["linux-x64", "linux-riscv64"]');
-  await expectRefusal(loadPins(text), ["case.toml", "`beta`", "linux-riscv64"]);
+  const text = changed(
+    VALID,
+    '["windows-x64", "windows-arm64"]',
+    '["windows-x64", "windows-riscv64"]',
+  );
+  await expectRefusal(loadPins(text), ["case.toml", "`beta`", "windows-riscv64"]);
 });
 
 test("readPins refuses an unknown platform in `assets`", async () => {
@@ -153,7 +157,7 @@ test("readPins refuses a name given in two files, naming the second file", async
 
 test("readPins refuses empty `assets`", async () => {
   const assets = VALID.slice(
-    VALID.indexOf("assets.linux-x64.sha256"),
+    VALID.indexOf("assets.windows-x64.sha256"),
     VALID.indexOf('producer = "The Gamma'),
   );
   const text = changed(VALID, assets, "assets = {}\n");
@@ -171,7 +175,7 @@ test("readPins refuses an empty asset sha256 for a build, and accepts it otherwi
   const text = changed(VALID, sumOf("4"), "");
   await expectRefusal(loadPins(text, true), ["case.toml", "`gamma`", "sha256"]);
   const all = await loadPins(text, false);
-  expect(sourceOf(byName(all, "gamma"), "linux-x64").sha256).toBe("");
+  expect(sourceOf(byName(all, "gamma"), "windows-x64").sha256).toBe("");
 });
 
 test("readPins refuses a key outside `[[component]]`", async () => {
@@ -180,11 +184,11 @@ test("readPins refuses a key outside `[[component]]`", async () => {
 
 test("optionsFor returns the common options, then the OS's, the kind's and the platform's", async () => {
   const alpha = byName(await loadPins(VALID), "alpha");
-  expect(optionsFor(alpha, variantById("linux-x64-release-x86-64-v2"))).toEqual([
+  expect(optionsFor(alpha, variantById("windows-x64-release-x86-64-v2"))).toEqual([
     "-DCOMMON=ON",
-    "-DOS=linux",
+    "-DOS=windows",
     "-DKIND=release",
-    "-DPLATFORM=linux-x64",
+    "-DPLATFORM=windows-x64",
   ]);
   expect(optionsFor(alpha, variantById("macos-arm64-debug"))).toEqual([
     "-DCOMMON=ON",
@@ -194,10 +198,10 @@ test("optionsFor returns the common options, then the OS's, the kind's and the p
 
 test("componentsOf leaves out a component built on other platforms only", async () => {
   const all = await loadPins(VALID);
-  const names = (platform: "macos-arm64" | "linux-x64"): string[] =>
+  const names = (platform: "macos-arm64" | "windows-x64"): string[] =>
     componentsOf("base", platform, all).map((entry) => entry.name);
   expect(names("macos-arm64")).toEqual(["alpha"]);
-  expect(names("linux-x64")).toEqual(["alpha", "beta"]);
+  expect(names("windows-x64")).toEqual(["alpha", "beta"]);
 });
 
 test("a component listed in two layers is a component of each", async () => {
@@ -211,17 +215,17 @@ test("a component listed in two layers is a component of each", async () => {
 
 test("sourceOf returns the platform's asset with the version substituted", async () => {
   const gamma = byName(await loadPins(VALID), "gamma");
-  expect(sourceOf(gamma, "linux-x64")).toEqual({
+  expect(sourceOf(gamma, "windows-x64")).toEqual({
     sha256: sumOf("4"),
-    url: "https://example.org/gamma-2.0.1-linux-x64.tar.zst",
+    url: "https://example.org/gamma-2.0.1-windows-x64.tar.zst",
   });
 });
 
 test("sourceOf refuses a platform that has no asset", async () => {
   const gamma = byName(await loadPins(VALID), "gamma");
-  const missing = (): unknown => sourceOf(gamma, "windows-x64");
+  const missing = (): unknown => sourceOf(gamma, "windows-arm64");
   expect(missing).toThrow(RefusalError);
-  expect(missing).toThrow(/`gamma`.*`windows-x64`/u);
+  expect(missing).toThrow(/`gamma`.*`windows-arm64`/u);
 });
 
 test("sourceOf substitutes {minor} with the version's first two parts, whatever the key", async () => {

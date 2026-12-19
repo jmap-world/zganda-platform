@@ -36,13 +36,13 @@ const configureArgs = (build: BuildSystem, variant: Variant): readonly string[] 
 
 const isWindows = (variant: Variant): boolean => PLATFORMS[variant.platform].os === "windows";
 
-const LINUX = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "linux");
-if (!LINUX) {
-  throw new Error("VARIANTS has no Linux variant");
+const MACOS = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "macos");
+if (!MACOS) {
+  throw new Error("VARIANTS has no macOS variant");
 }
-const UNIX: Variant = LINUX;
+const UNIX: Variant = MACOS;
 
-const BUILD_TYPE = { asan: "RelWithDebInfo", debug: "Debug", release: "Release" } as const;
+const BUILD_TYPE = { debug: "Debug", release: "Release" } as const;
 const COMPILE_RECIPES: readonly BuildSystem[] = ["cmake", "meson", "autotools", "configure"];
 
 interface CmakeCase {

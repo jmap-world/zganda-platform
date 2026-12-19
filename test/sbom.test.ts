@@ -3,12 +3,13 @@
 
 import {
   FFMPEG_OMITTED,
-  LINUX_RECORDS,
+  MACOS_RECORDS,
   META,
   MSVC,
   PINS,
   WINDOWS_META,
   WINDOWS_RECORDS,
+  XCODE,
 } from "./sbom-fixture";
 import { componentWithRef, nodesOf, propertiesOf, withValue, without } from "./sbom-support";
 import { cycloneDxFacts, toCycloneDx } from "../src/sbom/cyclonedx";
@@ -20,7 +21,7 @@ import { spdxFacts } from "../src/sbom/spdx-read";
 import { sumOf } from "./pins-support";
 import { toSpdx } from "../src/sbom/spdx";
 
-const MODEL = modelFrom(LINUX_RECORDS, PINS, META);
+const MODEL = modelFrom(MACOS_RECORDS, PINS, META);
 const CDX = toCycloneDx(MODEL);
 const SPDX = toSpdx(MODEL);
 const FFMPEG = "media/ffmpeg@9.0.3";
@@ -35,20 +36,18 @@ test("modelFrom gives one component per pin each record lists, with the time it 
   const refs = MODEL.components.map((component) => component.ref);
   expect(refs).toEqual([
     "toolchain/llvm@23.1.5",
-    "toolchain/llvm-runtimes@23.1.5",
     "qt-tools-base/qtbase@6.12.1",
     "qt-base/qtbase@6.12.1",
     FFMPEG,
-    "dictionaries/dictionaries@26.8.2.2",
+    "fonts/noto@2026.12.01",
   ]);
   expect(new Set(refs).size).toBe(refs.length);
   expect(MODEL.timestamp).toBe(META.timestamp);
 });
 
-test("modelFrom takes each kind from its layer's scope, the Linux LLVM runtimes a library", () => {
+test("modelFrom takes each kind from its layer's scope", () => {
   expect(MODEL.components.map((component) => component.kind)).toEqual([
     "tool",
-    "library",
     "tool",
     "library",
     "library",
@@ -71,7 +70,7 @@ test("modelFrom refuses a timestamp that is not UTC to the second", () => {
   const meta = Object.assign(globalThis.structuredClone(META), {
     timestamp: "2026-12-16T12:00:00.5Z",
   });
-  expect(() => modelFrom(LINUX_RECORDS, PINS, meta)).toThrow("is not UTC to the second");
+  expect(() => modelFrom(MACOS_RECORDS, PINS, meta)).toThrow("is not UTC to the second");
 });
 
 test("toCycloneDx writes CycloneDX 1.7", () => {
@@ -109,11 +108,9 @@ test("toCycloneDx lists in formulation the MSVC versions a Windows build recorde
   }
 });
 
-test("toCycloneDx lists in formulation each apt package a Linux build installed, as pkg:deb", () => {
-  const purls = nodesOf(CDX, ["formulation", "components", "purl"]);
-  expect(purls).toContain(
-    "pkg:deb/ubuntu/libc6-dev@2.39-0ubuntu8.4?arch=amd64&distro=ubuntu-24.04",
-  );
+test("toCycloneDx lists in formulation the Xcode a macOS build recorded", () => {
+  const values = nodesOf(CDX, ["formulation", "workflows", "properties", "value"]);
+  expect(values).toContain(XCODE);
 });
 
 test("toCycloneDx states each feature FFmpeg leaves out as not affected, its code not present", () => {
@@ -143,15 +140,13 @@ test("toSpdx gives every component the name, version, hash, licence and purl Cyc
   expect(disagreements(CDX, SPDX)).toEqual([]);
 });
 
-test("toSpdx records each apt package on its build, as pkg:deb", () => {
-  expect(nodesOf(SPDX, ["@graph", "build_environment", "value"])).toContain(
-    "pkg:deb/ubuntu/libva-dev@2.20.0-2build1?arch=amd64&distro=ubuntu-24.04",
-  );
+test("toSpdx records the Xcode a macOS build recorded on its build", () => {
+  expect(nodesOf(SPDX, ["@graph", "build_environment", "value"])).toContain(XCODE);
 });
 
-test("toSpdx records the dictionaries' licence as not asserted", () => {
-  const dictionaries = spdxFacts(SPDX).find((found) => found.name === "dictionaries");
-  expect(dictionaries).toMatchObject({ license: "NOASSERTION" });
+test("toSpdx records a licence the pin does not assert as not asserted", () => {
+  const noto = spdxFacts(SPDX).find((found) => found.name === "noto");
+  expect(noto).toMatchObject({ license: "NOASSERTION" });
 });
 
 test("disagreements names a component whose version differs", () => {
@@ -167,12 +162,12 @@ test("disagreements names a component whose version differs", () => {
 });
 
 test("recordFrom reads back a record as the build wrote it, and refuses one without a field", () => {
-  for (const record of LINUX_RECORDS) {
+  for (const record of MACOS_RECORDS) {
     const text = JSON.stringify(record);
     const parsed: unknown = JSON.parse(text);
     expect(recordFrom(parsed, "record")).toEqual(record);
   }
-  const [first] = LINUX_RECORDS;
+  const [first] = MACOS_RECORDS;
   const partial = without(first ?? {}, ["identity"]);
   expect(() => recordFrom(partial, "record.json")).toThrow("record.json has no `identity`");
 });

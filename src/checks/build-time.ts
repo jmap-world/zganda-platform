@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { LINUX_TRIPLES, TOOLS } from "../recipes/llvm-release";
 import { PLATFORMS, type PlatformId } from "../platform";
 import type { Component } from "../pins";
 import type { LayerName } from "../layer-names";
 import { TOOLCHAIN_DIR } from "../toolchain";
+import { TOOLS } from "../recipes/llvm-release";
 
 /**
  * The files of a layer that the binary hardening check passes over: programs and libraries that
@@ -14,8 +14,7 @@ import { TOOLCHAIN_DIR } from "../toolchain";
  * their guarantee is the release's OpenPGP signature and Sigstore bundle, which are checked
  * before anything reads the release. Each file is named exactly, for each platform that ships it.
  * Every other executable and shared library is checked, in every layer, and so is every file of
- * the toolchain layer that no entry here names: the C++ runtime and the C start objects the
- * toolchain layer compiles itself, and libLTO.
+ * the toolchain layer that no entry here names: libLTO.
  */
 
 /** One build-time-only file of a layer, by its path relative to the prefix, and why. */
@@ -33,24 +32,6 @@ const SANITIZER_REASON =
 
 /** The shared sanitizer runtimes of LLVM's release that the toolchain layer ships, by platform. */
 const SANITIZERS: Readonly<Partial<Record<PlatformId, readonly string[]>>> = {
-  "linux-arm64": [
-    "libclang_rt.asan.so",
-    "libclang_rt.hwasan.so",
-    "libclang_rt.tsan.so",
-    "libclang_rt.ubsan_minimal.so",
-    "libclang_rt.ubsan_standalone.so",
-  ],
-  "linux-x64": [
-    "libclang_rt.asan.so",
-    "libclang_rt.dyndd.so",
-    "libclang_rt.hwasan.so",
-    "libclang_rt.hwasan_aliases.so",
-    "libclang_rt.memprof.so",
-    "libclang_rt.nsan.so",
-    "libclang_rt.tsan.so",
-    "libclang_rt.ubsan_minimal.so",
-    "libclang_rt.ubsan_standalone.so",
-  ],
   "macos-arm64": [
     "libclang_rt.asan_osx_dynamic.dylib",
     "libclang_rt.lsan_osx_dynamic.dylib",
@@ -65,11 +46,10 @@ const SANITIZERS: Readonly<Partial<Record<PlatformId, readonly string[]>>> = {
 
 const MAJOR = /^\d+/u;
 
-/** The directory of clang's runtimes for a platform, relative to the toolchain directory. */
-const runtimeDirOf = (platform: PlatformId, version: string): string => {
+/** The directory of clang's macOS runtimes, relative to the toolchain directory. */
+const runtimeDirOf = (version: string): string => {
   const [major = ""] = MAJOR.exec(version) ?? [];
-  const { [platform]: triple = "darwin" } = LINUX_TRIPLES;
-  return `lib/clang/${major}/lib/${triple}`;
+  return `lib/clang/${major}/lib/darwin`;
 };
 
 /**
@@ -85,7 +65,7 @@ export const buildTimeOnly = (llvm: Component, platform: PlatformId): BuildTimeO
   }));
   const runtimes = (SANITIZERS[platform] ?? []).map((name) => ({
     layer: "toolchain" as const,
-    path: `${TOOLCHAIN_DIR}/${runtimeDirOf(platform, llvm.version)}/${name}`,
+    path: `${TOOLCHAIN_DIR}/${runtimeDirOf(llvm.version)}/${name}`,
     reason: SANITIZER_REASON,
   }));
   return [...tools, ...runtimes];

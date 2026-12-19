@@ -4,15 +4,21 @@
 import { RefusalError } from "./lib";
 import process from "node:process";
 
-export type PlatformId =
-  | "macos-arm64"
-  | "linux-x64"
-  | "linux-arm64"
-  | "windows-x64"
-  | "windows-arm64";
-export type Os = "macos" | "linux" | "windows";
-export type Kind = "release" | "debug" | "asan";
-export type Level = "x86-64-v2" | "x86-64-v3" | "armv8-a" | "armv8.2-a" | "apple-m1";
+export type PlatformId = "macos-arm64" | "windows-x64" | "windows-arm64";
+export type Os = "macos" | "windows";
+export type Kind = "release" | "debug";
+export type Level = "x86-64-v2" | "x86-64-v3" | "armv8.2-a" | "apple-m1";
+
+/**
+ * A machine the scripts run on: a platform's own runner, or a Linux arm64 runner. Linux is no
+ * platform: its runners run the checks and their tests, plan, publish, and build the layers of
+ * every platform, which only copy files.
+ */
+export type HostId = PlatformId | "linux-arm64";
+export type HostOs = Os | "linux";
+
+/** The Linux host, and the GitHub-hosted runner label of every job that runs on Linux. */
+export const LINUX_HOST = { id: "linux-arm64", runner: "ubuntu-26.04-arm" } as const;
 
 export interface Platform {
   readonly id: PlatformId;
@@ -20,7 +26,7 @@ export interface Platform {
   readonly arch: "x64" | "arm64";
   /** The GitHub-hosted runner label the platform is built on, natively. */
   readonly runner: string;
-  /** The CPU level that debug and ASan variants are built for. */
+  /** The CPU level that debug variants are built for. */
   readonly baseline: Level;
 }
 
@@ -32,20 +38,6 @@ export interface Variant {
 }
 
 export const PLATFORMS: Readonly<Record<PlatformId, Platform>> = {
-  "linux-arm64": {
-    arch: "arm64",
-    baseline: "armv8-a",
-    id: "linux-arm64",
-    os: "linux",
-    runner: "ubuntu-26.04-arm",
-  },
-  "linux-x64": {
-    arch: "x64",
-    baseline: "x86-64-v2",
-    id: "linux-x64",
-    os: "linux",
-    runner: "ubuntu-26.04",
-  },
   "macos-arm64": {
     arch: "arm64",
     baseline: "apple-m1",
@@ -76,8 +68,8 @@ const release = (platform: PlatformId, level: Level): Variant => ({
   platform,
 });
 
-/** A debug or ASan variant, built at the platform's baseline level. */
-const atBaseline = (platform: PlatformId, kind: "debug" | "asan"): Variant => ({
+/** A debug variant, built at the platform's baseline level. */
+const atBaseline = (platform: PlatformId, kind: "debug"): Variant => ({
   id: `${platform}-${kind}`,
   kind,
   level: PLATFORMS[platform].baseline,
@@ -87,14 +79,6 @@ const atBaseline = (platform: PlatformId, kind: "debug" | "asan"): Variant => ({
 export const VARIANTS: readonly Variant[] = [
   release("macos-arm64", "apple-m1"),
   atBaseline("macos-arm64", "debug"),
-  release("linux-x64", "x86-64-v2"),
-  release("linux-x64", "x86-64-v3"),
-  atBaseline("linux-x64", "debug"),
-  atBaseline("linux-x64", "asan"),
-  release("linux-arm64", "armv8-a"),
-  release("linux-arm64", "armv8.2-a"),
-  atBaseline("linux-arm64", "debug"),
-  atBaseline("linux-arm64", "asan"),
   release("windows-x64", "x86-64-v2"),
   release("windows-x64", "x86-64-v3"),
   atBaseline("windows-x64", "debug"),
@@ -116,22 +100,47 @@ export const variantById = (id: string): Variant => {
 export const variantsOf = (platform: PlatformId): Variant[] =>
   VARIANTS.filter((variant) => variant.platform === platform);
 
-const HOST_PLATFORMS: Readonly<Record<string, PlatformId>> = {
+/** Every host: each platform, and the Linux runner. */
+export const HOST_IDS: readonly HostId[] = [
+  ...Object.values(PLATFORMS).map((platform) => platform.id),
+  LINUX_HOST.id,
+];
+
+/** The host of each Node platform and architecture. */
+const HOSTS: Readonly<Record<string, HostId>> = {
   "darwin-arm64": "macos-arm64",
-  "linux-arm64": "linux-arm64",
-  "linux-x64": "linux-x64",
+  "linux-arm64": LINUX_HOST.id,
   "win32-arm64": "windows-arm64",
   "win32-x64": "windows-x64",
 };
 
-/** The platform this process runs on, or a refusal: every platform builds natively. */
+/** The machine this process runs on, or a refusal: every platform builds natively. */
+export const hostOf = (host: Readonly<{ platform: string; arch: string }> = process): HostId => {
+  const { [`${host.platform}-${host.arch}`]: found } = HOSTS;
+  if (!found) {
+    throw new RefusalError(
+      `this machine (${host.platform}, ${host.arch}) is none of the hosts: ${Object.values(HOSTS).join(", ")}`,
+    );
+  }
+  return found;
+};
+
+/** The operating system of a host. */
+export const osOfHost = (host: HostId): HostOs => {
+  if (host === LINUX_HOST.id) {
+    return "linux";
+  }
+  return PLATFORMS[host].os;
+};
+
+/** The platform this process runs on, or a refusal on a Linux runner, which builds no variant. */
 export const hostPlatform = (
   host: Readonly<{ platform: string; arch: string }> = process,
 ): PlatformId => {
-  const { [`${host.platform}-${host.arch}`]: found } = HOST_PLATFORMS;
-  if (!found) {
+  const found = hostOf(host);
+  if (found === LINUX_HOST.id) {
     throw new RefusalError(
-      `this machine (${host.platform}, ${host.arch}) is none of the platforms: ${Object.values(HOST_PLATFORMS).join(", ")}`,
+      `this machine (${host.platform}, ${host.arch}) is a Linux runner, which builds no variant: build a variant on its platform`,
     );
   }
   return found;

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Data fetched, not built: fonts and Hunspell dictionaries from upstream release files. Every key
-# is described by src/components.ts, which reads this file. As in base.toml, the `# renovate:`
-# comment, `version` and `sha256` stay together, in that order.
+# Data fetched, not built: fonts from upstream release files. Every key is described by
+# src/components.ts, which reads this file. As in base.toml, the `# renovate:` comment, `version`
+# and `sha256` stay together, in that order.
 #
 # Each `options` entry is a glob, relative to the unpacked source, of files to install; one that
 # starts with `!` takes files out, one that starts with `tree:` selects licence files, which keep
 # their path and go to share/zganda-platform/licenses/<name>, and one that starts with `fallback:`
 # selects files for a family (its first two directories) only when no other pattern selected one.
 # Installed files are flat in the layer's directory, and every glob must match a file, so that a
-# change of upstream's layout stops the build. A hyphenation or thesaurus file is not a spelling
-# dictionary.
+# change of upstream's layout stops the build.
 
 # Every family of Noto Sans, Serif and the other scripts, but the CJK ones and emoji, which have
 # repositories of their own. A family with a variable font is installed as that font, which holds
@@ -63,7 +62,7 @@ purl = "pkg:github/notofonts/noto-cjk@Serif{version}"
 build = "data"
 options = ["OTC/NotoSerifCJK-{Regular,Bold}.ttc", "tree:LICENSE"]
 
-# The bitmap font (CBDT), which FreeType, and so Qt on Linux, draws in colour.
+# The bitmap font (CBDT), which FreeType draws in colour.
 [[component]]
 name = "noto-color-emoji"
 layer = "fonts"
@@ -76,31 +75,3 @@ license = "OFL-1.1"
 purl = "pkg:github/googlefonts/noto-emoji@v{version}"
 build = "data"
 options = ["2D/fonts/NotoColorEmoji.ttf", "tree:2D/fonts/LICENSE"]
-
-# Every spelling dictionary: the pairs of `.aff` and `.dic` files that sit in a language's
-# directory or in its `dictionaries` directory, with the licence and README files of each language
-# directory and the licence texts a language keeps in its `licenses` directory, since each
-# dictionary has its own licence. The tag follows LibreOffice's releases.
-[[component]]
-name = "libreoffice-dictionaries"
-layer = "dictionaries"
-# renovate: datasource=github-tags depName=LibreOffice/dictionaries versioning=loose extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
-version = "26.8.3.1"
-sha256 = "8576ed82a7d36d9ce91a0dc2120772b400c0a68290efdc4d2a9616728843bdc4"
-url = "https://github.com/LibreOffice/dictionaries/archive/refs/tags/libreoffice-{version}.tar.gz"
-producer = "The Document Foundation"
-license = "NOASSERTION"
-purl = "pkg:github/LibreOffice/dictionaries@libreoffice-{version}"
-build = "data"
-options = [
-  "*/*.aff",
-  "*/*.dic",
-  "*/dictionaries/*.aff",
-  "*/dictionaries/*.dic",
-  "tree:*/*[Ll][Ii][Cc][Ee][Nn][CcSs]*",
-  "tree:*/COPYING*",
-  "tree:*/README*",
-  "tree:*/dictionaries/README*",
-  "tree:*/licenses/*",
-  "!**/hyph_*",
-]

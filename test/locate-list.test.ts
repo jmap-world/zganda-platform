@@ -7,7 +7,7 @@ import { artifactName } from "../src/below";
 import { sumOf } from "./pins-support";
 
 const BRANCH = "work/task";
-const BASE = { identity: sumOf("b"), key: "linux-x64-debug", layer: "base" } as const;
+const BASE = { identity: sumOf("b"), key: "windows-x64-debug", layer: "base" } as const;
 
 /** Two artifacts as GitHub's list of a repository's artifacts gives them. */
 const FIRST_LISTED = {

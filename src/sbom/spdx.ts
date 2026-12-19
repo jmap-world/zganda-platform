@@ -95,14 +95,11 @@ const licenseIdOf = (ids: Ids, license: string): string => {
 
 const entry = (key: string, value: string): object => ({ key, type: "DictionaryEntry", value });
 
-/** The environment of a build, the apt packages its container installed each as its purl. */
-const environmentOf = (build: Readonly<SbomBuild>): object[] => {
-  const keys = Object.keys(build.environment).toSorted();
-  return [
-    ...keys.map((key) => entry(key, build.environment[key] ?? "")),
-    ...build.packages.map((found) => entry(`package:${found.name}`, found.purl)),
-  ];
-};
+/** The environment of a build. */
+const environmentOf = (build: Readonly<SbomBuild>): object[] =>
+  Object.keys(build.environment)
+    .toSorted()
+    .map((key) => entry(key, build.environment[key] ?? ""));
 
 /** The flags of a build, and the options of each component it built. */
 const parametersOf = (

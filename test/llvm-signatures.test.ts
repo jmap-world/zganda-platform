@@ -8,7 +8,6 @@ import {
   assetsOfPlatforms,
   dearmor,
   platformsToVerify,
-  releaseAssets,
   verifyBundles,
   verifyReleases,
 } from "../src/llvm-signatures";
@@ -69,35 +68,27 @@ test("dearmor refuses text without a key block", () => {
   expect(() => dearmor("no keys here\n")).toThrow("no armoured public key block");
 });
 
-test("Linux unpacks its archive and the source, the others their archive", () => {
-  expect(releaseAssets("linux-arm64")).toEqual(["linux-arm64", "source"]);
-  expect(releaseAssets("macos-arm64")).toEqual(["macos-arm64"]);
-  expect(releaseAssets("windows-x64")).toEqual(["windows-x64"]);
-});
-
 test("the files of several platforms are named once each", () => {
-  expect(assetsOfPlatforms(["linux-x64", "linux-arm64", "windows-x64"])).toEqual([
-    "linux-arm64",
-    "linux-x64",
-    "source",
+  expect(assetsOfPlatforms(["windows-x64", "macos-arm64", "windows-x64"])).toEqual([
+    "macos-arm64",
     "windows-x64",
   ]);
 });
 
 test("the platforms to verify are the toolchain entries built in this run", () => {
   const entries = [
-    { build: true, key: "linux-x64" },
+    { build: true, key: "windows-x64" },
     { build: false, key: "macos-arm64" },
     { build: true, key: "windows-arm64" },
   ];
-  expect(platformsToVerify(entries, "t.json")).toEqual(["linux-x64", "windows-arm64"]);
+  expect(platformsToVerify(entries, "t.json")).toEqual(["windows-x64", "windows-arm64"]);
 });
 
 test("an entry without a platform key or a build flag is refused", () => {
-  expect(() => platformsToVerify([{ build: true, key: "linux-x86" }], "t.json")).toThrow(
+  expect(() => platformsToVerify([{ build: true, key: "freebsd-x64" }], "t.json")).toThrow(
     RefusalError,
   );
-  expect(() => platformsToVerify([{ key: "linux-x64" }], "t.json")).toThrow(RefusalError);
+  expect(() => platformsToVerify([{ key: "windows-x64" }], "t.json")).toThrow(RefusalError);
   expect(() => platformsToVerify({}, "t.json")).toThrow(RefusalError);
 });
 

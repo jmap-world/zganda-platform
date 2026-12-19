@@ -24,6 +24,7 @@ import { afterAll, expect, test } from "bun:test";
 import { buildLayer, comparable, probeHost, requestOf } from "../src/build";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { BUILDS_HERE } from "./build-host";
 import { BUILD_PATHS } from "../src/build-paths";
 import type { BuildContext } from "../src/recipes";
 import type { BuildRequest } from "../src/build-layer";
@@ -32,9 +33,12 @@ import { join } from "node:path/posix";
 import path from "node:path";
 import process from "node:process";
 
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+const buildTest = test.skipIf(!BUILDS_HERE);
+
 afterAll(removeRoot);
 
-test(
+buildTest(
   "a layer's record holds the identity the plan computes, and the sum of its archive",
   async () => {
     const request = await requestIn("first");
@@ -56,7 +60,7 @@ test(
  * other paths are not compared: whether a compiler writes a path into its output is the
  * compiler's affair, and the command line cannot build anywhere but at the fixed paths.
  */
-test(
+buildTest(
   "a layer built twice from the same inputs gives the byte-identical archive",
   async () => {
     const prefix = join(root, "prefix");
@@ -76,7 +80,7 @@ test(
 );
 
 // On Windows, a run-time check that CMake added (`/RTC1`) fails beside the debug variant's `/O1`.
-test(
+buildTest(
   "the debug variant builds with the variant's flags alone",
   async () => {
     const debug = variantById(`${platform}-debug`);
@@ -88,7 +92,7 @@ test(
   BUILD_TIMEOUT,
 );
 
-test("a component whose build system has no recipe is refused, naming it", async () => {
+buildTest("a component whose build system has no recipe is refused, naming it", async () => {
   const request = await requestIn("no-recipe", { build: "msvc" });
   const error = await rejection(buildLayer(request));
   expect(error).toBeInstanceOf(RefusalError);
@@ -101,7 +105,7 @@ const installing = (name: string): string => {
   return `-DHELLO_PROGRAM=${fixtureOf(set, name)}`;
 };
 
-test(
+buildTest(
   "a layer that adds a hardened program builds",
   async () => {
     const request = await requestIn("hardened", { options: [installing("hardened")] });
@@ -111,7 +115,7 @@ test(
   BUILD_TIMEOUT,
 );
 
-test(
+buildTest(
   "a layer that adds a program without a hardening property is refused, naming both",
   async () => {
     const set = hostFixtureSet();
@@ -125,31 +129,25 @@ test(
 );
 
 const PLANNED = "0.0-planned";
-const NO_PROBES: Probed = { apt: {}, msvc: {} };
+const NO_PROBES: Probed = { msvc: {} };
 
 /** This host's probe, as the plan would have read it. */
 const hostProbe = async (pinsDir: string): Promise<Probed> => {
   const env = await readEnvironment(pinsDir);
-  const probed = await probeHost(layer.name, env, variant);
+  const probed = await probeHost(env, variant);
   return probed;
 };
 
-/** The probe of this host, with one version changed to `PLANNED`, as a plan might have seen it. */
+/** The probe of this host, with the SDK changed to `PLANNED`, as a plan might have seen it. */
 const plannedProbe = (probed: Probed): Probed => {
-  const [apt] = Object.values(probed.apt);
-  if (apt) {
-    const [name = ""] = Object.keys(apt.packages);
-    const packages = Object.fromEntries([...Object.entries(apt.packages), [name, PLANNED]]);
-    return { apt: { [platform]: { closures: apt.closures, packages } }, msvc: {} };
-  }
   const [msvc] = Object.values(probed.msvc);
   if (!msvc) {
-    throw new Error(`the host probe of ${platform} reads neither apt nor MSVC`);
+    throw new Error(`the host probe of ${platform} reads no MSVC`);
   }
-  return { apt: {}, msvc: { [platform]: { windowsSdkVersion: PLANNED } } };
+  return { msvc: { [platform]: { windowsSdkVersion: PLANNED } } };
 };
 
-test("an identity other than the one computed is refused, naming both", async () => {
+buildTest("an identity other than the one computed is refused, naming both", async () => {
   const request = await requestIn("other-identity");
   const inputs = await plannedIdentity(request.pinsDir);
   const probed = await hostProbe(request.pinsDir);
@@ -160,8 +158,8 @@ test("an identity other than the one computed is refused, naming both", async ()
   expect(String(error)).toContain(identityOf(inputs));
 });
 
-test.skipIf(process.platform === "darwin")(
-  "an identity planned on other apt packages or another MSVC names the versions that differ",
+test.skipIf(!BUILDS_HERE || process.platform === "darwin")(
+  "an identity planned on another Windows SDK names the versions that differ",
   async () => {
     const request = await requestIn("other-environment");
     const probed = await hostProbe(request.pinsDir);
@@ -172,7 +170,7 @@ test.skipIf(process.platform === "darwin")(
   },
 );
 
-test.skipIf(process.platform === "darwin")(
+test.skipIf(!BUILDS_HERE || process.platform === "darwin")(
   "a plan's probe without this platform's probe is refused, naming the platform",
   async () => {
     const request = await requestIn("no-probe");
@@ -186,22 +184,28 @@ test.skipIf(process.platform === "darwin")(
 const OUT = ["--out", "out"];
 const paths = BUILD_PATHS[PLATFORMS[platform].os];
 
-test("the command line builds at the fixed prefix and work directory of the system", async () => {
-  const request = await requestOf(["layer", "base", "--variant", variant.id, ...OUT]);
-  expect(request.deps).toBe(paths.prefix);
-  expect(request.work).toBe(paths.work);
-  const named = ["--deps", paths.prefix, "--work", paths.work];
-  const same = await requestOf(["layer", "base", "--variant", variant.id, ...OUT, ...named]);
-  expect(same.deps).toBe(paths.prefix);
-});
+buildTest(
+  "the command line builds at the fixed prefix and work directory of the system",
+  async () => {
+    const request = await requestOf(["layer", "base", "--variant", variant.id, ...OUT]);
+    expect(request.deps).toBe(paths.prefix);
+    expect(request.work).toBe(paths.work);
+    const named = ["--deps", paths.prefix, "--work", paths.work];
+    const same = await requestOf(["layer", "base", "--variant", variant.id, ...OUT, ...named]);
+    expect(same.deps).toBe(paths.prefix);
+  },
+);
 
-test("the request names the repository by an absolute path, whatever a tool's working directory", async () => {
-  const request = await requestOf(["layer", "base", "--variant", variant.id, ...OUT]);
-  expect(request.repoRoot).toBe(process.cwd().replaceAll("\\", "/"));
-  expect(path.isAbsolute(request.repoRoot)).toBe(true);
-});
+buildTest(
+  "the request names the repository by an absolute path, whatever a tool's working directory",
+  async () => {
+    const request = await requestOf(["layer", "base", "--variant", variant.id, ...OUT]);
+    expect(request.repoRoot).toBe(process.cwd().replaceAll("\\", "/"));
+    expect(path.isAbsolute(request.repoRoot)).toBe(true);
+  },
+);
 
-test.each([
+buildTest.each([
   ["--deps", paths.prefix],
   ["--work", paths.work],
 ])("the command line refuses %s elsewhere, naming the fixed path", async (option, fixedPath) => {
@@ -211,7 +215,7 @@ test.each([
   expect(String(error)).toContain(fixedPath);
 });
 
-test.each([
+buildTest.each([
   ["--identity", WRONG_IDENTITY],
   ["--probed", "probed.json"],
 ])("the command line refuses %s without the other half of the plan", async (option, value) => {
@@ -221,7 +225,7 @@ test.each([
   expect(String(error)).toContain("together");
 });
 
-test("the command line reads the plan from --identity and --probed", async () => {
+buildTest("the command line reads the plan from --identity and --probed", async () => {
   const probedFile = join(root, "probed.json");
   await writeFile(probedFile, JSON.stringify(NO_PROBES));
   const args = ["layer", "base", "--variant", variant.id, ...OUT, "--identity", WRONG_IDENTITY];
@@ -229,7 +233,7 @@ test("the command line reads the plan from --identity and --probed", async () =>
   expect(request.plan).toEqual({ identity: WRONG_IDENTITY, probed: NO_PROBES });
 });
 
-test("the drive letter of a fixed path has no case, and nothing else changes", () => {
+buildTest("the drive letter of a fixed path has no case, and nothing else changes", () => {
   expect(comparable("C:/zp/work")).toBe(comparable("c:/zp/work"));
   expect(comparable("D:/zp/Work")).toBe("d:/zp/Work");
   expect(comparable("D:/zp/work")).not.toBe(comparable("d:/zp/Work"));
@@ -279,7 +283,7 @@ const plantedWork = async (component: Readonly<Component>): Promise<string> => {
   return work;
 };
 
-test(
+buildTest(
   "a component's build tree is emptied before it is built, and the rest of the work directory is not",
   async () => {
     const request = await requestIn("stale-tree");

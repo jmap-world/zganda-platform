@@ -39,13 +39,6 @@ export interface SbomComponent {
   readonly properties: readonly SbomProperty[];
 }
 
-/** A package of the build environment, installed where the build ran and never packed. */
-export interface SbomPackage {
-  readonly name: string;
-  readonly version: string;
-  readonly purl: string;
-}
-
 /** One layer's build: what it ran with, the components it produced, and the archive it packed. */
 export interface SbomBuild {
   /** `<layer>@<key>`. */
@@ -57,9 +50,8 @@ export interface SbomBuild {
   /** The refs of the components the build produced. */
   readonly components: readonly string[];
   readonly flags: FlagsView;
-  /** The build's environment, by the keys of the layer record, its packages apart. */
+  /** The build's environment, by the keys of the layer record. */
   readonly environment: Readonly<Record<string, string>>;
-  readonly packages: readonly SbomPackage[];
 }
 
 export interface SbomModel {

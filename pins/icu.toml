@@ -29,7 +29,7 @@ options = [
 ]
 # Every patch applies on every platform; all but one change only the MSVC build. Libraries named
 # as on the other systems, without the `s` of ICU's static names, which CMake's FindICU does not
-# look for (the Linux and macOS makefiles already drop the `s`); the librarian the build names, so
+# look for (the macOS makefiles already drop the `s`); the librarian the build names, so
 # that the archives are written without time stamps and take link-time code; the same for the data
 # library, which `pkgdata` writes itself; installed headers that declare the libraries static, as
 # nothing else tells a consumer to (this one changes every platform); automake's wrappers, through

@@ -49,9 +49,7 @@ test("the same string in the same file of another layer is refused", () => {
 
 test("the same string in the same file of a build for another operating system is refused", () => {
   const found = [{ file: "bin/msgfmt", needle: LOCALE }];
-  for (const os of ["linux", "windows"] as const) {
-    expect(splitByExceptions(found, scopeOf("base", os, ["gettext"])).refused).toEqual(found);
-  }
+  expect(splitByExceptions(found, scopeOf("base", "windows", ["gettext"])).refused).toEqual(found);
 });
 
 test("another string that holds the prefix is refused, even in a listed file", () => {
@@ -87,7 +85,7 @@ test("every exception names a component of the pins", async () => {
 
 test("a build for another layer or operating system reports no unused exception", () => {
   expect(splitByExceptions([], scopeOf("kde", "macos", ["gettext"])).unused).toEqual([]);
-  expect(splitByExceptions([], scopeOf("base", "linux", ["gettext"])).unused).toEqual([]);
+  expect(splitByExceptions([], scopeOf("base", "windows", ["gettext"])).unused).toEqual([]);
 });
 
 test("a build of a layer that does not hold the exception's component reports none unused", () => {
@@ -106,7 +104,7 @@ test("every exception gives a reason and names the files it covers", () => {
     expect(exception.reason).not.toBe("");
     expect(exception.files).not.toEqual([]);
     expect(exception.text.startsWith("{prefix}")).toBe(true);
-    expect(["linux", "macos", "windows"]).toContain(exception.os);
+    expect(["macos", "windows"]).toContain(exception.os);
     expect(exception.kinds).not.toEqual([]);
     expect(exception.component).not.toBe("");
   }
@@ -135,7 +133,6 @@ test("a Windows exception covers the prefix by its short and its long name, and 
 
 /** Where KDE installs kconf_update, by operating system. */
 const KCONF_UPDATE_FILES = {
-  linux: "lib/libexec/kf6/kconf_update",
   macos: "lib/libexec/kf6/kconf_update",
   windows: "bin/kconf_update.exe",
 } as const;
@@ -153,9 +150,6 @@ const kde = (os: Os, kind: Kind): ExceptionScope =>
 
 /** The builds whose link removes unused functions: all but a Windows debug one. */
 const DROPPING: readonly (readonly [Os, Kind])[] = [
-  ["linux", "release"],
-  ["linux", "debug"],
-  ["linux", "asan"],
   ["macos", "release"],
   ["macos", "debug"],
   ["windows", "release"],

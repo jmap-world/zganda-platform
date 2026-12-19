@@ -16,7 +16,7 @@ import { msys2Env } from "../tool-installs";
  * layer's libiconv. Every build is given it, so that a project that finds KF6I18n's package again
  * finds the same library.
  */
-export const libintlOptions = (os: Exclude<Os, "linux">, prefix: string): string[] => {
+export const libintlOptions = (os: Os, prefix: string): string[] => {
   const include = `-DLibIntl_INCLUDE_DIRS=${prefix}/include`;
   if (os === "macos") {
     return [
@@ -42,14 +42,11 @@ export const zlibOptions = (variant: Variant, prefix: string): string[] => {
 
 /**
  * The gettext programs `msgfmt` and `msgmerge`, which KDE's i18n macros run in every project that
- * finds KF6I18n's package: apt's on Linux, the base layer's on macOS, and MSYS2's on Windows, where
- * MSYS2 is not on PATH. KDE's FindGettext looks for them on PATH alone, so they are named.
+ * finds KF6I18n's package: the base layer's on macOS, and MSYS2's on Windows, where MSYS2 is not
+ * on PATH. KDE's FindGettext looks for them on PATH alone, so they are named.
  */
 export const gettextOptions = (os: Os, prefix: string): string[] => {
-  let tools = { MSGFMT: "/usr/bin/msgfmt", MSGMERGE: "/usr/bin/msgmerge" };
-  if (os === "macos") {
-    tools = { MSGFMT: `${prefix}/bin/msgfmt`, MSGMERGE: `${prefix}/bin/msgmerge` };
-  }
+  let tools = { MSGFMT: `${prefix}/bin/msgfmt`, MSGMERGE: `${prefix}/bin/msgmerge` };
   if (os === "windows") {
     tools = msys2Env(BUILD_PATHS.windows.tools);
   }

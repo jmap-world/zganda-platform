@@ -59,22 +59,11 @@ const prefixFlags = (ctx: BuildContext): Record<string, string> => ({
   PKG_CONFIG: "pkg-config --static",
 });
 
-/**
- * The linker libtool runs itself on Linux. It asks the compiler for `ld` by name, and the
- * container has no GNU linker: the toolchain's lld is the one every link uses.
- */
-const linkerOf = ({ toolchain, variant }: Compiled): Record<string, string> => {
-  if (PLATFORMS[variant.platform].os !== "linux") {
-    return {};
-  }
-  return { LD: `${toolchain.root}/bin/ld.lld` };
-};
-
-/** The variables of a build on macOS or Linux, where `configure` reads the toolchain from them. */
+/** The variables of a build on macOS, where `configure` reads the toolchain from them. */
 const unixEnv = (ctx: BuildContext, compiled: Compiled): Record<string, string> => {
   const env = toolEnv(ctx, compiled);
   const { CPPFLAGS, LIBDIRS, PKG_CONFIG } = prefixFlags(ctx);
-  return Object.assign(env, linkerOf(compiled), {
+  return Object.assign(env, {
     CPPFLAGS,
     LDFLAGS: `${env["LDFLAGS"] ?? ""} ${LIBDIRS}`.trim(),
     PKG_CONFIG,
@@ -117,7 +106,7 @@ const envOf = (ctx: BuildContext, compiled: Compiled): Record<string, string> =>
   return unixEnv(ctx, compiled);
 };
 
-/** A command run directly on macOS and Linux, and through MSYS2's shell on Windows. */
+/** A command run directly on macOS, and through MSYS2's shell on Windows. */
 const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
   if (!isWindows(compiled.variant)) {
     return [...cmd];

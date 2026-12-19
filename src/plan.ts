@@ -58,10 +58,7 @@ const FAILURE = 1;
 const NONE = 0;
 
 /** The platforms whose identities hold what a probe of their runner read. */
-const PROBED = {
-  apt: ["linux-x64", "linux-arm64"],
-  msvc: ["windows-x64", "windows-arm64"],
-} as const;
+const PROBED = ["windows-x64", "windows-arm64"] as const;
 
 /** Refuses a probe that lacks the probe of one of the platforms' runners: their identities need it. */
 export const checkProbed = (
@@ -69,10 +66,9 @@ export const checkProbed = (
   where: string,
   platforms: readonly PlatformId[],
 ): void => {
-  const missing = [
-    ...PROBED.msvc.filter((platform) => platforms.includes(platform) && !probed.msvc[platform]),
-    ...PROBED.apt.filter((platform) => platforms.includes(platform) && !probed.apt[platform]),
-  ];
+  const missing = PROBED.filter(
+    (platform) => platforms.includes(platform) && !probed.msvc[platform],
+  );
   if (missing.length > NONE) {
     throw new RefusalError(
       `${where} has no probe of ${missing.join(", ")}: pass the result of the probe job of each`,
@@ -184,7 +180,7 @@ const planDataCommand = async (
   looks: Readonly<Looks>,
 ): Promise<PlanEntry[]> => {
   const leftOut = reportLeftOut(sources.pins);
-  const probed = { apt: {}, msvc: {} };
+  const probed = { msvc: {} };
   const { env, pins } = sources;
   const identities = await allIdentities({ env, pins, platforms: [], probed, repoRoot: "." });
   const stored = await storedOf(identities, looks);
@@ -203,7 +199,7 @@ const planPlatformCommand = async (
   const { env, pins } = sources;
   const identities = await allIdentities({ env, pins, platforms, probed, repoRoot: "." });
   const stored = await storedOf(identities, looks);
-  const placement = { container: env.linuxContainer, leftOut };
+  const placement = { leftOut };
   return planPlatform(wanted.platform, wanted.variant, { identities, placement, stored });
 };
 

@@ -16,14 +16,14 @@ import { icuHook } from "../src/layers/icu";
 import { mediaHook } from "../src/layers/media";
 import { tmpdir } from "node:os";
 
-const linuxVariant = (): Variant => {
-  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "linux");
+const macosVariant = (): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "macos");
   if (!found) {
-    throw new Error("VARIANTS has no Linux variant");
+    throw new Error("VARIANTS has no macOS variant");
   }
   return found;
 };
-const LINUX = linuxVariant();
+const MACOS = macosVariant();
 const FIXTURES = join(import.meta.dir, "fixtures/ffmpeg");
 const PINNED = await readPins("pins", { forBuild: true });
 const LISTS: Readonly<Record<string, Component["enable"]>> = Object.fromEntries(
@@ -62,7 +62,7 @@ const contextFor = (name: string, layer: "icu" | "media"): BuildContext => {
     url: "https://example.org/{version}.tar.xz",
     version: ALPHA.version,
   };
-  return Object.assign(contextOf(LINUX, component), { prefix, source });
+  return Object.assign(contextOf(MACOS, component), { prefix, source });
 };
 
 const exists = async (path: string): Promise<boolean> => {

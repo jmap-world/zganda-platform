@@ -17,13 +17,8 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
 
-set(smoke_qt_components
+find_package(Qt6 REQUIRED COMPONENTS
     Core Gui GuiPrivate Widgets Qml QmlPrivate Quick QuickControls2 Svg Pdf Multimedia)
-if(LINUX)
-    # The desktop checks read the decoration from Qt's Wayland window and call the mock portal.
-    list(APPEND smoke_qt_components WaylandClient WaylandClientPrivate DBus)
-endif()
-find_package(Qt6 REQUIRED COMPONENTS ${smoke_qt_components})
 # ECM's find modules, which KDE's package files use, go on the module path only once Qt is found.
 # Qt Multimedia's static FFmpeg plugin finds FFmpeg with Qt's own FindFFmpeg, which defines
 # FFmpeg::avformat and the other lowercase targets its link interface names; Qt appends its
@@ -32,8 +27,8 @@ find_package(Qt6 REQUIRED COMPONENTS ${smoke_qt_components})
 find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
 if(LINUX)
-    # plasma-integration's dependencies (KIO and the rest) do not find all their own static
-    # dependencies; every installed KDE package is found first.
+    # Some KDE packages do not find all their own static dependencies; every installed KDE
+    # package is found first.
     include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/find-installed.cmake)
 endif()
 find_package(KF6Kirigami REQUIRED)
@@ -45,9 +40,6 @@ find_package(KF6Sonnet REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(Breeze REQUIRED)
 find_package(ZgandaPlatformPlugins REQUIRED)
-if(LINUX)
-    find_package(PlasmaIntegration REQUIRED)
-endif()
 
 # Every QML module the layers install, for qmlimportscanner to link: the `imports` check
 # imports each of them. The modules are those with a qmldir under a prefix's `qml` directory.
@@ -68,9 +60,8 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/all-imports/imports.qml"
     "${smoke_all_imports}QtObject {}\n")
 
 # Q_IMPORT_PLUGIN for each plugin the ZgandaPlatformPlugins package defines for this system:
-# KImageFormats' formats, Sonnet's back end and, on Linux, fcitx5's input method. The package's
-# targets are read from this directory, so a plugin added to the package is linked and imported
-# here too.
+# KImageFormats' formats and Sonnet's back end. The package's targets are read from this
+# directory, so a plugin added to the package is linked and imported here too.
 set(smoke_zganda_plugins "")
 set(smoke_zganda_imports "")
 get_directory_property(smoke_imported IMPORTED_TARGETS)
@@ -112,16 +103,7 @@ qt_import_plugins(linkset INCLUDE
     Qt6::QSvgPlugin Qt6::QSvgIconPlugin Qt6::QJpegPlugin Qt6::QGifPlugin Qt6::QICOPlugin
     Qt6::QWebpPlugin Qt6::QTiffPlugin
     Qt6::QFFmpegMediaPlugin)
-if(LINUX)
-    target_link_libraries(linkset PRIVATE
-        KDE::KDEPlasmaPlatformTheme6 KF6::WindowSystemKWaylandPlugin
-        KF6::WindowSystem Qt6::WaylandClientPrivate Qt6::DBus)
-    qt_import_plugins(linkset INCLUDE
-        Qt6::QWaylandIntegrationPlugin Qt6::QWaylandXdgShellIntegrationPlugin
-        Qt6::QWaylandBradientDecorationPlugin Qt6::QWaylandAdwaitaDecorationPlugin
-        Qt6::QWaylandEglClientBufferPlugin
-        Qt6::QXdgDesktopPortalThemePlugin Qt6::QIbusPlatformInputContextPlugin)
-elseif(APPLE)
+if(APPLE)
     qt_import_plugins(linkset INCLUDE Qt6::QCocoaIntegrationPlugin)
 elseif(WIN32)
     qt_import_plugins(linkset INCLUDE Qt6::QWindowsIntegrationPlugin)

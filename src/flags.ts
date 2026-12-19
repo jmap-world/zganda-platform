@@ -51,7 +51,7 @@ export interface Flags {
 export interface FlagsContext {
   /** The directory the sources are built in, written as `.` in every output. */
   readonly buildRoot: string;
-  /** The directory of the layers below, written as `PREFIX_NAME` on macOS and Linux. */
+  /** The directory of the layers below, written as `PREFIX_NAME` on macOS. */
   readonly prefix: string;
   /** Seconds since 1970, the time tools write into their outputs instead of the clock's. */
   readonly epoch: number;
@@ -68,7 +68,7 @@ interface Input {
 
 const OLDEST_MACOS = "15.0";
 
-/** What one of macOS and Linux adds to the flags every variant of both has. */
+/** What macOS adds to the flags its variants share with the clang flags. */
 interface UnixSystem {
   readonly compile: readonly string[];
   /** The compile flags the system adds for each kind. */
@@ -105,58 +105,6 @@ const MACOS: UnixSystem = {
   rustLink: (tc) => [`-Clink-arg=${ltoLibrary(tc)}`],
 };
 
-/**
- * The libc++ library and its runtime come from the toolchain layer and are linked into the
- * program, so it needs only glibc at run time. With `-static-libstdc++` the driver links libc++
- * statically but leaves libc++abi and libunwind to the `-Wl,-Bstatic` group.
- */
-const ELF_HARDENING = ["-fuse-ld=lld", "-pie", "-Wl,-z,relro", "-Wl,-z,now", "-Wl,-z,noexecstack"];
-const STATIC_LIBCXX = ["-stdlib=libc++", "-static-libstdc++", "-static-libgcc"];
-const STATIC_RUNTIME = ["-rtlib=compiler-rt", "-unwindlib=libunwind"];
-const STATIC_GROUP = ["-Wl,-Bstatic", "-lc++abi", "-lunwind", "-Wl,-Bdynamic"];
-const LINUX_LINK = [...ELF_HARDENING, ...STATIC_LIBCXX, ...STATIC_RUNTIME, ...STATIC_GROUP];
-
-/**
- * Rust links with `-nodefaultlibs`, so the driver adds no C++ library, and the Rust link names
- * the libc++ archives itself. An empty `CXXSTDLIB` stops the cc crate from adding `-lstdc++`.
- *
- * Debug information in a debug variant is compressed with zstd, which lld, gdb and lldb read,
- * and describes every type a file uses, as on macOS: clang otherwise leaves out the types
- * another file describes, such as those of libc++, which the toolchain builds without debug
- * information. Release math functions do not set `errno`, so that clang can inline them. The
- * release link folds functions whose code is the same and whose address nothing compares, stores
- * relative relocations packed, and merges strings that end another. rustc's link takes these
- * options too, since the application's final link is rustc's.
- */
-const LINUX: UnixSystem = {
-  compile: ["-fstack-clash-protection"],
-  compileKind: {
-    asan: [],
-    debug: ["-gz=zstd", "-fstandalone-debug"],
-    release: ["-fno-math-errno"],
-  },
-  cxx: ["-stdlib=libc++"],
-  env: { CXXSTDLIB: "" },
-  link: () => LINUX_LINK,
-  linkKind: {
-    asan: [],
-    debug: [],
-    release: ["-Wl,--icf=safe", "-Wl,-z,pack-relative-relocs", "-Wl,-O2"],
-  },
-  rustLink: () => [
-    "-Clink-arg=-fuse-ld=lld",
-    "-Clink-arg=-stdlib=libc++",
-    "-Clink-arg=-l:libc++.a",
-    "-Clink-arg=-l:libc++abi.a",
-    "-Clink-arg=-lpthread",
-  ],
-};
-
-const UNIX: Readonly<Record<Exclude<Platform["os"], "windows">, UnixSystem>> = {
-  linux: LINUX,
-  macos: MACOS,
-};
-
 const toolEnv = ({ tc, ctx }: Input): Record<string, string> => ({
   AR: tc.ar,
   CC: tc.cc,
@@ -168,7 +116,7 @@ const toolEnv = ({ tc, ctx }: Input): Record<string, string> => ({
 
 const remapRust = ({ ctx }: Input): string => `--remap-path-prefix=${ctx.buildRoot}=.`;
 
-/** What the SDK adds to the flags of one of macOS and Linux. */
+/** What the SDK adds to a macOS variant's flags. */
 interface SdkFlags {
   readonly options: readonly string[];
   readonly env: Readonly<Record<string, string>>;
@@ -178,12 +126,9 @@ interface SdkFlags {
  * The toolchain's clang is LLVM's, which does not ask `xcrun` for the SDK as Xcode's clang does,
  * so a macOS variant names it: `-isysroot` on every compile and link line, and `SDKROOT` for a
  * build that runs the compiler without the flags, such as a configure script's test or Rust's
- * linker. Linux compiles against the system's headers.
+ * linker.
  */
-const sdkFlags = ({ ctx, platform, variant }: Input): SdkFlags => {
-  if (platform.os !== "macos") {
-    return { env: {}, options: [] };
-  }
+const sdkFlags = ({ ctx, variant }: Input): SdkFlags => {
   const { sdk } = ctx;
   if (typeof sdk !== "string") {
     throw new RefusalError(`no flags for \`${variant.id}\` without the macOS SDK to build against`);
@@ -191,9 +136,9 @@ const sdkFlags = ({ ctx, platform, variant }: Input): SdkFlags => {
   return { env: { SDKROOT: sdk }, options: ["-isysroot", sdk] };
 };
 
-const unixFlags = (input: Input, os: Exclude<Platform["os"], "windows">): Flags => {
+const macosFlags = (input: Input): Flags => {
   const { variant, platform, tc, ctx } = input;
-  const system = UNIX[os];
+  const system = MACOS;
   const sdk = sdkFlags(input);
   const cflags = [
     ...C_LEVEL[variant.level],
@@ -218,7 +163,7 @@ const unixFlags = (input: Input, os: Exclude<Platform["os"], "windows">): Flags 
     ],
     rustflags: [
       ...RUST_LEVEL[variant.level],
-      ...UNIX_RUST_KIND[os][variant.kind],
+      ...UNIX_RUST_KIND[variant.kind],
       ...system.rustLink(tc),
       ...system.linkKind[variant.kind].map((arg) => `-Clink-arg=${arg}`),
       remapRust(input),
@@ -229,7 +174,7 @@ const unixFlags = (input: Input, os: Exclude<Platform["os"], "windows">): Flags 
 const windowsFlags = (input: Input): Flags => {
   const { variant, platform, ctx } = input;
   const arch = MSVC_LEVEL[variant.level];
-  if (typeof arch !== "string" || variant.kind === "asan") {
+  if (typeof arch !== "string") {
     throw new RefusalError(
       `no Windows flags for \`${variant.id}\`: Windows builds release and debug variants at ` +
         "x86-64-v2, x86-64-v3 or armv8.2-a",
@@ -283,5 +228,5 @@ export const flagsFor = (variant: Variant, tc: Toolchain, ctx: FlagsContext): Fl
   if (platform.os === "windows") {
     return windowsFlags(input);
   }
-  return unixFlags(input, platform.os);
+  return macosFlags(input);
 };

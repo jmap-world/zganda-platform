@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-# Builds what the platforms' own runs would otherwise wait for: `fonts` and `dictionaries`, which
-# every platform's variants hold, and each platform's host tools, through platform.yml with no
+# Builds what the platforms' own runs would otherwise wait for: `fonts`, which every platform's
+# variants hold, and each platform's host tools, through platform.yml with no
 # variant. It is a head start, not a gate: a platform's run builds whatever is still missing
 # itself. The first start, at 05:17 UTC, follows Renovate's run, so that the day's builds take in
 # what merged; Windows, whose tools take longest, gains the most. The second, at 13:17, builds
@@ -22,8 +22,6 @@ on:
         options:
           - all
           - macos-arm64
-          - linux-x64
-          - linux-arm64
           - windows-x64
           - windows-arm64
         default: all
@@ -114,11 +112,11 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          JOBS: '"data=\(map(select(.build) | .container //= "" | .variant //= "") | tojson)"'
+          JOBS: '"data=\(map(select(.build) | .variant //= "") | tojson)"'
         run: |
           mise exec -- bun src/plan.ts --data --published --artifacts > "$RUNNER_TEMP/plan.json"
           mise exec -- jq -r "$JOBS" "$RUNNER_TEMP/plan.json" >> "$GITHUB_OUTPUT"
-          printf '%s\n' '{"apt": {}, "msvc": {}}' > "$RUNNER_TEMP/probed.json"
+          printf '%s\n' '{"msvc": {}}' > "$RUNNER_TEMP/probed.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: probed-data
@@ -146,7 +144,6 @@ jobs:
       key: ${{ matrix.key }}
       variant: ${{ matrix.variant }}
       runner: ${{ matrix.runner }}
-      container: ${{ matrix.container }}
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}

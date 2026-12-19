@@ -146,7 +146,7 @@ const flagProperties = (flags: FlagsView): SbomProperty[] => {
 
 /**
  * The environment a build ran in, one property per key of its layer record: the Windows
- * compiler and SDK, the container, Xcode, and the build tools and their checksums.
+ * compiler and SDK, Xcode, and the build tools and their checksums.
  */
 const environmentProperties = (environment: Readonly<Record<string, string>>): SbomProperty[] =>
   Object.keys(environment)
@@ -198,21 +198,10 @@ const workflowOf = (build: Readonly<SbomBuild>, built: readonly SbomComponent[])
   return Object.assign(found, unlessEmpty("properties", properties), unlessEmpty("tasks", tasks));
 };
 
-/**
- * How one layer was built: the apt packages its container installed, as components of the
- * formula, and the workflow.
- */
+/** How one layer was built: the workflow. */
 const formulaOf = (build: Readonly<SbomBuild>, components: readonly SbomComponent[]): object => {
   const built = components.filter((component) => build.components.includes(component.ref));
-  const packages = build.packages.map((entry) => ({
-    "bom-ref": `build:${build.ref}/${entry.name}`,
-    name: entry.name,
-    purl: entry.purl,
-    type: "application",
-    version: entry.version,
-  }));
-  const found = { "bom-ref": `build:${build.ref}`, workflows: [workflowOf(build, built)] };
-  return Object.assign(found, unlessEmpty("components", packages));
+  return { "bom-ref": `build:${build.ref}`, workflows: [workflowOf(build, built)] };
 };
 
 /** A VEX statement that a feature left out of a component cannot affect it. */

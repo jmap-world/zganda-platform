@@ -106,20 +106,17 @@ test("a fonts component is installed flat under share/fonts/noto and listed with
   });
 });
 
-test("a dictionaries component goes to share/hunspell, and a pattern with ! takes files out", async () => {
+test("a pattern with ! takes files out", async () => {
   const ctx = await contextOf({
-    files: ["de/de_DE.aff", "de/de_DE.dic", "de/hyph_de_DE.dic"],
-    layer: "dictionaries",
-    name: "dicts-test",
-    options: ["*/*.aff", "*/*.dic", "!**/hyph_*"],
+    files: ["fonts/A/A-Regular.ttf", "fonts/A/A-Bold.ttf", "fonts/A/hinted/A-Regular.ttf"],
+    layer: "fonts",
+    name: "noto-test",
+    options: ["fonts/*/*.ttf", "!**/*-Bold.ttf"],
   });
   await install(ctx);
-  expect(await namesIn(ctx.prefix, "share/hunspell")).toEqual(["de_DE.aff", "de_DE.dic"]);
-  expect(await manifestOf(ctx.prefix, "dictionaries.json")).toEqual({
-    files: [
-      { component: "dicts-test", kind: "data", path: "share/hunspell/de_DE.aff" },
-      { component: "dicts-test", kind: "data", path: "share/hunspell/de_DE.dic" },
-    ],
+  expect(await namesIn(ctx.prefix, "share/fonts/noto")).toEqual(["A-Regular.ttf"]);
+  expect(await manifestOf(ctx.prefix, "fonts.json")).toEqual({
+    files: [{ component: "noto-test", kind: "data", path: "share/fonts/noto/A-Regular.ttf" }],
   });
 });
 
@@ -150,32 +147,25 @@ test("a second component of a layer adds to the layer's manifest", async () => {
 test("licence files selected with tree: keep their paths, so equal names do not clash", async () => {
   const ctx = await contextOf({
     files: [
-      "de/de_DE.aff",
-      "de/de_DE.dic",
-      "de/README.txt",
-      "en/en_US.aff",
-      "en/en_US.dic",
-      "en/README.txt",
+      "fonts/A/A-Regular.ttf",
+      "fonts/A/README.txt",
+      "fonts/B/B-Regular.ttf",
+      "fonts/B/README.txt",
     ],
-    layer: "dictionaries",
-    name: "dicts-test",
-    options: ["*/*.aff", "*/*.dic", "tree:*/README.txt"],
+    layer: "fonts",
+    name: "noto-test",
+    options: ["fonts/*/*.ttf", "tree:fonts/*/README.txt"],
   });
   await install(ctx);
-  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/dicts-test/de")).toEqual([
+  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/noto-test/fonts/A")).toEqual([
     "README.txt",
   ]);
-  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/dicts-test/en")).toEqual([
+  expect(await namesIn(ctx.prefix, "share/zganda-platform/licenses/noto-test/fonts/B")).toEqual([
     "README.txt",
   ]);
-  expect(await namesIn(ctx.prefix, "share/hunspell")).toEqual([
-    "de_DE.aff",
-    "de_DE.dic",
-    "en_US.aff",
-    "en_US.dic",
-  ]);
-  expect(JSON.stringify(await manifestOf(ctx.prefix, "dictionaries.json"))).toContain(
-    "share/zganda-platform/licenses/dicts-test/en/README.txt",
+  expect(await namesIn(ctx.prefix, "share/fonts/noto")).toEqual(["A-Regular.ttf", "B-Regular.ttf"]);
+  expect(JSON.stringify(await manifestOf(ctx.prefix, "fonts.json"))).toContain(
+    "share/zganda-platform/licenses/noto-test/fonts/B/README.txt",
   );
 });
 
@@ -253,14 +243,12 @@ test("a component of a layer that holds no data is refused", async () => {
   expect(() => recipeOf(ctx.component)(ctx)).toThrow("holds no data");
 });
 
-test("every pinned component of the fonts and dictionaries layers is fetched as data", async () => {
+test("every pinned component of the fonts layer is fetched as data", async () => {
   const pins = await readPins(join(import.meta.dir, "..", "pins"), { forBuild: true });
-  for (const layer of ["fonts", "dictionaries"] as const) {
-    const components = pins.filter((pin) => pin.layers.includes(layer));
-    expect(components.length).toBeGreaterThan(NONE);
-    for (const component of components) {
-      expect(component.build).toBe("data");
-      expect(component.options.length).toBeGreaterThan(NONE);
-    }
+  const components = pins.filter((pin) => pin.layers.includes("fonts"));
+  expect(components.length).toBeGreaterThan(NONE);
+  for (const component of components) {
+    expect(component.build).toBe("data");
+    expect(component.options.length).toBeGreaterThan(NONE);
   }
 });

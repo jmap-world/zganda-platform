@@ -20,11 +20,6 @@ const qtwebengine = (): Component => {
 
 const osOf = (variant: Variant): string => PLATFORMS[variant.platform].os;
 
-/** The sanitizer build of Chromium's part, which only the ASan variants are given. */
-const SANITIZER: Readonly<Record<string, readonly string[]>> = {
-  asan: ["-DQT_FEATURE_webengine_sanitizer=ON", "-DECM_ENABLE_SANITIZERS=address;undefined"],
-};
-
 /**
  * QtPdf's own static C runtime feature, which only Windows is given: it gives Chromium's objects
  * the static runtime. Qt's `static_runtime` is never given, since Qt would then build QtPdf's own
@@ -64,14 +59,6 @@ const WEBENGINE_SYSTEM_FEATURES = [
   "glib",
 ] as const;
 
-/** The value each system library feature must have: OFF, but for the system's GLib on Linux. */
-const wantedFor = (feature: string, variant: Variant): string => {
-  if (feature === "glib" && osOf(variant) === "linux") {
-    return "ON";
-  }
-  return "OFF";
-};
-
 describe.each(cases)("%s: QtPdf", (_id, variant) => {
   const options = optionsFor(qtwebengine(), variant);
 
@@ -86,11 +73,11 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     }
   });
 
-  test("pdfium uses Chromium's bundled libraries, and on Linux the system's GLib", () => {
+  test("pdfium uses Chromium's bundled libraries", () => {
     for (const feature of WEBENGINE_SYSTEM_FEATURES) {
       const name = `-DFEATURE_webengine_system_${feature}`;
       const set = options.filter((option) => option.startsWith(`${name}=`));
-      expect(set).toEqual([`${name}=${wantedFor(feature, variant)}`]);
+      expect(set).toEqual([`${name}=OFF`]);
     }
   });
 
@@ -105,14 +92,6 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     expect(given).toEqual([...(STATIC_RUNTIME[osOf(variant)] ?? [])]);
   });
 
-  test("the ASan variants alone build Chromium's part as a sanitizer build", () => {
-    const given = options.filter(
-      (option) =>
-        option.includes("webengine_sanitizer") || option.includes("ECM_ENABLE_SANITIZERS"),
-    );
-    expect(given).toEqual([...(SANITIZER[variant.kind] ?? [])]);
-  });
-
   test("the jumbo build stays on, as Qt WebEngine has it by default", () => {
     expect(options.filter((option) => option.includes("webengine_jumbo_build"))).toEqual([]);
   });
@@ -120,7 +99,7 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
 
 describe("QtPdf's build", () => {
   test("installs neither Node.js nor html5lib: QtPdf needs neither", () => {
-    const names = [...ENVIRONMENT.tools, ...ENVIRONMENT.apt].map((entry) => entry.name);
+    const names = ENVIRONMENT.tools.map((entry) => entry.name);
     for (const name of names) {
       expect(name.toLowerCase()).not.toMatch(/^node|html5lib/u);
     }

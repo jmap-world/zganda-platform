@@ -22,11 +22,6 @@ interface DataLayer {
  * program finds the files of each layer, with their components, in the same place.
  */
 const DATA_LAYERS: Readonly<Partial<Record<LayerName, DataLayer>>> = {
-  dictionaries: {
-    directory: "share/hunspell",
-    licenses: "share/zganda-platform/licenses",
-    manifest: "share/zganda-platform/dictionaries.json",
-  },
   fonts: {
     directory: "share/fonts/noto",
     licenses: "share/zganda-platform/licenses",

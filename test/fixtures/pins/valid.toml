@@ -16,9 +16,9 @@ purl = "pkg:generic/alpha@{version}"
 cpe = "cpe:2.3:a:example:alpha:{version}:*:*:*:*:*:*:*"
 build = "cmake"
 options = ["-DCOMMON=ON"]
-options_linux = ["-DOS=linux"]
+options_windows = ["-DOS=windows"]
 options_release = ["-DKIND=release"]
-options_linux-x64 = ["-DPLATFORM=linux-x64"]
+options_windows-x64 = ["-DPLATFORM=windows-x64"]
 options_macos = ["-DOS=macos"]
 patches = [
   { file = "patches/alpha/fix.patch", sha256 = "2222222222222222222222222222222222222222222222222222222222222222" },
@@ -37,16 +37,16 @@ license = "Zlib"
 purl = "pkg:generic/beta@6.140.0"
 build = "meson"
 options = []
-platforms = ["linux-x64", "linux-arm64"]
+platforms = ["windows-x64", "windows-arm64"]
 
 [[component]]
 name = "gamma"
 layer = "toolchain"
 # renovate: datasource=github-releases depName=example/gamma
 version = "2.0.1"
-assets.linux-x64.sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
+assets.windows-x64.sha256 = "4444444444444444444444444444444444444444444444444444444444444444"
 assets.macos-arm64.sha256 = "5555555555555555555555555555555555555555555555555555555555555555"
-assets.linux-x64.url = "https://example.org/gamma-{version}-linux-x64.tar.zst"
+assets.windows-x64.url = "https://example.org/gamma-{version}-windows-x64.tar.zst"
 assets.macos-arm64.url = "https://example.org/gamma-{version}-macos-arm64.tar.zst"
 producer = "The Gamma Project"
 license = "Apache-2.0"

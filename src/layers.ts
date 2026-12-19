@@ -38,7 +38,6 @@ export const LAYERS: readonly LayerSpec[] = [
   { below: ["qt-rest"], name: "qtpdf", scope: "variant" },
   { below: ["qt-rest"], name: "kde", scope: "variant" },
   { below: [], name: "fonts", scope: "all" },
-  { below: [], name: "dictionaries", scope: "all" },
 ];
 
 /** The layer named so. */
@@ -101,20 +100,8 @@ export const closureOf = (name: LayerName): LayerName[] => {
   return LAYERS.map((layer) => layer.name).filter((layer) => found.has(layer));
 };
 
-/** The layers built once for every platform that a variant holds: dictionaries on Linux only. */
-const sharedOf = (variant: Variant): LayerName[] => {
-  if (PLATFORMS[variant.platform].os === "linux") {
-    return ["fonts", "dictionaries"];
-  }
-  return ["fonts"];
-};
-
-/** Every layer a variant is made of, with its key, in build order. */
+/** Every layer a variant is made of, with its key, in build order: every layer there is. */
 export const layersOfVariant = (
   variant: Variant,
-): { readonly layer: LayerName; readonly key: string }[] => {
-  const shared = sharedOf(variant);
-  return LAYERS.filter((layer) => layer.scope !== "all" || shared.includes(layer.name)).map(
-    (layer) => ({ key: layerKey(layer, variant), layer: layer.name }),
-  );
-};
+): { readonly layer: LayerName; readonly key: string }[] =>
+  LAYERS.map((layer) => ({ key: layerKey(layer, variant), layer: layer.name }));

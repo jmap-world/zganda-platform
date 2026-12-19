@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Os, PLATFORMS, type PlatformId, hostPlatform } from "./platform";
+import { type HostId, type HostOs, type Os, hostOf, osOfHost } from "./platform";
 import { URL, fileURLToPath } from "node:url";
 import { env, which } from "bun";
 import { RefusalError } from "./lib";
@@ -47,8 +47,8 @@ import { dirname } from "node:path/posix";
  * - CMake is given the Python to run, mise's, by path, so that FindPython does not take another,
  *   such as one the registry names.
  *
- * Linux builds are not fenced: they take their system libraries from the pinned container on
- * purpose.
+ * A Linux runner is not fenced: it builds only the layers of every platform, which compile
+ * nothing and copy files.
  *
  * Not fenced anywhere: a project's own test of a path with `if(EXISTS)` or a glob, and the layer
  * hooks' commands, which name their programs by path.
@@ -64,17 +64,11 @@ export const cmakeFence = (os: Os): string[] => {
   if (os === "macos") {
     return ["-C", FENCE_SCRIPT];
   }
-  if (os === "windows") {
-    return ["-C", WINDOWS_SCRIPT];
-  }
-  return [];
+  return ["-C", WINDOWS_SCRIPT];
 };
 
 /** The options of a CMake configure on `os` that name the Python the build runs. */
 export const cmakePython = (os: Os, python: string | undefined, what: string): string[] => {
-  if (os === "linux") {
-    return [];
-  }
   if (typeof python !== "string") {
     throw new RefusalError(`${what} is built on ${os} without the path of mise's Python`);
   }
@@ -86,10 +80,7 @@ export const mesonFence = (os: Os): string[] => {
   if (os === "macos") {
     return ["--native-file", MESON_FILE];
   }
-  if (os === "windows") {
-    return ["--native-file", WINDOWS_MESON_FILE];
-  }
-  return [];
+  return ["--native-file", WINDOWS_MESON_FILE];
 };
 
 /** The variables that make pkg-config on `os` read `searchPath` and nothing else. */
@@ -115,7 +106,7 @@ const MACOS_FENCED = ["/opt/homebrew", "/usr/local"];
 const WINDOWS_KEPT = ["SystemRoot", "VSINSTALLDIR", "WindowsSdkDir", "MISE_DATA_DIR"];
 
 /** The separator of the directories of PATH on each system. */
-const PATH_SEPARATORS: Readonly<Record<Os, string>> = { linux: ":", macos: ":", windows: ";" };
+const PATH_SEPARATORS: Readonly<Record<Os, string>> = { macos: ":", windows: ";" };
 const TRAILING_SLASHES = /\/+$/u;
 
 /** A directory as the fence compares it: forward slashes, and on Windows in one case. */
@@ -189,10 +180,11 @@ export interface FenceMachine {
  * step's own, or else that of the variables the build runs with, and keeps the name it has there.
  * On macOS it loses every directory at or below /opt/homebrew and /usr/local. On Windows it keeps
  * only Windows', MSVC's, the Windows SDK's and mise's directories, and those `kept` names, such as
- * the tools' root or the directory of a program the step runs. On Linux it is left as it is.
+ * the tools' root or the directory of a program the step runs. On a Linux runner it is left as
+ * it is.
  */
 export const fencedEnv = (
-  os: Os,
+  os: HostOs,
   stepEnv: Readonly<Record<string, string>>,
   machine: Readonly<FenceMachine>,
 ): Readonly<Record<string, string>> => {
@@ -212,7 +204,7 @@ export const fencedEnv = (
 };
 
 /**
- * The variables a build step on `platform` runs with, fenced as `fencedEnv` says, given the
+ * The variables a build step on `host` runs with, fenced as `fencedEnv` says, given the
  * variables the build runs with and how PATH is searched. On Windows the tools' root stays on
  * PATH, and so does the directory of each of `programs`, as `find` finds it before the fence: the
  * programs the step runs from the build machine, such as git. On macOS neither is needed, and a
@@ -220,7 +212,7 @@ export const fencedEnv = (
  */
 export const stepEnvWith =
   (
-    platform: PlatformId,
+    host: HostId,
     inherited: Readonly<Record<string, string | undefined>>,
     find: (program: string) => string | null | undefined,
   ) =>
@@ -235,9 +227,9 @@ export const stepEnvWith =
       }
       return [dirname(path.replaceAll("\\", "/"))];
     });
-    return fencedEnv(PLATFORMS[platform].os, stepEnv, {
+    return fencedEnv(osOfHost(host), stepEnv, {
       env: inherited,
-      kept: [buildPathsOf(platform).tools, ...found],
+      kept: [buildPathsOf(host).tools, ...found],
     });
   };
 
@@ -246,4 +238,4 @@ export const hostStepEnv = (
   stepEnv: Readonly<Record<string, string>>,
   programs: readonly string[] = [],
 ): Readonly<Record<string, string>> =>
-  stepEnvWith(hostPlatform(), env, (program) => which(program))(stepEnv, programs);
+  stepEnvWith(hostOf(), env, (program) => which(program))(stepEnv, programs);

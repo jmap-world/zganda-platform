@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Component, optionsFor, readEnvironment, readPins } from "../src/pins";
+import { type Component, optionsFor, readPins } from "../src/pins";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { describe, expect, test } from "bun:test";
 import { ICU_KEPT } from "../src/layers/icu";
 import { MEDIA_KEPT } from "../src/layers/media";
 
 const PINS = await readPins("pins", { forBuild: true });
-const ENVIRONMENT = await readEnvironment("pins");
 const MEDIA = PINS.filter((entry) => entry.layers.includes("media"));
 const NOT_FOUND = -1;
 const FIRST = 0;
@@ -146,7 +145,6 @@ test("FFmpeg enables each platform's hardware decoders, and nothing of another's
   expect(of("macos")).toContain("--enable-videotoolbox");
   const missing = (os: string, wanted: readonly string[]): string[] =>
     wanted.filter((option) => !of(os).includes(option));
-  expect(missing("linux", ["--enable-vaapi", "--enable-libdrm"])).toEqual([]);
   expect(
     missing("windows", [
       "--toolchain=msvc",
@@ -155,17 +153,8 @@ test("FFmpeg enables each platform's hardware decoders, and nothing of another's
       "--extra-cflags=-DLZMA_API_STATIC",
     ]),
   ).toEqual([]);
-  expect(of("linux")).not.toContain("--enable-videotoolbox");
-  expect(of("macos")).not.toContain("--enable-vaapi");
-});
-
-test("FFmpeg's Linux jobs have the development files of libva and libdrm", () => {
-  for (const name of ["libva-dev", "libdrm-dev"]) {
-    const withJob = ENVIRONMENT.apt.filter(
-      (entry) => entry.name === name && entry.jobs.includes("media"),
-    );
-    expect(withJob).not.toEqual([]);
-  }
+  expect(of("windows")).not.toContain("--enable-videotoolbox");
+  expect(of("macos")).not.toContain("--enable-d3d11va");
 });
 
 test("the media layer keeps FFmpeg's five libraries and their pkg-config files", () => {

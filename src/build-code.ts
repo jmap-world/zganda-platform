@@ -44,7 +44,6 @@ export const BUILD_CODE: readonly string[] = [
   "!src/build-code.ts",
   "!src/layer-environment.ts",
   "!src/probe.ts",
-  "!src/apt-probe.ts",
   "!src/build-pin.ts",
   "!src/runtime-packages.ts",
 ];
@@ -56,7 +55,6 @@ export const BUILD_CODE: readonly string[] = [
  * so for that system alone. A file that decides by itself which systems it acts on stays out.
  */
 export const OS_ONLY: Readonly<Record<Os, readonly string[]>> = {
-  linux: ["src/apt-install.ts", "src/apt-snapshot.ts", "src/checks/fortifiable.ts", "src/crt.ts"],
   macos: ["cmake/homebrew-fence.cmake", "cmake/homebrew-fence.ini"],
   windows: [
     "cmake/windows-fence.cmake",
@@ -212,7 +210,7 @@ const codeOfSystems = (
       Object.entries(code).filter(([path]: readonly [string, string]) => !others.has(path)),
     );
   };
-  return { linux: forSystem("linux"), macos: forSystem("macos"), windows: forSystem("windows") };
+  return { macos: forSystem("macos"), windows: forSystem("windows") };
 };
 
 /**

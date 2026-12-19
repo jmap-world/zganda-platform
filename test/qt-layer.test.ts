@@ -15,14 +15,14 @@ import { expectRefusal } from "./pins-support";
 import { file } from "bun";
 import { tmpdir } from "node:os";
 
-const linuxVariant = (): Variant => {
-  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "linux");
+const macosVariant = (): Variant => {
+  const found = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "macos");
   if (!found) {
-    throw new Error("VARIANTS has no Linux variant");
+    throw new Error("VARIANTS has no macOS variant");
   }
   return found;
 };
-const LINUX = linuxVariant();
+const MACOS = macosVariant();
 
 let root = "";
 let prefix = "";
@@ -45,7 +45,7 @@ const windowsVariant = (): Variant => {
 };
 const WINDOWS = windowsVariant();
 
-const contextFor = (name: string, layer: LayerName, variant: Variant = LINUX): BuildContext => {
+const contextFor = (name: string, layer: LayerName, variant: Variant = MACOS): BuildContext => {
   const component = Object.assign(globalThis.structuredClone(QT), { layers: [layer], name });
   return Object.assign(contextOf(variant, component), { layer, prefix });
 };

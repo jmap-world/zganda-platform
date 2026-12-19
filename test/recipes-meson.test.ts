@@ -46,8 +46,7 @@ test("on Windows the meson recipe ends by renaming static libraries for MSVC's l
   expect(build).toBe(BARE.build);
 });
 
-test("elsewhere the meson recipe renames nothing", () => {
-  expect(lastCommand(variantOn("linux")).join(" ")).not.toContain("meson-names");
+test("on macOS the meson recipe renames nothing", () => {
   expect(lastCommand(variantOn("macos")).join(" ")).not.toContain("meson-names");
 });
 
@@ -93,7 +92,7 @@ test("on Windows on Arm, Meson runs gas-preprocessor with MSYS2's Perl, named by
 });
 
 test("Meson is given no gas-preprocessor where none is installed", () => {
-  for (const variant of [WINDOWS_X64, variantOn("linux"), variantOn("macos")]) {
+  for (const variant of [WINDOWS_X64, variantOn("macos")]) {
     if (!variant) {
       throw new Error("VARIANTS lacks a variant");
     }

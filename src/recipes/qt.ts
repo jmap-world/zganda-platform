@@ -3,9 +3,8 @@
 
 import { type BuildContext, type Compiled, NASM_OPTIONS, type Step, pkgConfigPath } from "./common";
 import { type Component, type LayerName, optionsFor } from "../pins";
-import { PLATFORMS, type Variant } from "../platform";
-import { CONTROL_FLOW } from "../clang-flags";
 import { RefusalError } from "../lib";
+import type { Variant } from "../platform";
 import { cmakeSteps } from "./cmake";
 import { dirname } from "node:path/posix";
 
@@ -64,22 +63,6 @@ const refuseUnlisted = (ctx: BuildContext, modules: readonly string[]): void => 
 const isVariantQt = (layer: LayerName): layer is keyof typeof QT_MODULES => layer in QT_MODULES;
 
 /**
- * The options nasm is given in QtPdf's build. With `__CET__` defined, the NASM sources of
- * Chromium's libjpeg-turbo start their SIMD functions with `ENDBR64` and give each ELF object the
- * GNU property note that marks it IBT and SHSTK. libjpeg-turbo's own CMake build defines it for
- * x86-64 ELF whenever the C compiler has `-fcf-protection` on, but Chromium's gn build of its copy
- * never does. Without it these objects carry no note, and no program that links QtPdf on x64
- * Linux keeps IBT or shadow stacks.
- */
-const nasmOptionsFor = ({ flags, variant }: Compiled): string => {
-  const isElf = PLATFORMS[variant.platform].os === "linux";
-  if (isElf && flags.cflags.includes(CONTROL_FLOW.x64)) {
-    return `${NASM_OPTIONS} -D__CET__`;
-  }
-  return NASM_OPTIONS;
-};
-
-/**
  * What QtPdf's build needs in its environment: gn asks pkg-config for Chromium's system
  * libraries itself, not through CMake, so pkg-config is told where the layers below keep their
  * files. The other modules find them through CMake's prefix path. Chromium builds its own nasm,
@@ -89,7 +72,7 @@ const gnEnv = (ctx: BuildContext, compiled: Compiled): Record<string, string> =>
   if (ctx.layer !== "qtpdf") {
     return {};
   }
-  return { NASMENV: nasmOptionsFor(compiled), PKG_CONFIG_PATH: pkgConfigPath(ctx, compiled) };
+  return { NASMENV: NASM_OPTIONS, PKG_CONFIG_PATH: pkgConfigPath(ctx, compiled) };
 };
 
 /**

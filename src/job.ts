@@ -4,12 +4,10 @@
 import { type Component, readEnvironment, readPins } from "./pins";
 import { type LayerSpec, builtAs, layerNamed } from "./layers";
 import { RefusalError, eachInOrder, messageOf } from "./lib";
-import { type Variant, hostPlatform, variantById } from "./platform";
+import { type Variant, hostOf, variantById } from "./platform";
 import { assetKeyOf, layerComponents } from "./build-steps";
 import { buildPathsOf, pathsOutput } from "./build-paths";
 import { fetchRelease, platformsToVerify, verifyReleases } from "./llvm-signatures";
-import { installFor, probeApt } from "./apt-install";
-import { isSnapshot, snapshotOf } from "./apt-snapshot";
 import { locateBelow, storedNow } from "./locate";
 import { locatedOutput, parseLayer, readBelow, readLocated, unpackBelow } from "./below";
 import { bannerOf } from "./build-inputs";
@@ -25,18 +23,14 @@ import { recipeOf } from "./recipes";
 import { runOf } from "./run-context";
 
 /**
- * The commands the workflows' probe and layer jobs run around `build.ts`: the snapshot of
- * Ubuntu's archive a run installs from, the apt install and the probes the plan computes the
- * identities from, the fixed directories the build uses, for the workflow to make, the downloads
- * made before the build, where each layer is stored, and the unpacking of the layers below, from
- * artifacts or from GHCR. Nothing here decides a byte the build produces: what does lives in the
+ * The commands the workflows' probe and layer jobs run around `build.ts`: the probe the plan
+ * computes the identities from, the fixed directories the build uses, for the workflow to make,
+ * the downloads made before the build, where each layer is stored, and the unpacking of the
+ * layers below, from artifacts or from GHCR. Nothing here decides a byte the build produces: what does lives in the
  * modules it calls.
  */
 const USAGE = [
-  "usage: bun src/job.ts snapshot",
-  "       bun src/job.ts apt-install [<layer>] --snapshot <id>",
-  "       bun src/job.ts probe-apt --snapshot <id>",
-  "       bun src/job.ts probe-msvc",
+  "usage: bun src/job.ts probe-msvc",
   "       bun src/job.ts fetch-msvc [--cache <dir>]",
   "       bun src/job.ts fetch <layer> [--variant <id>] [--cache <dir>]",
   "       bun src/job.ts paths",
@@ -52,28 +46,6 @@ const NONE = 0;
 const ONE = 1;
 const TWO = 2;
 const THREE = 3;
-
-/** The arguments of an apt command, `[<job>] --snapshot <id>`, with at most `most` positionals. */
-const aptArgsOf = (
-  args: readonly string[],
-  most: number,
-): { readonly job: string | undefined; readonly snapshot: string } => {
-  const { positionals, values } = parseArgs({
-    allowPositionals: true,
-    args: [...args],
-    options: { snapshot: { type: "string" } },
-  });
-  const { snapshot = "" } = values;
-  if (positionals.length > most || positionals.includes("")) {
-    throw new RefusalError(USAGE);
-  }
-  if (!isSnapshot(snapshot)) {
-    throw new RefusalError(
-      `\`--snapshot\` needs the id \`bun src/job.ts snapshot\` prints, such as ${snapshotOf(new Date())}, not ${JSON.stringify(snapshot)}`,
-    );
-  }
-  return { job: positionals.at(NONE), snapshot };
-};
 
 /**
  * The Windows SDK vcvarsall set up, as one line of JSON, once `cl` is checked to be the pinned
@@ -137,7 +109,7 @@ const fetchRequestOf = (args: readonly string[]): FetchRequest => {
 
 /**
  * Downloads one component's files into the cache: its source, or the platform's asset. LLVM's
- * release also brings the Sigstore bundles the toolchain build checks, and on Linux its source.
+ * release also brings the Sigstore bundles the toolchain build checks.
  */
 const fetchComponent = async (
   component: Readonly<Component>,
@@ -213,11 +185,6 @@ const expectArgs = (args: readonly string[], least: number, most: number): void 
 
 /** Each command, given the arguments after its name. */
 const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<string> | string>> = {
-  "apt-install": async (args) => {
-    const { job, snapshot } = aptArgsOf(args, ONE);
-    const installed = await installFor(snapshot, job);
-    return installed;
-  },
   fetch: async (args) => {
     const fetched = await fetchLayer(args);
     return fetched;
@@ -235,12 +202,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   },
   paths: (args) => {
     expectArgs(args, NONE, NONE);
-    return pathsOutput(hostPlatform());
-  },
-  "probe-apt": async (args) => {
-    const { snapshot } = aptArgsOf(args, NONE);
-    const probed = await probeApt(snapshot);
-    return probed;
+    return pathsOutput(hostOf());
   },
   "probe-msvc": async (args) => {
     expectArgs(args, NONE, NONE);
@@ -253,10 +215,6 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
     const pulled = await pullPublished(await readLocated(located), dir);
     return pulled;
   },
-  snapshot: (args) => {
-    expectArgs(args, NONE, NONE);
-    return `snapshot=${snapshotOf(new Date())}`;
-  },
   stored: async (args) => {
     expectArgs(args, THREE, THREE);
     const [layer = "", key = "", identity = ""] = args;
@@ -267,7 +225,7 @@ const COMMANDS: Readonly<Record<string, (args: readonly string[]) => Promise<str
   unpack: async (args) => {
     expectArgs(args, TWO, TWO);
     const [below = "", artifacts = ""] = args;
-    const unpacked = await unpackBelow(below, artifacts, buildPathsOf(hostPlatform()).prefix);
+    const unpacked = await unpackBelow(below, artifacts, buildPathsOf(hostOf()).prefix);
     return unpacked;
   },
   "verify-llvm": async (args) => {

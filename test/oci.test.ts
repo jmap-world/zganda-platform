@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { ANNOTATIONS, LINUX, MACOS } from "./oci-support";
+import { ANNOTATIONS, WINDOWS } from "./oci-support";
 import {
   type IndexedLayer,
   KEY_ANNOTATION,
@@ -45,33 +45,35 @@ const refusedBy = async (step: () => unknown): Promise<unknown> => {
 };
 
 test("a layer's tag holds its layer, its key and the first half of its identity", () => {
-  expect(layerTag("qt-base", LINUX, AB.repeat(HALF_IDENTITY))).toBe(
-    `layer-qt-base-${LINUX}-${AB.repeat(HALF_IDENTITY / AB.length)}`,
+  expect(layerTag("qt-base", WINDOWS, AB.repeat(HALF_IDENTITY))).toBe(
+    `layer-qt-base-${WINDOWS}-${AB.repeat(HALF_IDENTITY / AB.length)}`,
   );
 });
 
 test("a layer's tag refuses an identity that is not 64 hexadecimal digits", async () => {
   await expectRefusal(
-    refusedBy(() => layerTag("base", LINUX, AB)),
+    refusedBy(() => layerTag("base", WINDOWS, AB)),
     ["`ab`"],
   );
 });
 
 test("a layer's tag refuses a key the layer is not built for, naming the keys it has", async () => {
   await expectRefusal(
-    refusedBy(() => layerTag("toolchain", LINUX, sumOf("a"))),
-    [LINUX, "toolchain", "linux-arm64"],
+    refusedBy(() => layerTag("toolchain", WINDOWS, sumOf("a"))),
+    [WINDOWS, "toolchain", "windows-arm64"],
   );
 });
 
 test("a dated tag names the variant, the day in UTC and the run", async () => {
-  expect(datedTag(LINUX, "2026-12-16T23:59:00-05:00", "123456")).toBe(`${LINUX}-20261217-123456`);
+  expect(datedTag(WINDOWS, "2026-12-16T23:59:00-05:00", "123456")).toBe(
+    `${WINDOWS}-20261217-123456`,
+  );
   await expectRefusal(
-    refusedBy(() => datedTag(LINUX, "2026-12-16T23:59:00Z", "a/b")),
+    refusedBy(() => datedTag(WINDOWS, "2026-12-16T23:59:00Z", "a/b")),
     ["a/b"],
   );
   await expectRefusal(
-    refusedBy(() => datedTag(LINUX, "last night", "1")),
+    refusedBy(() => datedTag(WINDOWS, "last night", "1")),
     ["last night"],
   );
 });
@@ -83,8 +85,11 @@ const reversedLayers = (variant: string): IndexedLayer[] =>
     .toReversed();
 
 test("a variant's index is an OCI image index of the variant, annotated", () => {
-  expect(variantIndex(LINUX, reversedLayers(LINUX), ANNOTATIONS)).toMatchObject({
-    annotations: Object.fromEntries([...Object.entries(ANNOTATIONS), [VARIANT_ANNOTATION, LINUX]]),
+  expect(variantIndex(WINDOWS, reversedLayers(WINDOWS), ANNOTATIONS)).toMatchObject({
+    annotations: Object.fromEntries([
+      ...Object.entries(ANNOTATIONS),
+      [VARIANT_ANNOTATION, WINDOWS],
+    ]),
     artifactType: MEDIA.variantIndex,
     mediaType: "application/vnd.oci.image.index.v1+json",
     schemaVersion: 2,
@@ -92,11 +97,11 @@ test("a variant's index is an OCI image index of the variant, annotated", () => 
 });
 
 test("a variant's index lists every layer of the variant in build order, typed", () => {
-  const { manifests } = variantIndex(LINUX, reversedLayers(LINUX), ANNOTATIONS);
-  const expected = layersOfVariant(variantById(LINUX));
+  const { manifests } = variantIndex(WINDOWS, reversedLayers(WINDOWS), ANNOTATIONS);
+  const expected = layersOfVariant(variantById(WINDOWS));
   const layers = manifests.map((entry) => entry.annotations[LAYER_ANNOTATION]);
   expect(layers).toEqual(expected.map((entry) => entry.layer));
-  const shared = ["toolchain", "qt-tools-base", "qt-tools-rest", "fonts", "dictionaries"];
+  const shared = ["toolchain", "qt-tools-base", "qt-tools-rest", "fonts"];
   expect(shared.filter((layer) => !layers.includes(layer))).toEqual([]);
   expect(manifests.map((entry) => entry.annotations[KEY_ANNOTATION])).toEqual(
     expected.map((entry) => entry.key),
@@ -110,21 +115,10 @@ test("a variant's index lists every layer of the variant in build order, typed",
 });
 
 test("a variant's index refuses a missing layer, naming it", async () => {
-  const layers = reversedLayers(LINUX).filter((entry) => entry.layer !== "dictionaries");
+  const layers = reversedLayers(WINDOWS).filter((entry) => entry.layer !== "fonts");
   await expectRefusal(
-    refusedBy(() => variantIndex(LINUX, layers, ANNOTATIONS)),
-    ["dictionaries is missing"],
-  );
-});
-
-test("a variant's index refuses a layer the variant is not made of, naming it", async () => {
-  const layers: IndexedLayer[] = [
-    ...reversedLayers(MACOS),
-    { digest: DIGEST, layer: "dictionaries", size: DIGEST.length },
-  ];
-  await expectRefusal(
-    refusedBy(() => variantIndex(MACOS, layers, ANNOTATIONS)),
-    [`dictionaries is not a layer of ${MACOS}`],
+    refusedBy(() => variantIndex(WINDOWS, layers, ANNOTATIONS)),
+    ["fonts is missing"],
   );
 });
 
@@ -134,7 +128,7 @@ test("a variant's index refuses an annotation that is missing, naming it", async
     "org.opencontainers.image.source": ANNOTATIONS["org.opencontainers.image.source"],
   };
   await expectRefusal(
-    refusedBy(() => variantIndex(LINUX, reversedLayers(LINUX), partial)),
+    refusedBy(() => variantIndex(WINDOWS, reversedLayers(WINDOWS), partial)),
     ["org.opencontainers.image.revision"],
   );
 });

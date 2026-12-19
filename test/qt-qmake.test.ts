@@ -21,7 +21,6 @@ const variantOn = (os: Os): Variant => {
   }
   return found;
 };
-const LINUX = variantOn("linux");
 const MACOS = variantOn("macos");
 const WINDOWS = variantOn("windows");
 
@@ -112,27 +111,21 @@ const runBare = async (
   return { code, err, out };
 };
 
-describe("the qt-base layer's qmake on macOS and Linux", () => {
-  test.each([
-    ["Linux", LINUX],
-    ["macOS", MACOS],
-  ] as const)(
-    "on %s an executable script names no absolute path, beside target_qt.conf",
-    async (_os: string, variant: Variant) => {
-      await packQtBase(variant);
-      expect(await textOf("bin/target_qt.conf")).toBe(TARGET_QT_CONF);
-      expect(await exists("bin/qt-cmake")).toBe(false);
-      expect(await exists("bin/qmake.bat")).toBe(false);
-      await access(join(prefix, "bin/qmake"), constants.X_OK);
-      expect(await textOf("bin/qmake")).not.toContain(prefix);
-    },
-  );
+describe("the qt-base layer's qmake on macOS", () => {
+  test("an executable script names no absolute path, beside target_qt.conf", async () => {
+    await packQtBase(MACOS);
+    expect(await textOf("bin/target_qt.conf")).toBe(TARGET_QT_CONF);
+    expect(await exists("bin/qt-cmake")).toBe(false);
+    expect(await exists("bin/qmake.bat")).toBe(false);
+    await access(join(prefix, "bin/qmake"), constants.X_OK);
+    expect(await textOf("bin/qmake")).not.toContain(prefix);
+  });
 
   // Windows has no POSIX shell to run the script; its batch file is tested below.
   test.skipIf(process.platform === "win32")(
     "the script runs the host's qmake with target_qt.conf where it is, with no environment",
     async () => {
-      await packQtBase(LINUX);
+      await packQtBase(MACOS);
       const unpacked = await moveWithHostQmake();
       const run = await runBare([join(unpacked, "bin/qmake"), "-query", "QT_VERSION"]);
       expect(run).toEqual({
@@ -156,7 +149,7 @@ describe("the qt-base layer's qmake on Windows, and the other layers", () => {
 
   test("the other layers of the variant's Qt write no qmake", async () => {
     const paths = ["lib/libQt6Qml.a"];
-    await packLayer({ layer: "qt-declarative", name: "qtdeclarative", paths }, LINUX);
+    await packLayer({ layer: "qt-declarative", name: "qtdeclarative", paths }, MACOS);
     expect(await exists("bin/qmake")).toBe(false);
     expect(await exists("bin/target_qt.conf")).toBe(false);
   });

@@ -14,11 +14,11 @@ afterAll(removeDirs);
 
 const EPOCH = 1_767_225_600;
 
-const TOOLCHAIN = { identity: sumOf("a"), key: "linux-x64", layer: "toolchain" } as const;
-const BASE = { identity: sumOf("b"), key: "linux-x64-debug", layer: "base" } as const;
+const TOOLCHAIN = { identity: sumOf("a"), key: "windows-x64", layer: "toolchain" } as const;
+const BASE = { identity: sumOf("b"), key: "windows-x64-debug", layer: "base" } as const;
 
 test("an artifact is named after its layer, key and identity", () => {
-  expect(artifactName(TOOLCHAIN)).toBe(`layer-toolchain-linux-x64-${sumOf("a")}`);
+  expect(artifactName(TOOLCHAIN)).toBe(`layer-toolchain-windows-x64-${sumOf("a")}`);
 });
 
 test("the download pattern of one layer is its name, without braces", () => {
@@ -70,12 +70,12 @@ test("unpack puts every layer below into the prefix, in order, with its record b
   await artifactOf(where.artifacts, TOOLCHAIN, TOOLCHAIN.identity);
   await artifactOf(where.artifacts, BASE, BASE.identity);
   expect(await unpackBelow(where.belowFile, where.artifacts, where.prefix)).toBe(
-    "toolchain@linux-x64\nbase@linux-x64-debug",
+    "toolchain@windows-x64\nbase@windows-x64-debug",
   );
   expect(await file(join(where.prefix, "toolchain.txt")).text()).toBe("toolchain\n");
   expect(await file(join(where.prefix, "base.txt")).text()).toBe("base\n");
   const record: unknown = JSON.parse(
-    await file(join(where.prefix, "base-linux-x64-debug.record.json")).text(),
+    await file(join(where.prefix, "base-windows-x64-debug.record.json")).text(),
   );
   expect(record).toMatchObject({ identity: BASE.identity });
 });
@@ -94,7 +94,7 @@ test("unpack refuses a record of another identity, and unpacks nothing", async (
   await artifactOf(where.artifacts, TOOLCHAIN, TOOLCHAIN.identity);
   await artifactOf(where.artifacts, BASE, sumOf("c"));
   await expectRefusal(unpackBelow(where.belowFile, where.artifacts, where.prefix), [
-    "base@linux-x64-debug",
+    "base@windows-x64-debug",
     BASE.identity,
   ]);
   expect(await file(join(where.prefix, "toolchain.txt")).exists()).toBe(false);
@@ -108,7 +108,7 @@ test("unpack reads one layer below from the same flat directory as several", asy
   const where = await setUp([TOOLCHAIN]);
   await artifactOf(where.artifacts, TOOLCHAIN, TOOLCHAIN.identity);
   expect(await unpackBelow(where.belowFile, where.artifacts, where.prefix)).toBe(
-    "toolchain@linux-x64",
+    "toolchain@windows-x64",
   );
   expect(await file(join(where.prefix, "toolchain.txt")).text()).toBe("toolchain\n");
 });

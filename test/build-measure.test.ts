@@ -3,10 +3,14 @@
 
 import { BUILD_TIMEOUT, removeRoot, requestIn } from "./build-support";
 import { afterAll, expect, spyOn, test } from "bun:test";
+import { BUILDS_HERE } from "./build-host";
 import type { BuildRequest } from "../src/build-layer";
 import { buildLayer } from "../src/build";
 import process from "node:process";
 import { readPins } from "../src/pins";
+
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+const buildTest = test.skipIf(!BUILDS_HERE);
 
 afterAll(removeRoot);
 
@@ -28,7 +32,7 @@ const writtenBy = async (request: Readonly<BuildRequest>): Promise<string[]> => 
   return written;
 };
 
-test(
+buildTest(
   "each component's build says how long it took and how much disk it used",
   async () => {
     const request = await requestIn("measured");

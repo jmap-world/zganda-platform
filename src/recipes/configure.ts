@@ -92,7 +92,7 @@ const ltoOption = ({ flags }: Compiled): string[] =>
     .filter((flag) => flag.startsWith("-flto"))
     .map((flag) => flag.replace(/^-f/u, "--enable-"));
 
-/** A command run directly on macOS and Linux, and through MSYS2's shell on Windows. */
+/** A command run directly on macOS, and through MSYS2's shell on Windows. */
 const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
   if (!isWindows(compiled.variant)) {
     return [...cmd];

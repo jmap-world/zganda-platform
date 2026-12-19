@@ -36,14 +36,11 @@ export const probeOptions = (variant: Variant, dir: string, python?: string): st
       ...gettext,
     ];
   }
-  if (os === "windows") {
-    return [
-      ...cmakeFence(os),
-      ...cmakePython(os, python, "the smoke program"),
-      ...libintlOptions(os, dir),
-      ...zlibOptions(variant, dir),
-      ...gettext,
-    ];
-  }
-  return gettext;
+  return [
+    ...cmakeFence(os),
+    ...cmakePython(os, python, "the smoke program"),
+    ...libintlOptions(os, dir),
+    ...zlibOptions(variant, dir),
+    ...gettext,
+  ];
 };

@@ -20,10 +20,6 @@ on:
         description: The name of the artifact holding the probes the plan computed every identity from.
         type: string
         required: true
-      snapshot:
-        description: The snapshot of Ubuntu's archive every apt command of a Linux job installs from.
-        type: string
-        required: true
       cold:
         description: Build even what is stored, and push nothing.
         type: boolean
@@ -50,36 +46,16 @@ env:
 # when no layer before it failed: a tool cannot be built without the ones below it.
 jobs:
   # The OpenPGP signature and the Sigstore bundle of every LLVM release file the toolchain build
-  # unpacks. gpgv is installed only in the Linux image, so this job checks the files of any
-  # platform there. Each file is downloaded, checked and deleted in turn, so that the runner's
-  # disk holds one at a time.
+  # unpacks, checked on a Linux runner for the files of any platform. Each file is downloaded,
+  # checked and deleted in turn, so that the runner's disk holds one at a time.
   verify-llvm:
     name: verify-llvm
     if: ${{ fromJSON(inputs.tools).toolchain[0] != null }}
     runs-on: ubuntu-26.04-arm
-    container:
-      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
-      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
-      volumes:
-        - /etc/ssl/certs:/runner-certs:ro
     timeout-minutes: 30
     permissions:
       contents: read
-    defaults:
-      run:
-        shell: bash
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      SNAPSHOT: ${{ inputs.snapshot }}
     steps:
-      # The image lacks git, so this first checkout downloads the files alone, to reach the
-      # action that installs it; the second is a git repository, which the build needs.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/container
-        with:
-          snapshot: ${{ inputs.snapshot }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -89,7 +65,21 @@ jobs:
           cache: false
           install_args: bun aqua:cli/cli
       - run: mise exec -- bun install --frozen-lockfile
-      - run: mise exec -- bun src/job.ts apt-install verify-llvm --snapshot "$SNAPSHOT"
+      # gpgv checks the OpenPGP signatures. The runner's package mirror now and then fails for a
+      # minute or two, so each command is run again after a wait that doubles.
+      - name: Install gpgv
+        run: |
+          retry() {
+            local wait
+            for wait in 30 60 120 240; do
+              "$@" && return 0
+              echo "'$*' failed; trying again in ${wait} s" >&2
+              sleep "$wait"
+            done
+            "$@"
+          }
+          retry sudo apt-get update
+          retry sudo apt-get install -y gpgv
       - name: Check every LLVM release file the toolchain build unpacks
         env:
           TOOLCHAIN: ${{ toJSON(fromJSON(inputs.tools).toolchain) }}
@@ -118,12 +108,10 @@ jobs:
       key: ${{ matrix.key }}
       variant: ${{ matrix.variant }}
       runner: ${{ matrix.runner }}
-      container: ${{ matrix.container }}
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
       probed: ${{ inputs.probed }}
-      snapshot: ${{ inputs.snapshot }}
       cold: ${{ inputs.cold }}
 
   base:

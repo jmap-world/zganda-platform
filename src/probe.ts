@@ -1,17 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import type { AptProbe } from "./apt-probe";
 import { RefusalError } from "./lib";
 import { isTable } from "./toml-table";
-
-export {
-  APT_KEY_PREFIX,
-  type AptProbe,
-  DPKG_QUERY_FORMAT,
-  aptVersionsOf,
-  readAptProbe,
-} from "./apt-probe";
 
 /**
  * What a Windows job's MSVC environment holds that is not pinned: the Windows SDK, which the
@@ -25,7 +16,6 @@ export interface MsvcProbe {
 /** What the probe jobs read on the runners before the identities are computed. */
 export interface Probed {
   readonly msvc: Readonly<Partial<Record<"windows-x64" | "windows-arm64", MsvcProbe>>>;
-  readonly apt: Readonly<Partial<Record<"linux-x64" | "linux-arm64", AptProbe>>>;
 }
 
 /**
@@ -142,34 +132,6 @@ const msvcOf = (value: unknown, where: string): MsvcProbe => {
   return { windowsSdkVersion };
 };
 
-const isNames = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every((member) => typeof member === "string");
-
-/** Each `[[apt]]` package → the package names of its closure. */
-const closuresOf = (value: unknown, where: string): Record<string, string[]> => {
-  if (!isTable(value)) {
-    return refuseProbed(where, "an apt probe's `closures` must be an object");
-  }
-  const lists: Record<string, string[]> = {};
-  for (const [name, members] of Object.entries(value)) {
-    if (!isNames(members)) {
-      return refuseProbed(where, `the closure of \`${name}\` must be a list of package names`);
-    }
-    lists[name] = [...members];
-  }
-  return lists;
-};
-
-const aptOf = (value: unknown, where: string): AptProbe => {
-  if (!isTable(value)) {
-    return refuseProbed(where, "an apt probe must be an object");
-  }
-  return {
-    closures: closuresOf(value["closures"], where),
-    packages: stringsOf(value["packages"], where, "an apt probe's `packages`"),
-  };
-};
-
 /** Each platform's probe of one kind, refusing a platform that has none of that kind. */
 const probesOf = <Probe>(
   value: unknown,
@@ -197,14 +159,9 @@ const probesOf = <Probe>(
 export const parseProbed = (text: string, where: string): Probed => {
   const parsed: unknown = JSON.parse(text);
   if (!isTable(parsed)) {
-    return refuseProbed(where, "it needs `apt` and `msvc` objects");
+    return refuseProbed(where, "it needs an `msvc` object");
   }
   return {
-    apt: probesOf(parsed["apt"], where, {
-      name: "apt",
-      platforms: ["linux-x64", "linux-arm64"],
-      read: aptOf,
-    }),
     msvc: probesOf(parsed["msvc"], where, {
       name: "msvc",
       platforms: ["windows-x64", "windows-arm64"],

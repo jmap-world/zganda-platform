@@ -18,8 +18,8 @@ import { join } from "node:path/posix";
  * with a key of the release managers, and a Sigstore bundle, `<url>.jsonl`, made by the release
  * workflow on GitHub. The sha256 pins already fix each file; the signatures show that the pinned
  * files are the ones the LLVM project released. One job checks both signatures of every file
- * the run's toolchain builds unpack, before any of them starts: `gpgv` is installed only in the
- * Linux container. Each toolchain build then checks the sha256 and the Sigstore bundle of its own
+ * the run's toolchain builds unpack, before any of them starts: `gpgv` is installed only on its
+ * Linux runner. Each toolchain build then checks the sha256 and the Sigstore bundle of its own
  * files again, before anything reads them.
  */
 
@@ -29,11 +29,8 @@ export const KEYS_FILE = "pins/keys/llvm-release-keys.asc";
 const LLVM_REPOSITORY = "llvm/llvm-project";
 const WORKFLOWS = `${LLVM_REPOSITORY}/.github/workflows`;
 
-/** The workflow of the LLVM repository that signs each kind of file, as its certificate names it. */
-const SIGNER: Readonly<Record<"binaries" | "source", string>> = {
-  binaries: `${WORKFLOWS}/release-binaries.yml`,
-  source: `${WORKFLOWS}/release-sources.yml`,
-};
+/** The workflow of the LLVM repository that signs every archive, as its certificate names it. */
+const SIGNER = `${WORKFLOWS}/release-binaries.yml`;
 
 const SIGNATURE_SUFFIX = ".sig";
 const BUNDLE_SUFFIX = ".jsonl";
@@ -47,19 +44,11 @@ const LINE_BREAK = /\r?\n/u;
 const NONE = 0;
 
 /**
- * The files a platform's toolchain build unpacks: its own archive, and on Linux the source too,
- * from which the C++ runtime and the C start objects are built.
+ * The files the toolchain builds of some platforms unpack, each once, in a fixed order: each
+ * platform's build unpacks the archive of its own name.
  */
-export const releaseAssets = (platform: PlatformId): AssetKey[] => {
-  if (PLATFORMS[platform].os === "linux") {
-    return [platform, "source"];
-  }
-  return [platform];
-};
-
-/** The files the toolchain builds of some platforms unpack, each once, in a fixed order. */
 export const assetsOfPlatforms = (platforms: readonly PlatformId[]): AssetKey[] =>
-  [...new Set(platforms.flatMap((platform) => releaseAssets(platform)))].toSorted();
+  [...new Set(platforms)].toSorted();
 
 /**
  * The platforms whose toolchain is built in this run, from the plan's toolchain entries: those
@@ -119,15 +108,8 @@ export const fetchRelease = async (
   platform: PlatformId,
   cache: string,
 ): Promise<string[]> => {
-  const fetched: string[] = [];
-  await eachInOrder(
-    releaseAssets(platform).map((key) => ({ key })),
-    async ({ key }: Readonly<{ key: AssetKey }>) => {
-      const archive = await fetchSource(llvm, key, cache);
-      fetched.push(archive, await fetchBeside(sourceOf(llvm, key).url, archive, BUNDLE_SUFFIX));
-    },
-  );
-  return fetched;
+  const archive = await fetchSource(llvm, platform, cache);
+  return [archive, await fetchBeside(sourceOf(llvm, platform).url, archive, BUNDLE_SUFFIX)];
 };
 
 /**
@@ -184,25 +166,13 @@ export interface VerifyPaths {
   readonly retry?: Readonly<RetryOptions>;
 }
 
-/** The workflow that signs a file: the source and the binaries have one each. */
-const signerOf = (key: AssetKey): string => {
-  if (key === "source") {
-    return SIGNER.source;
-  }
-  return SIGNER.binaries;
-};
-
 /**
  * Checks a file's Sigstore bundle: made by LLVM's release workflow for this very file. gh reads
  * Sigstore's trusted root over the network and exits with an error both when that fails and when
  * the bundle does not verify, so every failure is tried again before the file is refused.
  */
-const verifyBundle = async (
-  archive: string,
-  key: AssetKey,
-  retry: Readonly<RetryOptions> = {},
-): Promise<void> => {
-  const signer = signerOf(key);
+const verifyBundle = async (archive: string, retry: Readonly<RetryOptions> = {}): Promise<void> => {
+  const signer = SIGNER;
   const bundle = `${archive}${BUNDLE_SUFFIX}`;
   const cmd = ["gh", "attestation", "verify", archive, "--repo", LLVM_REPOSITORY];
   await runRetrying(
@@ -244,14 +214,9 @@ export const verifyBundles = async (
   platform: PlatformId,
   cache: string,
 ): Promise<void> => {
-  await eachInOrder(
-    releaseAssets(platform).map((key) => ({ key })),
-    async ({ key }: Readonly<{ key: AssetKey }>) => {
-      const archive = await fetchSource(llvm, key, cache);
-      await fetchBeside(sourceOf(llvm, key).url, archive, BUNDLE_SUFFIX);
-      await verifyBundle(archive, key, CHECKED_BEFORE);
-    },
-  );
+  const archive = await fetchSource(llvm, platform, cache);
+  await fetchBeside(sourceOf(llvm, platform).url, archive, BUNDLE_SUFFIX);
+  await verifyBundle(archive, CHECKED_BEFORE);
 };
 
 /** Writes the binary keyring `gpgv` reads, from the armoured keys file, and returns its path. */
@@ -285,7 +250,7 @@ export const verifyReleases = async (
         await fetchBeside(url, archive, BUNDLE_SUFFIX),
         await fetchBeside(url, archive, SIGNATURE_SUFFIX),
       ];
-      await verifyBundle(archive, key, paths.retry);
+      await verifyBundle(archive, paths.retry);
       await verifySignature(archive, keyring);
       await Promise.all(
         [archive, ...signatures].map(async (path) => {

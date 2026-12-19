@@ -3,7 +3,6 @@
 
 import { ALPHA, DELTA, EXCLUDED_MODULES, QT } from "./component-fixture";
 import type { BuildTools, Component, Environment, LayerName, Tool } from "../src/pins";
-import { DPKG, withVersion } from "./apt-fixture";
 import {
   type IdentityInputs,
   type IdentitySources,
@@ -13,7 +12,6 @@ import {
   allIdentities,
   belowKeys,
   gatherInputs,
-  readAptProbe,
 } from "../src/identity";
 import { type PlatformId, variantById } from "../src/platform";
 import { changed, sumOf } from "./pins-support";
@@ -65,12 +63,6 @@ export const LOCK = `{
 `;
 
 const BASE_ENV: Environment = {
-  apt: [
-    { jobs: ["toolchain", "base", "smoke"], name: "libc6-dev" },
-    { jobs: ["qt-base"], name: "libdbus-1-dev" },
-  ],
-  linuxContainer:
-    "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391",
   msvc: {
     compiler: "19.52.37032",
     sha256: sumOf("5"),
@@ -90,8 +82,8 @@ const BASE_ENV: Environment = {
     },
     {
       assets: {
-        "linux-arm64": { sha256: sumOf("8"), url: "https://example.org/gen-{version}-a.zip" },
-        "linux-x64": { sha256: sumOf("7"), url: "https://example.org/gen-{version}-x.zip" },
+        "windows-arm64": { sha256: sumOf("8"), url: "https://example.org/gen-{version}-a.zip" },
+        "windows-x64": { sha256: sumOf("7"), url: "https://example.org/gen-{version}-x.zip" },
       },
       jobs: ["base"],
       name: "generator",
@@ -100,8 +92,6 @@ const BASE_ENV: Environment = {
   ],
   xcode: "26.6",
 };
-
-const BASE_APT = readAptProbe(DPKG, BASE_ENV.apt);
 
 export const BASE_WORLD: World = {
   belowSeed: "first",
@@ -125,7 +115,6 @@ export const BASE_WORLD: World = {
 
   pins: [ALPHA, DELTA, QT],
   probed: {
-    apt: { "linux-arm64": BASE_APT, "linux-x64": BASE_APT },
     msvc: {
       "windows-arm64": { windowsSdkVersion: "10.0.26100.0" },
       "windows-x64": { windowsSdkVersion: "10.0.26100.0" },
@@ -265,13 +254,6 @@ export const withMsvc = (world: World, change: Readonly<Partial<MsvcProbe>>): Wo
   }
   const msvc = merged(world.probed.msvc, { "windows-x64": merged(probe, change) });
   return merged(world, { probed: merged(world.probed, { msvc }) });
-};
-
-/** The world whose apt probe of linux-x64 read one package at another version. */
-export const withDpkg = (world: World, name: string, version: string): World => {
-  const probe = readAptProbe(withVersion(DPKG, name, version), world.env.apt);
-  const apt = merged(world.probed.apt, { "linux-x64": probe });
-  return merged(world, { probed: merged(world.probed, { apt }) });
 };
 
 /** The world with mise.toml's version of one build tool changed. */

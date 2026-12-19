@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { LAYERS, baselineOf, closureOf, layerKey, layerNamed, layersOfVariant } from "./layers";
-import { PLATFORMS, type PlatformId, type Variant, variantsOf } from "./platform";
+import { LINUX_HOST, PLATFORMS, type PlatformId, type Variant, variantsOf } from "./platform";
 import type { Below } from "./below";
 import type { Component } from "./pins";
 import type { LayerName } from "./layer-names";
@@ -21,8 +21,6 @@ export interface PlanEntry {
   /** The variant `build.ts` is given; absent for a layer of every platform. */
   readonly variant?: string;
   readonly runner: string;
-  /** The image a Linux job runs in, by digest; absent on the other systems. */
-  readonly container?: string;
   readonly identity: string;
   /**
    * Every layer the build unpacks first, directly beneath or not, in build order. Whether each is
@@ -38,8 +36,6 @@ export interface PlanEntry {
 export interface VariantPlan {
   readonly variant: string;
   readonly runner: string;
-  /** The image a Linux job runs in, by digest; absent on the other systems. */
-  readonly container?: string;
   /** The layers built for this variant alone, in build order. */
   readonly layers: readonly PlanEntry[];
   /** Every layer the variant is made of, in build order. */
@@ -59,10 +55,8 @@ export interface PlatformPlan {
 /** The variants to plan: `all` of the platform's, `none`, or one by its id. */
 export type VariantChoice = string;
 
-/** Where Linux jobs run, and the layers the plan leaves out. */
+/** The layers the plan leaves out. */
 export interface Placement {
-  /** The image every Linux job runs in, by digest. */
-  readonly container: string;
   /** The layers the plan leaves out, which `layersLeftOut` names. */
   readonly leftOut: readonly LayerName[];
 }
@@ -79,10 +73,10 @@ export interface PlanSources {
 }
 
 /**
- * The runner of the layers of every platform outside a Linux platform's plan. They run outside
- * any container: they only unpack and copy files, and their identity holds no environment.
+ * The runner of the layers of every platform: they only unpack and copy files, and their identity
+ * holds no environment.
  */
-const SHARED_RUNNER = PLATFORMS["linux-arm64"].runner;
+const SHARED_RUNNER = LINUX_HOST.runner;
 const NONE = 0;
 /** The layers a platform's host tools are made of, in build order. */
 const TOOLS: readonly LayerName[] = ["toolchain", "base", "icu", "qt-tools-base", "qt-tools-rest"];
@@ -106,10 +100,9 @@ export const layersLeftOut = (pins: readonly Pick<Component, "layers">[]): Layer
   ).map((layer) => layer.name);
 };
 
-/** Where a group of jobs runs: a runner, and on Linux an image. */
+/** Where a group of jobs runs: a runner. */
 interface Place {
   readonly runner: string;
-  readonly container?: string;
 }
 
 /** What every entry of one group of jobs is made from. */
@@ -139,12 +132,7 @@ const belowOf = (
 };
 
 /** The place of a group of jobs, as the fields every job of the group carries. */
-const placeOf = (context: Readonly<Context>): Place => {
-  if (typeof context.container === "string") {
-    return { container: context.container, runner: context.runner };
-  }
-  return { runner: context.runner };
-};
+const placeOf = (context: Readonly<Context>): Place => ({ runner: context.runner });
 
 /** The entry of one layer, built as a variant or, for a layer of every platform, as none. */
 const entryOf = (name: LayerName, context: Readonly<Context>, variant?: Variant): PlanEntry => {
@@ -236,19 +224,12 @@ const dataOf = (variants: readonly Variant[]): LayerName[] => {
   );
 };
 
-/** Where a platform's jobs run: on its runner, and on Linux in the image. */
-const platformPlace = (platform: PlatformId, placement: Readonly<Placement>): Place => {
-  const { os, runner } = PLATFORMS[platform];
-  if (os === "linux") {
-    return { container: placement.container, runner };
-  }
-  return { runner };
-};
+/** Where a platform's jobs run: on its runner. */
+const platformPlace = (platform: PlatformId): Place => ({ runner: PLATFORMS[platform].runner });
 
 /**
- * Where every platform's data layers run: on the runner `planData` uses, outside any container.
- * A data layer only unpacks and copies files, installs no apt package, and its identity holds
- * nothing of the platform.
+ * Where every platform's data layers run: on the runner `planData` uses. A data layer only
+ * unpacks and copies files, and its identity holds nothing of the platform.
  */
 const dataPlace = (): Place => ({ runner: SHARED_RUNNER });
 
@@ -267,7 +248,7 @@ export const planPlatform = (
   const { identities, placement, stored } = sources;
   const variants = plannable(platform, choice, placement.leftOut);
   const shared = { identities, leftOut: placement.leftOut, stored };
-  const context = Object.assign(platformPlace(platform, placement), shared);
+  const context = Object.assign(platformPlace(platform), shared);
   return {
     data: entriesOf(dataOf(variants), Object.assign(dataPlace(), shared)),
     platform,
@@ -276,7 +257,7 @@ export const planPlatform = (
   };
 };
 
-/** The layers of every platform, planned on their own, outside any container. */
+/** The layers of every platform, planned on their own. */
 export const planData = (identities: Readonly<Map<string, string>>, stored: Stored): PlanEntry[] =>
   entriesOf(
     LAYERS.filter((layer) => layer.scope === "all").map((layer) => layer.name),

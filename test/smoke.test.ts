@@ -2,10 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { expect, test } from "bun:test";
-import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
 import { RefusalError } from "../src/lib";
 import { cmakeFence } from "../src/host-fence";
 import { foreignNeeds } from "../src/smoke/needs";
+import { parseSmokeOutput } from "../src/smoke/smoke";
 import { probeOptions } from "../src/smoke/probe";
 import { variantById } from "../src/platform";
 
@@ -25,16 +25,6 @@ test("parseSmokeOutput reads Windows line ends", () => {
 
 test("parseSmokeOutput leaves out lines that are not results", () => {
   expect(parseSmokeOutput("[warning] a message\nok imports\n").passed).toEqual(["imports"]);
-});
-
-test("x11Symbols finds xcb and Xlib symbols but not expat's or Qt's own", () => {
-  expect(
-    x11Symbols(["xcb_connect", "XOpenDisplay", "QXcbWindow", "xkb_keymap_new", "XML_ParserCreate"]),
-  ).toEqual(["xcb_connect", "XOpenDisplay"]);
-});
-
-test("x11Symbols finds the Xkb extension's functions", () => {
-  expect(x11Symbols(["XkbGetMap", "xkb_context_new"])).toEqual(["XkbGetMap"]);
 });
 
 const PROBE_PYTHON = "/mise/python3";
@@ -68,13 +58,6 @@ test("probeOptions loads the Windows fence, and names mise's Python", () => {
 test("probeOptions refuses a macOS or Windows probe without mise's Python", () => {
   expect(() => probeOptions(variantById("macos-arm64-debug"), "/p")).toThrow(RefusalError);
   expect(() => probeOptions(variantById("windows-x64-debug"), "C:/p")).toThrow(RefusalError);
-});
-
-test("probeOptions gives Linux apt's gettext programs and nothing else", () => {
-  expect(probeOptions(variantById("linux-arm64-asan"), "/p")).toEqual([
-    "-DGETTEXT_MSGFMT_EXECUTABLE=/usr/bin/msgfmt",
-    "-DGETTEXT_MSGMERGE_EXECUTABLE=/usr/bin/msgmerge",
-  ]);
 });
 
 const NO_PLACES = { layerLibraries: new Set<string>(), system32: new Set<string>() };

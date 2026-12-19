@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import {
-  CRT_SOURCE_DIR,
-  buildCrtObjects,
-  crtFlags,
-  replaceCrtObjects,
-  unpackCrtSources,
-} from "../../../src/crt";
 import { PLATFORMS, hostPlatform, variantsOf } from "../../../src/platform";
 import { fetchSource, unpackSource } from "../../../src/fetch";
 import { readEnvironment, readPins } from "../../../src/pins";
@@ -23,8 +16,8 @@ import { write } from "bun";
 
 /**
  * Writes the flags that `make.sh` and `make.ps1` build the fixtures with: those of the platform's
- * release variant at its first level, with the compilers of the pinned LLVM release on macOS and
- * Linux, which this script downloads and unpacks into `<work>/llvm`, and MSVC on Windows.
+ * release variant at its first level, with the compilers of the pinned LLVM release on macOS,
+ * which this script downloads and unpacks into `<work>/llvm`, and MSVC on Windows.
  * Usage: bun prepare.ts <work directory>. It writes `<work>/flags/{env,cflags,ldflags}.txt`,
  * one entry per line.
  */
@@ -70,38 +63,12 @@ const flags = flagsFor(variant, toolchain, Object.assign(context, await sdkOf(pl
 const out = join(work, "flags");
 await mkdir(out, { recursive: true });
 
-/**
- * On Linux x64, the release archive's `clang_rt.crtbegin.o` and `clang_rt.crtend.o` lack IBT and
- * SHSTK, so they are built again with the variant's flags and put in their place, as the
- * toolchain layer does. Their sources hold only compiler headers, so building them outside the
- * container gives the same objects. Returns the record of what was done.
- */
-const hardenCrt = async (): Promise<string[]> => {
-  if (platform !== "linux-x64") {
-    return [];
-  }
-  const source = await unpackCrtSources(llvm, join(work, "sources"), join(work, "crt-source"));
-  const objects = await buildCrtObjects({
-    cc: toolchain.cc,
-    cflags: flags.cflags,
-    out: join(work, "crt"),
-    source,
-  });
-  const dir = await replaceCrtObjects(toolchain.cc, objects);
-  return [
-    `crt objects: clang_rt.crtbegin.o and clang_rt.crtend.o in ${dir} replaced, built from ${CRT_SOURCE_DIR} of the pinned llvm-project source with:`,
-    `  ${toolchain.cc} ${crtFlags(flags.cflags).join(" ")} -c`,
-  ];
-};
-
 const lines = (entries: readonly string[]): string => entries.map((entry) => `${entry}\n`).join("");
 const envLines = Object.entries(flags.env).map((pair: readonly [string, string]) => pair.join("="));
-const crtRecord = await hardenCrt();
 await Promise.all([
   write(join(out, "env.txt"), lines(envLines)),
   write(join(out, "cflags.txt"), lines(flags.cflags)),
   write(join(out, "ldflags.txt"), lines(flags.ldflags)),
   write(join(out, "variant.txt"), lines([variant.id])),
-  write(join(out, "crt.txt"), lines(crtRecord)),
 ]);
 process.stdout.write(`flags of ${variant.id} written to ${out}\n`);

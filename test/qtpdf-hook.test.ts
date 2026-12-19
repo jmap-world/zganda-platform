@@ -3,8 +3,6 @@
 
 import { type Variant, variantById } from "../src/platform";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { clangConfig, qtPdfHook } from "../src/layers/qtpdf";
-import { contextOf, flagsOf } from "./recipe-support";
 import { dirname, join } from "node:path/posix";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import type { BuildContext } from "../src/recipes";
@@ -12,12 +10,13 @@ import { LLVM_TOOLCHAIN } from "./qtpdf-support";
 import type { LayerHook } from "../src/layers/index";
 import { QT } from "./component-fixture";
 import type { Toolchain } from "../src/flags";
+import { contextOf } from "./recipe-support";
 import { expectRefusal } from "./pins-support";
 import { file } from "bun";
+import { qtPdfHook } from "../src/layers/qtpdf";
 import { tmpdir } from "node:os";
 
 const MAC = variantById("macos-arm64-release-apple-m1");
-const LINUX = variantById("linux-x64-release-x86-64-v3");
 const WINDOWS = variantById("windows-x64-release-x86-64-v3");
 
 /** The test's prefix, with a toolchain layer whose compilers live in it. */
@@ -62,7 +61,6 @@ const QTWEBENGINE = Object.assign(globalThis.structuredClone(QT), {
   name: "qtwebengine",
   options: ["-DFEATURE_webengine_system_zlib=OFF"],
   optionsBy: {
-    linux: ["-DFEATURE_webengine_system_glib=ON"],
     macos: ["-DFEATURE_webengine_system_glib=OFF"],
     windows: ["-DFEATURE_webengine_system_glib=OFF"],
   },
@@ -96,83 +94,11 @@ const hooks = (): Required<
   return { afterComponent, beforeComponent, beforePack };
 };
 
-const configsOf = (): { cxx: ReturnType<typeof file>; cc: ReturnType<typeof file> } => ({
-  cc: file(join(dirname(toolchain.cc), "clang.cfg")),
-  cxx: file(join(dirname(toolchain.cxx), "clang++.cfg")),
-});
-
-describe("clang's configuration", () => {
-  test("on Linux, clang reads it while QtPdf builds", async () => {
-    const ctx = await contextFor(LINUX);
-    await hooks().beforeComponent(ctx);
-    const { cc, cxx } = configsOf();
-    expect(await cxx.text()).toBe(clangConfig(flagsOf(LINUX)));
-    expect(await cc.text()).toBe(clangConfig(flagsOf(LINUX)));
-  });
-
-  test("on Linux, it is deleted before the layer is packed", async () => {
-    const step = hooks();
-    const ctx = await contextFor(LINUX);
-    await step.beforeComponent(ctx);
-    await step.afterComponent(ctx);
-    await step.beforePack({ flags: flagsOf(LINUX), prefix, toolchain, variant: LINUX });
-    const { cc, cxx } = configsOf();
-    expect(await cxx.exists()).toBe(false);
-    expect(await cc.exists()).toBe(false);
-  });
-
-  test.each([
-    [MAC.id, MAC],
-    [WINDOWS.id, WINDOWS],
-  ] as const)("for %s, none is written", async (_id, target) => {
-    const ctx = await contextFor(target);
-    await hooks().beforeComponent(ctx);
-    expect(await configsOf().cxx.exists()).toBe(false);
-  });
-});
-
 describe("the system library features", () => {
   test("a Qt WebEngine that defines one the pin does not set is refused", async () => {
     const extra = 'qt_feature("webengine-system-libavif" PRIVATE\n)\n';
-    const ctx = await contextFor(LINUX, `${CONFIGURE}${extra}`);
+    const ctx = await contextFor(MAC, `${CONFIGURE}${extra}`);
     await expectRefusal(hooks().beforeComponent(ctx), ["-DFEATURE_webengine_system_libavif=OFF"]);
-  });
-});
-
-/** Installs what the Linux build installs that names the build tree's response files. */
-const installRspUsers = async (rspDir: string): Promise<{ targets: string; prl: string }> => {
-  await write(join(rspDir, "QtPdf_libs.rsp"), " -latomic");
-  await write(join(rspDir, "QtPdf_ldir.rsp"), "");
-  const linked = `@${rspDir}/QtPdf_ldir.rsp @${rspDir}/QtPdf_libs.rsp`;
-  const targets = join(prefix, "lib", "cmake", "Qt6Pdf", "Qt6PdfTargets.cmake");
-  const prl = join(prefix, "lib", "libQt6Pdf.prl");
-  await write(targets, `  INTERFACE_LINK_LIBRARIES "$<LINK_ONLY:${linked}>"\n`);
-  await write(prl, `QMAKE_PRL_LIBS = ${linked}\n`);
-  return { prl, targets };
-};
-
-/** Checks that the response files are kept, and named where they are kept. */
-const expectKept = async (
-  built: Readonly<{ prl: string; targets: string }>,
-  build: string,
-): Promise<void> => {
-  const kept = join(prefix, "lib", "cmake", "Qt6Pdf", "rsp");
-  expect(await file(join(kept, "QtPdf_libs.rsp")).text()).toBe(" -latomic");
-  expect(await file(join(kept, "QtPdf_ldir.rsp")).exists()).toBe(true);
-  const targets = await file(built.targets).text();
-  expect(targets).toContain(`@\${_IMPORT_PREFIX}/lib/cmake/Qt6Pdf/rsp/QtPdf_libs.rsp`);
-  expect(targets).not.toContain(build);
-  expect(await file(built.prl).text()).not.toContain(build);
-};
-
-describe("the response files", () => {
-  test("are kept beside QtPdf's package and named there", async () => {
-    const step = hooks();
-    const ctx = await contextFor(LINUX);
-    await step.beforeComponent(ctx);
-    const built = await installRspUsers(join(ctx.build, "src/pdf/Release/x86_64"));
-    await step.afterComponent(ctx);
-    await expectKept(built, ctx.build);
   });
 });
 

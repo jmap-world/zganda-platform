@@ -8,9 +8,6 @@ import { PLATFORMS, VARIANTS } from "../src/platform";
 import type { Placement, PlanEntry, PlanSources, PlatformPlan, Stored } from "../src/plan";
 import { CryptoHasher } from "bun";
 
-export const CONTAINER =
-  "ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391";
-
 /** A made-up identity of one `<layer>@<key>`, distinct for each. */
 export const fakeIdentity = (key: string): string =>
   new CryptoHasher("sha256").update(key).digest("hex");
@@ -31,7 +28,7 @@ export const IDENTITIES = new Map(
 );
 
 export const NOTHING_STORED: Stored = () => false;
-const PLACEMENT = { container: CONTAINER, leftOut: [] };
+const PLACEMENT = { leftOut: [] };
 
 /** What a platform is planned from, with the stored layers and the placement given. */
 export const sourcesWith = (

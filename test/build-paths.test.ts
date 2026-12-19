@@ -25,8 +25,8 @@ describe("the prefix a recipe is given on Windows", () => {
   }
 });
 
-test("a recipe that runs CMake gets a prefix of macOS or Linux as it is", () => {
-  expect(prefixFor("cmake", BUILD_PATHS.linux.prefix)).toBe(BUILD_PATHS.linux.prefix);
+test("a recipe that runs CMake gets a prefix of macOS as it is", () => {
+  expect(prefixFor("cmake", BUILD_PATHS.macos.prefix)).toBe(BUILD_PATHS.macos.prefix);
   expect(prefixFor("qt", BUILD_PATHS.macos.prefix)).toBe(BUILD_PATHS.macos.prefix);
 });
 
@@ -47,7 +47,7 @@ test("a Windows package file is relocated whether it names the prefix short or l
 test("the prefix has the same two names whichever of them it is given by", () => {
   expect(namesOf(WINDOWS).toSorted()).toEqual([LONG, WINDOWS].toSorted());
   expect(namesOf(LONG).toSorted()).toEqual([LONG, WINDOWS].toSorted());
-  expect(namesOf(BUILD_PATHS.linux.prefix)).toEqual([BUILD_PATHS.linux.prefix]);
+  expect(namesOf(BUILD_PATHS.macos.prefix)).toEqual([BUILD_PATHS.macos.prefix]);
 });
 
 const BEFORE = 0;

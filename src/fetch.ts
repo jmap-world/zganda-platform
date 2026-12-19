@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Asset, sourceOf } from "./pins";
+import { type Asset, type AssetKey, sourceOf } from "./pins";
 import { RefusalError, run, sha256File } from "./lib";
 import { ZIP_ARCHIVE, unpackZip } from "./unpack-zip";
 import { basename, join } from "node:path/posix";
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
-import type { PlatformId } from "./platform";
 import type { Sourced } from "./sources";
 import { URL } from "node:url";
 import { download } from "./download";
@@ -59,7 +58,7 @@ const downloadVerified = async (
  */
 export const fetchSource = async (
   source: Readonly<Sourced>,
-  key: PlatformId | "source",
+  key: AssetKey,
   cacheDir: string,
 ): Promise<string> => {
   const asset = sourceOf(source, key);

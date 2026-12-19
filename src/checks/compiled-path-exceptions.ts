@@ -32,7 +32,7 @@ export interface CompiledPathException {
 }
 
 const PREFIX = "{prefix}";
-const EVERY_KIND: readonly Kind[] = ["asan", "debug", "release"];
+const EVERY_KIND: readonly Kind[] = ["debug", "release"];
 /** The programs of gettext the base layer keeps; each links the libintl built with them. */
 const GETTEXT_PROGRAMS = ["bin/msgfmt", "bin/msgmerge"];
 
@@ -42,7 +42,6 @@ const GETTEXT_PROGRAMS = ["bin/msgfmt", "bin/msgmerge"];
  * programs on Windows.
  */
 const KCONF_UPDATE: Readonly<Record<Os, string>> = {
-  linux: "lib/libexec/kf6/kconf_update",
   macos: "lib/libexec/kf6/kconf_update",
   windows: "bin/kconf_update.exe",
 };
@@ -67,9 +66,8 @@ const kconfUpdateLibrary = (os: Os): CompiledPathException => ({
 /**
  * The own path of kconf_update, which only `KConfig::checkUpdate` of the KConfigCore it links
  * uses, and which kconf_update never calls. A link that removes unused functions removes the
- * string with it, and every link does but a Windows debug one: on Linux and macOS the static
- * Qt6::Core gives every program that links it `-ffunction-sections` and `--gc-sections` or
- * `-dead_strip`, and a Windows release link optimises the whole program, while `/DEBUG` turns
+ * string with it, and every link does but a Windows debug one: on macOS the static Qt6::Core
+ * gives every program that links it `-ffunction-sections` and `-dead_strip`, and a Windows release link optimises the whole program, while `/DEBUG` turns
  * `/OPT:REF` off.
  */
 const KCONF_UPDATE_OWN_PATH: CompiledPathException = {
@@ -162,7 +160,6 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
       "through relocate() first",
     text: `${PREFIX}/share/gettext/styles`,
   },
-  kconfUpdateLibrary("linux"),
   kconfUpdateLibrary("macos"),
   kconfUpdateLibrary("windows"),
   KCONF_UPDATE_OWN_PATH,

@@ -5,6 +5,7 @@ import { afterAll, expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
+import { BUILDS_HERE } from "./build-host";
 import type { LayerBuild } from "../src/build-steps";
 import type { LayerHook } from "../src/layers/index";
 import { RefusalError } from "../src/lib";
@@ -13,6 +14,9 @@ import { finish } from "../src/build-finish";
 import { hostToolchain } from "./host-toolchain";
 import { readPins } from "../src/pins";
 import { tmpdir } from "node:os";
+
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+const buildTest = test.skipIf(!BUILDS_HERE);
 
 const made = await mkdtemp(join(tmpdir(), "build-finish-test-"));
 const root = await realpath(made);
@@ -68,7 +72,7 @@ const buildInstalling = async (fixture: string, path = `bin/${fixture}`): Promis
   };
 };
 
-test("a binary the last hook adds is checked like any other", async () => {
+buildTest("a binary the last hook adds is checked like any other", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`);
   const error = await rejection(finish(build, TOOLCHAIN_LAYER, new Map()));
@@ -76,7 +80,7 @@ test("a binary the last hook adds is checked like any other", async () => {
   expect(String(error)).toContain(`bin/no-${check}${set.suffix} (${check})`);
 });
 
-test("a hardened binary the last hook adds is accepted", async () => {
+buildTest("a hardened binary the last hook adds is accepted", async () => {
   const build = await buildInstalling("hardened");
   await finish(build, TOOLCHAIN_LAYER, new Map());
   const installed = file(join(build.prefix, "bin", `hardened${set.suffix}`));
@@ -86,14 +90,14 @@ test("a hardened binary the last hook adds is accepted", async () => {
 /** A tool of the toolchain layer that the build-time-only list names on every platform. */
 const LISTED_TOOL = "toolchain/bin/llvm-readobj";
 
-test("a build-time-only file of the toolchain layer is not checked", async () => {
+buildTest("a build-time-only file of the toolchain layer is not checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
   await finish(build, TOOLCHAIN_LAYER, new Map());
   expect(await file(join(build.prefix, `${LISTED_TOOL}${set.suffix}`)).exists()).toBe(true);
 });
 
-test("the same path in another layer is checked", async () => {
+buildTest("the same path in another layer is checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, LISTED_TOOL);
   const error = await rejection(finish(build, { components: LLVM, name: "base" }, new Map()));
@@ -101,7 +105,7 @@ test("the same path in another layer is checked", async () => {
   expect(String(error)).toContain(`${LISTED_TOOL}${set.suffix} (${check})`);
 });
 
-test("a binary of the toolchain layer that the list does not name is checked", async () => {
+buildTest("a binary of the toolchain layer that the list does not name is checked", async () => {
   const [check = ""] = set.checks;
   const build = await buildInstalling(`no-${check}`, "toolchain/bin/unlisted");
   const error = await rejection(finish(build, TOOLCHAIN_LAYER, new Map()));
@@ -110,7 +114,7 @@ test("a binary of the toolchain layer that the list does not name is checked", a
 });
 
 // Only the gettext programs of a macOS build are listed, and none is installed here.
-test.skipIf(set.variant.platform !== "macos-arm64")(
+test.skipIf(!BUILDS_HERE || set.variant.platform !== "macos-arm64")(
   "a layer build that holds no binary an exception names is refused, naming the exception",
   async () => {
     const build = await buildInstalling("hardened");

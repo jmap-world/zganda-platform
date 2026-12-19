@@ -3,8 +3,8 @@
 
 import {
   ANNOTATIONS,
-  LINUX,
   MACOS,
+  WINDOWS,
   built,
   freshDir,
   layout,
@@ -52,7 +52,7 @@ const verifier = (): {
 
 test("a pushed layer carries its type, its identity and its archive's name", async () => {
   const registry = await layout();
-  const layer = await built("base", LINUX);
+  const layer = await built("base", WINDOWS);
   const digest = await pushLayer(layer, registry);
   const manifest = await manifestAt(registry, `@${digest}`);
   expect(manifest).toMatchObject({
@@ -60,7 +60,7 @@ test("a pushed layer carries its type, its identity and its archive's name", asy
     artifactType: MEDIA.layerArtifact,
     layers: [
       {
-        annotations: { "org.opencontainers.image.title": archiveName("base", LINUX) },
+        annotations: { "org.opencontainers.image.title": archiveName("base", WINDOWS) },
         mediaType: MEDIA.layerBlob,
       },
     ],
@@ -70,7 +70,7 @@ test("a pushed layer carries its type, its identity and its archive's name", asy
 
 test("a layer pushed again has the same digest", async () => {
   const registry = await layout();
-  const layer = await built("dictionaries", "all");
+  const layer = await built("fonts", "all");
   expect(await pushLayer(layer, registry)).toBe(await pushLayer(layer, registry));
 });
 
@@ -98,25 +98,25 @@ test("a file attached again is the same referrer, so a retried attach adds none"
 
 test("a layer whose record lacks the planned build's marker is never pushed", async () => {
   const registry = await layout();
-  const layer = await built("base", LINUX, { planned: false });
+  const layer = await built("base", WINDOWS, { planned: false });
   await expectRefusal(pushLayer(layer, registry), ["planned", "--identity"]);
 });
 
 test("a layer whose archive is not the one its record names is never pushed", async () => {
   const registry = await layout();
-  const layer = await built("base", LINUX, { archiveSha256: sumOf("c") });
+  const layer = await built("base", WINDOWS, { archiveSha256: sumOf("c") });
   await expectRefusal(pushLayer(layer, registry), [sumOf("c")]);
 });
 
 test("a layer is pushed only under its own identity and tag", async () => {
   const registry = await layout();
-  const layer = await built("base", LINUX);
+  const layer = await built("base", WINDOWS);
   const identity = sumOf("d");
   await expectRefusal(
     pushLayer({ archive: layer.archive, identity, record: layer.record, tag: layer.tag }, registry),
     [identity, layer.identity],
   );
-  const tag = layerTag("base", LINUX, sumOf("e"));
+  const tag = layerTag("base", WINDOWS, sumOf("e"));
   await expectRefusal(
     pushLayer(
       { archive: layer.archive, identity: layer.identity, record: layer.record, tag },
@@ -128,7 +128,7 @@ test("a layer is pushed only under its own identity and tag", async () => {
 
 test("published identities hold only verified layers, each with its full identity", async () => {
   const registry = await layout();
-  const [kept, refused] = await Promise.all([built("base", LINUX), built("icu", LINUX)]);
+  const [kept, refused] = await Promise.all([built("base", WINDOWS), built("icu", WINDOWS)]);
   const keptDigest = await pushLayer(kept, registry);
   const refusedDigest = await pushLayer(refused, registry);
   const asked: string[] = [];
@@ -140,7 +140,7 @@ test("published identities hold only verified layers, each with its full identit
     }
   };
   const found = await publishedIdentities({ registry, verify });
-  expect([...found]).toEqual([`base@${LINUX}#${kept.identity}`]);
+  expect([...found]).toEqual([`base@${WINDOWS}#${kept.identity}`]);
   expect(asked.toSorted()).toEqual(
     [`${registry.name}@${keptDigest}`, `${registry.name}@${refusedDigest}`].toSorted(),
   );
@@ -148,7 +148,7 @@ test("published identities hold only verified layers, each with its full identit
 
 test("published identities read only the layers wanted, when they are named", async () => {
   const registry = await layout();
-  const [wanted, other] = await Promise.all([built("base", LINUX), built("media", LINUX)]);
+  const [wanted, other] = await Promise.all([built("base", WINDOWS), built("media", WINDOWS)]);
   await pushLayer(wanted, registry);
   await pushLayer(other, registry);
   const { asked, verify } = verifier();
@@ -156,17 +156,17 @@ test("published identities read only the layers wanted, when they are named", as
     registry,
     verify,
     wanted: new Map([
-      [`base@${LINUX}`, wanted.identity],
-      [`media@${LINUX}`, sumOf("f")],
+      [`base@${WINDOWS}`, wanted.identity],
+      [`media@${WINDOWS}`, sumOf("f")],
     ]),
   });
-  expect([...found]).toEqual([`base@${LINUX}#${wanted.identity}`]);
+  expect([...found]).toEqual([`base@${WINDOWS}#${wanted.identity}`]);
   expect(asked).toHaveLength(found.size);
 });
 
 test("published identities skip a layer whose identity annotation disagrees with its tag", async () => {
   const registry = await layout();
-  const layer = await built("base", LINUX);
+  const layer = await built("base", WINDOWS);
   await pushForged(registry, layer.tag, sumOf("9"));
   const { asked, verify } = verifier();
   expect(await publishedIdentities({ registry, verify })).toEqual(new Set());

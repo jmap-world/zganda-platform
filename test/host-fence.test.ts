@@ -6,8 +6,8 @@ import { type BuildContext, RECIPES, type Step } from "../src/recipes";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { type Tool, readEnvironment } from "../src/pins";
 import { type ToolStep, installOf } from "../src/tool-installs";
-import { cmakeFence, fencedEnv, stepEnvWith } from "../src/host-fence";
 import { describe, expect, test } from "bun:test";
+import { fencedEnv, stepEnvWith } from "../src/host-fence";
 import { RefusalError } from "../src/lib";
 import { file } from "bun";
 import { join } from "node:path/posix";
@@ -153,24 +153,9 @@ describe("on macOS, a build step's PATH", () => {
   });
 });
 
-describe("on Linux", () => {
-  const linux = variantOn("linux");
-
-  test("no build is fenced, and pkg-config keeps the system's directories", () => {
-    for (const build of COMPILING) {
-      const { cmd, env } = firstStep(build, contextOf(linux));
-      expect(cmd).not.toContain("-C");
-      expect(cmd).not.toContain("--native-file");
-      expect(cmd.join(" ")).not.toContain("Python");
-      expect(env).not.toHaveProperty("PKG_CONFIG_LIBDIR");
-    }
-  });
-
-  test("a build step keeps the PATH it is given", () => {
-    expect(fencedEnv("linux", { CC: "cc" }, { env: { PATH: INHERITED } })).toEqual({ CC: "cc" });
-    expect(fencedEnv("linux", { PATH: INHERITED }, { env: { PATH: KEPT } })).toEqual({
-      PATH: INHERITED,
-    });
-    expect(cmakeFence("linux")).toEqual([]);
+test("on a Linux runner a build step keeps the PATH it is given", () => {
+  expect(fencedEnv("linux", { CC: "cc" }, { env: { PATH: INHERITED } })).toEqual({ CC: "cc" });
+  expect(fencedEnv("linux", { PATH: INHERITED }, { env: { PATH: KEPT } })).toEqual({
+    PATH: INHERITED,
   });
 });

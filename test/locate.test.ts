@@ -26,10 +26,10 @@ const UNDATED_RUN = 260;
 const BRANCH = "work/task";
 const LOCATED_LAYERS = 3;
 
-const BASE = { identity: sumOf("b"), key: "linux-x64-debug", layer: "base" } as const;
-const ICU = { identity: sumOf("c"), key: "linux-x64-debug", layer: "icu" } as const;
-const RELEASE_BASE = { identity: sumOf("d"), key: "linux-x64-release", layer: "base" } as const;
-const PUBLISHED_BASE = `base@linux-x64-debug#${sumOf("b")}`;
+const BASE = { identity: sumOf("b"), key: "windows-x64-debug", layer: "base" } as const;
+const ICU = { identity: sumOf("c"), key: "windows-x64-debug", layer: "icu" } as const;
+const RELEASE_BASE = { identity: sumOf("d"), key: "windows-x64-release", layer: "base" } as const;
+const PUBLISHED_BASE = `base@windows-x64-debug#${sumOf("b")}`;
 
 /** An artifact of the base layer, left by a run of this repository on the branch, unless changed. */
 const artifactOf = (changes: Partial<ArtifactRef> = {}): ArtifactRef => ({
@@ -122,7 +122,7 @@ test("an artifact of another branch, another head repository or an expired one i
 
 test("a layer found nowhere is undefined, and refused among the layers below", () => {
   const otherLayer = [artifactOf({ name: artifactName(ICU), run: THIS_RUN })];
-  const icuPublished = [`icu@linux-x64-debug#${sumOf("c")}`];
+  const icuPublished = [`icu@windows-x64-debug#${sumOf("c")}`];
   expect(locate(BASE, onBranch(otherLayer))).toBeUndefined();
   expect(locate(BASE, onMain(otherLayer, icuPublished))).toBeUndefined();
   expect(() => locateAll([ICU, BASE], onBranch(otherLayer))).toThrow(artifactName(BASE));

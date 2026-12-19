@@ -53,8 +53,7 @@ test("each layer gets the tools of its jobs on its platform, in table order", ()
   ]);
   expect(names(toolsFor(ENV.tools, "media", "windows-arm64"))).toContain("gas-preprocessor");
   expect(names(toolsFor(ENV.tools, "media", "windows-arm64"))).not.toContain("nasm");
-  expect(toolsFor(ENV.tools, "base", "linux-x64")).toHaveLength(NONE);
-  expect(toolsFor(ENV.tools, "fonts", "linux-arm64")).toHaveLength(NONE);
+  expect(toolsFor(ENV.tools, "fonts", "windows-x64")).toHaveLength(NONE);
 });
 
 test("every tool of the table has an installer", () => {

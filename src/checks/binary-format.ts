@@ -5,7 +5,7 @@ import { RefusalError } from "../lib";
 import { file } from "bun";
 
 /** The format of a linked binary. */
-export type BinaryFormat = "elf" | "macho" | "pe";
+export type BinaryFormat = "macho" | "pe";
 
 /** The first bytes of a file. */
 type Header = readonly number[];
@@ -15,14 +15,6 @@ const START = 0;
 const SHORT = 2;
 const WORD = 4;
 const BYTE = 256;
-
-// ELF: the magic, the byte order at offset 5 (2 is big-endian), the object type at offset 16.
-const ELF_MAGIC = "\u007FELF";
-const ELF_DATA = 5;
-const ELF_BIG_ENDIAN = 2;
-const ELF_TYPE = 16;
-const ET_EXEC = 2;
-const ET_DYN = 3;
 
 // Mach-O: the 32-bit and 64-bit magics as little-endian files hold them; the type at offset 12.
 const MACHO_MAGICS: ReadonlySet<string> = new Set(["Îúíþ", "Ïúíþ"]);
@@ -64,16 +56,6 @@ const numberOf = (bytes: Header, little: boolean): number => {
 /** The unsigned little-endian number of `length` bytes at `at`. */
 const littleAt = (head: Header, at: number, length: number): number =>
   numberOf(head.slice(at, at + length), true);
-
-/** Whether the header begins with the ELF magic, and is an executable or a shared object. */
-const isLinkedElf = (head: Header): boolean => {
-  if (textAt(head, START, WORD) !== ELF_MAGIC) {
-    return false;
-  }
-  const little = head[ELF_DATA] !== ELF_BIG_ENDIAN;
-  const type = numberOf(head.slice(ELF_TYPE, ELF_TYPE + SHORT), little);
-  return type === ET_EXEC || type === ET_DYN;
-};
 
 /** Whether the header is a thin Mach-O executable, dynamic library or bundle. */
 const isLinkedMachO = (head: Header): boolean => {
@@ -127,11 +109,11 @@ export const isUniversalFile = async (path: string): Promise<boolean> => {
 };
 
 /**
- * The format of a linked binary: an ELF executable or shared object, a Mach-O executable, dylib
- * or bundle, or a PE executable or DLL. Any other file is `none`: an object file, a static
- * archive (`!<arch>`, which holds objects or LLVM bitcode, as `.a` and `.lib` files and import
- * libraries do), a script or a data file. None of those is loaded as it is, so no linker has
- * given it the properties the hardening checks read. A universal Mach-O file is refused: every
+ * The format of a linked binary: a Mach-O executable, dylib or bundle, or a PE executable or
+ * DLL. Any other file is `none`: an object file, a static archive (`!<arch>`, which holds objects
+ * or LLVM bitcode, as `.a` and `.lib` files and import libraries do), a script or a data file.
+ * None of those is loaded as it is, so no linker has given it the properties the hardening checks
+ * read. A universal Mach-O file is refused: every
  * platform is built for one architecture, and its slices are not checked one by one, so passing
  * it over would let an unchecked binary through.
  */
@@ -139,9 +121,6 @@ export const linkedFormatOf = async (path: string): Promise<BinaryFormat | "none
   const head = await headerOf(path);
   if (head.length < HEADER_BYTES) {
     return "none";
-  }
-  if (isLinkedElf(head)) {
-    return "elf";
   }
   if (isMachOImage(path, head)) {
     return "macho";

@@ -14,15 +14,13 @@ export {
 } from "./components";
 export { type Asset, type AssetKey, type Source, expandUrl, sourceOf } from "./sources";
 export {
-  type AptJob,
-  type AptPackage,
   type BuildTools,
   type Environment,
   type Schema,
   type Tool,
   readEnvironment,
 } from "./environment";
-export { CONTAINER_LAYERS, LAYER_NAMES, type LayerName } from "./layer-names";
+export { LAYER_NAMES, type LayerName } from "./layer-names";
 
 /** The components of one layer that are built on one platform, in table order. */
 export const componentsOf = (

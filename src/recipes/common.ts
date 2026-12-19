@@ -74,7 +74,6 @@ export const compiledOf = (ctx: BuildContext, recipe: string): Compiled => {
 
 /** `lib.exe` writes no time stamps with `/Brepro`, and archives `/GL` objects only with `/LTCG`. */
 export const LIBRARIAN: Readonly<Record<Kind, string>> = {
-  asan: "/Brepro",
   debug: "/Brepro",
   release: "/LTCG /Brepro",
 };
@@ -83,7 +82,7 @@ export const isWindows = (variant: Variant): boolean =>
   PLATFORMS[variant.platform].os === "windows";
 
 /** What separates the directories of a search path such as `PKG_CONFIG_PATH`. */
-const PATH_SEPARATOR: Readonly<Record<Os, string>> = { linux: ":", macos: ":", windows: ";" };
+const PATH_SEPARATOR: Readonly<Record<Os, string>> = { macos: ":", windows: ";" };
 
 /**
  * The options every compiling recipe gives nasm through `NASMENV`, which nasm reads before its

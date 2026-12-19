@@ -7,8 +7,7 @@ import { file } from "bun";
 /**
  * The paths and names a Mach-O file's load commands hold: run paths, the libraries to load, its
  * own install name, the dynamic linker. The loader reads them when the program starts, but they
- * are in no section, so the strings of the sections do not show them. An ELF file keeps the same
- * facts in `.dynstr`, which is read with the other sections. Every Apple target is
+ * are in no section, so the strings of the sections do not show them. Every Apple target is
  * little-endian, so the numbers are read in that order.
  */
 

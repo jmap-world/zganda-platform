@@ -3,11 +3,12 @@
 
 import { type BuildRequest, type LayerRecord, probeHost } from "../src/build";
 import { type IdentityInputs, gatherInputs } from "../src/identity";
-import { type Variant, hostPlatform } from "../src/platform";
 import { baselineOf, layerKey, layerNamed } from "../src/layers";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { readEnvironment, readPins } from "../src/pins";
 import { run, sha256File } from "../src/lib";
+import type { Variant } from "../src/platform";
+import { buildPlatform } from "./build-host";
 import { file } from "bun";
 import { hostToolchain } from "./host-toolchain";
 import { join } from "node:path/posix";
@@ -34,7 +35,7 @@ export const WRONG_IDENTITY = "b".repeat(SHA256_LENGTH);
 const made = await mkdtemp(join(tmpdir(), "build-test-"));
 const real = await realpath(made);
 export const root = real.replaceAll("\\", "/");
-export const platform = hostPlatform();
+export const platform = buildPlatform();
 export const variant = baselineOf(platform);
 export const layer = layerNamed("base");
 /**
@@ -178,7 +179,7 @@ export const plannedIdentity = async (pinsDir: string): Promise<IdentityInputs> 
     readPins(pinsDir, { forBuild: true }),
     readEnvironment(pinsDir),
   ]);
-  const probed = await probeHost(layer.name, env, variant);
+  const probed = await probeHost(env, variant);
   const below = { [`toolchain@${layerKey(layerNamed("toolchain"), variant)}`]: BELOW_IDENTITY };
   const inputs = await gatherInputs(
     layer,

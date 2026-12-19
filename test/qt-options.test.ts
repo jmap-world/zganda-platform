@@ -17,9 +17,7 @@ const named = (name: string): Component => {
 };
 
 const osOf = (variant: Variant): string => PLATFORMS[variant.platform].os;
-const onLinux = VARIANTS.filter((variant) => osOf(variant) === "linux");
 const onWindows = VARIANTS.filter((variant) => osOf(variant) === "windows");
-const notLinux = VARIANTS.filter((variant) => osOf(variant) !== "linux");
 const PLATFORM_IDS: readonly PlatformId[] = [
   ...new Set(VARIANTS.map((variant) => variant.platform)),
 ];
@@ -120,51 +118,8 @@ describe.each(cases(VARIANTS))("%s: the other modules", (_id, variant) => {
   });
 });
 
-describe("TLS", () => {
-  test.each(cases(notLinux))("%s has no OpenSSL", (_id, variant) => {
-    expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_openssl=OFF");
-  });
-
-  test.each(cases(onLinux))("%s loads OpenSSL at run time", (_id, variant) => {
-    expectAll(optionsOf("qtbase", variant), [
-      "-DFEATURE_openssl=ON",
-      "-DFEATURE_openssl_runtime=ON",
-    ]);
-  });
-});
-
-describe.each(cases(onLinux))("%s: the Linux desktop", (_id, variant) => {
-  test("qtbase integrates with the Linux desktops through Wayland, D-Bus, CUPS and GLib", () => {
-    const options = optionsOf("qtbase", variant);
-    expectAll(options, [
-      "-DFEATURE_wayland=ON",
-      "-DFEATURE_xkbcommon=ON",
-      "-DFEATURE_dbus=ON",
-      "-DFEATURE_dbus_linked=ON",
-      "-DFEATURE_cups=ON",
-      "-DFEATURE_glib=ON",
-      "-DFEATURE_gtk3=OFF",
-    ]);
-    // The xdg-desktop-portal theme has no feature of its own: qtbase builds it wherever D-Bus,
-    // MIME types and regular expressions are on, so none of them may be turned off.
-    for (const needed of ["dbus", "mimetype", "regularexpression"]) {
-      expect(options).not.toContain(`-DFEATURE_${needed}=OFF`);
-    }
-  });
-
-  test("Qt Multimedia plays sound through PipeWire, loaded at run time, and decodes with VAAPI", () => {
-    expectAll(optionsOf("qtmultimedia", variant), [
-      "-DFEATURE_gstreamer=OFF",
-      "-DFEATURE_pipewire=ON",
-      "-DINPUT_pipewire=yes",
-      "-DFEATURE_pulseaudio=OFF",
-      "-DFEATURE_vaapi=ON",
-    ]);
-  });
-
-  test("Qt TextToSpeech speaks through speech-dispatcher", () => {
-    expect(optionsOf("qtspeech", variant)).toContain("-DFEATURE_speechd=ON");
-  });
+test.each(cases(VARIANTS))("%s has no OpenSSL", (_id, variant) => {
+  expect(optionsOf("qtbase", variant)).toContain("-DFEATURE_openssl=OFF");
 });
 
 describe("Windows", () => {

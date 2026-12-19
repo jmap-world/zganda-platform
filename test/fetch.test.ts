@@ -78,8 +78,8 @@ test("fetchSource returns a cached, verified archive without a second request", 
   const cache = await tempDir();
   const source = sourceAt("/demo-1.2.3.tar.xz", sumOfText("archive bytes"));
   requests.length = 0;
-  const first = await fetchSource(source, "linux-x64", cache);
-  const second = await fetchSource(source, "linux-x64", cache);
+  const first = await fetchSource(source, "windows-x64", cache);
+  const second = await fetchSource(source, "windows-x64", cache);
   expect(second).toBe(first);
   expect(await readFile(first, "utf8")).toBe("archive bytes");
   expect(requests).toEqual(["/demo-1.2.3.tar.xz"]);

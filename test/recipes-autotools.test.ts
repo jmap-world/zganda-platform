@@ -22,7 +22,7 @@ const variantOn = (os: string): Variant => {
   return found;
 };
 
-const LINUX = variantOn("linux");
+const MACOS = variantOn("macos");
 const WINDOWS = variantOn("windows");
 
 const stepsOf = (build: "autotools" | "meson", variant: Variant): Step[] => {
@@ -34,10 +34,9 @@ const stepsOf = (build: "autotools" | "meson", variant: Variant): Step[] => {
 };
 
 test("the autotools recipe finds the layers below through its flags and a static pkg-config", () => {
-  for (const step of stepsOf("autotools", LINUX)) {
+  for (const step of stepsOf("autotools", MACOS)) {
     expect(step.env).toMatchObject({
       CPPFLAGS: `-I${PREFIX}/include`,
-      LD: `${TOOLCHAIN.root}/bin/ld.lld`,
       PKG_CONFIG: "pkg-config --static",
     });
     const { LDFLAGS = "" } = step.env;
@@ -82,13 +81,13 @@ test("the autotools recipe gives MSVC's options to cl and link.exe directly, pas
 
 test("the autotools recipe names the Windows target for configure, and no target elsewhere", () => {
   const [windows] = stepsOf("autotools", WINDOWS);
-  const [linux] = stepsOf("autotools", LINUX);
+  const [macos] = stepsOf("autotools", MACOS);
   const { arch } = PLATFORMS[WINDOWS.platform];
   expect(windows).toBeDefined();
-  expect(linux).toBeDefined();
-  if (windows && linux) {
+  expect(macos).toBeDefined();
+  if (windows && macos) {
     expect(windows.cmd).toContain(`--host=${HOSTS[arch]}`);
-    expect(linux.cmd.filter((arg) => arg.startsWith("--host="))).toEqual([]);
+    expect(macos.cmd.filter((arg) => arg.startsWith("--host="))).toEqual([]);
   }
 });
 
@@ -99,7 +98,7 @@ test("the meson recipe names MSVC's linker on Windows, which another link.exe on
       CXX_LD: `${TOOLCHAIN.root}/link.exe`,
     });
   }
-  for (const step of stepsOf("meson", LINUX)) {
+  for (const step of stepsOf("meson", MACOS)) {
     expect(Object.keys(step.env).filter((key) => key.endsWith("_LD"))).toEqual([]);
   }
 });

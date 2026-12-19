@@ -3,8 +3,8 @@
 
 #pragma once
 
-// What the checks of app.cpp and desktop.cpp share: the conversions between Qt's and Rust's
-// strings, and the wait on the event loop.
+// What the checks of app.cpp use: the conversions between Qt's and Rust's strings, and the wait
+// on the event loop.
 
 #include "rust/cxx.h"
 
@@ -20,8 +20,8 @@
 namespace smoke {
 
 // How long a check waits for something that happens in the event loop: a window's first frame,
-// a decoded frame or buffer, a failed load, an answer over D-Bus. Each takes well under a second;
-// the limit only ends a check that would otherwise never end.
+// a decoded frame or buffer, a failed load. Each takes well under a second; the limit only ends
+// a check that would otherwise never end.
 constexpr int WAIT_MS = 30000;
 
 rust::String toRust(const QString &text);

@@ -7,7 +7,6 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use crate::bridge::ffi;
-use crate::desktop::{self, DesktopCheck};
 
 /// One check the program runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,10 +20,9 @@ pub enum Check {
     Translations,
     QmlAot,
     Plugins,
-    Desktop(DesktopCheck),
 }
 
-/// The checks `all` runs: every check but the desktop checks.
+/// The checks `all` runs: every check.
 const ALL: [Check; 9] = [
     Check::Window,
     Check::Imports,
@@ -61,18 +59,7 @@ const PDF: &str = "document.pdf";
 /// The plugin keys every static build must hold on this system: the platform integrations and
 /// their parts, the platform themes and the input methods.
 fn expected_keys() -> &'static [&'static str] {
-    if cfg!(target_os = "linux") {
-        &[
-            "wayland",
-            "offscreen",
-            "xdgdesktopportal",
-            "kde",
-            "adwaita",
-            "bradient",
-            "xdg-shell",
-            "ibus",
-        ]
-    } else if cfg!(target_os = "macos") {
+    if cfg!(target_os = "macos") {
         &["cocoa", "offscreen"]
     } else {
         &["windows", "offscreen"]
@@ -81,17 +68,7 @@ fn expected_keys() -> &'static [&'static str] {
 
 /// The classes of KDE's Qt plugins, which must be linked and give an instance.
 fn expected_classes() -> &'static [&'static str] {
-    if cfg!(target_os = "linux") {
-        &[
-            "StylePlugin",
-            "KirigamiPlasmaFactory",
-            "KIconEnginePlugin",
-            "KdePlatformThemePlugin",
-            "KWaylandPlugin",
-        ]
-    } else {
-        &["StylePlugin", "KirigamiPlasmaFactory", "KIconEnginePlugin"]
-    }
+    &["StylePlugin", "KirigamiPlasmaFactory", "KIconEnginePlugin"]
 }
 
 /// The directories the checks read.
@@ -118,8 +95,7 @@ impl Places {
     }
 }
 
-/// The checks the arguments name, once each: those of `ALL` in its order, then the desktop
-/// checks in theirs.
+/// The checks the arguments name, once each, in the order of `ALL`.
 pub fn select(args: &[String]) -> Result<Vec<Check>, String> {
     if args.is_empty() {
         return Err(format!(
@@ -128,14 +104,11 @@ pub fn select(args: &[String]) -> Result<Vec<Check>, String> {
         ));
     }
     let mut chosen = BTreeSet::new();
-    let mut desktop_checks = BTreeSet::new();
     for arg in args {
         if arg == "all" {
             chosen.extend(0..ALL.len());
         } else if let Some(index) = ALL.iter().position(|check| check.name() == arg) {
             chosen.insert(index);
-        } else if let Some(check) = DesktopCheck::from_name(arg) {
-            desktop_checks.insert(check);
         } else {
             return Err(format!("no check `{arg}`; the checks: {}", names()));
         }
@@ -143,20 +116,18 @@ pub fn select(args: &[String]) -> Result<Vec<Check>, String> {
     Ok(chosen
         .into_iter()
         .map(|index| ALL[index])
-        .chain(desktop_checks.into_iter().map(Check::Desktop))
         .collect())
 }
 
 fn names() -> String {
     ALL.iter()
         .map(|check| check.name())
-        .chain(desktop::ALL.iter().map(|check| check.name()))
         .collect::<Vec<_>>()
         .join(", ")
 }
 
 /// A check's result from C++: empty when it passed.
-pub fn verdict(reason: String) -> Result<(), String> {
+fn verdict(reason: String) -> Result<(), String> {
     if reason.is_empty() {
         Ok(())
     } else {
@@ -186,7 +157,6 @@ impl Check {
             Check::Translations => "translations",
             Check::QmlAot => "qml-aot",
             Check::Plugins => "plugins",
-            Check::Desktop(check) => check.name(),
         }
     }
 
@@ -213,7 +183,6 @@ impl Check {
             }
             Check::QmlAot => verdict(ffi::smoke_qml_aot()),
             Check::Plugins => plugins(),
-            Check::Desktop(check) => check.run(),
         }
     }
 }

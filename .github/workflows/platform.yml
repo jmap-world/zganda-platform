@@ -13,7 +13,7 @@ on:
   workflow_call:
     inputs:
       platform:
-        description: The platform to build, such as `linux-x64`.
+        description: The platform to build, such as `windows-x64`.
         type: string
         required: true
       variant:
@@ -57,106 +57,6 @@ env:
   BUN_CONFIG_HTTP_RETRY_BACKOFF: "5000"
 
 jobs:
-  # The snapshot of Ubuntu's archive every Linux job of the run installs from, worked out once so
-  # that a run which crosses the hour keeps its own. A Linux probe needs it before it can install
-  # git to check the repository out, so it is a job of its own.
-  snapshot:
-    name: snapshot
-    runs-on: ubuntu-26.04-arm
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    outputs:
-      snapshot: ${{ steps.snapshot.outputs.snapshot }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: ${{ env.MISE_VERSION }}
-          cache: false
-          install_args: bun
-      - run: mise exec -- bun install --frozen-lockfile
-      - id: snapshot
-        run: mise exec -- bun src/job.ts snapshot >> "$GITHUB_OUTPUT"
-
-  # The packages apt installs in the pinned image, with the packages they pull in, as the run's
-  # snapshot holds them. The packages carry no version, so each Linux layer's identity holds
-  # these. The image is `linux_container` of pins/environment.toml, written here with its digest;
-  # a test checks that the two are equal. Of the four probes, only the platform's own runs; macOS
-  # has none.
-  probe-linux-x64:
-    name: probe (linux-x64)
-    needs: [snapshot]
-    if: ${{ inputs.platform == 'linux-x64' }}
-    runs-on: ubuntu-26.04
-    container:
-      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
-      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
-      volumes:
-        - /etc/ssl/certs:/runner-certs:ro
-    # The probe installs every Linux package, near 200 MB, from the snapshot, which has served as
-    # slowly as 100 kB/s; at that rate the download alone takes half an hour.
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    outputs:
-      probe: ${{ steps.probe.outputs.probe }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      SNAPSHOT: ${{ needs.snapshot.outputs.snapshot }}
-    steps: &probe-linux
-      # The image lacks git, so this first checkout downloads the files alone, to reach the
-      # action that installs it; the second is a git repository, which the build needs.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/container
-        with:
-          snapshot: ${{ needs.snapshot.outputs.snapshot }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: ${{ env.MISE_VERSION }}
-          cache: false
-          install_args: bun
-      - run: mise exec -- bun install --frozen-lockfile
-      # The probe installs every package with the commands each layer job installs its own with,
-      # which first upgrade what the image holds, then reads what was installed.
-      - id: probe
-        run: |
-          probe=$(mise exec -- bun src/job.ts probe-apt --snapshot "$SNAPSHOT")
-          echo "probe=$probe" >> "$GITHUB_OUTPUT"
-
-  probe-linux-arm64:
-    name: probe (linux-arm64)
-    needs: [snapshot]
-    if: ${{ inputs.platform == 'linux-arm64' }}
-    runs-on: ubuntu-26.04-arm
-    container:
-      image: ubuntu:24.04@sha256:b70dd3c4c01054b2d52f59986b17a9b070612a0a8eee1bc8a8dde885bd120e18
-      # The runner's CA bundle, with which apt reaches the snapshot before the image has one.
-      volumes:
-        - /etc/ssl/certs:/runner-certs:ro
-    timeout-minutes: 60
-    permissions:
-      contents: read
-    outputs:
-      probe: ${{ steps.probe.outputs.probe }}
-    defaults:
-      run:
-        shell: bash
-    env:
-      DEBIAN_FRONTEND: noninteractive
-      SNAPSHOT: ${{ needs.snapshot.outputs.snapshot }}
-    steps: *probe-linux
-
   # The Windows SDK of the runner. It is the image's, not pinned, and only a Windows runner can
   # read it. The probe enters the MSVC environment as every Windows layer job does, installing the
   # pinned Build Tools, so the SDK is the one those jobs find, and the probe refuses before any
@@ -213,7 +113,7 @@ jobs:
   # branch's earlier runs.
   plan:
     name: plan
-    needs: [snapshot, probe-linux-x64, probe-linux-arm64, probe-windows-x64, probe-windows-arm64]
+    needs: [probe-windows-x64, probe-windows-arm64]
     # The probes of the other platforms are skipped.
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-26.04-arm
@@ -227,7 +127,6 @@ jobs:
       PLATFORM: ${{ inputs.platform }}
       COLD: ${{ inputs.cold }}
     outputs:
-      snapshot: ${{ needs.snapshot.outputs.snapshot }}
       tools: ${{ steps.plan.outputs.tools }}
       build-tools: ${{ steps.plan.outputs.build-tools }}
       layers: ${{ steps.plan.outputs.layers }}
@@ -252,11 +151,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VARIANT: ${{ inputs.variant }}
-          APT: ${{ needs.probe-linux-x64.outputs.probe || needs.probe-linux-arm64.outputs.probe }}
           MSVC: ${{ needs.probe-windows-x64.outputs.probe || needs.probe-windows-arm64.outputs.probe }}
           PROBED: >-
             def probe(read): if read == "" then {} else {(env.PLATFORM): (read | fromjson)} end;
-            {apt: probe(env.APT), msvc: probe(env.MSVC)}
+            {msvc: probe(env.MSVC)}
         run: |
           mise exec -- jq -n "$PROBED" > "$RUNNER_TEMP/probed.json"
           args=(--platform "$PLATFORM" --variant "$VARIANT" --probed "$RUNNER_TEMP/probed.json")
@@ -270,7 +168,7 @@ jobs:
         id: plan
         env:
           JOBS: |
-            def entry: .container //= "" | .variant //= "";
+            def entry: .variant //= "";
             def keyed($names): reduce .[] as $entry
               ($names | map({(.): []}) | add; .[$entry.layer] += [$entry | entry]);
             def built: map(select(.build));
@@ -279,7 +177,7 @@ jobs:
               "build-tools=\(any(.tools[]; .build))",
               "layers=\([.tools[], .variants[].layers[]] | built | map({layer, key, identity}) | unique | tojson)",
               "data=\(.data | built | map(entry) | tojson)",
-              "variants=\(.variants | map(.container //= "" | .builds = any(.layers[]; .build)
+              "variants=\(.variants | map(.builds = any(.layers[]; .build)
                 | .layers |= (built
                 | map(select("\(.layer)@\(.key)" | IN($tools[]) | not))
                 | keyed(["base", "icu", "media", "qt-base", "qt-declarative", "qt-rest", "qtpdf", "kde"])))
@@ -306,10 +204,9 @@ jobs:
     with:
       tools: ${{ needs.plan.outputs.tools }}
       probed: probed-${{ inputs.platform }}
-      snapshot: ${{ needs.plan.outputs.snapshot }}
       cold: ${{ inputs.cold }}
 
-  # `fonts`, and on Linux `dictionaries`, which the platform builds itself when they are missing.
+  # `fonts`, which the platform builds itself when it is missing.
   data:
     name: ${{ matrix.layer }}@${{ matrix.key }}
     needs: [plan]
@@ -325,12 +222,10 @@ jobs:
       key: ${{ matrix.key }}
       variant: ${{ matrix.variant }}
       runner: ${{ matrix.runner }}
-      container: ${{ matrix.container }}
       identity: ${{ matrix.identity }}
       below: ${{ toJSON(matrix.below) }}
       build: ${{ matrix.build }}
       probed: probed-${{ inputs.platform }}
-      snapshot: ${{ needs.plan.outputs.snapshot }}
       cold: ${{ inputs.cold }}
 
   # Each variant once the tools and the data layers are done, whatever became of them: a variant's
@@ -350,7 +245,6 @@ jobs:
     with:
       plan: ${{ toJSON(matrix.plan) }}
       probed: probed-${{ inputs.platform }}
-      snapshot: ${{ needs.plan.outputs.snapshot }}
       cold: ${{ inputs.cold }}
       full: ${{ inputs.full }}
 

@@ -1,40 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type BuildContext, type Step, baseEnv, compiledOf } from "./common";
 import { type Os, PLATFORMS, type PlatformId } from "../platform";
-import { RUNTIME_OPTIONS, compilerRtPlace } from "./llvm-runtimes";
 import { RefusalError, run } from "../lib";
-import { basename, dirname, join } from "node:path/posix";
 import { cp, lstat, mkdir, readlink, rm, symlink } from "node:fs/promises";
-import { TOOLCHAIN_DIR } from "../toolchain";
+import type { Step } from "./common";
 import { isUniversalFile } from "../checks/binary-format";
-import { sourceTopOf } from "../crt";
+import { join } from "node:path/posix";
 import { walkTree } from "../tree";
 
 /**
  * LLVM's official release build, installed as the toolchain layer: a few of its programs, clang's
- * resource directory and, on macOS, libLTO. On Linux the C++ runtime (libc++, libc++abi and
- * libunwind) is built again from the same release's source, with the platform's hardening, since
- * the release's own carries neither control-flow marks nor the stack protector, and a program
- * that links it loses its marks. The recipe's steps are that build; the toolchain layer's hooks
- * check the release's signatures and copy its files before them.
+ * resource directory and, on macOS, libLTO. The recipe has no step of its own; the toolchain
+ * layer's hooks check the release's signatures and copy its files.
  */
 
 /** The programs the builds and the checks run, out of the release's `bin/`, by system. */
 export const TOOLS: Readonly<Record<Os, readonly string[]>> = {
-  linux: [
-    "clang",
-    "clang++",
-    "ld.lld",
-    "llvm-ar",
-    "llvm-ranlib",
-    "llvm-nm",
-    "llvm-readobj",
-    "llvm-objcopy",
-    "llvm-strip",
-    "llvm-symbolizer",
-  ],
   macos: [
     "clang",
     "clang++",
@@ -50,38 +32,10 @@ export const TOOLS: Readonly<Record<Os, readonly string[]>> = {
   windows: ["llvm-readobj.exe", "llvm-nm.exe"],
 };
 
-/** The target triple of each Linux platform, the directory name of its runtime libraries. */
-export const LINUX_TRIPLES: Readonly<Partial<Record<PlatformId, string>>> = {
-  "linux-arm64": "aarch64-unknown-linux-gnu",
-  "linux-x64": "x86_64-unknown-linux-gnu",
-};
-
-/** The archives of the C++ runtime that the Linux build installs, in `lib/<triple>/`. */
-export const RUNTIME_ARCHIVES = ["libc++.a", "libc++abi.a", "libunwind.a"] as const;
-
-/**
- * Files of clang's resource directory the layer leaves out, by name. Scudo's shared allocator is
- * not built with the platform's hardening, and nothing here builds with `-fsanitize=scudo`.
- */
-const LEFT_OUT = new Set(["libclang_rt.scudo_standalone.so"]);
-
 const MAX_LINKS = 8;
 const LAST = -1;
 const ARM64 = "arm64";
 const WORDS = /\s+/u;
-
-/** The target triple of a Linux platform, or a refusal for another. */
-export const tripleOf = (platform: PlatformId): string => {
-  const { [platform]: triple } = LINUX_TRIPLES;
-  if (typeof triple !== "string") {
-    throw new RefusalError(`${platform} builds no C++ runtime of its own: only Linux does`);
-  }
-  return triple;
-};
-
-/** Where the toolchain layer's hooks unpack the llvm-project source, beside the build tree. */
-export const projectSourceOf = (ctx: BuildContext): string =>
-  join(dirname(ctx.build), "project", sourceTopOf(ctx.component));
 
 /** What a symbolic link names, or "" for any other entry. */
 const linkTarget = async (path: string): Promise<string> => {
@@ -162,23 +116,10 @@ const thinUniversal = async (lipo: string, dir: string): Promise<void> => {
   );
 };
 
-/** Deletes every file under `dir` whose name `LEFT_OUT` lists. */
-const removeLeftOut = async (dir: string): Promise<void> => {
-  const entries = await walkTree(dir);
-  await Promise.all(
-    entries
-      .filter(({ path }) => LEFT_OUT.has(basename(path)))
-      .map(async ({ path }) => {
-        await rm(join(dir, path));
-      }),
-  );
-};
-
 /**
  * Copies the release's files the layer holds from the unpacked archive `release` into `root`: the
- * system's programs; off Windows, clang's resource directory with its sanitizer runtimes, but
- * for the files `LEFT_OUT` names; and on macOS `lib/libLTO.dylib`, which ld64 loads to read the
- * bitcode of this LLVM.
+ * system's programs, and on macOS clang's resource directory with its sanitizer runtimes and
+ * `lib/libLTO.dylib`, which ld64 loads to read the bitcode of this LLVM.
  */
 export const installRelease = async (
   release: string,
@@ -194,95 +135,11 @@ export const installRelease = async (
     recursive: true,
     verbatimSymlinks: true,
   });
-  await removeLeftOut(join(root, "lib", "clang"));
-  if (os === "macos") {
-    await cp(join(release, "lib", "libLTO.dylib"), join(root, "lib", "libLTO.dylib"), {
-      dereference: true,
-    });
-    await thinUniversal(join(release, "bin", "llvm-lipo"), join(root, "lib", "clang"));
-  }
+  await cp(join(release, "lib", "libLTO.dylib"), join(root, "lib", "libLTO.dylib"), {
+    dereference: true,
+  });
+  await thinUniversal(join(release, "bin", "llvm-lipo"), join(root, "lib", "clang"));
 };
 
-/**
- * The compile flags of the C++ runtime: the variant's, without ThinLTO, since the archives must
- * hold objects that carry their marks, and with `-fPIC` in place of `-fPIE`, from CMake.
- */
-export const runtimeFlags = (cflags: readonly string[]): string[] =>
-  cflags.filter((flag) => !flag.startsWith("-flto") && flag !== "-fPIE");
-
-const CONFIGS = ["RELEASE", "RELWITHDEBINFO", "DEBUG", "MINSIZEREL"] as const;
-const LANGUAGES = ["C", "CXX", "ASM"] as const;
-const LINKS = ["EXE", "SHARED", "MODULE"] as const;
-
-/**
- * CMake's flags for every language: the given compile flags, none per configuration, the
- * compilers taken as working, and lld for every link.
- */
-const flagOptions = (compile: string): string[] => [
-  ...CONFIGS.flatMap((config) =>
-    LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS_${config}=`),
-  ),
-  ...LANGUAGES.map((language) => `-DCMAKE_${language}_FLAGS=${compile}`),
-  ...LANGUAGES.map((language) => `-DCMAKE_${language}_COMPILER_WORKS=ON`),
-  ...LINKS.map((link) => `-DCMAKE_${link}_LINKER_FLAGS=-fuse-ld=lld`),
-];
-
-/**
- * The archive libc++ always builds and installs beside its own, which only
- * `-fexperimental-library` links, and no build here passes it: the layer leaves it out.
- */
-const EXPERIMENTAL_ARCHIVE = "libc++experimental.a";
-
-/**
- * Builds and installs the C++ runtime and compiler-rt's builtins on Linux, from the llvm-project
- * source the hooks unpacked, with the toolchain's clang, into the toolchain's directory. CMake's
- * per-configuration flags, such as `-O3` for Release, are set empty. The compilers are taken as
- * working without CMake's test link, as LLVM's own build of its runtimes does: before libc++
- * exists, a C++ program cannot link. libc++'s experimental archive is deleted once installed.
- * On macOS and Windows the layer holds the release's files alone.
- */
-export const llvmRelease = (ctx: BuildContext): Step[] => {
-  const compiled = compiledOf(ctx, "llvm-release");
-  const { flags, toolchain, variant } = compiled;
-  if (PLATFORMS[variant.platform].os !== "linux") {
-    return [];
-  }
-  const env = baseEnv(ctx, compiled);
-  const { build } = ctx;
-  const toolchainDir = join(ctx.prefix, TOOLCHAIN_DIR);
-  const configure = [
-    "cmake",
-    "-S",
-    join(projectSourceOf(ctx), "runtimes"),
-    "-B",
-    build,
-    "-G",
-    "Ninja",
-    "-DCMAKE_BUILD_TYPE=Release",
-    ...flagOptions(runtimeFlags(flags.cflags).join(" ")),
-    `-DCMAKE_INSTALL_PREFIX=${toolchainDir}`,
-    `-DCMAKE_C_COMPILER=${toolchain.cc}`,
-    `-DCMAKE_CXX_COMPILER=${toolchain.cxx}`,
-    `-DCMAKE_AR=${toolchain.ar}`,
-    `-DCMAKE_RANLIB=${toolchain.ranlib}`,
-    "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
-    `-DLLVM_DEFAULT_TARGET_TRIPLE=${tripleOf(variant.platform)}`,
-    ...compilerRtPlace(tripleOf(variant.platform), toolchainDir, ctx.component.version),
-    ...RUNTIME_OPTIONS,
-  ];
-  return [
-    { cmd: configure, cwd: build, env },
-    { cmd: ["cmake", "--build", build, "--parallel", String(ctx.jobs)], cwd: build, env },
-    { cmd: ["cmake", "--install", build], cwd: build, env },
-    {
-      cmd: [
-        "cmake",
-        "-E",
-        "rm",
-        join(ctx.prefix, TOOLCHAIN_DIR, "lib", tripleOf(variant.platform), EXPERIMENTAL_ARCHIVE),
-      ],
-      cwd: build,
-      env,
-    },
-  ];
-};
+/** The recipe of LLVM's release, which has no step: the toolchain layer's hooks install it. */
+export const llvmRelease = (): Step[] => [];

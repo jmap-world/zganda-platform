@@ -7,8 +7,6 @@ import { type ExceptionScope, splitByExceptions } from "./checks/compiled-path-e
 import { type LayerBuild, buildComponent, isWindowsBuild } from "./build-steps";
 import { RefusalError, eachInOrder } from "./lib";
 import { addedBinaries, checkLayerBinaries } from "./checks/layer-binaries";
-import { findFortified, refuseFortified } from "./checks/fortified";
-import { findUnmarked, refuseUnmarked } from "./checks/archive-marks";
 import { realpath, rm } from "node:fs/promises";
 import type { Finding } from "./checks/hardening";
 import { PLATFORMS } from "./platform";
@@ -159,44 +157,9 @@ const oursOf = async (build: LayerBuild, layer: FinishedLayer, scan: Scan): Prom
 };
 
 /**
- * Refuses, on x64 Linux, an object of an archive the layer added that lacks IBT or SHSTK. The
- * toolchain layer is passed over: the hook that builds its C++ runtime, builtins and start
- * objects checks them member by member, and its other archives are LLVM's release build.
- */
-const checkArchiveMarks = async (
-  build: LayerBuild,
-  layer: FinishedLayer,
-  scan: Scan,
-): Promise<void> => {
-  const { built: variant, prefix, toolchain } = build;
-  if (!variant || !toolchain || layer.name === "toolchain") {
-    return;
-  }
-  const { arch, os } = PLATFORMS[variant.platform];
-  if (os !== "linux" || arch !== "x64") {
-    return;
-  }
-  const entries = await walkTree(prefix);
-  const added = entries
-    .filter(({ kind, path }) => kind === "file" && !scan.before.has(path))
-    .map(({ path }) => path);
-  refuseUnmarked(
-    {
-      arch,
-      components: layer.components.map((component) => component.name),
-      layer: layer.name,
-      os,
-    },
-    await findUnmarked(prefix, added, toolchain.readobj),
-  );
-};
-
-/**
  * Refuses an executable or shared library the build added that holds a path of this machine
- * outside its debug information or lacks a hardening property of its variant, an archive whose
- * objects lack the platform's control-flow marks, and in an AddressSanitizer variant any archive
- * or binary with fortified code. A layer of every platform compiles nothing and has none to
- * check.
+ * outside its debug information or lacks a hardening property of its variant. A layer of every
+ * platform compiles nothing and has none to check.
  */
 const checkBinaries = async (
   build: LayerBuild,
@@ -209,7 +172,6 @@ const checkBinaries = async (
     const ours = await oursOf(build, layer, scan);
     const { needles } = scan;
     refuseFindings(layer.name, await checkLayerBinaries(prefix, ours, { readobj, variant }));
-    await checkArchiveMarks(build, layer, scan);
     refuseCompiledPaths(
       {
         components: layer.components.map((component) => component.name),
@@ -220,9 +182,6 @@ const checkBinaries = async (
       },
       await findCompiledPaths(prefix, ours, { needles, readobj }),
     );
-    if (variant.kind === "asan") {
-      refuseFortified(layer.name, await findFortified(prefix, scan.before, toolchain.nm));
-    }
   }
 };
 

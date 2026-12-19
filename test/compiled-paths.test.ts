@@ -5,12 +5,16 @@ import { COMPILE_TIMEOUT, hostToolchain, sysroot } from "./host-toolchain";
 import { afterAll, expect, test } from "bun:test";
 import { findCompiledPaths, sectionsToSearch, stringsOf } from "../src/checks/compiled-paths";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { BUILDS_HERE } from "./build-host";
 import { READOBJ } from "./readobj-support";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { run } from "../src/lib";
 import { tmpdir } from "node:os";
+
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+const buildTest = test.skipIf(!BUILDS_HERE);
 
 const made = await mkdtemp(join(tmpdir(), "compiled-paths-test-"));
 const root = await realpath(made);
@@ -44,7 +48,7 @@ const commandsFor = (source: string, object: string, program: string): string[][
 
 /**
  * A prefix holding the program, compiled with debug information from a source in the prefix, so
- * that on ELF and Mach-O the debug information names the prefix whatever the strings hold.
+ * that on Mach-O the debug information names the prefix whatever the strings hold.
  */
 const programIn = async (
   body: string,
@@ -72,26 +76,15 @@ const section = (name: string, type: string, more: readonly string[] = []): stri
   ["  Section {", `    Name: ${name} (5F)`, ...more, `    Type: ${type}`, "  }"].join("\n");
 /** The line that names a Mach-O section's segment. */
 const inSegment = (segment: string): string[] => [`    Segment: ${segment} (5F)`];
-const PROGBITS = "SHT_PROGBITS (0x1)";
 
-test("the sections searched leave out ELF's symbol table, but not its dynamic symbols", () => {
-  const printed = [".dynstr", ".rodata", ".comment", ".symtab", ".strtab", ".strtab.extra"]
-    .map((name) => section(name, PROGBITS))
-    .join("\n");
-  expect(sectionsToSearch(printed)).toEqual([".dynstr", ".rodata", ".comment", ".strtab.extra"]);
-});
-
-test("the sections searched leave out DWARF's, on ELF and on Mach-O", () => {
+test("the sections searched leave out DWARF's", () => {
   const printed = [
-    section(".rodata", PROGBITS),
-    section(".debug_info", PROGBITS),
-    section(".zdebug_str", PROGBITS),
     section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
     section("__debug_line", "Regular (0x0)", inSegment("__DWARF")),
     section("__apple_names", "Regular (0x0)", inSegment("__DWARF")),
     section("__cstring", "CStringLiterals (0x2)", inSegment("__TEXT")),
   ].join("\n");
-  expect(sectionsToSearch(printed)).toEqual([".rodata", "__cstring"]);
+  expect(sectionsToSearch(printed)).toEqual(["__cstring"]);
 });
 
 test("the sections searched leave out those that take no bytes in the file", () => {
@@ -101,10 +94,9 @@ test("the sections searched leave out those that take no bytes in the file", () 
     section("__common", "ZeroFill (0x1)", inSegment("__DATA")),
     section("__thread_bss", "ThreadLocalZerofill (0x12)", inSegment("__DATA")),
     section("__huge", "0xC", inSegment("__DATA")),
-    section(".data", PROGBITS),
-    section(".bss", "SHT_NOBITS (0x8)"),
+    section("__data", "Regular (0x0)", inSegment("__DATA")),
   ].join("\n");
-  expect(sectionsToSearch(printed)).toEqual(["__cstring", ".data"]);
+  expect(sectionsToSearch(printed)).toEqual(["__cstring", "__data"]);
 });
 
 test("only the dumped strings are read, not the header that names the file", () => {
@@ -113,7 +105,7 @@ test("only the dumped strings are read, not the header that names the file", () 
   expect(stringsOf(printed)).toEqual(["hello"]);
 });
 
-test(
+buildTest(
   "a program that holds the prefix in its strings is reported",
   async () => {
     // Forward slashes, so that a Windows path is no C escape sequence.
@@ -128,7 +120,7 @@ test(
   COMPILE_TIMEOUT,
 );
 
-test(
+buildTest(
   "a program that holds the prefix as UTF-16LE in loaded data is reported",
   async () => {
     const planted = `${root.replaceAll("\\", "/")}/share/locale`;
@@ -151,7 +143,7 @@ test(
 );
 
 // MSVC has no inline assembly for x64 or arm64, and a PE program has no symbol table section.
-test.skipIf(WINDOWS)(
+test.skipIf(!BUILDS_HERE || WINDOWS)(
   "a path in the symbol table passes, while a path in loaded data is refused",
   async () => {
     const planted = root.replaceAll("\\", "/");
@@ -173,7 +165,7 @@ test.skipIf(WINDOWS)(
 );
 
 // A PE program keeps its debug information in a separate PDB file.
-test.skipIf(WINDOWS)(
+test.skipIf(!BUILDS_HERE || WINDOWS)(
   "a program that names the prefix only in its debug information passes",
   async () => {
     const prefix = await programIn('  puts("hello");');
@@ -188,7 +180,7 @@ test.skipIf(WINDOWS)(
   COMPILE_TIMEOUT,
 );
 
-test.skipIf(!MACOS)(
+test.skipIf(!BUILDS_HERE || !MACOS)(
   "a Mach-O program with a run path into the prefix is reported",
   async () => {
     const prefix = await programIn('  puts("hello");', "", (at) => [`-Wl,-rpath,${at}/lib`]);
@@ -201,7 +193,7 @@ test.skipIf(!MACOS)(
   COMPILE_TIMEOUT,
 );
 
-test.skipIf(!MACOS)(
+test.skipIf(!BUILDS_HERE || !MACOS)(
   "the header of a Mach-O program is not read as the strings of a zero-fill section",
   async () => {
     // A zero-fill section larger than the load commands, whose segment names are no paths.

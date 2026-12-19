@@ -19,98 +19,18 @@ import { flagsFor } from "../src/flags";
 
 const NOT_FOUND = -1;
 
-test("linux-x64-release-x86-64-v3 is optimised, hardened and links libc++ statically", () => {
-  const flags = flagsOf("linux-x64-release-x86-64-v3");
-  expectAll(flags.cflags, [
-    "-march=x86-64-v3",
-    "-O2",
-    "-flto=thin",
-    "-D_FORTIFY_SOURCE=3",
-    "-fstack-protector-strong",
-    "-fstack-clash-protection",
-    "-fcf-protection=full",
-    "-fPIE",
-    `-ffile-prefix-map=${BUILD_ROOT}=.`,
-  ]);
-  expectAll(flags.cxxflags, [
-    "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST",
-    "-stdlib=libc++",
-  ]);
-  expectAll(flags.ldflags, [
-    "-fuse-ld=lld",
-    "-pie",
-    "-Wl,-z,relro",
-    "-Wl,-z,now",
-    "-Wl,-z,noexecstack",
-    "-flto=thin",
-    "-stdlib=libc++",
-    "-static-libstdc++",
-    "-static-libgcc",
-    "-rtlib=compiler-rt",
-    "-unwindlib=libunwind",
-    "-Wl,-Bstatic",
-    "-lc++abi",
-    "-lunwind",
-    "-Wl,-Bdynamic",
-  ]);
-  expectAll(flags.rustflags, [
-    "-Ctarget-cpu=x86-64-v3",
-    "-Clinker-plugin-lto",
-    "-Clink-arg=-fuse-ld=lld",
-    "-Clink-arg=-stdlib=libc++",
-    "-Clink-arg=-l:libc++.a",
-    "-Clink-arg=-l:libc++abi.a",
-    "-Clink-arg=-lpthread",
-  ]);
-  expect(flags.env["SOURCE_DATE_EPOCH"]).toBe(String(EPOCH));
-  expect(flags.env["CXXSTDLIB"]).toBe("");
-  expectNone(everyList(flags), ["-O3", "-g"]);
-});
-
-test("the -Wl,-Bstatic group keeps libc++abi and libunwind inside it", () => {
-  const { ldflags } = flagsOf("linux-x64-release-x86-64-v3");
-  const start = ldflags.indexOf("-Wl,-Bstatic");
-  const end = ldflags.indexOf("-Wl,-Bdynamic");
-  for (const library of ["-lc++abi", "-lunwind"]) {
-    expect(ldflags.indexOf(library)).toBeGreaterThan(start);
-    expect(ldflags.indexOf(library)).toBeLessThan(end);
-  }
-});
-
-test("linux-arm64-release-armv8-a uses branch protection, not x64's CET", () => {
-  const flags = flagsOf("linux-arm64-release-armv8-a");
-  expectAll(flags.cflags, ["-march=armv8-a", "-mbranch-protection=standard"]);
-  expectAll(flags.ldflags, ["-stdlib=libc++", "-static-libstdc++", "-unwindlib=libunwind"]);
-  expectAll(flags.rustflags, ["-Clink-arg=-l:libc++.a"]);
-  expectNone(everyList(flags), ["-fcf-protection=full"]);
-});
-
-test("linux-arm64-release-armv8.2-a gives Rust the Armv8.2-A features by their stable names", () => {
-  const flags = flagsOf("linux-arm64-release-armv8.2-a");
+test("windows-arm64-release-armv8.2-a gives Rust the Armv8.2-A features by their stable names", () => {
+  const flags = flagsOf("windows-arm64-release-armv8.2-a");
   expectAll(flags.rustflags, [
     "-Ctarget-cpu=generic",
     "-Ctarget-feature=+crc,+lse,+rdm,+pan,+lor,+vh,+ras,+dpb,+rcpc",
   ]);
 });
 
-test("Linux armv8.2-a adds RCpc in C and Rust and tunes for Neoverse N1", () => {
-  const flags = flagsOf("linux-arm64-release-armv8.2-a");
-  expectAll(flags.cflags, ["-march=armv8.2-a+rcpc", "-mtune=neoverse-n1"]);
-  expect(flags.rustflags.some((flag) => /^-Ctarget-feature=.*\+rcpc\b/u.test(flag))).toBe(true);
-});
-
 test("Windows armv8.2-a adds RCpc to MSVC's architecture", () => {
   const flags = flagsOf("windows-arm64-release-armv8.2-a");
   expectAll(flags.cflags, ["/arch:armv8.2+rcpc"]);
   expectNone(flags.cflags, ["/arch:armv8.2"]);
-});
-
-test("armv8-a names RCpc nowhere", () => {
-  for (const id of ["linux-arm64-release-armv8-a", "linux-arm64-debug", "linux-arm64-asan"]) {
-    const flags = flagsOf(id);
-    expect(everyList(flags).filter((flag) => flag.includes("rcpc"))).toEqual([]);
-    expectAll(flags.cflags, ["-march=armv8-a"]);
-  }
 });
 
 test("macOS keeps the M1 as its oldest CPU and tunes for the M5", () => {
@@ -131,19 +51,11 @@ test("no Rust flag uses rustc's unstable CPU tuning", () => {
   }
 });
 
-test("linux-arm64-debug is lightly optimised, asserts, and has no LTO", () => {
-  const flags = flagsOf("linux-arm64-debug");
-  expectAll(flags.cflags, ["-Og", "-g", "-DQT_FORCE_ASSERTS", "-march=armv8-a"]);
+test("macos-arm64-debug is lightly optimised, asserts, keeps frame pointers and has no LTO", () => {
+  const flags = flagsOf("macos-arm64-debug");
+  expectAll(flags.cflags, ["-Og", "-g", "-DQT_FORCE_ASSERTS", "-mno-omit-leaf-frame-pointer"]);
+  expectAll(flags.rustflags, ["-Cforce-frame-pointers=yes"]);
   expectNone(everyList(flags), ["-flto=thin", "-Clinker-plugin-lto"]);
-});
-
-test("linux-x64-asan instruments compile and link, without _FORTIFY_SOURCE", () => {
-  const flags = flagsOf("linux-x64-asan");
-  const asan = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-O1", "-g"];
-  expectAll(flags.cflags, asan);
-  expectAll(flags.ldflags, asan);
-  expectAll(flags.rustflags, ["-Clink-arg=-fsanitize=address,undefined"]);
-  expectNone(everyList(flags), ["-D_FORTIFY_SOURCE=3"]);
 });
 
 test(
@@ -181,7 +93,7 @@ test("a macOS variant compiles and links against the SDK it is given, and refuse
   expect(flags.cflags.join(" ")).toContain(`-isysroot ${SDK}`);
   expect(flags.ldflags.join(" ")).toContain(`-isysroot ${SDK}`);
   expect(flags.env["SDKROOT"]).toBe(SDK);
-  expect(flagsOf("linux-arm64-debug").env["SDKROOT"]).toBeUndefined();
+  expect(flagsOf("windows-arm64-debug").env["SDKROOT"]).toBeUndefined();
   expect(() =>
     flagsFor(variantById("macos-arm64-debug"), TOOLCHAIN, {
       buildRoot: BUILD_ROOT,
@@ -280,8 +192,8 @@ test("every variant sets SOURCE_DATE_EPOCH and gives Rust its CPU level", () => 
   }
 });
 
-test("macOS and Linux map the prefix to a name of its own, and the build tree after it", () => {
-  for (const id of ["macos-arm64-debug", "linux-arm64-debug", "linux-x64-release-x86-64-v3"]) {
+test("macOS maps the prefix to a name of its own, and the build tree after it", () => {
+  for (const id of ["macos-arm64-debug", "macos-arm64-release-apple-m1"]) {
     const { cflags } = flagsOf(id);
     const prefixMap = cflags.indexOf(`-ffile-prefix-map=${PREFIX}=zganda-platform`);
     expect(prefixMap).toBeGreaterThan(NOT_FOUND);
