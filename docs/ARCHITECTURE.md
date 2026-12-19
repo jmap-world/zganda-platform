@@ -286,10 +286,11 @@ The marker's `packageName` names the toolset file of the macOS runner label (`to
 the Xcode it did not find, until the marker names the new label's file.
 
 The LLVM pin moves only to a release that has every file the toolchain layer downloads. LLVM
-uploads a release's archives and their signatures over days, and some releases never get them
-all, so Renovate reads LLVM's releases through the `llvm-releases` datasource of `renovate.json`,
-which keeps only a release whose assets hold the source and the five platform archives of
-`pins/toolchain.toml`, each beside its `.sig`, and leaves out the rest. When the newest release is
+uploads a release's archives, their OpenPGP signatures and their Sigstore bundles over days, and
+some releases never get them all, so Renovate reads LLVM's releases through the `llvm-releases`
+datasource of `renovate.json`. It keeps only a release whose assets hold the source and the five
+platform archives of `pins/toolchain.toml`, each beside its `.sig` and its `.jsonl`, which
+`verify-llvm` and the toolchain jobs check, and leaves out the rest. When the newest release is
 incomplete, the newest complete release above the pin is offered, and each Renovate run reads the
 list again, so a late upload is taken at the next run. A test keeps the datasource's file names
 equal to the pin's urls.

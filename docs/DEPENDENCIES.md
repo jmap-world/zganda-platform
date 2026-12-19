@@ -26,9 +26,10 @@ version.
   as for the pins. LLVM moves as soon as a release has every file the toolchain layer
   downloads: Renovate reads LLVM's releases through the `llvm-releases` datasource of
   `renovate.json`, which keeps only a release that publishes the source and the five platform
-  archives, each beside its `.sig`. When the newest release lacks one, Renovate takes the newest
-  release above the pin that has them all, and a file LLVM uploads later is seen at the next
-  Renovate run. LLVM stays at 23.1.5 until then, since 23.1.6 to 23.1.8 publish no macOS arm64
+  archives, each beside its OpenPGP signature (`.sig`) and its Sigstore bundle (`.jsonl`),
+  which `verify-llvm` and the toolchain jobs check. When the newest release lacks one, Renovate
+  takes the newest release above the pin that has them all, and a file LLVM uploads later is
+  seen at the next Renovate run. LLVM stays at 23.1.5 until then, since 23.1.6 to 23.1.8 publish no macOS arm64
   archive, 23.1.8 no Windows x64 archive either, and 23.1.6 and 23.1.8 no signature for each
   archive.
 - **Pins read from a listing without release dates** are moved in the same way, as soon as a new

@@ -11,8 +11,8 @@
 # Renovate's update of `version` empties the six `assets.<key>.sha256` lines beneath it, which
 # must stay in this order: source, macos-arm64, linux-x64, linux-arm64, windows-x64,
 # windows-arm64. `bun src/pin-sums.ts pins` then fills them from the new release. Renovate offers
-# only a release that publishes all six archives, each with its `.sig`, through the
-# `llvm-releases` datasource of renovate.json, whose file names must match the urls below.
+# only a release that publishes all six archives, each with its `.sig` and its `.jsonl`, through
+# the `llvm-releases` datasource of renovate.json, whose file names must match the urls below.
 
 [[component]]
 name = "llvm"

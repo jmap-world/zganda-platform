@@ -15,8 +15,10 @@ const PLACEHOLDER = "{version}";
 const NONE = 0;
 /** A pin is read by exactly one manager. */
 const ONCE = 1;
-/** A string of a JSONata expression that holds the placeholder. */
-const NAMED_FILE = /"(?<name>[^"]*\{version\}[^"]*)"/gu;
+/** A string of a JSONata expression. */
+const QUOTED = /"(?<text>[^"]*)"/gu;
+/** The OpenPGP signature and the Sigstore bundle published beside each LLVM release file. */
+const CHECKED_BESIDE = [".sig", ".jsonl"];
 /** A pattern of `managerFilePatterns` written as a regular expression: `/…/`. */
 const SLASHED = /^\/(?<source>.*)\/$/u;
 
@@ -149,16 +151,16 @@ const llvmPin = async (): Promise<Component> => {
   return llvm;
 };
 
-/** The file names in JSONata expressions: each string with the placeholder, but the bare one. */
-const fileNamesIn = (expressions: readonly string[]): string[] => {
-  const names: string[] = [];
+/** The strings of JSONata expressions. */
+const stringsIn = (expressions: readonly string[]): string[] => {
+  const strings: string[] = [];
   for (const expression of expressions) {
-    for (const found of expression.matchAll(NAMED_FILE)) {
-      const { name = PLACEHOLDER } = found.groups ?? {};
-      names.push(name);
+    for (const found of expression.matchAll(QUOTED)) {
+      const { text = "" } = found.groups ?? {};
+      strings.push(text);
     }
   }
-  return names.filter((name) => name !== PLACEHOLDER);
+  return strings;
 };
 
 test("Renovate offers an LLVM release only when it has every file the toolchain downloads", async () => {
@@ -166,6 +168,10 @@ test("Renovate offers an LLVM release only when it has every file the toolchain 
   const { datasource } = await customDatasourceOf(TOOLCHAIN_PATH, llvm.version);
   const downloaded = Object.values(llvm.assets ?? {}).map(({ url }) => basename(url));
   expect(downloaded).not.toHaveLength(NONE);
-  const required = fileNamesIn(texts(datasource["transformTemplates"]));
+  const strings = stringsIn(texts(datasource["transformTemplates"]));
+  // Each file name holds the placeholder; the bare placeholder is what is replaced.
+  const required = strings.filter((text) => text.includes(PLACEHOLDER) && text !== PLACEHOLDER);
   expect(new Set(required)).toEqual(new Set(downloaded));
+  // Beside each file, verify-llvm and the toolchain jobs download its signature and its bundle.
+  expect(CHECKED_BESIDE.filter((suffix) => !strings.includes(suffix))).toEqual([]);
 });
