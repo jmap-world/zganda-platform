@@ -2,12 +2,12 @@
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 # Finds every KDE package already installed under the prefixes CMAKE_PREFIX_PATH names: each KF6
-# package, Breeze and PlasmaIntegration. Many KF6 package files do not find the packages whose
-# targets their static libraries name in their link interface, so that a project linking them
-# fails to generate. Found first, those targets exist whichever package names them.
+# package and Breeze. A KF6 package file may not find every package whose targets its static
+# libraries name in their link interface, so that a project linking them fails to generate.
+# Found first, those targets exist whichever package names them.
 #
-# It is meant to run after a project's first project() call, as CMAKE_PROJECT_INCLUDE, once
-# languages are enabled, and does its work once per configuration.
+# It is meant to be included after a project's first project() call, once languages are
+# enabled, and does its work once per configuration.
 
 get_property(_find_installed_done GLOBAL PROPERTY FIND_INSTALLED_DONE)
 if(_find_installed_done)
@@ -15,7 +15,7 @@ if(_find_installed_done)
 endif()
 set_property(GLOBAL PROPERTY FIND_INSTALLED_DONE TRUE)
 
-# ECM's find modules, such as FindCanberra and FindWayland, which KDE package files use.
+# ECM's find modules, which some KDE package files use to find their own dependencies.
 find_package(ECM QUIET NO_MODULE)
 if(ECM_FOUND)
     list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH} ${ECM_FIND_MODULE_DIR})
@@ -25,8 +25,7 @@ set(_find_installed_configs)
 foreach(_find_installed_prefix IN LISTS CMAKE_PREFIX_PATH)
     file(GLOB _find_installed_found LIST_DIRECTORIES false
         "${_find_installed_prefix}/lib/cmake/*/KF6*Config.cmake"
-        "${_find_installed_prefix}/lib/cmake/Breeze/BreezeConfig.cmake"
-        "${_find_installed_prefix}/lib/cmake/PlasmaIntegration/PlasmaIntegrationConfig.cmake")
+        "${_find_installed_prefix}/lib/cmake/Breeze/BreezeConfig.cmake")
     list(APPEND _find_installed_configs ${_find_installed_found})
 endforeach()
 

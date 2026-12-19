@@ -26,11 +26,10 @@ find_package(Qt6 REQUIRED COMPONENTS
 # would be found first and the plugin's targets would fail to generate.
 find_package(ECM REQUIRED NO_MODULE)
 list(APPEND CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
-if(LINUX)
-    # Some KDE packages do not find all their own static dependencies; every installed KDE
-    # package is found first.
-    include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/find-installed.cmake)
-endif()
+# A KF6 package file may not find every package whose targets its static link interface names,
+# and the configuration then fails to generate. Every installed KDE package is found first, on
+# every system, so that those targets exist whichever package names them.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../cmake/find-installed.cmake)
 find_package(KF6Kirigami REQUIRED)
 find_package(KF6KirigamiAddons REQUIRED)
 find_package(KF6QQC2DesktopStyle REQUIRED)
