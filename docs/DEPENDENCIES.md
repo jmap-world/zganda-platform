@@ -188,7 +188,7 @@ none (`REUSE.toml` names each). Approved 2026-12-10.
 | Noto fonts, every family but CJK and emoji | `noto-monthly-release-2026.12.01` | <https://github.com/notofonts/notofonts.github.io> | OFL-1.1 | fonts | The fallback that guarantees every script renders (§5.4) | all | Approved 2026-12-10 |
 | Noto Sans CJK and Noto Serif CJK | Sans 2.004, Serif 2.003 | <https://github.com/notofonts/noto-cjk> | OFL-1.1 | fonts | As above, for Chinese, Japanese and Korean | all | Approved 2026-12-10 |
 | Noto Color Emoji | `v2026-09-24-unicode18_0` | <https://github.com/googlefonts/noto-emoji> | OFL-1.1 | fonts | As above, for emoji | all | Approved 2026-12-10 |
-| LibreOffice's Hunspell dictionaries | `libreoffice-26.8.2.2` (26.8.3.1 is a release candidate) | <https://git.libreoffice.org/dictionaries> | Each dictionary's own (MPL, LGPL, GPL, BSD and others), recorded per dictionary | dictionaries | Sonnet's Hunspell back end on Linux (§5.4) | Linux | Approved 2026-12-10 |
+| LibreOffice's Hunspell dictionaries | `libreoffice-26.8.3.1`, the tag of LibreOffice 26.8.3 | <https://git.libreoffice.org/dictionaries> | Each dictionary's own (MPL, LGPL, GPL, BSD and others), recorded per dictionary | dictionaries | Sonnet's Hunspell back end on Linux (§5.4) | Linux | Approved 2026-12-10 |
 
 ## Processors the variants need
 

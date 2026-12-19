@@ -79,13 +79,14 @@ options = ["2D/fonts/NotoColorEmoji.ttf", "tree:2D/fonts/LICENSE"]
 
 # Every spelling dictionary: the pairs of `.aff` and `.dic` files that sit in a language's
 # directory or in its `dictionaries` directory, with the licence and README files of each language
-# directory, since each dictionary has its own licence. The tag follows LibreOffice's releases.
+# directory and the licence texts a language keeps in its `licenses` directory, since each
+# dictionary has its own licence. The tag follows LibreOffice's releases.
 [[component]]
 name = "libreoffice-dictionaries"
 layer = "dictionaries"
 # renovate: datasource=github-tags depName=LibreOffice/dictionaries versioning=loose extractVersion=^libreoffice-(?<version>\d+(?:\.\d+)+)$
-version = "26.8.2.2"
-sha256 = "a6e52e5cdf290bcc39be19386d002b17356477f62291da5425054a8adfcca50c"
+version = "26.8.3.1"
+sha256 = "8576ed82a7d36d9ce91a0dc2120772b400c0a68290efdc4d2a9616728843bdc4"
 url = "https://github.com/LibreOffice/dictionaries/archive/refs/tags/libreoffice-{version}.tar.gz"
 producer = "The Document Foundation"
 license = "NOASSERTION"
@@ -100,5 +101,6 @@ options = [
   "tree:*/COPYING*",
   "tree:*/README*",
   "tree:*/dictionaries/README*",
+  "tree:*/licenses/*",
   "!**/hyph_*",
 ]
