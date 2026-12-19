@@ -61,9 +61,6 @@ options = []
 options_windows = ["-DENABLE_PCH=OFF"]
 
 # Needed by KColorScheme, Kirigami Addons and Breeze.
-# The patch takes the wrappers of the core Wayland protocol and of wlr-data-control from Qt's
-# WaylandClient module, which generates them too: a static program that links both would hold
-# two copies. It changes only the Wayland code, built on Linux alone.
 [[component]]
 name = "kguiaddons"
 layer = "kde"
@@ -77,9 +74,6 @@ purl = "pkg:generic/kde/kguiaddons@{version}"
 build = "kde"
 # The geo: URI handler is a program for the desktop, not part of the library.
 options = ["-DBUILD_GEO_SCHEME_HANDLER=OFF"]
-patches = [
-  { file = "patches/kguiaddons/kguiaddons-01-qt-wayland-wrappers.patch", sha256 = "b14681070d10ad0a17f4cddf9975814c2ce0bfa967bf8216d4bd090c15f02f7f" },
-]
 omitted = ["the geo: URI handler"]
 
 # Needed by the interface for translated strings, and by most of the libraries below.
@@ -256,12 +250,6 @@ patches = [
 omitted = ["the Aspell, Hspell and Voikko back ends"]
 
 # Needed by Breeze.
-# The patch builds the Wayland back end, a loadable module upstream, as a static Qt plugin with its
-# upstream class name, `KWaylandPlugin`, exported as `KF6::WindowSystemKWaylandPlugin`: without it
-# a static program has no activation tokens, blur or shadows on Wayland. It takes the core
-# protocol's wrappers from Qt's WaylandClient module, and gives the names of its other wrappers a
-# prefix, since Qt's xdg-shell plugin defines wrappers of the same names. It changes only the
-# Wayland code, built on Linux alone.
 [[component]]
 name = "kwindowsystem"
 layer = "kde"
@@ -275,9 +263,6 @@ purl = "pkg:generic/kde/kwindowsystem@{version}"
 build = "kde"
 options = []
 options_linux = ["-DKWINDOWSYSTEM_X11=OFF", "-DKWINDOWSYSTEM_WAYLAND=ON"]
-patches = [
-  { file = "patches/kwindowsystem/kwindowsystem-01-static-wayland-plugin.patch", sha256 = "36dab5f93db705487c4ff0c8a506da545d435445769a46dd1a2edfccfec5ebf8" },
-]
 
 # Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The
@@ -341,10 +326,7 @@ options = ["-DBUILD_STATIC_RUNTIME=OFF"]
 platforms = ["windows-x64", "windows-arm64"]
 
 # Notifications with actions.
-# Notifications through D-Bus on Linux, with sounds through libcanberra, which upstream requires
-# there; through SnoreToast on Windows; through the system's on macOS. The patch makes the package
-# ask pkg-config for the libraries the base layer's static libcanberra links, so that a program
-# linking KNotifications links them too.
+# Notifications through SnoreToast on Windows and through the system's on macOS.
 [[component]]
 name = "knotifications"
 layer = "kde"
@@ -358,9 +340,6 @@ purl = "pkg:generic/kde/knotifications@{version}"
 build = "kde"
 options = []
 options_windows = ["-DWITH_SNORETOAST=ON"]
-patches = [
-  { file = "patches/knotifications/knotifications-01-static-canberra.patch", sha256 = "7b61d668f4f1533e9f1ffd225e3d2770def8b70fefe819453261c0f5b592bf7d" },
-]
 
 # The tray or menu-bar icon.
 # The tray icon, or the menu-bar icon on macOS. It finds the X11 headers itself unless told not to.

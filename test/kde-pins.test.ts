@@ -45,7 +45,6 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   breeze: ["breeze-01-static-style.patch"],
   "breeze-icons": ["breeze-icons-01-no-dark-check-on-windows.patch"],
   kcolorscheme: ["kcolorscheme-01-vcpkg-fix-static-dependencies.patch"],
-  kguiaddons: ["kguiaddons-01-qt-wayland-wrappers.patch"],
   ki18n: ["ki18n-01-vcpkg-fix-qml-dependencies.patch", "ki18n-02-static-linktarget.patch"],
   kiconthemes: [
     "kiconthemes-01-vcpkg-export-qml-modules.patch",
@@ -54,8 +53,6 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   ],
   kirigami: ["kirigami-01-vcpkg-fix-static-dependencies.patch", "kirigami-02-no-qml-network.patch"],
   "kirigami-addons": ["kirigami-addons-01-internal-contains.patch"],
-  knotifications: ["knotifications-01-static-canberra.patch"],
-  kwindowsystem: ["kwindowsystem-01-static-wayland-plugin.patch"],
   "qqc2-desktop-style": [
     "qqc2-desktop-style-01-static.patch",
     "qqc2-desktop-style-02-static-linktarget.patch",

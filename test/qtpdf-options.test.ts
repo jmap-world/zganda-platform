@@ -139,7 +139,6 @@ const PATCHES = [
   "0001-use-the-release-c-runtime-in-every-configuration.patch",
   "0002-append-the-invokers-flags-to-every-msvc-compile.patch",
   "0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
-  "0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch",
   "0005-accept-llvm-clang-on-apple.patch",
   "0006-append-the-extra-flags-to-every-apple-compile.patch",
   "0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",

@@ -196,11 +196,9 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = [
   "patches/qtwebengine/0003-pass-the-extra-cmake-flags-to-the-msvc-toolchains.patch",
-  "patches/qtwebengine/0004-give-the-extra-cmake-flags-to-the-target-toolchain-alone.patch",
   "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch",
   "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
-  "patches/qtbase/0003-find-the-static-library-dependencies-of-cups.patch",
   "patches/qtimageformats/**",
 ]
 precedence = "override"
@@ -291,12 +289,10 @@ SPDX-License-Identifier = "MIT"
 path = [
   "patches/kirigami/kirigami-02-no-qml-network.patch",
   "patches/kirigami-addons/**",
-  "patches/kguiaddons/**",
   "patches/kiconthemes/kiconthemes-02-static-linktarget.patch",
   "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch",
   "patches/qqc2-desktop-style/**",
   "patches/sonnet/**",
-  "patches/knotifications/**",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
@@ -307,12 +303,6 @@ path = "patches/ki18n/ki18n-02-static-linktarget.patch"
 precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
 SPDX-License-Identifier = "BSD-3-Clause"
-
-[[annotations]]
-path = "patches/kwindowsystem/**"
-precedence = "override"
-SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
-SPDX-License-Identifier = "LGPL-2.1-or-later AND (LGPL-2.1-only OR LGPL-3.0-only)"
 
 [[annotations]]
 path = "patches/breeze/**"
