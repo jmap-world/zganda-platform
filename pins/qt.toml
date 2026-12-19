@@ -400,8 +400,8 @@ omitted = ["examples", "tests"]
 name = "qtwebengine"
 layer = "qtpdf"
 # renovate: datasource=github-tags depName=qt/qtwebengine extractVersion=^v(?<version>\d+\.\d+\.\d+)$
-version = "6.140.0"
-sha256 = "82352854a1d01dfe6abeefaf023554e4722c1d7df48ba3ce0078f6c0a9c7e1a3"
+version = "6.140.1"
+sha256 = "41178e50c07c5c2d33e6852b7eca50a45124a492872fc0cad6ad056cb4e6f9d3"
 url = "https://download.qt.io/official_releases/qtwebengine/{minor}/{version}/src/qtwebengine-everywhere-src-{version}.tar.xz"
 producer = "The Qt Company"
 license = "(LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only) AND BSD-3-Clause"

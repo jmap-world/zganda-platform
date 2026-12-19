@@ -36,7 +36,7 @@ const STATIC_RUNTIME: Readonly<Record<string, readonly string[]>> = {
 const cases = VARIANTS.map((variant) => [variant.id, variant] as const);
 
 /**
- * The `webengine_system_*` features Qt WebEngine 6.140.0's `configure.cmake` defines. Each lets
+ * The `webengine_system_*` features the pinned Qt WebEngine's `configure.cmake` defines. Each lets
  * pdfium use a library of the system in place of Chromium's bundled copy. The layer's hook
  * refuses a pinned version that defines one more.
  */
