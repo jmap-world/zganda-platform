@@ -1,9 +1,8 @@
 # Dependencies
 
-Every component the platform builds or fetches, every tool its builds and tests run, and
-every action its workflows use. A component that is
-not listed here is not built. The
-design ([`superpowers/specs/2026-12-09-zganda-platform-design.md`](superpowers/specs/2026-12-09-zganda-platform-design.md),
+Every component the platform builds or fetches, every tool its builds and tests run, and every
+action its workflows use. A component that is not listed here is not built. The design
+([`superpowers/specs/2026-12-09-zganda-platform-design.md`](superpowers/specs/2026-12-09-zganda-platform-design.md),
 §5.4 and §5.9) names what the platform contains; this register completes it from each module's
 configure summary and from the spikes ([`SPIKES.md`](SPIKES.md)).
 
@@ -71,7 +70,7 @@ not a component, provides the macOS SDK and the linker.
 
 | Component | Version judged | Upstream | Licence | Layer | Why | Platforms | Alternatives; status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| zlib | 1.4, 2026-11-05 | <https://github.com/madler/zlib> | Zlib | base | qtbase (`system_zlib`), FreeType, libpng, KArchive, FFmpeg, libtiff, libcups | all | Qt's bundled copy: a second zlib for everything outside Qt. Approved 2026-12-10 |
+| zlib | 1.4, 2026-11-05 | <https://github.com/madler/zlib> | Zlib | base | qtbase (`system_zlib`), FreeType, libpng, KArchive, FFmpeg, libtiff | all | Qt's bundled copy: a second zlib for everything outside Qt. Approved 2026-12-10 |
 | zstd | 1.6.0, 2026-11-23 | <https://github.com/facebook/zstd> | BSD-3-Clause OR GPL-2.0-only | base | qtbase (`zstd`: rcc's compressed resources and Qt Network's content decoding), libtiff, KArchive | all | Approved 2026-12-10 |
 | xz (liblzma) | 5.8.5, 2026-12-03 | <https://github.com/tukaani-project/xz> | 0BSD | base | libtiff's LZMA codec, FFmpeg's TIFF decoder | all | Approved 2026-12-10 |
 | bzip2 | 1.0.8 | <https://sourceware.org/bzip2/> | bzip2-1.0.6 | base | FreeType (`.pcf.bz2` fonts), FFmpeg's demuxers | all | Approved 2026-12-10 |
@@ -81,7 +80,7 @@ not a component, provides the macOS SDK and the linker.
 | FreeType | 2.15.0 | <https://freetype.org/> | FTL OR GPL-2.0-or-later | base | qtbase (`system_freetype`): Qt's fallback font engine | all | Qt's bundled copy. Approved 2026-12-10 |
 | HarfBuzz | 15.2.0, 2026-11-19 | <https://github.com/harfbuzz/harfbuzz> | MIT-Modern-Variant | base | qtbase (`system_harfbuzz`): text shaping for every script (rule 21) | all | Qt's bundled copy. Approved 2026-12-10 |
 | PCRE2 | 10.50, 2026-12-15 | <https://github.com/PCRE2Project/pcre2> | BSD-3-Clause WITH PCRE2-exception | base | qtbase (`system_pcre2`): `QRegularExpression` | all | Qt's bundled copy. Approved 2026-12-10 |
-| GNU gettext: libintl and the tools `msgfmt` and `msgmerge` | 1.0, 2026-01-28 | <https://www.gnu.org/software/gettext/> | LGPL-2.1-or-later (libintl); GPL-3.0-or-later (the tools, build only) | base | KI18n's catalogue loading (libintl, §5.4); KDE's i18n macros run the tools for every project that finds KF6I18n (SPIKES.md, item 1). | macOS, Windows | macOS: the whole release built from source with the platform's LLVM, approved 2026-12-10. **Windows, decided 2026-12-10:** libintl alone, from the release's `gettext-runtime` directory, built with MSVC by the platform's own recipe through MSYS2, and patched to link no DLL version resource into the static library; the tools come from MSYS2's own gettext (see MSYS2 below), at build time only, never packed. Lost: the tools built with MSVC (Autoconf 2.72 tests that fail under MSVC, an internal compiler error under link-time code generation, and no ARM64 resource compiler); vcpkg's `gettext[tools]` at a pinned vcpkg commit (the spike's route) |
+| GNU gettext: libintl and the tools `msgfmt` and `msgmerge` | 1.0, 2026-01-28 | <https://www.gnu.org/software/gettext/> | LGPL-2.1-or-later (libintl); GPL-3.0-or-later (the tools, build only) | base | KI18n's catalogue loading (libintl, §5.4); KDE's i18n macros run the tools for every project that finds KF6I18n (SPIKES.md, item 1) | macOS, Windows | macOS: the whole release built from source with the platform's LLVM, approved 2026-12-10. **Windows, decided 2026-12-10:** libintl alone, from the release's `gettext-runtime` directory, built with MSVC by the platform's own recipe through MSYS2, and patched to link no DLL version resource into the static library; the tools come from MSYS2's own gettext (see MSYS2 below), at build time only, never packed. Lost: the tools built with MSVC (Autoconf 2.72 tests that fail under MSVC, an internal compiler error under link-time code generation, and no ARM64 resource compiler); vcpkg's `gettext[tools]` at a pinned vcpkg commit (the spike's route) |
 | GNU libiconv | 1.19.1 | <https://www.gnu.org/software/libiconv/> | LGPL-2.1-or-later | base | gettext needs an iconv on Windows, which has none; macOS has one in its C library | Windows | **Decided 2026-12-10** with gettext on Windows |
 
 ### ICU
@@ -103,7 +102,7 @@ not a component, provides the macOS SDK and the linker.
 | Highway | 1.4.0, 2026-04-23 | <https://github.com/google/highway> | Apache-2.0 OR BSD-3-Clause | media | libjxl's SIMD layer | all | Approved 2026-12-10 |
 | Little CMS (lcms2) | 2.20, 2026-10-31 | <https://github.com/mm2/Little-CMS> | MIT | media | libjxl's and LibRaw's colour management (§5.4) | all | libjxl's bundled skcms, which the design did not choose. Approved 2026-12-10 |
 | libjxl | 0.13.0, 2026-11-11 | <https://github.com/libjxl/libjxl> | BSD-3-Clause | media | KImageFormats' JPEG XL plugin (§5.4), with its threads and CMS libraries | all | Approved 2026-12-10 |
-| FFmpeg, decode only, LGPL parts only | 9.1, 2026-11-20 (Qt Multimedia 6.12.1's documentation names 9.0.2) | <https://ffmpeg.org/> | LGPL-2.1-or-later | media | Qt Multimedia's FFmpeg back end on every platform: audio and video attachments and the camera (§5.4). Hardware decoding through VideoToolbox, D3D11VA and DXVA2, ; AV1 through dav1d | all | **Decided 2026-12-11:** an allowlist after `--disable-everything`, kept as lists in the pin and enforced by the media check, which refuses any other decoder or demuxer. Video decoders: H.264, HEVC, VVC, VP8, VP9, AV1 (dav1d, and FFmpeg's own decoder only because the hardware decoders select it), the MPEG-1, MPEG-2 and MPEG-4 families, H.263, MJPEG, the Windows Media and RealVideo families, ProRes, Theora (with the VP3 decoder it is built on), DV, Flash video, VP6, and the QuickTime, Video for Windows and Indeo codecs, and the intermediate and lossless codecs DNxHD, CineForm, FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, v210 and raw video. Audio decoders: AAC, MP1 to MP3, Opus, Vorbis, FLAC, ALAC, the PCM formats but SGA, VIDC, LXF and `s24daud`, AMR, AC-3, E-AC-3, DTS, TrueHD and MLP, the Windows Media audio family, the common ADPCM variants, the telephone codecs (G.722, G.723.1, G.726, G.729, GSM, iLBC, Speex, QCELP), and the RealAudio, QDesign, MACE, ATRAC3 and Nellymoser codecs. Demuxers: MP4 and QuickTime, Matroska and WebM, Ogg, WAV and Wave64, AIFF, CAF, AVI, ASF, MPEG-TS and MPEG-PS, MXF, FLV, RealMedia, MP3, AAC and LATM, FLAC, AMR, Sun AU, DV, and the raw elementary streams of the codecs above. Parsers for those codecs; bitstream filters only as the decoders select them; the `file` protocol only. The hardware decoders of the listed codecs. Left out: WavPack, APE, TTA, TAK, Shorten, ATRAC1, ATRAC3plus and ATRAC9, FFmpeg's own GIF, APNG and WebP decoders (images go through Qt's plugins), screen capture and game codecs, the PCM formats of SGA, VIDC, LXF and `s24daud`, subtitles, and every other component. Lost: every LGPL decoder, demuxer and parser (`--enable-decoders`). **Decided 2026-12-10:** `--enable-libdav1d` on. Lost: no software AV1 |
+| FFmpeg, decode only, LGPL parts only | 9.1, 2026-11-20 (Qt Multimedia 6.12.1's documentation names 9.0.2) | <https://ffmpeg.org/> | LGPL-2.1-or-later | media | Qt Multimedia's FFmpeg back end on every platform: audio and video attachments and the camera (§5.4). Hardware decoding through VideoToolbox, D3D11VA and DXVA2; AV1 through dav1d | all | **Decided 2026-12-11:** an allowlist after `--disable-everything`, kept as lists in the pin and enforced by the media check, which refuses any other decoder or demuxer. Video decoders: H.264, HEVC, VVC, VP8, VP9, AV1 (dav1d, and FFmpeg's own decoder only because the hardware decoders select it), the MPEG-1, MPEG-2 and MPEG-4 families, H.263, MJPEG, the Windows Media and RealVideo families, ProRes, Theora (with the VP3 decoder it is built on), DV, Flash video, VP6, and the QuickTime, Video for Windows and Indeo codecs, and the intermediate and lossless codecs DNxHD, CineForm, FFV1, HuffYUV, Ut Video, MagicYUV, Lagarith, v210 and raw video. Audio decoders: AAC, MP1 to MP3, Opus, Vorbis, FLAC, ALAC, the PCM formats but SGA, VIDC, LXF and `s24daud`, AMR, AC-3, E-AC-3, DTS, TrueHD and MLP, the Windows Media audio family, the common ADPCM variants, the telephone codecs (G.722, G.723.1, G.726, G.729, GSM, iLBC, Speex, QCELP), and the RealAudio, QDesign, MACE, ATRAC3 and Nellymoser codecs. Demuxers: MP4 and QuickTime, Matroska and WebM, Ogg, WAV and Wave64, AIFF, CAF, AVI, ASF, MPEG-TS and MPEG-PS, MXF, FLV, RealMedia, MP3, AAC and LATM, FLAC, AMR, Sun AU, DV, and the raw elementary streams of the codecs above. Parsers for those codecs; bitstream filters only as the decoders select them; the `file` protocol only. The hardware decoders of the listed codecs. Left out: WavPack, APE, TTA, TAK, Shorten, ATRAC1, ATRAC3plus and ATRAC9, FFmpeg's own GIF, APNG and WebP decoders (images go through Qt's plugins), screen capture and game codecs, the PCM formats of SGA, VIDC, LXF and `s24daud`, subtitles, and every other component. Lost: every LGPL decoder, demuxer and parser (`--enable-decoders`). **Decided 2026-12-10:** `--enable-libdav1d` on. Lost: no software AV1 |
 | OpenJPEG | 2.5.4, 2025-09-20 | <https://github.com/uclouvain/openjpeg> | BSD-2-Clause | media | KImageFormats' JPEG 2000 plugin (`KIMAGEFORMATS_JP2`) | all | **Decided 2026-12-10:** built (KImageFormats' further formats). Lost: only the design's three formats |
 | Imath | 3.2.3, 2026-08-20 | <https://github.com/AcademySoftwareFoundation/Imath> | BSD-3-Clause | media | OpenEXR's maths types | all | **Decided 2026-12-10** with OpenEXR |
 | libdeflate | 1.27, 2026-12-01 | <https://github.com/ebiggers/libdeflate> | MIT | media | OpenEXR's ZIP compression; OpenEXR would download it during configure otherwise | all | **Decided 2026-12-10** with OpenEXR |
@@ -136,9 +135,9 @@ under its own licence).
 ### KDE
 
 The libraries the interface needs directly (Kirigami, Kirigami Addons, KI18n, KCoreAddons, KConfig,
-KIconThemes, qqc2-desktop-style, the Breeze style, Sonnet, KImageFormats), the ones the design adds (§5.4, §5.5), and what those require
-on each platform, read from their `find_package` calls. Of zganda's 31, KConfigWidgets, KXmlGui and
-KCMUtils are left out: nothing kept requires them.
+KIconThemes, qqc2-desktop-style, the Breeze style, Sonnet, KImageFormats), the ones the design adds
+(§5.4, §5.5), and what those require on each platform, read from their `find_package` calls. Of
+zganda's 31, KConfigWidgets, KXmlGui and KCMUtils are left out: nothing kept requires them.
 Frameworks come from <https://download.kde.org/stable/frameworks/6.33/>, Plasma's from
 <https://download.kde.org/stable/plasma/6.8.4/>. Licences are per file under REUSE; the main
 expressions are given, and each package's pin records the expression of its tarball.
@@ -157,13 +156,13 @@ expressions are given, and each package's pin records the expression of its tarb
 
 **Patches.** The KDE layer carries 14 patches: the static-build ports of SPIKES.md (item 1), among
 them the static-plugin ports of Breeze's style, the desktop style's plugins and KIconThemes' icon
-engine. Four come from vcpkg at commit
-`c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT licence, kept with their notice:
-`kirigami/fix-static-dependencies.patch`, `ki18n/fix-qml-dependencies.patch`,
-`kiconthemes/export-qml-modules.patch` and `kcolorscheme/fix-static-dependencies.patch`; ki18n's
-is moved to the lines of the release it patches. The rest are the platform's own, each under the
-licence of the files it changes: the file's own where it has a header, its project's where it has
-none (`REUSE.toml` names each). Approved 2026-12-10.
+engine. Four come from vcpkg at commit `c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT
+licence, kept with their notice: `kirigami/fix-static-dependencies.patch`,
+`ki18n/fix-qml-dependencies.patch`, `kiconthemes/export-qml-modules.patch` and
+`kcolorscheme/fix-static-dependencies.patch`; ki18n's is moved to the lines of the release it
+patches. The rest are the platform's own, each under the licence of the files it changes: the file's
+own where it has a header, its project's where it has none (`REUSE.toml` names each). Approved
+2026-12-10.
 
 ### Data
 

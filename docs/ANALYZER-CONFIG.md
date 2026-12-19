@@ -67,13 +67,12 @@ A grant lives in a tool's configuration with its reason, and here.
   - the eight `libclang_rt.{asan,lsan,rtsan,stats,tsan,tysan,ubsan_minimal,ubsan}_osx_dynamic.dylib`
     of the macOS release.
 
-  These are LLVM's prebuilt release files, unchanged. They run only while code is built or
-  tested, never ship in an application, and do not meet the platform's flags (no CET, fortify,
-  stack protector, BIND_NOW or Control Flow Guard, depending on platform). Their guarantee is
-  the release's OpenPGP signature (gpgv) and Sigstore bundle (`gh attestation verify`). The
-  `verify-llvm` job checks both, for every file the run's toolchain jobs unpack, before any of
-  them starts. Each toolchain job then checks its own files' sha256 and Sigstore bundle again
-  before anything reads them.
+  These are LLVM's prebuilt release files, unchanged. They run only while code is built or tested,
+  never ship in an application, and do not meet the platform's flags (no CET, fortify, stack
+  protector or Control Flow Guard, depending on platform). Their guarantee is the release's OpenPGP
+  signature (gpgv) and Sigstore bundle (`gh attestation verify`). The `verify-llvm` job checks both,
+  for every file the run's toolchain jobs unpack, before any of them starts. Each toolchain job then
+  checks its own files' sha256 and Sigstore bundle again before anything reads them.
 
   Everything else is checked in every layer, including the same paths in other layers and every
   toolchain file the list does not name, which is libLTO. The developer decided on 2026-12-10 that

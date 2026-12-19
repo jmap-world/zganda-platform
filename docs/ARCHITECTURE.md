@@ -1,11 +1,10 @@
 # Architecture
 
-zganda-platform builds the native libraries [zganda](https://github.com/jmap-world/zganda) links
-(an LLVM toolchain, the base C libraries, ICU, media, Qt, QtPdf, the KDE libraries and fonts)
-from pinned source, and publishes them to GHCR. Every platform is built natively on its own
-GitHub-hosted runner, in seven variants, as twelve layers. An application pins a
-variant by digest, verifies its attestation and links against it
-([`CONSUMING.md`](CONSUMING.md)). The design and its reasons are in
+zganda-platform builds the native libraries [zganda](https://github.com/jmap-world/zganda) links (an
+LLVM toolchain, the base C libraries, ICU, media, Qt, QtPdf, the KDE libraries and fonts) from
+pinned source, and publishes them to GHCR. Every platform is built natively on its own GitHub-hosted
+runner, in seven variants, as twelve layers. An application pins a variant by digest, verifies its
+attestation and links against it ([`CONSUMING.md`](CONSUMING.md)). The design and its reasons are in
 [`superpowers/specs/2026-12-09-zganda-platform-design.md`](superpowers/specs/2026-12-09-zganda-platform-design.md);
 this page states how the repository carries it out.
 
@@ -54,8 +53,8 @@ therefore rebuilds exactly the layers it can affect.
 A build-code file that plainly serves one operating system, listed in `OS_ONLY` of
 `src/build-code.ts`, counts only in the identities of that system's layers, so a fix for Windows
 rebuilds nothing on macOS. Every other file counts on every system, and a layer of every platform
-(`fonts`) counts every file: a file wrongly listed would let a stale layer
-be reused, so a file is listed only when it is plainly for one system.
+(`fonts`) counts every file: a file wrongly listed would let a stale layer be reused, so a file is
+listed only when it is plainly for one system.
 
 ### Builds
 

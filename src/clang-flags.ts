@@ -9,11 +9,10 @@ import type { Kind, Level, Platform } from "./platform";
  */
 
 /**
- * The oldest CPU a level runs on, and the CPU its code is scheduled for. The Armv8.2-A level adds
- * RCpc, whose load-acquire instruction the acquire loads of C++ and Rust atomics compile to:
- * every Armv8.2-A core of a Windows machine has it but a few, which `docs/CONSUMING.md` names. It
- * is tuned for the Neoverse N1, the core of the Arm servers and boards it mostly runs on. macOS runs on the M1 and later and is tuned for the newest Apple core LLVM knows. Tuning
- * changes no instruction a CPU must support.
+ * The oldest CPU a level runs on, and the CPU its code is scheduled for. macOS runs on the M1 and
+ * later and is tuned for the newest Apple core LLVM knows. Tuning changes no instruction a CPU
+ * must support. Only macOS compiles with these flags, so the entries of the other levels are not
+ * read; the table has an entry for every level so that the type stays total.
  */
 export const C_LEVEL: Readonly<Record<Level, readonly string[]>> = {
   "apple-m1": ["-mcpu=apple-m1", "-mtune=apple-m5"],
