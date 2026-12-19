@@ -146,9 +146,9 @@ version = "0.10.0"
 source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
 dependencies = [
  "cxx",
- "cxx-qt-build",
+ "cxx-qt-build 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
  "cxx-qt-macro",
- "qt-build-utils",
+ "qt-build-utils 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
  "static_assertions",
  "thiserror",
 ]
@@ -161,9 +161,25 @@ dependencies = [
  "cc",
  "codespan-reporting 0.11.1",
  "cxx-gen",
- "cxx-qt-gen",
+ "cxx-qt-gen 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
  "proc-macro2",
- "qt-build-utils",
+ "qt-build-utils 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
+ "quote",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cxx-qt-build"
+version = "0.10.0"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
+dependencies = [
+ "cc",
+ "codespan-reporting 0.11.1",
+ "cxx-gen",
+ "cxx-qt-gen 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841)",
+ "proc-macro2",
+ "qt-build-utils 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841)",
  "quote",
  "serde",
  "serde_json",
@@ -184,14 +200,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "cxx-qt-gen"
+version = "0.10.0"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
+dependencies = [
+ "clang-format",
+ "convert_case",
+ "cxx-gen",
+ "indoc",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "cxx-qt-lib"
 version = "0.10.0"
 source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
 dependencies = [
  "cxx",
  "cxx-qt",
- "cxx-qt-build",
- "qt-build-utils",
+ "cxx-qt-build 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
+ "qt-build-utils 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
 ]
 
 [[package]]
@@ -199,7 +229,7 @@ name = "cxx-qt-macro"
 version = "0.10.0"
 source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
 dependencies = [
- "cxx-qt-gen",
+ "cxx-qt-gen 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839)",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -351,6 +381,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "qt-build-utils"
+version = "0.10.0"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
+dependencies = [
+ "anyhow",
+ "cc",
+ "semver",
+ "serde",
+ "thiserror",
+ "which",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -438,7 +481,7 @@ version = "0.1.0"
 dependencies = [
  "cxx",
  "cxx-qt",
- "cxx-qt-build",
+ "cxx-qt-build 0.10.0 (git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841)",
  "cxx-qt-lib",
  "smoke-fileapi",
 ]
