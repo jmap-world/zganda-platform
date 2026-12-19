@@ -263,6 +263,15 @@ The marker's `packageName` names the toolset file of the macOS runner label (`to
 `macos-26`) and follows it by hand: when the label moves, the macOS jobs' Xcode check fails, naming
 the Xcode it did not find, until the marker names the new label's file.
 
+The LLVM pin moves only to a release that has every file the toolchain layer downloads. LLVM
+uploads a release's archives and their signatures over days, and some releases never get them
+all, so Renovate reads LLVM's releases through the `llvm-releases` datasource of `renovate.json`,
+which keeps only a release whose assets hold the source and the five platform archives of
+`pins/toolchain.toml`, each beside its `.sig`, and leaves out the rest. When the newest release is
+incomplete, the newest complete release above the pin is offered, and each Renovate run reads the
+list again, so a late upload is taken at the next run. A test keeps the datasource's file names
+equal to the pin's urls.
+
 The GitHub runner labels are pins too, written in two places: each platform's `runner` in
 `src/platform.ts`, which the layer and smoke jobs run on, and the literal `runs-on` of the other
 jobs, the probes among them. Renovate moves every copy in one pull request, through the
