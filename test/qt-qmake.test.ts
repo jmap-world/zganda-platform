@@ -127,16 +127,20 @@ describe("the qt-base layer's qmake on macOS and Linux", () => {
     },
   );
 
-  test("the script runs the host's qmake with target_qt.conf where it is, with no environment", async () => {
-    await packQtBase(LINUX);
-    const unpacked = await moveWithHostQmake();
-    const run = await runBare([join(unpacked, "bin/qmake"), "-query", "QT_VERSION"]);
-    expect(run).toEqual({
-      code: 0,
-      err: "",
-      out: `-qtconf\n${unpacked}/bin/target_qt.conf\n-query\nQT_VERSION\n`,
-    });
-  });
+  // Windows has no POSIX shell to run the script; its batch file is tested below.
+  test.skipIf(process.platform === "win32")(
+    "the script runs the host's qmake with target_qt.conf where it is, with no environment",
+    async () => {
+      await packQtBase(LINUX);
+      const unpacked = await moveWithHostQmake();
+      const run = await runBare([join(unpacked, "bin/qmake"), "-query", "QT_VERSION"]);
+      expect(run).toEqual({
+        code: 0,
+        err: "",
+        out: `-qtconf\n${unpacked}/bin/target_qt.conf\n-query\nQT_VERSION\n`,
+      });
+    },
+  );
 });
 
 describe("the qt-base layer's qmake on Windows, and the other layers", () => {
