@@ -22,10 +22,7 @@ const ENABLE_OPTION = /^--enable-(?<kind>[a-z]+)=(?<names>.*)$/u;
 const KINDS = { all: "data", platform: "tool", variant: "library" } as const;
 
 /** The named groups of a match, none when the text does not match. */
-const groupsOf = (
-  pattern: Readonly<RegExp>,
-  text: string,
-): Readonly<Record<string, string>> => {
+const groupsOf = (pattern: Readonly<RegExp>, text: string): Readonly<Record<string, string>> => {
   const match = pattern.exec(text);
   if (match === null) {
     return {};
