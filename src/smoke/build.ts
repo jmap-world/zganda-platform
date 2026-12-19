@@ -133,20 +133,23 @@ const linkerEnv = (variant: Variant): Record<string, string> => {
 /**
  * Everything the build reads from its environment: the variant's tools and flags, which cargo,
  * the cc crate and the CMake probe all read, the linker, the variant's qmake, which CXX-Qt
- * asks, the layers' directory, which the probe searches, and the probe's options, mise's Python
- * among them.
+ * asks, the layers' directory, which the probe searches, and the probe's options, the
+ * toolchain's archiver and mise's Python among them.
  */
-const buildEnvOf = async (variant: Variant, dir: string): Promise<Record<string, string>> => {
+const buildEnvOf = async (
+  variant: Variant,
+  dir: string,
+  tc: Toolchain,
+): Promise<Record<string, string>> => {
   const flags = await readFlags(variant, dir);
+  const tools = Object.assign(pythonOf(variant.platform), { toolchain: tc });
   return Object.assign(flags.env, linkerEnv(variant), {
     CARGO_ENCODED_RUSTFLAGS: flags.rustflags.join(UNIT_SEPARATOR),
     CFLAGS: flags.cflags.join(" "),
     CXXFLAGS: flags.cxxflags.join(" "),
     LDFLAGS: flags.ldflags.join(" "),
     QMAKE: qmakeOf(variant, dir),
-    SMOKE_CMAKE_ARGS: probeOptions(variant, dir, pythonOf(variant.platform).python).join(
-      UNIT_SEPARATOR,
-    ),
+    SMOKE_CMAKE_ARGS: probeOptions(variant, dir, tools).join(UNIT_SEPARATOR),
     SMOKE_PREFIX: dir,
   });
 };
@@ -235,10 +238,10 @@ const checkCompilers = async (variant: Variant, dir: string): Promise<void> => {
  * layers is refused before the build.
  */
 export const buildAndCheck = async (variant: Variant, dir: string): Promise<Built> => {
-  const buildEnv = await buildEnvOf(variant, dir);
+  const tc = toolchainOf(dir, variant.platform);
+  const buildEnv = await buildEnvOf(variant, dir, tc);
   await checkCompilers(variant, dir);
   const program = await buildProgram(variant, buildEnv, targetDirOf(variant));
-  const tc = toolchainOf(dir, variant.platform);
   await checkNeeds({ program, readobj: tc.readobj, variant }, dir);
   await checkHardened(program, variant, tc);
   return { buildEnv, dir, program, variant };

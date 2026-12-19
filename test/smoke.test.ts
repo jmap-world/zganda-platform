@@ -7,6 +7,7 @@ import { RefusalError } from "../src/lib";
 import { cmakeFence } from "../src/host-fence";
 import { foreignNeeds } from "../src/smoke/needs";
 import { probeOptions } from "../src/smoke/probe";
+import { toolchainOf } from "../src/toolchain";
 import { variantById } from "../src/platform";
 
 test("parseSmokeOutput reads one pass and one failure with its reason", () => {
@@ -38,10 +39,17 @@ test("x11Symbols finds the Xkb extension's functions", () => {
 });
 
 const PROBE_PYTHON = "/mise/python3";
+const MACOS_TOOLCHAIN = toolchainOf("/p", "macos-arm64");
+const MSVC_LIB = "C:/msvc/bin/lib.exe";
+const MSVC_TOOLCHAIN = { ar: MSVC_LIB, ranlib: MSVC_LIB };
+const MACOS_TOOLS = { python: PROBE_PYTHON, toolchain: MACOS_TOOLCHAIN };
+const MSVC_TOOLS = { python: PROBE_PYTHON, toolchain: MSVC_TOOLCHAIN };
 
-test("probeOptions gives macOS the Homebrew fence, mise's Python, and libintl and gettext", () => {
-  expect(probeOptions(variantById("macos-arm64-debug"), "/p", PROBE_PYTHON)).toEqual([
+test("probeOptions gives macOS the Homebrew fence, the toolchain's archiver, mise's Python, and libintl and gettext", () => {
+  expect(probeOptions(variantById("macos-arm64-debug"), "/p", MACOS_TOOLS)).toEqual([
     ...cmakeFence("macos"),
+    "-DCMAKE_AR=/p/toolchain/bin/llvm-ar",
+    "-DCMAKE_RANLIB=/p/toolchain/bin/llvm-ranlib",
     `-DPython3_EXECUTABLE=${PROBE_PYTHON}`,
     `-DPython_EXECUTABLE=${PROBE_PYTHON}`,
     "-DLibIntl_LIBRARIES=/p/lib/libintl.a;-liconv;-Wl,-framework,CoreFoundation",
@@ -51,14 +59,26 @@ test("probeOptions gives macOS the Homebrew fence, mise's Python, and libintl an
   ]);
 });
 
+test("probeOptions gives a release variant's probe the archiver that indexes ThinLTO bitcode", () => {
+  const options = probeOptions(variantById("macos-arm64-release-apple-m1"), "/p", MACOS_TOOLS);
+  expect(options).toContain("-DCMAKE_AR=/p/toolchain/bin/llvm-ar");
+  expect(options).toContain("-DCMAKE_RANLIB=/p/toolchain/bin/llvm-ranlib");
+});
+
 test("probeOptions gives a Windows debug variant zlib's debug archive", () => {
-  expect(probeOptions(variantById("windows-x64-debug"), "C:/p", PROBE_PYTHON)).toContain(
+  expect(probeOptions(variantById("windows-x64-debug"), "C:/p", MSVC_TOOLS)).toContain(
     "-DZLIB_LIBRARY=C:/p/lib/libzsd.lib",
   );
 });
 
+test("probeOptions gives a Windows probe MSVC's lib as its archiver", () => {
+  const options = probeOptions(variantById("windows-arm64-release-armv8.2-a"), "C:/p", MSVC_TOOLS);
+  expect(options).toContain(`-DCMAKE_AR=${MSVC_LIB}`);
+  expect(options).toContain(`-DCMAKE_RANLIB=${MSVC_LIB}`);
+});
+
 test("probeOptions loads the Windows fence, and names mise's Python", () => {
-  const options = probeOptions(variantById("windows-x64-debug"), "C:/p", PROBE_PYTHON);
+  const options = probeOptions(variantById("windows-x64-debug"), "C:/p", MSVC_TOOLS);
   const [flag = "", script = ""] = options;
   expect([flag, script]).toEqual(cmakeFence("windows"));
   expect(script).toEndWith("windows-fence.cmake");
@@ -66,8 +86,16 @@ test("probeOptions loads the Windows fence, and names mise's Python", () => {
 });
 
 test("probeOptions refuses a macOS or Windows probe without mise's Python", () => {
-  expect(() => probeOptions(variantById("macos-arm64-debug"), "/p")).toThrow(RefusalError);
-  expect(() => probeOptions(variantById("windows-x64-debug"), "C:/p")).toThrow(RefusalError);
+  expect(() =>
+    probeOptions(variantById("macos-arm64-debug"), "/p", {
+      toolchain: MACOS_TOOLCHAIN,
+    }),
+  ).toThrow(RefusalError);
+  expect(() =>
+    probeOptions(variantById("windows-x64-debug"), "C:/p", {
+      toolchain: MSVC_TOOLCHAIN,
+    }),
+  ).toThrow(RefusalError);
 });
 
 const NO_PLACES = { layerLibraries: new Set<string>(), system32: new Set<string>() };
