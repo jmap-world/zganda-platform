@@ -2,15 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { BUILD_TIMEOUT, removeRoot, requestIn } from "./build-support";
-import { afterAll, expect, spyOn, test } from "bun:test";
-import { BUILDS_HERE } from "./build-host";
+import { afterAll, expect, spyOn } from "bun:test";
 import type { BuildRequest } from "../src/build-layer";
 import { buildLayer } from "../src/build";
+import { buildTest } from "./build-host";
 import process from "node:process";
 import { readPins } from "../src/pins";
-
-/** A test that builds with the host's compilers, which a Linux runner does not run. */
-const buildTest = test.skipIf(!BUILDS_HERE);
 
 afterAll(removeRoot);
 

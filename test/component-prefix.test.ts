@@ -3,15 +3,12 @@
 
 import { BUILD_TIMEOUT, REPO_ROOT, rejection, removeRoot, requestIn, root } from "./build-support";
 import { type LayerBuild, buildComponent } from "../src/build-steps";
-import { afterAll, expect, test } from "bun:test";
-import { BUILDS_HERE } from "./build-host";
+import { afterAll, expect } from "bun:test";
 import { BUILD_PATHS } from "../src/build-paths";
 import type { BuildContext } from "../src/recipes";
+import { buildTest } from "./build-host";
 import { join } from "node:path/posix";
 import { readPins } from "../src/pins";
-
-/** A test that builds with the host's compilers, which a Linux runner does not run. */
-const buildTest = test.skipIf(!BUILDS_HERE);
 
 afterAll(removeRoot);
 

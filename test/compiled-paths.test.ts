@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { BUILDS_HERE, buildTest } from "./build-host";
 import { COMPILE_TIMEOUT, hostToolchain, sysroot } from "./host-toolchain";
 import { afterAll, expect, test } from "bun:test";
 import { findCompiledPaths, sectionsToSearch, stringsOf } from "../src/checks/compiled-paths";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { BUILDS_HERE } from "./build-host";
 import { READOBJ } from "./readobj-support";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import process from "node:process";
 import { run } from "../src/lib";
 import { tmpdir } from "node:os";
-
-/** A test that builds with the host's compilers, which a Linux runner does not run. */
-const buildTest = test.skipIf(!BUILDS_HERE);
 
 const made = await mkdtemp(join(tmpdir(), "compiled-paths-test-"));
 const root = await realpath(made);

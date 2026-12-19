@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { BUILDS_HERE, buildTest } from "./build-host";
 import {
   BUILD_TIMEOUT,
   REPO_ROOT,
@@ -24,7 +25,6 @@ import { afterAll, expect, test } from "bun:test";
 import { buildLayer, comparable, probeHost, requestOf } from "../src/build";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { BUILDS_HERE } from "./build-host";
 import { BUILD_PATHS } from "../src/build-paths";
 import type { BuildContext } from "../src/recipes";
 import type { BuildRequest } from "../src/build-layer";
@@ -32,9 +32,6 @@ import { file } from "bun";
 import { join } from "node:path/posix";
 import path from "node:path";
 import process from "node:process";
-
-/** A test that builds with the host's compilers, which a Linux runner does not run. */
-const buildTest = test.skipIf(!BUILDS_HERE);
 
 afterAll(removeRoot);
 

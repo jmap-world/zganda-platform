@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { BUILDS_HERE, buildTest } from "./build-host";
 import { afterAll, expect, test } from "bun:test";
 import { copyFile, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { dirname, join } from "node:path/posix";
 import { fixtureOf, hostFixtureSet } from "./readobj-support";
-import { BUILDS_HERE } from "./build-host";
 import type { LayerBuild } from "../src/build-steps";
 import type { LayerHook } from "../src/layers/index";
 import { RefusalError } from "../src/lib";
@@ -14,9 +14,6 @@ import { finish } from "../src/build-finish";
 import { hostToolchain } from "./host-toolchain";
 import { readPins } from "../src/pins";
 import { tmpdir } from "node:os";
-
-/** A test that builds with the host's compilers, which a Linux runner does not run. */
-const buildTest = test.skipIf(!BUILDS_HERE);
 
 const made = await mkdtemp(join(tmpdir(), "build-finish-test-"));
 const root = await realpath(made);

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { LINUX_HOST, type PlatformId, hostOf, hostPlatform } from "../src/platform";
+import { test } from "bun:test";
 
 /**
  * Whether this machine builds variants. A Linux runner runs the checks but builds no variant, so
@@ -19,3 +20,6 @@ export const buildPlatform = (): PlatformId => {
   }
   return "macos-arm64";
 };
+
+/** A test that builds with the host's compilers, which a Linux runner does not run. */
+export const buildTest = test.skipIf(!BUILDS_HERE);
