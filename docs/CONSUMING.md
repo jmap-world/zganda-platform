@@ -394,7 +394,10 @@ zganda is the platform's consumer, and its build uses the platform as this page 
   under `build/`. A development build defaults to the platform's debug variant; a release build
   takes a release level.
 - **Before building,** it runs the rustc LLVM check on macOS and the `_MSC_FULL_VER`
-  check on Windows, both described above, each stopping with both versions named.
+  check on Windows, both described above, each stopping with both versions named. It then asks
+  `QMAKE` for `QT_VERSION` as CXX-Qt does, with an empty environment, and prints the answer, as
+  the smoke's [`smoke/qmake-check/`](../smoke/qmake-check) does: CXX-Qt itself reports only
+  "Could not find Qt".
 - **On Windows** zganda installs the Visual Studio Build Tools release of `[msvc]`, as this
   repository's `.github/actions/msvc` does, and enters it with `vcvarsall.bat <x64|arm64>`,
   refusing unless `VCToolsVersion` and `WindowsSDKVersion` are set. A platform bump that moves

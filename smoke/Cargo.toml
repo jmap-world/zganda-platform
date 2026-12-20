@@ -13,7 +13,7 @@ license = "GPL-3.0-only"
 publish = false
 
 [workspace]
-members = ["fileapi"]
+members = ["fileapi", "qmake-check"]
 
 [dependencies]
 cxx = "=1.0.206"

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# Checks that CXX-Qt can detect Qt through QMAKE, by asking qmake the way CXX-Qt asks it. The
+# smoke runs it before the smoke program's build, whose CXX-Qt crates stop with no more than
+# "Could not find Qt" when qmake fails. A crate of its own so that it builds without Qt.
+
+[package]
+name = "smoke-qmake-check"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false

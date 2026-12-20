@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { SMOKE_DIR, qmakeCheckCommand } from "../src/smoke/build";
 import { expect, test } from "bun:test";
 import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
 import { RefusalError } from "../src/lib";
-import { SMOKE_DIR } from "../src/smoke/build";
 import { cmakeFence } from "../src/host-fence";
 import { existsSync } from "node:fs";
 import { foreignNeeds } from "../src/smoke/needs";
@@ -14,6 +14,23 @@ import { variantById } from "../src/platform";
 
 test("SMOKE_DIR is a path native tools open: the smoke crate's manifest is found there", () => {
   expect(existsSync(`${SMOKE_DIR}/Cargo.toml`)).toBe(true);
+});
+
+test("the qmake check runs before the build as a locked crate of the smoke workspace", () => {
+  const command = qmakeCheckCommand(variantById("windows-arm64-debug"), "M/Cargo.toml", "T");
+  expect(command.join(" ")).toStartWith("cargo run --locked ");
+  expect(command).toContain("smoke-qmake-check");
+  expect(existsSync(`${SMOKE_DIR}/qmake-check/Cargo.toml`)).toBe(true);
+});
+
+test("the qmake check of an optimised variant shares the program's profile and target directory", () => {
+  const command = qmakeCheckCommand(
+    variantById("macos-arm64-release-apple-m1"),
+    "M/Cargo.toml",
+    "T",
+  );
+  expect(command).toContain("--release");
+  expect(command.join(" ")).toContain("--manifest-path M/Cargo.toml --target-dir T");
 });
 
 test("parseSmokeOutput reads one pass and one failure with its reason", () => {

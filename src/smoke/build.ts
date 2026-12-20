@@ -182,11 +182,35 @@ export const programPath = (variant: Variant, targetDir: string): string => {
 };
 
 /**
+ * The cargo command that runs the smoke workspace's qmake check, with the program's profile and
+ * target directory. The check asks QMAKE for Qt's version the way CXX-Qt's build scripts do, and
+ * prints what qmake answered, which those scripts do not.
+ */
+export const qmakeCheckCommand = (
+  variant: Variant,
+  manifest: string,
+  targetDir: string,
+): string[] => [
+  "cargo",
+  "run",
+  "--locked",
+  ...profileOf(variant).args,
+  "--manifest-path",
+  manifest,
+  "--target-dir",
+  targetDir,
+  "--package",
+  "smoke-qmake-check",
+];
+
+/**
  * Builds the program into a target directory of its own, and returns its path. Rust is
  * optimised in every variant but debug, as cargo-fuzz also builds it. Cargo runs with the PATH of
  * a build step and its own directory, which the probe's CMake inherits. The crates are fetched
  * first, in a step of their own that is tried again when the registry fails, so that the build,
- * which is never tried again, finds them all in cargo's cache.
+ * which is never tried again, finds them all in cargo's cache. Before the build, the qmake check
+ * runs with the build's environment, so that a qmake CXX-Qt cannot use is refused with what it
+ * answered.
  */
 export const buildProgram = async (
   variant: Variant,
@@ -199,6 +223,7 @@ export const buildProgram = async (
   await runRetrying("cargo fetch", ["cargo", "fetch", "--locked", "--manifest-path", manifest], {
     run: { env, showOutput: true },
   });
+  await run(qmakeCheckCommand(variant, manifest, targetDir), { env, showOutput: true });
   await run(
     ["cargo", "build", "--locked", ...args, "--manifest-path", manifest, "--target-dir", targetDir],
     { env, showOutput: true },
