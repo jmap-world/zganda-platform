@@ -78,37 +78,15 @@ fn experiments() {
     eprintln!("PROCESSOR_ARCHITECTURE {:?}", std::env::var("PROCESSOR_ARCHITECTURE"));
     eprintln!("ComSpec {:?}", std::env::var("ComSpec"));
     run_bat("exact-clear", EXACT, true, &[]);
-    run_bat("exact-inherit", EXACT, false, &[]);
-    run_bat("exact-systemroot", EXACT, true, &[("SystemRoot", "C:\\Windows")]);
-    run_bat("exact-lf", &EXACT.replace("\r\n", "\n"), true, &[]);
-    run_bat("echo-only", "@echo off\r\necho hello\r\n", true, &[]);
-    run_bat("echo-on", "echo hello\r\n", true, &[]);
-    run_bat("echo-dp0", "@echo off\r\necho dp0=%~dp0\r\n", true, &[]);
-    run_bat("no-echo-off", &EXACT.replace("@echo off\r\n", ""), true, &[]);
-    run_bat(
-        "errorlevel",
-        &format!("{EXACT}echo errorlevel=%errorlevel%\r\n"),
-        true,
-        &[],
-    );
-    run_bat(
-        "same-dir",
-        "@echo off\r\n\"%~dp0stand-in.exe\" -qtconf \"%~dp0target_qt.conf\" %*\r\necho errorlevel=%errorlevel%\r\n",
-        true,
-        &[],
-    );
-    run_bat(
-        "setlocal",
-        &EXACT.replace("@echo off\r\n", "@echo off\r\nsetlocal\r\n"),
-        true,
-        &[],
-    );
-    run_bat(
-        "set-dump",
-        "@echo off\r\nset\r\necho cd=%cd%\r\n",
-        true,
-        &[],
-    );
+    run_bat("exact-foo", EXACT, true, &[("FOO", "1")]);
+    run_bat("exact-windir", EXACT, true, &[("windir", "C:\\Windows")]);
+    run_bat("exact-systemdrive", EXACT, true, &[("SystemDrive", "C:")]);
+    run_bat("exact-comspec", EXACT, true, &[("ComSpec", "C:\\Windows\\system32\\cmd.exe")]);
+    run_bat("exact-systemroot-lower", EXACT, true, &[("systemroot", "C:\\Windows")]);
+    run_bat("exact-systemroot-bogus", EXACT, true, &[("SystemRoot", "D:\\nowhere")]);
+    let cmd_file = setup("dot-cmd", EXACT).with_extension("cmd");
+    std::fs::write(&cmd_file, EXACT).unwrap();
+    show("dot-cmd", Command::new(&cmd_file).args(["-query", "QT_VERSION"]).env_clear());
     let wrapper = setup("cmd-direct", EXACT);
     let bin = wrapper.parent().unwrap().to_path_buf();
     let exe = bin.join("stand-in.exe");
