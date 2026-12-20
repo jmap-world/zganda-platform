@@ -1,0 +1,30 @@
+diff --git a/qmake/option.cpp b/qmake/option.cpp
+index 713f0dd..57bd8eb 100644
+--- a/qmake/option.cpp
++++ b/qmake/option.cpp
+@@ -321,6 +321,25 @@ Option::init(int argc, char **argv)
+         if(Option::qmake_mode == Option::QMAKE_GENERATE_NOTHING)
+             Option::qmake_mode = default_mode(argv0);
+         globals->qmake_abslocation = IoUtils::binaryAbsLocation(argv0);
++        if (!globals->qmake_abslocation.isNull()) {
++            // A qt.conf beside qmake names the Qt that qmake serves. A static relocatable qmake
++            // embeds a qt.conf resource, which QtCore reads before the application's directory,
++            // so the file beside the binary is used as if it were given by -qtconf; a -qtconf
++            // on the command line still replaces it.
++            const QString dir = QFileInfo(globals->qmake_abslocation).absolutePath();
++            const QStringList names = {
++                QStringLiteral("qt" QT_STRINGIFY(QT_VERSION_MAJOR) ".conf"),
++                QStringLiteral("qt.conf"),
++            };
++            for (const QString &name : names) {
++                const QString conf = dir + QLatin1Char('/') + name;
++                if (QFileInfo::exists(conf)) {
++                    globals->qtconf = conf;
++                    QLibraryInfoPrivate::setQtconfManualPath(&globals->qtconf);
++                    break;
++                }
++            }
++        }
+         if (Q_UNLIKELY(globals->qmake_abslocation.isNull())) {
+             // This is rather unlikely to ever happen on a modern system ...
+             globals->qmake_abslocation =

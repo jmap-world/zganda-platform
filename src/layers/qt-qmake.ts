@@ -15,7 +15,9 @@ import { join } from "node:path/posix";
  * find no Qt. On macOS the layer writes the same pair Qt writes for a cross-built Qt:
  * `target_qt.conf`, which tells the host's qmake where the variant's Qt is, and a shell wrapper
  * that runs the host's qmake with it. On Windows it copies the host's `qmake.exe` into `bin/`
- * and writes the same paths as `bin/qt.conf`, which qmake reads from its own directory. A batch
+ * and writes the same paths, with the host's directories, as `bin/qt.conf`. qtbase's patch 0004
+ * makes qmake read a `qt.conf` from its own directory before the one a static relocatable qmake
+ * embeds. A batch
  * wrapper cannot be used there: CXX-Qt runs qmake with an empty environment, and cmd.exe on
  * Windows on Arm runs no batch file at all when `SystemRoot` is not set. Every path is relative
  * to `bin/`, and qmake resolves a relative prefix against the directory of the file that names
@@ -37,6 +39,15 @@ const EXECUTABLE = 0o755;
  * are read by qmake alone.
  */
 const TARGET_QT_CONF = ["[Paths]", "Prefix=..", `HostPrefix=../${HOST_DIR}`, "HostData=.."];
+
+/**
+ * The host's directories, relative to `HostPrefix`, which `bin/qt.conf` on Windows names too.
+ * qmake takes a host directory that its file does not name from QtCore's own paths, which find
+ * the prefix from qmake's directory: for the host's qmake in `host/bin/` that is the host's Qt,
+ * but for the copy in `bin/` it would be the variant's, where moc and the other tools are not.
+ * On Windows Qt keeps its helper programs in `bin/` too.
+ */
+const WINDOWS_HOST_DIRS = ["HostBinaries=bin", "HostLibraryExecutables=bin", "HostLibraries=lib"];
 
 /**
  * The shell wrapper. `$0` holds the path the script was run by; the directory is made absolute
@@ -81,7 +92,7 @@ export const writeQmake = async (prefix: string, os: Os): Promise<void> => {
   const bin = join(prefix, BIN);
   await mkdir(bin, { recursive: true });
   if (os === "windows") {
-    await file(join(bin, "qt.conf")).write(textOf(TARGET_QT_CONF, os));
+    await file(join(bin, "qt.conf")).write(textOf([...TARGET_QT_CONF, ...WINDOWS_HOST_DIRS], os));
     await copyHostQmake(prefix, bin);
     return;
   }

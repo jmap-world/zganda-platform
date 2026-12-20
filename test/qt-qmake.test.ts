@@ -146,7 +146,10 @@ describe("the qt-base layer's qmake on Windows, and the other layers", () => {
     await mkdir(dirname(join(prefix, HOST_QMAKE_EXE)), { recursive: true });
     await file(join(prefix, HOST_QMAKE_EXE)).write(HOST_QMAKE_BYTES);
     await packQtBase(WINDOWS);
-    expect(await textOf("bin/qt.conf")).toBe(TARGET_QT_CONF.replaceAll("\n", "\r\n"));
+    const hostDirs = "HostBinaries=bin\nHostLibraryExecutables=bin\nHostLibraries=lib\n";
+    expect(await textOf("bin/qt.conf")).toBe(
+      `${TARGET_QT_CONF}${hostDirs}`.replaceAll("\n", "\r\n"),
+    );
     expect(await textOf("bin/qmake.exe")).toBe(HOST_QMAKE_BYTES);
     expect(await textOf(HOST_QMAKE_EXE)).toBe(HOST_QMAKE_BYTES);
     const absent = await Promise.all([

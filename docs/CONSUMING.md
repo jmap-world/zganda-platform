@@ -256,7 +256,7 @@ hand, so that a new platform version brings its own values:
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
 | `RUSTFLAGS` | `flags.json`'s `rustflags`; cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
-| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}\bin\qmake.exe` (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): qmake for the variant's Qt, which needs no environment of its own, since CXX-Qt runs it with none. On macOS it is a shell wrapper that runs `host/`'s qmake; on Windows a copy of that qmake that reads `bin\qt.conf`. A batch wrapper would not do on Windows: on Windows on Arm cmd.exe runs no batch file when `SystemRoot` is not set. |
+| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}\bin\qmake.exe` (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): qmake for the variant's Qt, which needs no environment of its own, since CXX-Qt runs it with none. On macOS it is a shell wrapper that runs `host/`'s qmake; on Windows a copy of that qmake that reads `bin\qt.conf` before the `qt.conf` it embeds (qtbase's patch 0004). A batch wrapper would not do on Windows: on Windows on Arm cmd.exe runs no batch file when `SystemRoot` is not set. |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |
 
 The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in

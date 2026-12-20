@@ -237,6 +237,16 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2021-2022 The Qt Company Ltd.", "2021 Intel Corporation"]
 SPDX-License-Identifier = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
 
+# A change to qmake's source, under qmake's licence.
+[[annotations]]
+path = "patches/qtbase/0004-read-the-qt-conf-beside-qmake-before-the-embedded-one.patch"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2016 The Qt Company Ltd.",
+  "2026 Aryan Ameri <github@aryan.ameri.coffee>",
+]
+SPDX-License-Identifier = "GPL-3.0-only WITH Qt-GPL-exception-1.0"
+
 # A change to FreeType's build files, under FreeType's licence.
 [[annotations]]
 path = "patches/freetype/**"
