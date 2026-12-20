@@ -116,12 +116,12 @@ describe("the qt-base layer's qmake on macOS", () => {
     await packQtBase(MACOS);
     expect(await textOf("bin/target_qt.conf")).toBe(TARGET_QT_CONF);
     expect(await exists("bin/qt-cmake")).toBe(false);
-    expect(await exists("bin/qmake.bat")).toBe(false);
+    expect(await exists("bin/qt.conf")).toBe(false);
     await access(join(prefix, "bin/qmake"), constants.X_OK);
     expect(await textOf("bin/qmake")).not.toContain(prefix);
   });
 
-  // Windows has no POSIX shell to run the script; its batch file is tested below.
+  // Windows has no POSIX shell to run the script.
   test.skipIf(process.platform === "win32")(
     "the script runs the host's qmake with target_qt.conf where it is, with no environment",
     async () => {
@@ -137,13 +137,26 @@ describe("the qt-base layer's qmake on macOS", () => {
   );
 });
 
+/** The host's qmake the layers below hold, as the qt-tools-base layer unpacks it on Windows. */
+const HOST_QMAKE_EXE = "host/bin/qmake.exe";
+const HOST_QMAKE_BYTES = "MZ the host's qmake";
+
 describe("the qt-base layer's qmake on Windows, and the other layers", () => {
-  test("on Windows a batch file runs the host's qmake.exe by its path relative to the file", async () => {
+  test("on Windows the host's qmake.exe is copied into bin beside qt.conf", async () => {
+    await mkdir(dirname(join(prefix, HOST_QMAKE_EXE)), { recursive: true });
+    await file(join(prefix, HOST_QMAKE_EXE)).write(HOST_QMAKE_BYTES);
     await packQtBase(WINDOWS);
-    expect(await exists("bin/qmake")).toBe(false);
-    expect(await textOf("bin/target_qt.conf")).toBe(TARGET_QT_CONF.replaceAll("\n", "\r\n"));
-    expect(await textOf("bin/qmake.bat")).toBe(
-      '@echo off\r\n"%~dp0..\\host\\bin\\qmake.exe" -qtconf "%~dp0target_qt.conf" %*\r\n',
+    expect(await textOf("bin/qt.conf")).toBe(TARGET_QT_CONF.replaceAll("\n", "\r\n"));
+    expect(await textOf("bin/qmake.exe")).toBe(HOST_QMAKE_BYTES);
+    expect(await textOf(HOST_QMAKE_EXE)).toBe(HOST_QMAKE_BYTES);
+    for (const path of ["bin/qmake", "bin/qmake.bat", "bin/target_qt.conf"]) {
+      expect(await exists(path)).toBe(false);
+    }
+  });
+
+  test("on Windows a prefix without the host's qmake is refused, naming it", async () => {
+    await expect(packQtBase(WINDOWS)).rejects.toThrow(
+      /host's qmake is missing: .*host\/bin\/qmake\.exe/u,
     );
   });
 

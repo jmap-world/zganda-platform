@@ -4,10 +4,10 @@
 //! Checks that CXX-Qt can detect Qt through the qmake that QMAKE names. CXX-Qt's build scripts
 //! run `qmake -query QT_VERSION` with an empty environment and read a version from its output;
 //! when that fails they report only "Could not find Qt". This program asks the same question in
-//! the same way, through the same standard library, so that a batch file runs under cmd.exe as
-//! it does for CXX-Qt. It also asks the host's qmake, which the wrapper runs, by itself, both
-//! with an empty environment and with the inherited one, so that a failure shows which part
-//! fails. It prints every answer, then fails unless QMAKE gave a version.
+//! the same way, through the same standard library. It also asks the host's qmake by itself,
+//! given the file that names the variant's Qt, both with an empty environment and with the
+//! inherited one, so that a failure shows which part fails. It prints every answer, then fails
+//! unless QMAKE gave a version.
 
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
@@ -19,6 +19,15 @@ use std::process::{Command, ExitCode};
 /// be laid out: `host/` beside `bin/`. The layers' build scripts, which write that layout, are not
 /// reachable from Rust, so the name is repeated here.
 const HOST_DIR: &str = "host";
+
+/// The file beside QMAKE that names the variant's Qt: on Windows `bin/qmake.exe` is a copy of the
+/// host's qmake, which reads `qt.conf` from its own directory; elsewhere `bin/qmake` is a wrapper
+/// that passes `target_qt.conf` to the host's qmake.
+const CONF: &str = if cfg!(windows) {
+    "qt.conf"
+} else {
+    "target_qt.conf"
+};
 
 /// One question to a program: what it is, and whether it runs with an empty environment.
 struct Query {
@@ -125,9 +134,8 @@ fn is_version(text: &str) -> bool {
             .all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
 
-/// The questions to ask: QMAKE as CXX-Qt asks it, then the host's qmake that the wrapper beside
-/// it runs, given the wrapper's `target_qt.conf`, with an empty and with the inherited
-/// environment.
+/// The questions to ask: QMAKE as CXX-Qt asks it, then the host's qmake, given the file beside
+/// QMAKE that names the variant's Qt, with an empty and with the inherited environment.
 fn queries(qmake: &Path) -> Vec<Query> {
     let query = || vec![OsString::from("-query"), OsString::from("QT_VERSION")];
     let mut list = vec![Query {
@@ -141,10 +149,7 @@ fn queries(qmake: &Path) -> Vec<Query> {
             .join(HOST_DIR)
             .join("bin")
             .join(format!("qmake{EXE_SUFFIX}"));
-        let mut args = vec![
-            OsString::from("-qtconf"),
-            bin.join("target_qt.conf").into_os_string(),
-        ];
+        let mut args = vec![OsString::from("-qtconf"), bin.join(CONF).into_os_string()];
         args.extend(query());
         for clear_env in [true, false] {
             list.push(Query {
@@ -229,7 +234,7 @@ mod tests {
     }
 
     #[test]
-    fn the_host_qmake_is_asked_with_the_wrappers_conf_both_ways() {
+    fn the_host_qmake_is_asked_with_the_conf_beside_qmake_both_ways() {
         let bin = Path::new("prefix").join("bin");
         let list = queries(&bin.join("qmake"));
         assert_eq!(list.len(), 3);
@@ -239,7 +244,7 @@ mod tests {
             .join(HOST_DIR)
             .join("bin")
             .join(format!("qmake{EXE_SUFFIX}"));
-        let conf = bin.join("target_qt.conf").into_os_string();
+        let conf = bin.join(CONF).into_os_string();
         for (query, clear_env) in list.iter().skip(1).zip([true, false]) {
             assert_eq!(query.program, host);
             assert_eq!(query.clear_env, clear_env);

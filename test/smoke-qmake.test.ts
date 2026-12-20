@@ -9,8 +9,8 @@ const WINDOWS = variantById("windows-arm64-release-armv8.2-a");
 const MACOS = variantById("macos-arm64-debug");
 
 describe("the qmake the smoke program hands CXX-Qt", () => {
-  test("on Windows is the batch file by a path with backslashes only", () => {
-    expect(qmakeOf(WINDOWS, "D:/zp/smoke")).toBe(String.raw`D:\zp\smoke\bin\qmake.bat`);
+  test("on Windows is the copy of the host's qmake, by a path with backslashes only", () => {
+    expect(qmakeOf(WINDOWS, "D:/zp/smoke")).toBe(String.raw`D:\zp\smoke\bin\qmake.exe`);
   });
 
   test("on macOS is the shell script by its POSIX path", () => {

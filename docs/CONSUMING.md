@@ -177,8 +177,9 @@ Each archive's paths are relative to the prefix. After unpacking, the prefix hol
   redistributed. In every variant `toolchain/toolchain.json`, described below.
 - `host/`: the Qt the build machine runs, with `moc`, `rcc`, `qmlcachegen`, `qmltc` and Qt's
   other tools, which CMake finds through `QT_HOST_PATH`.
-- `bin/`, `include/` and `lib/`: the variant's programs (such as its `qmake`, a wrapper that runs
-  the host's qmake with `bin/target_qt.conf`, which names the variant's Qt), headers and static
+- `bin/`, `include/` and `lib/`: the variant's programs (such as its `qmake`: on macOS a wrapper
+  that runs the host's qmake with `bin/target_qt.conf`, which names the variant's Qt; on Windows
+  `qmake.exe`, a copy of the host's qmake, beside `bin/qt.conf`, which names it), headers and static
   libraries, with the CMake packages under `lib/cmake/` and the pkg-config files under
   `lib/pkgconfig/`.
 - `plugins/`, `qml/`, `metatypes/` and `mkspecs/`: Qt's and KDE's plugins as static libraries,
@@ -255,7 +256,7 @@ hand, so that a new platform version brings its own values:
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
 | `RUSTFLAGS` | `flags.json`'s `rustflags`; cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
-| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}\bin\qmake.bat` with backslashes (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): a wrapper that runs `host/`'s qmake for the variant's Qt, and needs no environment of its own. CXX-Qt starts the batch file through cmd.exe by its path in quotes, and cmd.exe finds the wrapper's directory from that path: give it the full path with backslashes, not forward slashes. |
+| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}\bin\qmake.exe` (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): qmake for the variant's Qt, which needs no environment of its own, since CXX-Qt runs it with none. On macOS it is a shell wrapper that runs `host/`'s qmake; on Windows a copy of that qmake that reads `bin\qt.conf`. A batch wrapper would not do on Windows: on Windows on Arm cmd.exe runs no batch file when `SystemRoot` is not set. |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |
 
 The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in
@@ -386,7 +387,8 @@ what it can play keeps its own list from those.
 When CXX-Qt cannot use `QMAKE`, its build scripts report only "Could not find Qt", with neither
 qmake's exit code nor its output. Before its build, the smoke runs
 [`smoke/qmake-check/`](../smoke/qmake-check), which asks `QMAKE` for `QT_VERSION` as CXX-Qt
-does, with an empty environment, asks the host's qmake beside it too, and prints every answer. A
+does, with an empty environment, asks `host/`'s qmake too, given the file that names the
+variant's Qt, and prints every answer. A
 consumer that wants a clear failure in place of CXX-Qt's can run the same check first.
 
 zganda is the platform's consumer, and its build uses the platform as this page describes:
