@@ -6,6 +6,7 @@ import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "../src/platf
 import { QT_MODULES, QT_TOOLS_MODULES, qtOptions } from "../src/recipes/qt";
 import { describe, expect, test } from "bun:test";
 import { basename } from "node:path/posix";
+import { readFile } from "node:fs/promises";
 import { sha256File } from "../src/lib";
 
 const PINS = await readPins("pins", { forBuild: true });
@@ -207,7 +208,7 @@ describe("QML", () => {
   });
 });
 
-/** qtbase's patches, in the order they apply. */
+/** The patches of qtbase, in the order they apply. */
 const QTBASE_PATCHES = [
   "0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch",
   "0002-use-the-release-c-runtime-in-every-configuration.patch",
@@ -236,9 +237,10 @@ describe("qtbase's patch set", () => {
   });
 
   test("the debug suffix is dropped for CMake and qmake consumers alike", async () => {
-    const patch = await Bun.file(
-      named("qtbase").patches.find((entry) => entry.file.includes("no-debug-suffix"))?.file ?? "",
-    ).text();
+    const patch = await readFile(
+      "patches/qtbase/0003-no-debug-suffix-in-a-single-configuration-msvc-build.patch",
+      "utf8",
+    );
     expect(patch).toContain("+++ b/cmake/QtTargetHelpers.cmake");
     expect(patch).toContain("+++ b/mkspecs/features/qt_functions.prf");
   });
