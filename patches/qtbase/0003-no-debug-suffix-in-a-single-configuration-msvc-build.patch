@@ -1,0 +1,45 @@
+diff --git a/cmake/QtTargetHelpers.cmake b/cmake/QtTargetHelpers.cmake
+index d5058578..6fa31825 100644
+--- a/cmake/QtTargetHelpers.cmake
++++ b/cmake/QtTargetHelpers.cmake
+@@ -607,13 +607,10 @@ function(qt_internal_setup_cmake_config_postfix)
+     # config build) to follow the conventions we had since Qt 5.
+     # e.g. lib/libQt6DBus_debug.6.3.0.dylib
+     if(WIN32)
+-        if(MINGW)
+-            # On MinGW we don't have "d" suffix for debug libraries like on Linux,
+-            # unless we're building debug and release libraries in one go.
+-            if(QT_GENERATOR_IS_MULTI_CONFIG)
+-                set(default_cmake_debug_postfix "d")
+-            endif()
+-        else()
++        # No "d" suffix for debug libraries, with MinGW or MSVC, unless debug and release
++        # libraries are built in one go: a build of one configuration installs one set of
++        # libraries, and projects that name a Qt library by its plain name find it.
++        if(QT_GENERATOR_IS_MULTI_CONFIG)
+             set(default_cmake_debug_postfix "d")
+         endif()
+     elseif(APPLE)
+diff --git a/mkspecs/features/qt_functions.prf b/mkspecs/features/qt_functions.prf
+index e15930a2..7ab52495 100644
+--- a/mkspecs/features/qt_functions.prf
++++ b/mkspecs/features/qt_functions.prf
+@@ -7,14 +7,11 @@ defineReplace(qtPlatformTargetSuffix) {
+     suffix =
+     android: return($${suffix}_$${QT_ARCH})
+     win32 {
++        # The "d" suffix only when Qt holds debug and release libraries, as its CMake build
++        # names them.
+         contains($$config_variable, debug, debug|release) {
+-            mingw {
+-                qtConfig(debug_and_release):build_pass: \
+-                    return($${suffix}d)
+-            } else {
+-                !debug_and_release|build_pass: \
+-                    return($${suffix}d)
+-            }
++            qtConfig(debug_and_release):build_pass: \
++                return($${suffix}d)
+         }
+     }
+     darwin {

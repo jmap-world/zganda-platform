@@ -106,10 +106,14 @@ omitted = [
 # The first patch keeps a relocatable static Qt on macOS from embedding the build's prefix, as it
 # does on the other systems; QtCore then finds its prefix from the application's directory. The
 # second makes Qt's hybrid C runtime use the release runtime in a debug build too, as /MT does
-# for every other library of a debug variant.
+# for every other library of a debug variant. The third drops the `d` that MSVC debug builds add
+# to every Qt library (Qt6Cored.lib), in CMake and in qmake alike, as MinGW builds already do:
+# CXX-Qt names the plain library whatever the build, and Qt has no option to turn it off. Every
+# later Qt module takes the setting from qtbase's build internals.
 patches = [
   { file = "patches/qtbase/0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch", sha256 = "b3d649c305025f2605f07f48052bb3638ec5cd0e66a135f18ae2220ea1b8e3af" },
   { file = "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "af61039092e365aad5bfa98be4364fc5d4cb54e683f202d3148e63b205652138" },
+  { file = "patches/qtbase/0003-no-debug-suffix-in-a-single-configuration-msvc-build.patch", sha256 = "09e4d724afef573ed127ca12a804e97afda3d01b59a44819b8251f9a842dd546" },
 ]
 
 [[component]]

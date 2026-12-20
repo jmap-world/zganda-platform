@@ -5,6 +5,8 @@ import { type Component, componentsOf, optionsFor, readPins } from "../src/pins"
 import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "../src/platform";
 import { QT_MODULES, QT_TOOLS_MODULES, qtOptions } from "../src/recipes/qt";
 import { describe, expect, test } from "bun:test";
+import { basename } from "node:path/posix";
+import { sha256File } from "../src/lib";
 
 const PINS = await readPins("pins", { forBuild: true });
 
@@ -204,3 +206,51 @@ describe("QML", () => {
     }
   });
 });
+
+/** qtbase's patches, in the order they apply. */
+const QTBASE_PATCHES = [
+  "0001-embed-no-prefix-in-a-relocatable-static-build-on-apple.patch",
+  "0002-use-the-release-c-runtime-in-every-configuration.patch",
+  "0003-no-debug-suffix-in-a-single-configuration-msvc-build.patch",
+] as const;
+
+describe("qtbase's patch set", () => {
+  test("holds its patches in the order they apply, each in its own directory", () => {
+    const { patches } = named("qtbase");
+    expect(patches.map((patch) => basename(patch.file))).toEqual([...QTBASE_PATCHES]);
+    for (const patch of patches) {
+      expect(patch.file).toBe(`patches/qtbase/${basename(patch.file)}`);
+    }
+  });
+
+  test("every patch matches its pinned sha256", async () => {
+    const sums = await Promise.all(
+      named("qtbase").patches.map(async (patch) => ({
+        actual: await sha256File(patch.file),
+        patch,
+      })),
+    );
+    for (const { actual, patch } of sums) {
+      expect(`${patch.file} ${actual}`).toBe(`${patch.file} ${patch.sha256}`);
+    }
+  });
+
+  test("the debug suffix is dropped for CMake and qmake consumers alike", async () => {
+    const patch = await Bun.file(
+      named("qtbase").patches.find((entry) => entry.file.includes("no-debug-suffix"))?.file ?? "",
+    ).text();
+    expect(patch).toContain("+++ b/cmake/QtTargetHelpers.cmake");
+    expect(patch).toContain("+++ b/mkspecs/features/qt_functions.prf");
+  });
+});
+
+test.each(cases(VARIANTS))(
+  "%s: no Qt module sets a debug suffix, which Qt replaces when empty and calls unsupported otherwise",
+  (_id, variant) => {
+    for (const name of [...ALL_QT_MODULES, "qtwebengine"]) {
+      for (const option of optionsOf(name, variant)) {
+        expect(option).not.toMatch(/^-DCMAKE_DEBUG_POSTFIX=/u);
+      }
+    }
+  },
+);
