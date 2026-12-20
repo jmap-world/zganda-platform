@@ -38,9 +38,27 @@ test("variables in a library's name are expanded, and CRLF line ends are read", 
   expect(unfoundLibraries(pc, ["pcre2-8.lib"])).toEqual(["pcre2-8d"]);
 });
 
-test("Libs.private and other lines are not read", () => {
+test("Libs.private is read as well, and other lines are not", () => {
   const pc = "Libs: -lz\nLibs.private: -lws2_32\nRequires: -lother\n";
-  expect(unfoundLibraries(pc, ["z.lib"])).toEqual([]);
+  expect(unfoundLibraries(pc, ["z.lib", "ws2_32.lib"])).toEqual([]);
+  expect(unfoundLibraries(pc, ["z.lib"])).toEqual(["ws2_32"]);
+});
+
+test("checkMsvcLibraries names a C++ library of GCC or LLVM that Libs.private asks for", async () => {
+  const prefix = await mkdtemp(join(tmpdir(), "pc-libs-cxx-"));
+  try {
+    await mkdir(join(prefix, "lib", "pkgconfig"), { recursive: true });
+    await writeFile(join(prefix, "lib", "heif.lib"), "");
+    await writeFile(
+      join(prefix, "lib", "pkgconfig", "libheif.pc"),
+      `libdir=${ref("pcfiledir")}/..\nLibs: -L${ref("libdir")} -lheif\nLibs.private: -lstdc++\n`,
+    );
+    expect(await checkMsvcLibraries(prefix)).toEqual([
+      "lib/pkgconfig/libheif.pc names -lstdc++, but neither the prefix's lib/ nor LIB holds stdc++.lib",
+    ]);
+  } finally {
+    await rm(prefix, { force: true, recursive: true });
+  }
 });
 
 test("checkMsvcLibraries names each package file whose library the prefix does not hold", async () => {

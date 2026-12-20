@@ -5,7 +5,8 @@
  * Checks that the pkg-config files of an MSVC build name libraries the prefix holds. MSVC's
  * linker, and every build system that drives it, reads `-lfoo` as `foo.lib`; several projects
  * give their static library another name with MSVC while their pkg-config file still says
- * `-lfoo`, and a consumer that links through that file then fails to find the library.
+ * `-lfoo`, and a consumer that links through that file then fails to find the library. Others
+ * name a C++ library of GCC or LLVM, `-lstdc++` or `-lc++`, which MSVC does not have.
  */
 
 import { PLATFORMS, type Variant } from "../platform";
@@ -17,7 +18,7 @@ import { readdir } from "node:fs/promises";
 
 const VARIABLE = /^(?<name>[\w.]+)=(?<value>.*)$/u;
 const REFERENCE = /\$\{(?<name>[\w.]+)\}/gu;
-const LIBS = /^Libs:(?<flags>.*)$/u;
+const LIBS = /^Libs(?:\.private)?:(?<flags>.*)$/u;
 const LIBRARY = /^-l(?<name>.+)$/u;
 const ROUNDS = 8;
 const NEXT = 1;
@@ -53,7 +54,7 @@ const expanded = (
   return expanded(next, variables, rounds - NEXT);
 };
 
-/** The libraries one `Libs:` line names with `-l`, its variables expanded. */
+/** The libraries one `Libs:` or `Libs.private:` line names with `-l`, its variables expanded. */
 const librariesOf = (line: string, variables: Readonly<Record<string, string>>): string[] => {
   const match = LIBS.exec(line);
   if (!match) {
@@ -73,8 +74,10 @@ const librariesOf = (line: string, variables: Readonly<Record<string, string>>):
 };
 
 /**
- * The libraries the `Libs:` line of a pkg-config file names that are not among `libraries` as
- * `name.lib`, in any case, as Windows compares file names. `Libs.private` is not read.
+ * The libraries the `Libs:` and `Libs.private:` lines of a pkg-config file name that are not
+ * among `libraries` as `name.lib`, in any case, as Windows compares file names. Both lines are
+ * read: every library of the prefix is static, so a consumer links what `Libs.private:` names
+ * too, and pkg-config prints it when asked with `--static`.
  */
 export const unfoundLibraries = (pc: string, libraries: readonly string[]): string[] => {
   const lines = pc.split("\n").map((line) => line.trimEnd());
@@ -125,8 +128,8 @@ const packageFilesIn = async (prefix: string): Promise<(readonly [string, string
 };
 
 /**
- * Each pkg-config file in the prefix whose `Libs:` names a library that neither the prefix nor
- * one of the system's library directories holds.
+ * Each pkg-config file in the prefix whose `Libs:` or `Libs.private:` names a library that neither
+ * the prefix nor one of the system's library directories holds.
  */
 export const checkMsvcLibraries = async (
   prefix: string,
