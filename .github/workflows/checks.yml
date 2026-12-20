@@ -167,6 +167,5 @@ jobs:
 
       - run: mise exec -- bun test
 
-      # The smoke workspace's tests that need no Qt, as `just test` runs them, among them the qmake
-      # wrapper's run through cmd.exe with an empty environment.
+      # The smoke workspace's tests that need no Qt, as `just test` runs them.
       - run: mise exec -- cargo test --locked --manifest-path smoke/Cargo.toml --target-dir build/smoke-target -p smoke-fileapi -p smoke-qmake-check
