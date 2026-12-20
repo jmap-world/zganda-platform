@@ -149,8 +149,12 @@ describe("the qt-base layer's qmake on Windows, and the other layers", () => {
     expect(await textOf("bin/qt.conf")).toBe(TARGET_QT_CONF.replaceAll("\n", "\r\n"));
     expect(await textOf("bin/qmake.exe")).toBe(HOST_QMAKE_BYTES);
     expect(await textOf(HOST_QMAKE_EXE)).toBe(HOST_QMAKE_BYTES);
-    const absent = ["bin/qmake", "bin/qmake.bat", "bin/target_qt.conf"];
-    expect(await Promise.all(absent.map(exists))).toEqual([false, false, false]);
+    const absent = await Promise.all([
+      exists("bin/qmake"),
+      exists("bin/qmake.bat"),
+      exists("bin/target_qt.conf"),
+    ]);
+    expect(absent).toEqual([false, false, false]);
   });
 
   test("on Windows a prefix without the host's qmake is refused, naming it", async () => {
