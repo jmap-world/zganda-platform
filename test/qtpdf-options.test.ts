@@ -61,11 +61,6 @@ const WEBENGINE_SYSTEM_FEATURES = [
 
 describe.each(cases)("%s: QtPdf", (_id, variant) => {
   const options = optionsFor(qtwebengine(), variant);
-  /** The options that set one `webengine_system_*` feature. */
-  const systemOptions = (feature: string): string[] => {
-    const name = `-DFEATURE_webengine_system_${feature}`;
-    return options.filter((option) => option.startsWith(`${name}=`));
-  };
 
   test("Qt WebEngine's source builds QtPdf and QtPdfQuick, not WebEngine or the widgets", () => {
     for (const wanted of [
@@ -80,15 +75,15 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
 
   test("pdfium takes no library from the build machine", () => {
     for (const feature of WEBENGINE_SYSTEM_FEATURES) {
-      expect(systemOptions(feature)).toEqual([`-DFEATURE_webengine_system_${feature}=OFF`]);
+      const name = `-DFEATURE_webengine_system_${feature}`;
+      const given = options.filter((option) => option.startsWith(`${name}=`));
+      expect(given).toEqual([`${name}=OFF`]);
     }
   });
 
   test("pdfium uses the libjpeg Qt Gui links, so no program links Chromium's copy too", () => {
-    const given = options.filter((option) => option.includes("libjpeg"));
-    expect(given.filter((option) => option.endsWith("=ON"))).toEqual([
-      "-DFEATURE_webengine_qt_libjpeg=ON",
-    ]);
+    const on = options.filter((option) => option.includes("libjpeg") && option.endsWith("=ON"));
+    expect(on).toEqual(["-DFEATURE_webengine_qt_libjpeg=ON"]);
   });
 
   test("pkg-config stays as Qt sets it, since no library is found through it", () => {
