@@ -336,13 +336,15 @@ omitted = ["examples", "tests"]
 # QtPdf needs neither Node.js nor html5lib: they are checks of the WebEngine module only. pdfium
 # uses Chromium's bundled copies of the third-party libraries; every `webengine_system_*` feature
 # is set, and a pinned version that defines one more stops the build. GLib, which Chromium does
-# not bundle, is not used. libjpeg is the exception: the variant's Qt Gui links the base layer's
-# libjpeg-turbo, and Chromium's bundled copy defines the same public functions, so a static
-# program that links both gets duplicate symbols from MSVC's linker, and some functions of each
-# from Apple's. Qt's `webengine_qt_libjpeg` gives gn `use_qt_libjpeg`, under which pdfium
-# compiles against the headers of Qt Gui's libjpeg and Chromium builds no copy of its own. Qt
-# offers it only when Qt Gui uses its bundled libjpeg; a patch offers it with the system's too,
-# takes the headers from CMake's `JPEG::JPEG`, and names the library in QtPdf's link interface.
+# not bundle, is not used. libjpeg and FreeType are the exceptions: the variant's Qt Gui links the
+# base layer's libjpeg-turbo and FreeType, and Chromium's bundled copies define the same public
+# functions, so a static program that links both gets duplicate symbols from MSVC's linker, or
+# one copy silently in place of the other. Chromium's FreeType also brings Chromium's libpng,
+# which clashes with the base layer's. Qt's `webengine_qt_libjpeg` and `webengine_qt_freetype`
+# give gn `use_qt_libjpeg` and `use_qt_freetype`, under which pdfium compiles against the headers
+# of Qt Gui's libraries and Chromium builds no copy of its own. Qt offers them only when Qt Gui
+# uses its bundled libraries; a patch offers them with the system's too, takes the headers from
+# the libraries' own CMake targets, and names the libraries in QtPdf's link interface.
 #
 # The variant's compile flags reach Chromium's objects through Qt's
 # `webengine_pass_extra_cmake_flags`, which gives gn's target toolchain CMAKE_C_FLAGS and
@@ -383,6 +385,7 @@ options = [
   "-DFEATURE_webengine_system_libpng=OFF",
   "-DFEATURE_webengine_system_libjpeg=OFF",
   "-DFEATURE_webengine_qt_libjpeg=ON",
+  "-DFEATURE_webengine_qt_freetype=ON",
   "-DFEATURE_webengine_system_freetype=OFF",
   "-DFEATURE_webengine_system_harfbuzz=OFF",
   "-DFEATURE_webengine_system_lcms2=OFF",
@@ -418,8 +421,8 @@ omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # and the third makes Qt's MSVC toolchains give it the variant's flags. The fourth lets QtPdf's
 # configure and gn's build accept LLVM's clang on macOS. The fifth lets Chromium's Apple toolchain
 # append flags given as gn arguments to every compile, and the sixth makes Qt give it the
-# variant's flags. The seventh lets QtPdf use the libjpeg that Qt Gui links when that is the
-# system's.
+# variant's flags. The seventh lets QtPdf use the libjpeg and FreeType that Qt Gui links when
+# those are the system's.
 patches = [
   { file = "patches/qtwebengine/0001-use-the-release-c-runtime-in-every-configuration.patch", sha256 = "ef7b476ada7c1db76b9e6e5320abe884e464f91f621a39897a59e663106278ef" },
   { file = "patches/qtwebengine/0002-append-the-invokers-flags-to-every-msvc-compile.patch", sha256 = "e4644a405f6da5ca064bbf3ec6133665b46aebc4294c7d0ca0d7a9e3537c2af8" },
@@ -427,5 +430,5 @@ patches = [
   { file = "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch", sha256 = "703ffff2a1275eeb30fdc76f28e3361f9fba2f1745d648df1f0659115fefca04" },
   { file = "patches/qtwebengine/0006-append-the-extra-flags-to-every-apple-compile.patch", sha256 = "7295fe940cb7edce9d94cc8f0e15e40ca7c68a8bdd18de58aac6a298a1e96a9a" },
   { file = "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch", sha256 = "4117968a90225a8aa6a73105e7561e168d6414b0c8ea05cc984d87a7663588f9" },
-  { file = "patches/qtwebengine/0008-build-qtpdf-with-the-libjpeg-qt-gui-links.patch", sha256 = "96d317b73a34545a16ba056fe2deb6694ffdbeba9ae3c7c9cea2a5a71f81e347" },
+  { file = "patches/qtwebengine/0008-build-qtpdf-with-the-libjpeg-and-freetype-qt-gui-links.patch", sha256 = "b899b72ab7e43e549ec6e8b24569e751e55611967966e1eba9250d57e799a0c4" },
 ]

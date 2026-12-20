@@ -81,9 +81,12 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     }
   });
 
-  test("pdfium uses the libjpeg Qt Gui links, so no program links Chromium's copy too", () => {
-    const on = options.filter((option) => option.includes("libjpeg") && option.endsWith("=ON"));
-    expect(on).toEqual(["-DFEATURE_webengine_qt_libjpeg=ON"]);
+  test("pdfium uses the libjpeg and FreeType Qt Gui links, so no program links Chromium's", () => {
+    const on = options.filter((option) => option.startsWith("-DFEATURE_webengine_qt_"));
+    expect(on.toSorted()).toEqual([
+      "-DFEATURE_webengine_qt_freetype=ON",
+      "-DFEATURE_webengine_qt_libjpeg=ON",
+    ]);
   });
 
   test("pkg-config stays as Qt sets it, since no library is found through it", () => {
@@ -130,7 +133,7 @@ const PATCHES = [
   "0005-accept-llvm-clang-on-apple.patch",
   "0006-append-the-extra-flags-to-every-apple-compile.patch",
   "0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
-  "0008-build-qtpdf-with-the-libjpeg-qt-gui-links.patch",
+  "0008-build-qtpdf-with-the-libjpeg-and-freetype-qt-gui-links.patch",
 ] as const;
 
 describe("Qt WebEngine's patch set", () => {

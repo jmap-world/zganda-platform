@@ -1,0 +1,85 @@
+diff --git a/cmake/QtGnConfigHelpers.cmake b/cmake/QtGnConfigHelpers.cmake
+index ffdd40c..6a8fac4 100644
+--- a/cmake/QtGnConfigHelpers.cmake
++++ b/cmake/QtGnConfigHelpers.cmake
+@@ -50,6 +50,25 @@ function(create_static_config cmake_target arch config_file_name)
+     foreach(lib IN LISTS libs)
+         string(TOUPPER ${lib} out)
+         set(lib Qt::${lib}Private)
++        # A Qt Gui built with the system's libjpeg or FreeType has no bundled target for it. The
++        # library's own target carries the headers of the library Qt Gui links: JPEG::JPEG from
++        # CMake's FindJPEG; freetype from FreeType's CMake package, or Freetype::Freetype from
++        # CMake's FindFreetype when there is no package.
++        if(NOT TARGET ${lib})
++            if(out STREQUAL "JPEG")
++                set(system_targets JPEG::JPEG)
++            elseif(out STREQUAL "FREETYPE")
++                set(system_targets freetype Freetype::Freetype)
++            else()
++                set(system_targets "")
++            endif()
++            foreach(system_target IN LISTS system_targets)
++                if(TARGET ${system_target})
++                    set(lib ${system_target})
++                    break()
++                endif()
++            endforeach()
++        endif()
+         list(APPEND contents "set(GN_${out}_INCLUDES \"$<$<STREQUAL:$<TARGET_NAME_IF_EXISTS:${lib}>,${lib}>:$<TARGET_PROPERTY:${lib},INTERFACE_INCLUDE_DIRECTORIES>>\")")
+     endforeach()
+     list(JOIN contents "\n" contents)
+diff --git a/configure.cmake b/configure.cmake
+index 3530689..0469ab7 100644
+--- a/configure.cmake
++++ b/configure.cmake
+@@ -746,7 +746,6 @@ qt_feature("webengine-qt-libjpeg" PRIVATE
+     CONDITION QT_FEATURE_static
+         AND TARGET Qt::Gui
+         AND QT_FEATURE_jpeg
+-        AND NOT QT_FEATURE_system_jpeg
+ )
+ qt_feature("webengine-system-harfbuzz" PRIVATE
+     LABEL "harfbuzz"
+@@ -768,7 +767,6 @@ qt_feature("webengine-qt-freetype" PRIVATE
+     CONDITION QT_FEATURE_static
+         AND TARGET Qt::Gui
+         AND QT_FEATURE_freetype
+-        AND NOT QT_FEATURE_system_freetype
+ )
+ qt_feature("webengine-system-libpci" PRIVATE
+     LABEL "libpci"
+diff --git a/src/pdf/CMakeLists.txt b/src/pdf/CMakeLists.txt
+index 446f9f0..1af78ed 100644
+--- a/src/pdf/CMakeLists.txt
++++ b/src/pdf/CMakeLists.txt
+@@ -45,6 +45,17 @@ qt_internal_add_module(Pdf
+     SBOM_INCOMPLETE_3RD_PARTY_DEPENDENCIES
+ )
+ 
++# gn takes only the headers of Qt Gui's libjpeg and FreeType, so the module names each library in
++# its link interface, for the users of a static QtPdf.
++if(QT_FEATURE_webengine_qt_libjpeg)
++    qt_find_package(WrapJpeg MODULE PROVIDED_TARGETS WrapJpeg::WrapJpeg)
++    qt_internal_extend_target(Pdf LIBRARIES WrapJpeg::WrapJpeg)
++endif()
++if(QT_FEATURE_webengine_qt_freetype)
++    qt_find_package(WrapFreetype MODULE PROVIDED_TARGETS WrapFreetype::WrapFreetype)
++    qt_internal_extend_target(Pdf LIBRARIES WrapFreetype::WrapFreetype)
++endif()
++
+ add_subdirectory(plugins/imageformats/pdf)
+ 
+ get_install_config(config)
+diff --git a/src/pdf/configure/BUILD.root.gn.in b/src/pdf/configure/BUILD.root.gn.in
+index e14eacc..2da69cb 100644
+--- a/src/pdf/configure/BUILD.root.gn.in
++++ b/src/pdf/configure/BUILD.root.gn.in
+@@ -18,7 +18,7 @@ config("qt_freetype_config") {
+      visibility = [
+        "//build/config/freetype:freetype",
+        "//third_party:freetype_harfbuzz",
+-       "//third_party/harfbuzz-ng:harfbuzz_source",
++       "//third_party/harfbuzz-ng:harfbuzz-ng",
+      ]
+      include_dirs = [ @GN_FREETYPE_INCLUDES@ ]
+ }
