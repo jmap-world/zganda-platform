@@ -184,6 +184,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2013-2026 struktur AG, Dirk Farin"
 SPDX-License-Identifier = "LGPL-3.0-or-later"
 
+# A change to libheif's pkg-config file.
+[[annotations]]
+path = "patches/libheif/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2017-2026 struktur AG, Dirk Farin"
+SPDX-License-Identifier = "LGPL-3.0-or-later"
+
 # Changes to libdeflate's build files.
 [[annotations]]
 path = "patches/libdeflate/**"

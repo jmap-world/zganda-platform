@@ -1,0 +1,11 @@
+diff --git a/libheif.pc.in b/libheif.pc.in
+index c4992b7..2280762 100644
+--- a/libheif.pc.in
++++ b/libheif.pc.in
+@@ -10,6 +10,5 @@ Version: @PROJECT_VERSION@
+ Requires:
+ Requires.private: @REQUIRES_PRIVATE@
+ Libs: -L${libdir} -lheif
+-Libs.private: @LIBS_PRIVATE@
+ Cflags: -I${includedir}
+ Cflags.private: -DLIBHEIF_STATIC_BUILD

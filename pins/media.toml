@@ -205,6 +205,9 @@ options = [
   "-DBUILD_DOCUMENTATION=OFF",
   "-DBUILD_TESTING=OFF",
 ]
+patches = [
+  { file = "patches/libheif/0001-leave-the-cxx-library-to-the-consumer.patch", sha256 = "fa4a90c4e74b9b9f28a889b08a682f45bf4ecd84c8c57abf13194f2e250b955a" },
+]
 
 # libjxl's SIMD layer.
 [[component]]
