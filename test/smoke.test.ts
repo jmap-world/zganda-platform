@@ -16,7 +16,7 @@ test("SMOKE_DIR is a path native tools open: the smoke crate's manifest is found
   expect(existsSync(`${SMOKE_DIR}/Cargo.toml`)).toBe(true);
 });
 
-test("the qmake check runs before the build as a locked crate of the smoke workspace", () => {
+test("the qmake check is a locked cargo run of a crate of the smoke workspace", () => {
   const command = qmakeCheckCommand(variantById("windows-arm64-debug"), "M/Cargo.toml", "T");
   expect(command.join(" ")).toStartWith("cargo run --locked ");
   expect(command).toContain("smoke-qmake-check");

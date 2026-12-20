@@ -27,9 +27,9 @@ struct Query {
     clear_env: bool,
 }
 
-/// What a program answered, or the kind of error that kept it from starting.
+/// What a program answered, or the error that kept it from starting.
 enum Answer {
-    NotStarted(std::io::ErrorKind),
+    NotStarted(std::io::Error),
     Finished {
         code: Option<i32>,
         stdout: String,
@@ -62,7 +62,7 @@ impl Query {
             command.env_clear();
         }
         match command.output() {
-            Err(error) => Answer::NotStarted(error.kind()),
+            Err(error) => Answer::NotStarted(error),
             Ok(output) => Answer::Finished {
                 code: output.status.code(),
                 stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -88,7 +88,10 @@ impl Answer {
 
     fn describe(&self) -> String {
         match self {
-            Self::NotStarted(kind) => format!("  could not start: {kind:?}\n"),
+            // The error's text holds the OS's message and its error code, which tell apart
+            // failures that share a kind, such as a missing file and a missing directory on
+            // Windows.
+            Self::NotStarted(error) => format!("  could not start: {error}\n"),
             Self::Finished {
                 code,
                 stdout,

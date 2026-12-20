@@ -383,6 +383,12 @@ what it can play keeps its own list from those.
 
 ## zganda's build
 
+When CXX-Qt cannot use `QMAKE`, its build scripts report only "Could not find Qt", with neither
+qmake's exit code nor its output. Before its build, the smoke runs
+[`smoke/qmake-check/`](../smoke/qmake-check), which asks `QMAKE` for `QT_VERSION` as CXX-Qt
+does, with an empty environment, asks the host's qmake beside it too, and prints every answer. A
+consumer that wants a clear failure in place of CXX-Qt's can run the same check first.
+
 zganda is the platform's consumer, and its build uses the platform as this page describes:
 
 - **The pin.** One file in zganda names, for each variant zganda builds, the index's digest,
@@ -394,10 +400,7 @@ zganda is the platform's consumer, and its build uses the platform as this page 
   under `build/`. A development build defaults to the platform's debug variant; a release build
   takes a release level.
 - **Before building,** it runs the rustc LLVM check on macOS and the `_MSC_FULL_VER`
-  check on Windows, both described above, each stopping with both versions named. It then asks
-  `QMAKE` for `QT_VERSION` as CXX-Qt does, with an empty environment, and prints the answer, as
-  the smoke's [`smoke/qmake-check/`](../smoke/qmake-check) does: CXX-Qt itself reports only
-  "Could not find Qt".
+  check on Windows, both described above, each stopping with both versions named.
 - **On Windows** zganda installs the Visual Studio Build Tools release of `[msvc]`, as this
   repository's `.github/actions/msvc` does, and enters it with `vcvarsall.bat <x64|arm64>`,
   refusing unless `VCToolsVersion` and `WindowsSDKVersion` are set. A platform bump that moves
