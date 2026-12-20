@@ -28,16 +28,6 @@ const osOf = (variant: Variant): string => PLATFORMS[variant.platform].os;
 const STATIC_RUNTIME: Readonly<Record<string, readonly string[]>> = {
   windows: ["-DQT_FEATURE_pdf_static_runtime=ON"],
 };
-/**
- * The `webengine_system_*` features turned on, by OS. On macOS pdfium uses the prefix's libjpeg,
- * which Qt Gui links too, so that a program does not link a second libjpeg.
- */
-const SYSTEM_FEATURES_ON: Readonly<Record<string, readonly string[]>> = { macos: ["libjpeg"] };
-
-/** The options that turn pkg-config on, by OS: gn finds the prefix's libjpeg through it. */
-const PKG_CONFIG: Readonly<Record<string, readonly string[]>> = {
-  macos: ["-DQT_SKIP_BUILD_INTERNALS_PKG_CONFIG_FEATURE=ON", "-DFEATURE_pkg_config=ON"],
-};
 const cases = VARIANTS.map((variant) => [variant.id, variant] as const);
 
 /**
@@ -88,19 +78,21 @@ describe.each(cases)("%s: QtPdf", (_id, variant) => {
     }
   });
 
-  test("pdfium uses Chromium's bundled libraries, but for the prefix's libjpeg on macOS", () => {
-    const on: readonly string[] = SYSTEM_FEATURES_ON[osOf(variant)] ?? [];
-    for (const feature of WEBENGINE_SYSTEM_FEATURES.filter((name) => !on.includes(name))) {
+  test("pdfium takes no library from the build machine", () => {
+    for (const feature of WEBENGINE_SYSTEM_FEATURES) {
       expect(systemOptions(feature)).toEqual([`-DFEATURE_webengine_system_${feature}=OFF`]);
-    }
-    for (const feature of on) {
-      expect(systemOptions(feature)).toEqual([`-DFEATURE_webengine_system_${feature}=ON`]);
     }
   });
 
-  test("macOS alone turns pkg-config on, through which gn finds the prefix's libjpeg", () => {
-    const given = options.filter((option) => /pkg_config/iu.test(option));
-    expect(given).toEqual([...(PKG_CONFIG[osOf(variant)] ?? [])]);
+  test("pdfium uses the libjpeg Qt Gui links, so no program links Chromium's copy too", () => {
+    const given = options.filter((option) => option.includes("libjpeg"));
+    expect(given.filter((option) => option.endsWith("=ON"))).toEqual([
+      "-DFEATURE_webengine_qt_libjpeg=ON",
+    ]);
+  });
+
+  test("pkg-config stays as Qt sets it, since no library is found through it", () => {
+    expect(options.filter((option) => /pkg_config/iu.test(option))).toEqual([]);
   });
 
   test("gn's toolchains are given the variant's compile flags", () => {
@@ -143,7 +135,7 @@ const PATCHES = [
   "0005-accept-llvm-clang-on-apple.patch",
   "0006-append-the-extra-flags-to-every-apple-compile.patch",
   "0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
-  "0008-build-qtpdf-with-the-system-libjpeg.patch",
+  "0008-build-qtpdf-with-the-libjpeg-qt-gui-links.patch",
 ] as const;
 
 describe("Qt WebEngine's patch set", () => {
