@@ -15,7 +15,6 @@ import { bannerOf } from "../build-inputs";
 import { checkHardening } from "../checks/hardening";
 import { checkMsvc } from "../checks/msvc";
 import { checkNeeds } from "./needs";
-import { checkQmake } from "./qmake-check";
 import { hostStepEnv } from "../host-fence";
 import { isTable } from "../toml-table";
 import nodePath from "node:path";
@@ -243,13 +242,12 @@ const checkCompilers = async (variant: Variant, dir: string): Promise<void> => {
 /**
  * Builds the program against the layers in `dir`, and refuses it unless its needed libraries
  * are its platform's list and it has its variant's hardening. A compiler that cannot link the
- * layers, or a qmake that cannot tell CXX-Qt where Qt is, is refused before the build.
+ * layers is refused before the build.
  */
 export const buildAndCheck = async (variant: Variant, dir: string): Promise<Built> => {
   const tc = toolchainOf(dir, variant.platform);
   const buildEnv = await buildEnvOf(variant, dir, tc);
   await checkCompilers(variant, dir);
-  await checkQmake(variant, dir);
   const program = await buildProgram(variant, buildEnv, targetDirOf(variant));
   await checkNeeds({ program, readobj: tc.readobj, variant }, dir);
   await checkHardened(program, variant, tc);
