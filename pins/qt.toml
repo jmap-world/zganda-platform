@@ -401,9 +401,7 @@ options = [
   "-DFEATURE_webengine_system_openh264=OFF",
   "-DFEATURE_webengine_system_ffmpeg=OFF",
 ]
-options_macos = [
-  "-DFEATURE_webengine_system_glib=OFF",
-]
+options_macos = ["-DFEATURE_webengine_system_glib=OFF"]
 # QtPdf's `pdf_static_runtime` feature gives gn `qt_uses_static_runtime`, which makes Chromium's
 # code use the static C runtime (/MT), as every other library of the variant does; off, it would
 # use the DLL runtime (/MD). The feature follows qtbase's `static_runtime`, which an installed
@@ -411,10 +409,7 @@ options_macos = [
 # `QT_FEATURE_<name>` as the feature's value. Qt's `static_runtime` itself is not given: Qt would
 # then build QtPdf's own objects with the debug runtime (/MTd) in a debug variant, while the
 # hybrid runtime that the installed qtbase exports, as patched there, gives them /MT.
-options_windows = [
-  "-DFEATURE_webengine_system_glib=OFF",
-  "-DQT_FEATURE_pdf_static_runtime=ON",
-]
+options_windows = ["-DFEATURE_webengine_system_glib=OFF", "-DQT_FEATURE_pdf_static_runtime=ON"]
 omitted = ["Qt WebEngine", "the PDF widgets", "examples", "tests"]
 # The first patch: Chromium's build selects the static debug runtime (/MTd) and defines _DEBUG
 # in a debug build; it keeps the static release runtime (/MT) there, as for every other library
