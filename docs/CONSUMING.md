@@ -255,7 +255,7 @@ hand, so that a new platform version brings its own values:
 | `CFLAGS`, `CXXFLAGS` | `flags.json`'s `cflags` and `cxxflags`, joined with spaces |
 | `RUSTFLAGS` | `flags.json`'s `rustflags`; cargo's `CARGO_ENCODED_RUSTFLAGS` keeps an argument that holds a space whole |
 | `MACOSX_DEPLOYMENT_TARGET` | `flags.json`'s `env`, on macOS |
-| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}/bin/qmake.bat` (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): a wrapper that runs `host/`'s qmake for the variant's Qt, and needs no environment of its own |
+| `QMAKE` | `{prefix}/bin/qmake`, on Windows `{prefix}\bin\qmake.bat` with backslashes (`qmakeOf` in [`src/smoke/probe.ts`](../src/smoke/probe.ts)): a wrapper that runs `host/`'s qmake for the variant's Qt, and needs no environment of its own. CXX-Qt starts the batch file through cmd.exe by its path in quotes, and cmd.exe finds the wrapper's directory from that path: give it the full path with backslashes, not forward slashes. The smoke program asks both the wrapper and `host/bin/qmake.exe` for `QT_VERSION` with an empty environment before it builds (`checkQmake` in [`src/smoke/qmake-check.ts`](../src/smoke/qmake-check.ts)) |
 | `PKG_CONFIG_PATH` | `{prefix}/lib/pkgconfig` and `{prefix}/share/pkgconfig`, for a build that runs pkg-config outside CMake, which finds them through `CMAKE_PREFIX_PATH` |
 
 The rest of `flags.json`'s `env` goes into the environment too. `buildEnvOf` in

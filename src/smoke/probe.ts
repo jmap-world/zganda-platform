@@ -11,11 +11,14 @@ import { join } from "node:path/posix";
 
 /**
  * The variant's qmake: the wrapper the qt-base layer writes, which runs the host's qmake for the
- * variant's Qt, `bin/qmake`, or on Windows `bin/qmake.bat`.
+ * variant's Qt, `bin/qmake`, or on Windows `bin/qmake.bat`. On Windows the path has backslashes:
+ * a batch file runs under cmd.exe, which finds its own directory, `%~dp0`, from the path it was
+ * started by, and CXX-Qt starts it by that path in quotes. Only a full path with backslashes is
+ * certain to give the right directory there.
  */
 export const qmakeOf = (variant: Variant, dir: string): string => {
   if (PLATFORMS[variant.platform].os === "windows") {
-    return join(dir, "bin", "qmake.bat");
+    return join(dir, "bin", "qmake.bat").replaceAll("/", "\\");
   }
   return join(dir, "bin", "qmake");
 };
