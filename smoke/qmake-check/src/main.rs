@@ -7,7 +7,10 @@
 //! the same way, through the same standard library. It also asks the host's qmake by itself,
 //! given the file that names the variant's Qt, both with an empty environment and with the
 //! inherited one, so that a failure shows which part fails. It prints every answer, then fails
-//! unless QMAKE gave a version.
+//! unless QMAKE gave a version. Last it asks QMAKE where the host's tools and the variant's
+//! libraries are, and fails unless the tools are under the prefix's `host/` and the libraries in
+//! its `lib/`: CXX-Qt runs moc and the other tools from the host directories qmake reports, and
+//! links the libraries qmake names.
 
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
@@ -21,8 +24,8 @@ use std::process::{Command, ExitCode};
 const HOST_DIR: &str = "host";
 
 /// The file beside QMAKE that names the variant's Qt: on Windows `bin/qmake.exe` is a copy of the
-/// host's qmake, which reads `qt.conf` from its own directory; elsewhere `bin/qmake` is a wrapper
-/// that passes `target_qt.conf` to the host's qmake.
+/// host's qmake, which the layers' patch of qtbase makes read `qt.conf` from its own directory;
+/// elsewhere `bin/qmake` is a wrapper that passes `target_qt.conf` to the host's qmake.
 const CONF: &str = if cfg!(windows) {
     "qt.conf"
 } else {
@@ -180,11 +183,111 @@ fn main() -> ExitCode {
     }
     let version = answers.first().and_then(|(_, answer)| answer.version());
     eprintln!("qmake check: {}", verdict(&qmake, version));
-    if version.is_some() {
+    if version.is_none() {
+        return ExitCode::FAILURE;
+    }
+    let faults = check_paths(&qmake);
+    for fault in &faults {
+        eprintln!("qmake check: {fault}");
+    }
+    if faults.is_empty() {
+        eprintln!(
+            "qmake check: QMAKE reports the host's tools under host/ and the libraries in lib/"
+        );
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// Where a directory qmake reports must be, relative to the prefix that holds QMAKE's `bin/`.
+#[derive(Clone, Copy)]
+enum Place {
+    /// In or under the prefix's `host/`.
+    UnderHost,
+    /// The prefix's `lib/` itself.
+    Lib,
+}
+
+/// The directories qmake reports that CXX-Qt reads, and where each must be.
+const PLACES: [(&str, Place); 3] = [
+    ("QT_HOST_BINS", Place::UnderHost),
+    ("QT_HOST_LIBEXECS", Place::UnderHost),
+    ("QT_INSTALL_LIBS", Place::Lib),
+];
+
+/// Whether `reported`, a directory qmake gave for `property`, is where `place` says, given the
+/// prefix. Both paths are canonical, so that a link or another spelling of the same directory
+/// compares equal.
+fn judge(property: &str, reported: &Path, place: Place, prefix: &Path) -> Result<(), String> {
+    let (expected, fits) = match place {
+        Place::UnderHost => {
+            let host = prefix.join(HOST_DIR);
+            let fits = reported.starts_with(&host);
+            (host, fits)
+        }
+        Place::Lib => {
+            let lib = prefix.join("lib");
+            let fits = reported == lib;
+            (lib, fits)
+        }
+    };
+    if fits {
+        return Ok(());
+    }
+    let relation = match place {
+        Place::UnderHost => "is not under",
+        Place::Lib => "is not",
+    };
+    Err(format!(
+        "QMAKE gives {property} as {}, which {relation} {}",
+        reported.display(),
+        expected.display()
+    ))
+}
+
+/// Asks QMAKE, with an empty environment, for each directory of `PLACES`, and returns a line
+/// for each that is missing or out of place.
+fn check_paths(qmake: &Path) -> Vec<String> {
+    let Some(prefix) = qmake.parent().and_then(Path::parent) else {
+        return vec![format!("{} lies in no prefix's bin/", qmake.display())];
+    };
+    let prefix = match std::fs::canonicalize(prefix) {
+        Ok(prefix) => prefix,
+        Err(error) => return vec![format!("cannot resolve {}: {error}", prefix.display())],
+    };
+    let mut faults = Vec::new();
+    for (property, place) in PLACES {
+        let query = Query {
+            program: qmake.to_path_buf(),
+            args: vec![OsString::from("-query"), OsString::from(property)],
+            clear_env: true,
+        };
+        let answer = query.ask();
+        let Answer::Finished {
+            code: Some(0),
+            stdout,
+            ..
+        } = &answer
+        else {
+            faults.push(format!(
+                "{} gave no {property}:\n{}",
+                query.describe(),
+                answer.describe()
+            ));
+            continue;
+        };
+        let reported = stdout.trim();
+        match std::fs::canonicalize(reported) {
+            Err(error) => faults.push(format!("QMAKE gives {property} as {reported}: {error}")),
+            Ok(reported) => {
+                if let Err(fault) = judge(property, &reported, place, &prefix) {
+                    faults.push(fault);
+                }
+            }
+        }
+    }
+    faults
 }
 
 /// The one-line summary of the check, from the version QMAKE gave, if any.
@@ -203,6 +306,28 @@ fn verdict(qmake: &Path, version: Option<&str>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_tools_must_be_under_host() {
+        let prefix = Path::new("prefix");
+        let host_bin = prefix.join(HOST_DIR).join("bin");
+        assert!(judge("QT_HOST_BINS", &host_bin, Place::UnderHost, prefix).is_ok());
+        let fault = judge(
+            "QT_HOST_BINS",
+            &prefix.join("bin"),
+            Place::UnderHost,
+            prefix,
+        );
+        assert!(fault.is_err_and(|text| text.contains("QT_HOST_BINS")));
+    }
+
+    #[test]
+    fn the_libraries_must_be_the_prefixs_lib() {
+        let prefix = Path::new("prefix");
+        assert!(judge("QT_INSTALL_LIBS", &prefix.join("lib"), Place::Lib, prefix).is_ok());
+        let in_host = prefix.join(HOST_DIR).join("lib");
+        assert!(judge("QT_INSTALL_LIBS", &in_host, Place::Lib, prefix).is_err());
+    }
 
     #[test]
     fn a_version_has_three_numbers() {
