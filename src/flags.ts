@@ -21,6 +21,7 @@ import {
   MSVC_PROJECT_DEFINES,
   MSVC_RUST_LINK_KIND,
   UCRT_FROM_SYSTEM,
+  WHOLE_PROGRAM,
 } from "./msvc-flags";
 import { RefusalError } from "./lib";
 
@@ -59,11 +60,15 @@ export interface FlagsContext {
   readonly sdk?: string;
 }
 
+/** Who compiles with the flags: the layers' own builds, or a consumer outside the platform. */
+type Audience = "layers" | "consumer";
+
 interface Input {
   readonly variant: Variant;
   readonly platform: Platform;
   readonly tc: Toolchain;
   readonly ctx: FlagsContext;
+  readonly audience: Audience;
 }
 
 const OLDEST_MACOS = "15.0";
@@ -177,6 +182,10 @@ const macosFlags = (input: Input): Flags => {
   };
 };
 
+/** The compile flags of the variant's kind, without `WHOLE_PROGRAM` for a consumer. */
+const msvcKind = ({ variant, audience }: Input): readonly string[] =>
+  MSVC_KIND[variant.kind].filter((flag) => audience === "layers" || flag !== WHOLE_PROGRAM);
+
 const windowsFlags = (input: Input): Flags => {
   const { variant, platform, ctx } = input;
   const arch = MSVC_LEVEL[variant.level];
@@ -188,7 +197,7 @@ const windowsFlags = (input: Input): Flags => {
   }
   const cflags = [
     arch,
-    ...MSVC_KIND[variant.kind],
+    ...msvcKind(input),
     "/GS",
     "/guard:cf",
     "/Brepro",
@@ -227,12 +236,23 @@ const windowsFlags = (input: Input): Flags => {
   };
 };
 
+const flagsForAudience =
+  (audience: Audience) =>
+  (variant: Variant, tc: Toolchain, ctx: FlagsContext): Flags => {
+    const platform = PLATFORMS[variant.platform];
+    const input = { audience, ctx, platform, tc, variant };
+    if (platform.os === "windows") {
+      return windowsFlags(input);
+    }
+    return macosFlags(input);
+  };
+
 /** The compiler and linker flags, and the environment, a variant is built with. */
-export const flagsFor = (variant: Variant, tc: Toolchain, ctx: FlagsContext): Flags => {
-  const platform = PLATFORMS[variant.platform];
-  const input = { ctx, platform, tc, variant };
-  if (platform.os === "windows") {
-    return windowsFlags(input);
-  }
-  return macosFlags(input);
-};
+export const flagsFor = flagsForAudience("layers");
+
+/**
+ * The flags a consumer compiles and links its own code with against a variant's layers. They are
+ * the variant's own but for `WHOLE_PROGRAM` on Windows, which a consumer's C and C++ cannot use;
+ * the link still names `/LTCG` for the layers' objects.
+ */
+export const consumerFlagsFor = flagsForAudience("consumer");

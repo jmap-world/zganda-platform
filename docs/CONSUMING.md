@@ -43,7 +43,8 @@ is for and why its flags are what they are; the code holds the exact list.
 - On macOS `-O2` with ThinLTO: the C and C++ libraries ship as bitcode archives, and are
   optimised together at the application's final link. The application's Rust is not optimised
   with them, since rustc's linker-plugin LTO passes options Apple's linker refuses
-  (`docs/REGISTER.md`). On Windows `/O2 /GL`, linked with `/LTCG`.
+  (`docs/REGISTER.md`). On Windows `/O2 /GL`, linked with `/LTCG`; a consumer's own C and C++
+  take no `/GL` (below).
 - `NDEBUG`, so C's `assert` is compiled out, as in every upstream release build.
 - Each function and global is put in a section of its own (`-ffunction-sections
   -fdata-sections`; `/Gy /Gw`), so that the final link drops what nothing uses and folds what is
@@ -304,7 +305,14 @@ symbol missing from the link may need one of those. What a consumer's build must
 
 - the variant's flags from `share/zganda-platform/flags.json`, with `{prefix}`, `{build}` and
   `{sdk}` filled in: `rustflags` to rustc, `cflags`, `cxxflags` and `ldflags` to C and C++, and
-  `env` to the environment (`MACOSX_DEPLOYMENT_TARGET` on macOS);
+  `env` to the environment (`MACOSX_DEPLOYMENT_TARGET` on macOS). The file holds the variant's
+  own flags but for one: on Windows release its `cflags` and `cxxflags` leave out `/GL`
+  (`consumerFlagsFor` in [`src/flags.ts`](../src/flags.ts)). Cargo's build scripts, CXX-Qt's and
+  cxx's among them, compile C and C++ with the cc crate into archives that rustc copies into each
+  crate's rlib, and rustc writes the rlib's symbol index without the symbols of `/GL` objects,
+  which it cannot read ([rust-lang/rust#26003](https://github.com/rust-lang/rust/issues/26003)),
+  so `link.exe` finds none of their definitions. The link still names `/LTCG`, for the layers'
+  own `/GL` objects;
 - rustc's linker: on macOS the system's `cc`, whose ld64 the flags point at the toolchain's
   libLTO, and on Windows MSVC's `link.exe` by its full path, since Git's shell puts its own
   `link` first on PATH;

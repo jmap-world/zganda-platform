@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { type Toolchain, flagsFor } from "../flags";
+import { type Toolchain, consumerFlagsFor } from "../flags";
 import { basename, dirname, join } from "node:path/posix";
 import type { BasePack } from "./base";
 import type { FlagsView } from "../recipes";
@@ -13,8 +13,8 @@ import { jsonText } from "../lib";
 import { mkdir } from "node:fs/promises";
 
 /**
- * The flags file of the base layer: the variant's flags for consumers that compile C of their
- * own, with the build machine's directories replaced by placeholders.
+ * The flags file of the base layer: the flags for consumers that compile C of their own, with
+ * the build machine's directories replaced by placeholders.
  */
 
 /** Where the flags of the variant are written, for C compiled outside the platform. */
@@ -79,7 +79,7 @@ export const portableToolchain = (toolchain: Toolchain, prefix: string): Toolcha
  */
 export const writeFlags = async (ctx: BasePack): Promise<void> => {
   const { flags, prefix, toolchain, variant } = ctx;
-  const portable = flagsFor(variant, portableToolchain(toolchain, prefix), {
+  const portable = consumerFlagsFor(variant, portableToolchain(toolchain, prefix), {
     buildRoot: PLACEHOLDERS.build,
     epoch: Number(flags.env["SOURCE_DATE_EPOCH"]),
     prefix: PLACEHOLDERS.prefix,

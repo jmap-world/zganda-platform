@@ -23,6 +23,16 @@ export const MSVC_LEVEL: Readonly<Partial<Record<Level, string>>> = {
 export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
 
 /**
+ * Whole program optimisation: the object holds the compiler's intermediate code, which link.exe
+ * compiles with `/LTCG` at the final link. Only the layers' own C and C++ take it. Cargo's build
+ * scripts compile a consumer's C and C++ into archives that rustc copies into the crate's rlib,
+ * and rustc writes the rlib's symbol index without the symbols of such objects, which it cannot
+ * read, so link.exe would find none of their definitions. Objects compiled without it link
+ * beside the layers' own.
+ */
+export const WHOLE_PROGRAM = "/GL";
+
+/**
  * Debug information goes into each object (`/Z7`), so that a static library carries it. With
  * `/Zi` an object names a PDB that the prefix does not ship, and objects built in different
  * directories name the same relative `vc140.pdb`, which link.exe then reads as corrupt.
@@ -34,7 +44,7 @@ export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
  */
 export const MSVC_KIND: Readonly<Record<Kind, readonly string[]>> = {
   debug: ["/O1", "/Z7", "/DQT_FORCE_ASSERTS"],
-  release: ["/O2", "/GL", "/DNDEBUG", "/Gy", "/Gw"],
+  release: ["/O2", WHOLE_PROGRAM, "/DNDEBUG", "/Gy", "/Gw"],
 };
 
 /**

@@ -13,9 +13,9 @@ import {
   expectNone,
   flagsOf,
 } from "./flags-support";
-import { VARIANTS, variantById } from "../src/platform";
+import { VARIANTS, type Variant, variantById } from "../src/platform";
+import { consumerFlagsFor, flagsFor } from "../src/flags";
 import { expect, test } from "bun:test";
-import { flagsFor } from "../src/flags";
 
 const NOT_FOUND = -1;
 
@@ -198,5 +198,46 @@ test("macOS maps the prefix to a name of its own, and the build tree after it", 
     const prefixMap = cflags.indexOf(`-ffile-prefix-map=${PREFIX}=zganda-platform`);
     expect(prefixMap).toBeGreaterThan(NOT_FOUND);
     expect(cflags.indexOf(`-ffile-prefix-map=${BUILD_ROOT}=.`)).toBeGreaterThan(prefixMap);
+  }
+});
+
+const CONTEXT = { buildRoot: BUILD_ROOT, epoch: EPOCH, prefix: PREFIX, sdk: SDK };
+
+/** Checks that a consumer compiles without `/GL` and otherwise as the layers, and links alike. */
+const expectConsumerWithoutGl = (variant: Variant): void => {
+  const layers = flagsFor(variant, TOOLCHAIN, CONTEXT);
+  const consumer = consumerFlagsFor(variant, TOOLCHAIN, CONTEXT);
+  expectAll(layers.cflags, ["/GL"]);
+  expectNone([...consumer.cflags, ...consumer.cxxflags], ["/GL"]);
+  expect(consumer.cflags).toEqual(layers.cflags.filter((flag) => flag !== "/GL"));
+  expect(consumer.cxxflags).toEqual(layers.cxxflags.filter((flag) => flag !== "/GL"));
+  expectAll(consumer.ldflags, ["/LTCG"]);
+  expectAll(consumer.rustflags, ["-Clink-arg=/LTCG"]);
+  expect([consumer.ldflags, consumer.rustflags, consumer.env]).toEqual([
+    layers.ldflags,
+    layers.rustflags,
+    layers.env,
+  ]);
+};
+
+test("a consumer's C and C++ on Windows release leave out /GL but link the layers' with /LTCG", () => {
+  const releases = VARIANTS.filter(
+    (variant) => variant.id.startsWith("windows-") && variant.kind === "release",
+  );
+  expect(releases.length).toBeGreaterThan(NO_VARIANTS);
+  for (const variant of releases) {
+    expectConsumerWithoutGl(variant);
+  }
+});
+
+test("a consumer takes the variant's own flags where nothing else differs", () => {
+  const same = VARIANTS.filter(
+    (variant) => !variant.id.startsWith("windows-") || variant.kind === "debug",
+  );
+  expect(same.length).toBeGreaterThan(NO_VARIANTS);
+  for (const variant of same) {
+    expect(consumerFlagsFor(variant, TOOLCHAIN, CONTEXT)).toEqual(
+      flagsFor(variant, TOOLCHAIN, CONTEXT),
+    );
   }
 });
