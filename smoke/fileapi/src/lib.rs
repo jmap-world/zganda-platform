@@ -287,12 +287,14 @@ mod tests {
     #[test]
     fn makes_a_library_of_the_project_absolute_and_leaves_flags_out() {
         let target = fixture();
-        let built = Path::new("/probe/build/libinproject.a");
+        // The library is joined to the build directory with the system's separator, a
+        // backslash on Windows.
+        let built = Path::new("/probe/build").join("libinproject.a");
         let arguments = target.link_arguments(|path| path == built);
         assert_eq!(
             arguments,
             [
-                "/probe/build/libinproject.a",
+                built.to_string_lossy().as_ref(),
                 "/probe/prefix/lib/libimported.a",
                 "-lm"
             ]
