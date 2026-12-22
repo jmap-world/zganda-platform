@@ -1,0 +1,16 @@
+diff --git a/src/pdf/CMakeLists.txt b/src/pdf/CMakeLists.txt
+index b95ecc7..6cf00fa 100644
+--- a/src/pdf/CMakeLists.txt
++++ b/src/pdf/CMakeLists.txt
+@@ -159,6 +159,11 @@ foreach(arch ${archs})
+           build_with_tflite_lib=false
+           webnn_use_tflite=false
+         )
++        # In a static program other libraries may link pdfium's OpenJPEG and Little
++        # CMS in place of their own copies. pdfium's heap exists only between
++        # FPDF_InitLibrary() and FPDF_DestroyLibrary(), and those copies allocate
++        # from it, so pdfium uses malloc, which works at any time.
++        list(APPEND gnArgArg pdf_use_partition_alloc=false)
+ 
+         if(LINUX OR ANDROID)
+             list(APPEND gnArgArg

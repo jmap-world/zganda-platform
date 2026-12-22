@@ -205,6 +205,7 @@ path = [
   "patches/qtwebengine/0005-accept-llvm-clang-on-apple.patch",
   "patches/qtwebengine/0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
   "patches/qtwebengine/0008-build-qtpdf-with-the-libjpeg-and-freetype-qt-gui-links.patch",
+  "patches/qtwebengine/0009-build-pdfium-without-a-heap-of-its-own.patch",
   "patches/qtbase/0002-use-the-release-c-runtime-in-every-configuration.patch",
   "patches/qtbase/0003-no-debug-suffix-in-a-single-configuration-msvc-build.patch",
   "patches/qtimageformats/**",

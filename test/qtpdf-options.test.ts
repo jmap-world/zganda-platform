@@ -134,6 +134,7 @@ const PATCHES = [
   "0006-append-the-extra-flags-to-every-apple-compile.patch",
   "0007-pass-the-extra-cmake-flags-to-the-apple-toolchain.patch",
   "0008-build-qtpdf-with-the-libjpeg-and-freetype-qt-gui-links.patch",
+  "0009-build-pdfium-without-a-heap-of-its-own.patch",
 ] as const;
 
 describe("Qt WebEngine's patch set", () => {
