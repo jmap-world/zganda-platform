@@ -3,12 +3,14 @@
 
 //! `smoke <check>…` runs the named checks, or every offscreen check for `all`. It prints
 //! `run <check>` before each, `run <check>: <file>` before each file the check decodes, and
-//! `ok <check>` or `FAIL <check>: <reason>` after it. It exits with 1 when a check fails and 2
-//! when it is used wrongly.
+//! `ok <check>` or `FAIL <check>: <reason>` after it, and `done` once all of them have run. It
+//! exits with 1 when a check fails and 2 when it is used wrongly.
 //!
-//! The checks run in a second process of the same program, so that a crash is reported too: the
-//! first one prints `ended <status>`, with the whole exit code, or the signal, of a second one
-//! that stopped before it had finished.
+//! The checks run in a second process of the same program. When a signal ends that process, or it
+//! exits with a code other than 0, 1 and 2, as after a crash, the first one prints
+//! `ended <status>` with the signal or the whole exit code. A library that ends the process with 0,
+//! 1 or 2 is not told apart by its code: `done` is then missing, and so is the result of the check
+//! that ran. A program that cannot start at all, such as for want of a DLL, prints nothing.
 //!
 //! It reads SMOKE_PREFIX, the directory the layers are unpacked in, and SMOKE_FIXTURES, the
 //! directory of the files the checks decode.
@@ -23,8 +25,8 @@ use std::process::{Command, ExitCode};
 /// Set in the process that runs the checks.
 const CHILD: &str = "SMOKE_CHILD";
 
-/// Runs the checks in a process of their own. An exit code of 0, 1 or 2 is that process's own
-/// report, and is passed on.
+/// Runs the checks in a process of their own. An exit code of 0, 1 or 2, which the program itself
+/// uses, is passed on.
 fn supervise() -> ExitCode {
     let status = std::env::current_exe().and_then(|program| {
         Command::new(program)
@@ -85,6 +87,7 @@ fn main() -> ExitCode {
         }
     }
     bridge::ffi::smoke_finish();
+    println!("done");
     if failed {
         ExitCode::FAILURE
     } else {

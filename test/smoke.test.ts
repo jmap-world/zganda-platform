@@ -3,7 +3,7 @@
 
 import { SMOKE_DIR, qmakeCheckCommand } from "../src/smoke/build";
 import { expect, test } from "bun:test";
-import { parseSmokeOutput, x11Symbols } from "../src/smoke/smoke";
+import { parseSmokeOutput, relay } from "../src/smoke/output";
 import { RefusalError } from "../src/lib";
 import { cmakeFence } from "../src/host-fence";
 import { existsSync } from "node:fs";
@@ -11,6 +11,7 @@ import { foreignNeeds } from "../src/smoke/needs";
 import { probeOptions } from "../src/smoke/probe";
 import { toolchainOf } from "../src/toolchain";
 import { variantById } from "../src/platform";
+import { x11Symbols } from "../src/smoke/smoke";
 
 test("SMOKE_DIR is a path native tools open: the smoke crate's manifest is found there", () => {
   expect(existsSync(`${SMOKE_DIR}/Cargo.toml`)).toBe(true);
@@ -34,14 +35,14 @@ test("the qmake check of an optimised variant shares the program's profile and t
 });
 
 test("parseSmokeOutput reads one pass and one failure with its reason", () => {
-  expect(parseSmokeOutput("ok window\nFAIL pdf: blank\n")).toEqual({
+  expect(parseSmokeOutput("ok window\nFAIL pdf: blank\ndone\n")).toEqual({
     failed: [{ check: "pdf", reason: "blank" }],
     passed: ["window"],
   });
 });
 
 test("parseSmokeOutput reads Windows line ends", () => {
-  expect(parseSmokeOutput("ok images\r\nFAIL media: no frame\r\n")).toEqual({
+  expect(parseSmokeOutput("ok images\r\nFAIL media: no frame\r\ndone\r\n")).toEqual({
     failed: [{ check: "media", reason: "no frame" }],
     passed: ["images"],
   });
@@ -74,14 +75,67 @@ test("parseSmokeOutput names the file and the whole status of a crash", () => {
 test("parseSmokeOutput names no file when the check that crashed decodes none", () => {
   const printed = "run images: image.svg\nok images\nrun pdf\nended signal: 11 (SIGSEGV)\n";
   expect(parseSmokeOutput(printed).failed).toEqual([
-    { check: "pdf", reason: "the program ended with signal: 11 (SIGSEGV)" },
+    {
+      check: "pdf",
+      reason: "the program ended with signal: 11 (SIGSEGV) before the check had finished",
+    },
   ]);
 });
 
 test("parseSmokeOutput fails the whole run when the program ends before any check", () => {
   expect(parseSmokeOutput("ended exit code: 0xc0000135\n").failed).toEqual([
-    { check: "all", reason: "the program ended with exit code: 0xc0000135" },
+    {
+      check: "all",
+      reason: "the program ended with exit code: 0xc0000135 before every check had run",
+    },
   ]);
+});
+
+test("parseSmokeOutput fails a check that has no result, though the program exited by itself", () => {
+  const printed = "run window\nok window\nrun images\nrun images: image.png\n";
+  expect(parseSmokeOutput(printed)).toEqual({
+    failed: [{ check: "images", reason: "the program ended while it decoded image.png" }],
+    passed: ["window"],
+  });
+});
+
+test("parseSmokeOutput fails a program that stopped between two checks", () => {
+  expect(parseSmokeOutput("run window\nok window\n").failed).toEqual([
+    { check: "all", reason: "the program ended before every check had run" },
+  ]);
+});
+
+test("parseSmokeOutput fails a program that printed nothing, or ran no check", () => {
+  expect(parseSmokeOutput("").failed).toEqual([
+    { check: "all", reason: "the program ended before every check had run" },
+  ]);
+  expect(parseSmokeOutput("done\n").failed).toEqual([
+    { check: "all", reason: "the program ran no check" },
+  ]);
+});
+
+test("parseSmokeOutput blames no check for a crash after the last one", () => {
+  const printed = "run plugins\nok plugins\ndone\nended exit code: 0xc0000005\n";
+  expect(parseSmokeOutput(printed)).toEqual({
+    failed: [
+      { check: "all", reason: "the program ended with exit code: 0xc0000005 after the checks" },
+    ],
+    passed: ["plugins"],
+  });
+});
+
+test("relay passes output on before the program prints more, and returns all of it", async () => {
+  const written: string[] = [];
+  const seen: string[][] = [];
+  const program = async function* program(): AsyncGenerator<string> {
+    yield "run images\n";
+    await Promise.resolve();
+    seen.push([...written]);
+    yield "ok images\n";
+  };
+  const all = await relay(program(), (text) => written.push(text));
+  expect(seen).toEqual([["run images\n"]]);
+  expect(all).toBe("run images\nok images\n");
 });
 
 test("x11Symbols finds xcb and Xlib symbols but not expat's or Qt's own", () => {

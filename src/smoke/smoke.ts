@@ -4,8 +4,10 @@
 import { type Built, SMOKE_DIR, buildAndCheck } from "./build";
 import { PLATFORMS, variantById } from "../platform";
 import { RefusalError, messageOf, run } from "../lib";
+import { type SmokeResults, parseSmokeOutput, relay } from "./output";
 import { env, spawn } from "bun";
 import { readBelow, unpackBelow } from "../below";
+import { TextDecoderStream } from "node:stream/web";
 import { checkLayers } from "./variant-layers";
 import { join } from "node:path/posix";
 import { parseArgs } from "node:util";
@@ -25,64 +27,12 @@ const FIRST_ARGUMENT = 2;
 const FAILURE = 1;
 const NONE = 0;
 const LINE_BREAK = /\r?\n/u;
-const PASSED = /^ok (?<check>\S+)$/u;
-const STARTED = /^run (?<check>[^:\s]+)(?:: (?<file>.*))?$/u;
-const ENDED = /^ended (?<status>.*)$/u;
-const FAILED = /^FAIL (?<check>[^:\s]+): (?<reason>.*)$/u;
 /**
  * The symbols of Xlib, its Xkb extension and xcb. expat's `XML_*` and libxkbcommon's `xkb_*` do
  * not match: an Xlib function is `X`, then a capital, then a lower-case letter.
  */
 const X11_SYMBOL = /^(?:xcb_|X[A-Z][a-z]|Xkb[A-Z])/u;
 const LAST_FIELD = /(?<name>\S+)\s*$/u;
-/**
- * What the smoke program printed: the checks that passed, and those that failed and why. A check
- * the program stopped in, such as by a crash, failed: its reason holds how the program ended, and
- * the file it was decoding.
- */
-export interface SmokeResults {
-  readonly passed: string[];
-  readonly failed: { readonly check: string; readonly reason: string }[];
-}
-
-/** What a program that stopped was running: its last `run` line, or `all` before any. */
-const lastStarted = (lines: readonly string[]): { check: string; during: string } => {
-  const line = lines.findLast((entry) => STARTED.test(entry)) ?? "";
-  const { groups: { check = "all", file = "" } = {} } = STARTED.exec(line) ?? {};
-  if (file === "") {
-    return { check, during: "" };
-  }
-  return { check, during: ` while it decoded ${file}` };
-};
-
-/** The failure of the check the program stopped in, or none when the program ran to its end. */
-const stoppedIn = (lines: readonly string[]): SmokeResults["failed"] =>
-  lines.flatMap((line) => {
-    const { groups: { status = "" } = {} } = ENDED.exec(line) ?? {};
-    if (status === "") {
-      return [];
-    }
-    const { check, during } = lastStarted(lines);
-    return [{ check, reason: `the program ended with ${status}${during}` }];
-  });
-
-/** The results in the program's output; its other lines are Qt's messages, and are left out. */
-export const parseSmokeOutput = (printed: string): SmokeResults => {
-  const lines = printed.split(LINE_BREAK);
-  const results: SmokeResults = { failed: stoppedIn(lines), passed: [] };
-  for (const line of lines) {
-    const { groups: { check: passed = "" } = {} } = PASSED.exec(line) ?? {};
-    if (passed !== "") {
-      results.passed.push(passed);
-    }
-    const { groups: { check: failed = "", reason = "" } = {} } = FAILED.exec(line) ?? {};
-    if (failed !== "") {
-      results.failed.push({ check: failed, reason });
-    }
-  }
-  return results;
-};
-
 /** The symbols among `names` that belong to X11 or xcb, which no variant may link. */
 export const x11Symbols = (names: readonly string[]): string[] =>
   names.filter((name) => X11_SYMBOL.test(name));
@@ -134,7 +84,7 @@ const runEnvOf = (built: Built): Record<string, string> => {
   return runEnv;
 };
 
-/** Runs every check of a program, passes its output on, and returns the results. */
+/** Runs every check of a program, passes its output on as it arrives, and returns the results. */
 const runAll = async (
   program: string,
   runEnv: Readonly<Record<string, string>>,
@@ -145,11 +95,15 @@ const runAll = async (
     stderr: "inherit",
     stdout: "pipe",
   });
-  const [printed, code] = await Promise.all([child.stdout.text(), child.exited]);
-  process.stdout.write(printed);
+  const output = child.stdout.pipeThrough(new TextDecoderStream());
+  const [printed, code] = await Promise.all([
+    relay(output, (text) => process.stdout.write(text)),
+    child.exited,
+  ]);
   const results = parseSmokeOutput(printed);
   if (code !== NONE && results.failed.length === NONE) {
-    results.failed.push({ check: "all", reason: `the program exited with ${String(code)}` });
+    const reason = `the program exited with ${String(code)}`;
+    return { failed: [{ check: "all", reason }], passed: results.passed };
   }
   return results;
 };
