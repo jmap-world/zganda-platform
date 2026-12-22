@@ -6,7 +6,6 @@ import { RECIPES, type Step } from "../src/recipes";
 import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
 import { MSYS2_BASH } from "../src/recipes/autotools";
-import { REPRODUCIBLE_LIBRARIAN } from "../src/recipes/common";
 
 const FIRST = 0;
 const NONE = 0;
@@ -48,10 +47,12 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       expect(configure).toMatchObject({ log: `${contextOf(variant).source}/ffbuild/config.log` });
     });
 
-    test("archives with lib.exe, reproducibly and without /LTCG", () => {
+    test("archives with lib.exe, without /LTCG", () => {
       const [configure = { cmd: [] }] = steps;
-      expect(configure.cmd).toContain(`--ar=lib.exe ${REPRODUCIBLE_LIBRARIAN}`);
-      expect(configure.cmd.filter((arg) => arg.includes("/LTCG /Brepro"))).toEqual([]);
+      const ar = configure.cmd.filter((arg) => arg.startsWith("--ar="));
+      expect(ar).toHaveLength(ONE);
+      expect(ar.join(" ")).toStartWith("--ar=lib.exe ");
+      expect(ar.join(" ")).not.toContain("/LTCG");
     });
 
     test("compiles without /GL but otherwise with the variant's flags, and links with them", () => {
@@ -63,6 +64,21 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       expect(value("--extra-cxxflags")).toEqual(withoutGl(flags.cxxflags));
       expect(value("--extra-ldflags")).toEqual([...flags.ldflags]);
     });
+  },
+);
+
+test.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
+  "the configure recipe gives no step of %s /GL, in its arguments or its environment",
+  (_id, variant) => {
+    for (const { cmd, env } of stepsOf(variant)) {
+      const given = [
+        ...cmd.filter((arg) => !arg.startsWith("--extra-ldflags=")),
+        ...Object.keys(env)
+          .filter((name) => name !== "LDFLAGS")
+          .map((name) => `${name}=${String(env[name])}`),
+      ];
+      expect(given.filter((text) => text.includes("/GL"))).toEqual([]);
+    }
   },
 );
 

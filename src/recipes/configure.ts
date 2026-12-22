@@ -33,7 +33,7 @@ const WINDOWS_SCRIPT = [
  * and `link.exe` by name, takes `dumpbin.exe -symbols` as nm, and for a Windows target sets
  * ranlib to `:`, whatever it is given; a path with spaces, as MSVC's are, would break its
  * scripts. The librarian is named by name too, without `/LTCG`, since the objects are compiled
- * without `WHOLE_PROGRAM` (`compileFlags`).
+ * without `WHOLE_PROGRAM` (`withoutWholeProgram`).
  *
  * Elsewhere the programs FFmpeg builds and runs during its build get the variant's compiler and
  * flags: the build machine is the machine the variant targets, and the flags name the linker the
@@ -55,16 +55,35 @@ const programs = ({ flags, toolchain, variant }: Compiled): string[] => {
   ];
 };
 
-/**
- * The variant's compile flags without `WHOLE_PROGRAM`. FFmpeg calls functions of the components
- * it was configured without from behind `if (CONFIG_X)` tests whose value is 0, and relies on the
- * compiler removing those calls. With `/GL`, MSVC removes them only when the final link generates
- * code, after link.exe has looked up every symbol, so the link of a program stops on functions
- * that were never built. The link flags keep `/LTCG`: configure's test programs link the layers'
- * other libraries, which are `/GL`.
- */
-const compileFlags = (flags: readonly string[]): string[] =>
+const compiledPerFile = (flags: readonly string[]): string[] =>
   flags.filter((flag) => flag !== WHOLE_PROGRAM);
+
+/**
+ * What FFmpeg is compiled with: the variant's flags, without `WHOLE_PROGRAM`. FFmpeg calls
+ * functions of the components it was configured without from behind `if (CONFIG_X)` tests whose
+ * value is 0, and relies on the compiler removing those calls. With `/GL`, MSVC removes them only
+ * when the final link generates code, after link.exe has looked up every symbol, so the link of a
+ * program stops on functions that were never built. The link flags keep `/LTCG`: configure's test
+ * programs link the layers' other libraries, which are `/GL`.
+ *
+ * Configure adds `--extra-cflags` and `--extra-cxxflags` to the `CFLAGS` and `CXXFLAGS` of its
+ * environment, so the options and the variables must both come from these flags.
+ */
+const withoutWholeProgram = (compiled: Compiled): Compiled => {
+  const { flags, toolchain, variant } = compiled;
+  const { cflags, cxxflags, env, ldflags, rustflags } = flags;
+  return {
+    flags: {
+      cflags: compiledPerFile(cflags),
+      cxxflags: compiledPerFile(cxxflags),
+      env,
+      ldflags,
+      rustflags,
+    },
+    toolchain,
+    variant,
+  };
+};
 
 /**
  * The variables of a build: the variant's, and on Windows MSVC's directory and MSYS2 told to
@@ -120,7 +139,7 @@ const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
  * libraries it tests for there.
  */
 export const configure = (ctx: BuildContext): Step[] => {
-  const compiled = compiledOf(ctx, "configure");
+  const compiled = withoutWholeProgram(compiledOf(ctx, "configure"));
   const { flags, variant } = compiled;
   const env = envOf(ctx, compiled);
   const { prefix, source } = ctx;
@@ -137,8 +156,8 @@ export const configure = (ctx: BuildContext): Step[] => {
         "./configure",
         `--prefix=${prefix}`,
         ...programs(compiled),
-        `--extra-cflags=${[include, ...compileFlags(flags.cflags)].join(" ")}`,
-        `--extra-cxxflags=${[include, ...compileFlags(flags.cxxflags)].join(" ")}`,
+        `--extra-cflags=${[include, ...flags.cflags].join(" ")}`,
+        `--extra-cxxflags=${[include, ...flags.cxxflags].join(" ")}`,
         `--extra-ldflags=${[libraryDir(compiled, prefix), ...flags.ldflags].join(" ")}`,
         ...ltoOption(compiled),
         ...optionsFor(ctx.component, variant),
