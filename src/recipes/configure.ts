@@ -133,10 +133,10 @@ const commandOf = (compiled: Compiled, cmd: readonly string[]): string[] => {
 };
 
 /**
- * A hand-written `configure` in FFmpeg's style, which reads its programs and flags from its
- * options rather than from the environment, then `make`, in the source tree. The include and
- * library directories of the layers below come before the variant's flags: `configure` finds the
- * libraries it tests for there.
+ * A hand-written `configure` in FFmpeg's style, which takes its programs from its options and its
+ * flags from both its options and the environment, then `make`, in the source tree. The include
+ * and library directories of the layers below come before the variant's flags in the options:
+ * `configure` finds the libraries it tests for there.
  */
 export const configure = (ctx: BuildContext): Step[] => {
   const compiled = withoutWholeProgram(compiledOf(ctx, "configure"));
