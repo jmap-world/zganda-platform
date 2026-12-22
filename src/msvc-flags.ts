@@ -24,11 +24,11 @@ export const MSVC_PROJECT_DEFINES = ["/DWIN32", "/D_WINDOWS"];
 
 /**
  * Whole program optimisation: the object holds the compiler's intermediate code, which link.exe
- * compiles with `/LTCG` at the final link. Only the layers' own C and C++ take it. Cargo's build
- * scripts compile a consumer's C and C++ into archives that rustc copies into the crate's rlib,
- * and rustc writes the rlib's symbol index without the symbols of such objects, which it cannot
- * read, so link.exe would find none of their definitions. Objects compiled without it link
- * beside the layers' own.
+ * compiles with `/LTCG` at the final link. The layers' own C and C++ take it, but for FFmpeg's,
+ * whose recipe gives the reason (`src/recipes/configure.ts`). Cargo's build scripts compile a
+ * consumer's C and C++ into archives that rustc copies into the crate's rlib, and rustc writes
+ * the rlib's symbol index without the symbols of such objects, which it cannot read, so link.exe
+ * would find none of their definitions. Objects compiled without it link beside the layers' own.
  */
 export const WHOLE_PROGRAM = "/GL";
 

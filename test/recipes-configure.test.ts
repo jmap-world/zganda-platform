@@ -5,14 +5,17 @@ import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { RECIPES, type Step } from "../src/recipes";
 import { TOOLCHAIN, contextOf, flagsOf } from "./recipe-support";
 import { describe, expect, test } from "bun:test";
-import { LIBRARIAN } from "../src/recipes/common";
 import { MSYS2_BASH } from "../src/recipes/autotools";
+import { REPRODUCIBLE_LIBRARIAN } from "../src/recipes/common";
 
 const FIRST = 0;
 const NONE = 0;
 const COMMAND_WORDS = 2;
+const ONE = 1;
 
 const WINDOWS = VARIANTS.filter((variant) => PLATFORMS[variant.platform].os === "windows");
+
+const withoutGl = (list: readonly string[]): string[] => list.filter((flag) => flag !== "/GL");
 
 const stepsOf = (variant: Variant): Step[] => {
   const { configure } = RECIPES;
@@ -45,9 +48,20 @@ describe.each(WINDOWS.map((variant) => [variant.id, variant] as const))(
       expect(configure).toMatchObject({ log: `${contextOf(variant).source}/ffbuild/config.log` });
     });
 
-    test("archives with lib.exe and the librarian's options of the variant's kind", () => {
+    test("archives with lib.exe, reproducibly and without /LTCG", () => {
       const [configure = { cmd: [] }] = steps;
-      expect(configure.cmd).toContain(`--ar=lib.exe ${LIBRARIAN[variant.kind]}`);
+      expect(configure.cmd).toContain(`--ar=lib.exe ${REPRODUCIBLE_LIBRARIAN}`);
+      expect(configure.cmd.filter((arg) => arg.includes("/LTCG /Brepro"))).toEqual([]);
+    });
+
+    test("compiles without /GL but otherwise with the variant's flags, and links with them", () => {
+      const flags = flagsOf(variant);
+      const [configure = { cmd: [] }] = steps;
+      const value = (option: string): string[] =>
+        (configure.cmd.find((arg) => arg.startsWith(`${option}=`)) ?? "").split(" ").slice(ONE);
+      expect(value("--extra-cflags")).toEqual(withoutGl(flags.cflags));
+      expect(value("--extra-cxxflags")).toEqual(withoutGl(flags.cxxflags));
+      expect(value("--extra-ldflags")).toEqual([...flags.ldflags]);
     });
   },
 );
@@ -80,3 +94,10 @@ test.each(VARIANTS.map((variant) => [variant.id, variant] as const))(
     expect(lto.filter((arg) => arg !== "--enable-lto=thin")).toEqual([]);
   },
 );
+
+test("the variants whose FFmpeg leaves out /GL are Windows release, where the flags carry it", () => {
+  const carrying = VARIANTS.filter((variant) => flagsOf(variant).cflags.includes("/GL"));
+  expect(carrying.map((variant) => variant.id)).toEqual(
+    WINDOWS.filter((variant) => variant.kind === "release").map((variant) => variant.id),
+  );
+});

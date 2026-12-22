@@ -43,8 +43,8 @@ is for and why its flags are what they are; the code holds the exact list.
 - On macOS `-O2` with ThinLTO: the C and C++ libraries ship as bitcode archives, and are
   optimised together at the application's final link. The application's Rust is not optimised
   with them, since rustc's linker-plugin LTO passes options Apple's linker refuses
-  (`docs/REGISTER.md`). On Windows `/O2 /GL`, linked with `/LTCG`; a consumer's own C and C++
-  take no `/GL` (below).
+  (`docs/REGISTER.md`). On Windows `/O2 /GL`, linked with `/LTCG`, but for FFmpeg, which takes no
+  `/GL` (`docs/REGISTER.md`); a consumer's own C and C++ take no `/GL` either (below).
 - `NDEBUG`, so C's `assert` is compiled out, as in every upstream release build.
 - Each function and global is put in a section of its own (`-ffunction-sections
   -fdata-sections`; `/Gy /Gw`), so that the final link drops what nothing uses and folds what is

@@ -72,10 +72,13 @@ export const compiledOf = (ctx: BuildContext, recipe: string): Compiled => {
   return { flags, toolchain, variant };
 };
 
-/** `lib.exe` writes no time stamps with `/Brepro`, and archives `/GL` objects only with `/LTCG`. */
+/** `lib.exe` writes no time stamps with `/Brepro`. */
+export const REPRODUCIBLE_LIBRARIAN = "/Brepro";
+
+/** `lib.exe` archives `/GL` objects only with `/LTCG`. */
 export const LIBRARIAN: Readonly<Record<Kind, string>> = {
-  debug: "/Brepro",
-  release: "/LTCG /Brepro",
+  debug: REPRODUCIBLE_LIBRARIAN,
+  release: `/LTCG ${REPRODUCIBLE_LIBRARIAN}`,
 };
 
 export const isWindows = (variant: Variant): boolean =>
