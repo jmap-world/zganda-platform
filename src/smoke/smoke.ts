@@ -26,6 +26,8 @@ const FAILURE = 1;
 const NONE = 0;
 const LINE_BREAK = /\r?\n/u;
 const PASSED = /^ok (?<check>\S+)$/u;
+const STARTED = /^run (?<check>[^:\s]+)(?:: (?<file>.*))?$/u;
+const ENDED = /^ended (?<status>.*)$/u;
 const FAILED = /^FAIL (?<check>[^:\s]+): (?<reason>.*)$/u;
 /**
  * The symbols of Xlib, its Xkb extension and xcb. expat's `XML_*` and libxkbcommon's `xkb_*` do
@@ -33,16 +35,42 @@ const FAILED = /^FAIL (?<check>[^:\s]+): (?<reason>.*)$/u;
  */
 const X11_SYMBOL = /^(?:xcb_|X[A-Z][a-z]|Xkb[A-Z])/u;
 const LAST_FIELD = /(?<name>\S+)\s*$/u;
-/** What the smoke program printed: the checks that passed, and those that failed and why. */
+/**
+ * What the smoke program printed: the checks that passed, and those that failed and why. A check
+ * the program stopped in, such as by a crash, failed: its reason holds how the program ended, and
+ * the file it was decoding.
+ */
 export interface SmokeResults {
   readonly passed: string[];
   readonly failed: { readonly check: string; readonly reason: string }[];
 }
 
+/** What a program that stopped was running: its last `run` line, or `all` before any. */
+const lastStarted = (lines: readonly string[]): { check: string; during: string } => {
+  const line = lines.findLast((entry) => STARTED.test(entry)) ?? "";
+  const { groups: { check = "all", file = "" } = {} } = STARTED.exec(line) ?? {};
+  if (file === "") {
+    return { check, during: "" };
+  }
+  return { check, during: ` while it decoded ${file}` };
+};
+
+/** The failure of the check the program stopped in, or none when the program ran to its end. */
+const stoppedIn = (lines: readonly string[]): SmokeResults["failed"] =>
+  lines.flatMap((line) => {
+    const { groups: { status = "" } = {} } = ENDED.exec(line) ?? {};
+    if (status === "") {
+      return [];
+    }
+    const { check, during } = lastStarted(lines);
+    return [{ check, reason: `the program ended with ${status}${during}` }];
+  });
+
 /** The results in the program's output; its other lines are Qt's messages, and are left out. */
 export const parseSmokeOutput = (printed: string): SmokeResults => {
-  const results: SmokeResults = { failed: [], passed: [] };
-  for (const line of printed.split(LINE_BREAK)) {
+  const lines = printed.split(LINE_BREAK);
+  const results: SmokeResults = { failed: stoppedIn(lines), passed: [] };
+  for (const line of lines) {
     const { groups: { check: passed = "" } = {} } = PASSED.exec(line) ?? {};
     if (passed !== "") {
       results.passed.push(passed);

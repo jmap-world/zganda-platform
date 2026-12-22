@@ -51,6 +51,39 @@ test("parseSmokeOutput leaves out lines that are not results", () => {
   expect(parseSmokeOutput("[warning] a message\nok imports\n").passed).toEqual(["imports"]);
 });
 
+test("parseSmokeOutput names the file and the whole status of a crash", () => {
+  const printed = [
+    "run imports",
+    "ok imports",
+    "run images",
+    "run images: image.png",
+    "run images: image.jpg",
+    "ended exit code: 0xc0000005",
+  ].join("\r\n");
+  expect(parseSmokeOutput(printed)).toEqual({
+    failed: [
+      {
+        check: "images",
+        reason: "the program ended with exit code: 0xc0000005 while it decoded image.jpg",
+      },
+    ],
+    passed: ["imports"],
+  });
+});
+
+test("parseSmokeOutput names no file when the check that crashed decodes none", () => {
+  const printed = "run images: image.svg\nok images\nrun pdf\nended signal: 11 (SIGSEGV)\n";
+  expect(parseSmokeOutput(printed).failed).toEqual([
+    { check: "pdf", reason: "the program ended with signal: 11 (SIGSEGV)" },
+  ]);
+});
+
+test("parseSmokeOutput fails the whole run when the program ends before any check", () => {
+  expect(parseSmokeOutput("ended exit code: 0xc0000135\n").failed).toEqual([
+    { check: "all", reason: "the program ended with exit code: 0xc0000135" },
+  ]);
+});
+
 test("x11Symbols finds xcb and Xlib symbols but not expat's or Qt's own", () => {
   expect(
     x11Symbols(["xcb_connect", "XOpenDisplay", "QXcbWindow", "xkb_keymap_new", "XML_ParserCreate"]),

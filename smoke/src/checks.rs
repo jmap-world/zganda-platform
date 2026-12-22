@@ -160,11 +160,18 @@ impl Check {
         }
     }
 
+    /// Names the file the check decodes next, since a decoder that crashes cannot be reported by
+    /// the check itself.
+    fn started(self, file: &str) {
+        println!("run {}: {file}", self.name());
+    }
+
     pub fn run(self, places: &Places) -> Result<(), String> {
         match self {
             Check::Window => verdict(ffi::smoke_window()),
             Check::Imports => imports(&places.prefix),
             Check::Images => all(IMAGES.iter().map(|&(name, width, height)| {
+                self.started(name);
                 verdict(ffi::smoke_image(&places.fixture(name), width, height))
                     .map_err(|reason| format!("{name}: {reason}"))
             })),
@@ -172,11 +179,15 @@ impl Check {
             Check::Media => all(VIDEOS
                 .iter()
                 .map(|&(name, width, height)| {
+                    self.started(name);
                     verdict(ffi::smoke_video(&places.fixture(name), width, height))
                         .map_err(|reason| format!("{name}: {reason}"))
                 })
-                .chain([verdict(ffi::smoke_audio(&places.fixture(AUDIO)))
-                    .map_err(|reason| format!("{AUDIO}: {reason}"))])),
+                .chain(std::iter::once_with(|| {
+                    self.started(AUDIO);
+                    verdict(ffi::smoke_audio(&places.fixture(AUDIO)))
+                        .map_err(|reason| format!("{AUDIO}: {reason}"))
+                }))),
             Check::QmlNetwork => verdict(ffi::smoke_qml_network()),
             Check::Translations => {
                 verdict(ffi::smoke_translations(&places.prefix.to_string_lossy()))

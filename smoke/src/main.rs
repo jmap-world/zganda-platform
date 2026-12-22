@@ -1,19 +1,58 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-//! `smoke <check>…` runs the named checks, or every offscreen check for `all`, and prints
-//! `ok <check>` or `FAIL <check>: <reason>` for each. It exits with 1 when a check fails and 2 when
-//! it is used wrongly.
+//! `smoke <check>…` runs the named checks, or every offscreen check for `all`. It prints
+//! `run <check>` before each, `run <check>: <file>` before each file the check decodes, and
+//! `ok <check>` or `FAIL <check>: <reason>` after it. It exits with 1 when a check fails and 2
+//! when it is used wrongly.
+//!
+//! The checks run in a second process of the same program, so that a crash is reported too: the
+//! first one prints `ended <status>`, with the whole exit code, or the signal, of a second one
+//! that stopped before it had finished.
 //!
 //! It reads SMOKE_PREFIX, the directory the layers are unpacked in, and SMOKE_FIXTURES, the
 //! directory of the files the checks decode.
 
 mod bridge;
 mod checks;
+#[cfg(windows)]
+mod crash;
 
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
+
+/// Set in the process that runs the checks.
+const CHILD: &str = "SMOKE_CHILD";
+
+/// Runs the checks in a process of their own. An exit code of 0, 1 or 2 is that process's own
+/// report, and is passed on.
+fn supervise() -> ExitCode {
+    let status = std::env::current_exe().and_then(|program| {
+        Command::new(program)
+            .args(std::env::args_os().skip(1))
+            .env(CHILD, "1")
+            .status()
+    });
+    match status {
+        Ok(status) => match status.code() {
+            Some(code @ 0..=2) => ExitCode::from(code as u8),
+            _ => {
+                println!("ended {status}");
+                ExitCode::FAILURE
+            }
+        },
+        Err(e) => {
+            eprintln!("smoke: cannot start the checks: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 fn main() -> ExitCode {
+    if std::env::var_os(CHILD).is_none() {
+        return supervise();
+    }
+    #[cfg(windows)]
+    crash::report();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let selected = match checks::select(&args) {
         Ok(selected) => selected,
@@ -35,6 +74,7 @@ fn main() -> ExitCode {
         println!("FAIL start: {started}");
     } else {
         for check in selected {
+            println!("run {}", check.name());
             match check.run(&places) {
                 Ok(()) => println!("ok {}", check.name()),
                 Err(reason) => {
