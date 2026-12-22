@@ -214,7 +214,9 @@ Written by the toolchain layer (`toolchainRecord` and `systemRecord` in
 
 Written by the base layer (`writeFlags` in
 [`src/layers/base-flags.ts`](../src/layers/base-flags.ts)) for consumers that compile code of their
-own. It holds the variant's `Flags` of `src/flags.ts`, with its keys sorted:
+own. It holds the `Flags` that `consumerFlagsFor` of `src/flags.ts` gives, with its keys sorted: the
+variant's own, but that in Windows release variants `cflags` and `cxxflags` leave out `/GL`
+([Linking a program](#linking-a-program) says why):
 
 - `cflags` and `cxxflags`: for C and C++; `cxxflags` holds every flag of `cflags` and the flags
   only C++ needs.

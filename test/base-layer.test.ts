@@ -27,6 +27,9 @@ const macosVariant = (): Variant => {
 };
 const MACOS = macosVariant();
 const WINDOWS = VARIANTS.find((variant) => PLATFORMS[variant.platform].os === "windows") ?? MACOS;
+const WINDOWS_RELEASES = VARIANTS.filter(
+  (variant) => PLATFORMS[variant.platform].os === "windows" && variant.kind === "release",
+);
 
 let prefix = "";
 
@@ -108,11 +111,11 @@ const build = async (hook: LayerHook, name: string, install: readonly string[]):
   await hook.afterComponent(ctx);
 };
 
-const packed = async (hook: LayerHook): Promise<void> => {
+const packed = async (hook: LayerHook, variant: Variant = MACOS): Promise<void> => {
   if (!hook.beforePack) {
     throw new Error("the base layer has no pack hook");
   }
-  await hook.beforePack({ flags: flagsOf(MACOS), prefix, toolchain: TOOLCHAIN, variant: MACOS });
+  await hook.beforePack({ flags: flagsOf(variant), prefix, toolchain: TOOLCHAIN, variant });
 };
 
 /** Which of the paths are left in the prefix, as files or directories. */
@@ -154,6 +157,18 @@ test("packing relocates package files and writes the flags", async () => {
   expect(flags).not.toContain(prefix);
   expect(flags).toContain("{build}");
 });
+
+test.each(WINDOWS_RELEASES.map((variant) => [variant.id, variant] as const))(
+  "packing %s gives a consumer's C and C++ no /GL, and its link /LTCG",
+  async (_id, variant) => {
+    expect(flagsOf(variant).cflags).toContain("/GL");
+    await packed(baseHook(), variant);
+    const written = await file(join(prefix, FLAGS_FILE)).text();
+    expect(written).not.toContain('"/GL"');
+    expect(JSON.parse(written)).toHaveProperty("ldflags", flagsOf(variant).ldflags);
+    expect(flagsOf(variant).ldflags).toContain("/LTCG");
+  },
+);
 
 test("packing relocates a CMake package file in a share/<name>/cmake/ directory", async () => {
   const hook = baseHook();
