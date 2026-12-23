@@ -129,10 +129,15 @@ test("a variant that passed every step is released as the very layers verified",
   expect(asked.toSorted()).toEqual(refs.toSorted());
 });
 
-test.each(FILES)("a variant whose jobs left no %s is not released", async (missing) => {
+test.each([
+  ["passed", "smoke test"],
+  ["sbom.cdx.json", "SBOM"],
+  ["sbom.spdx.json", "SBOM"],
+])("a variant whose jobs left no %s is not released", async (missing, named) => {
   const left = FILES.filter((name) => name !== missing);
   const { decision } = await decided({}, left);
   expect(decision.state).toBe("failed");
+  expect(decision.reason).toContain(named);
 });
 
 test("a variant with one layer whose attestation does not verify is not released", async () => {
@@ -145,11 +150,13 @@ test("a variant with one layer whose attestation does not verify is not released
   };
   const { decision } = await decided({ verify });
   expect(decision.state).toBe("failed");
+  expect(decision.reason).toContain("attestation");
 });
 
 test("attestations are checked when no verifier is given", async () => {
   const { decision } = await decideOne(await inputs());
   expect(decision.state).toBe("failed");
+  expect(decision.reason).toContain("attestation");
 });
 
 test.each([
@@ -161,6 +168,7 @@ test.each([
 ])("a variant with a planned layer that %s is not released", async (_why, identity) => {
   const { decision } = await decided({ layers: lastAt(identity) });
   expect(decision.state).toBe("failed");
+  expect(decision.reason).toContain("build");
 });
 
 test("a variant with a layer that a cold rebuild holds is not released", async () => {
@@ -168,6 +176,13 @@ test("a variant with a layer that a cold rebuild holds is not released", async (
   await holdLast(registry);
   const { decision } = await decided({ registry });
   expect(decision.state).toBe("held");
+  expect(decision.reason).toContain(RUN);
+});
+
+test("a variant whose current release is the planned layers is not released again", async () => {
+  const { decision, index } = await decided({ registry: await released() });
+  expect(decision.state).toBe("unchanged");
+  expect(index).toEqual([]);
 });
 
 /** What `currentRun` prints for the layers, and the state of the decision it leaves. */
