@@ -24,6 +24,13 @@ const CMAKE = ".cmake";
 /** The variable a file of exported targets sets to the prefix it was found under. */
 const CMAKE_PREFIX = "_IMPORT_PREFIX";
 /**
+ * A line of code, not a comment, that sets that variable or uses it. CMake writes the targets of
+ * each configuration in a file of their own (`<name>Targets-release.cmake`), which uses the
+ * variable and does not set it: the file that includes it does.
+ */
+const USES_CMAKE_PREFIX =
+  /^[^#\n]*(?:\b(?:set|get_filename_component)\s*\(\s*_IMPORT_PREFIX\s|\$\{_IMPORT_PREFIX\})/mu;
+/**
  * The variable `configure_package_config_file` sets, at the start of the file, to the prefix the
  * file was found under. CMake 3.30 and later keep it across the `find_package` calls the file
  * makes.
@@ -108,11 +115,12 @@ export const respellPcFiles = async (dir: string, prefix: string): Promise<void>
 };
 
 /**
- * The variable a CMake package file sets to the prefix it was found under, or an empty string
- * when it sets none.
+ * The variable that holds the prefix a CMake package file was found under, or an empty string
+ * when the file has none. A file that only mentions a variable, in a comment, does not have it:
+ * a path written with it would lead nowhere, and the relocation check would not see it.
  */
 const prefixVariableOf = (text: string): string => {
-  if (text.includes(CMAKE_PREFIX)) {
+  if (USES_CMAKE_PREFIX.test(text)) {
     return CMAKE_PREFIX;
   }
   if (text.includes(PACKAGE_INIT)) {
@@ -122,12 +130,12 @@ const prefixVariableOf = (text: string): string => {
 };
 
 /**
- * A CMake package file with every spelling of the prefix replaced by the variable the file sets
- * to the prefix it was found under: `${_IMPORT_PREFIX}` in a file of exported targets, and
+ * A CMake package file with every spelling of the prefix replaced by the variable that holds
+ * the prefix it was found under: `${_IMPORT_PREFIX}` in a file of exported targets, and
  * `${PACKAGE_PREFIX_DIR}` in one `configure_package_config_file` wrote. A package that found a
  * dependency through pkg-config writes the dependency's absolute path into its targets, as
  * FreeType does for Brotli, and ECM writes its install prefix into `ECM_PREFIX`. A file that
- * sets neither variable is left as it is, for the relocation check to report.
+ * has neither variable is left as it is, for the relocation check to report.
  */
 export const relocateCmake = (text: string, prefix: string): string => {
   const variable = prefixVariableOf(text);

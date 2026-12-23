@@ -183,6 +183,27 @@ test("a CMake package file names the prefix through the variable it sets, and on
   expect(relocateCmake(other, "/zp/prefix")).toBe(other);
 });
 
+test("a CMake package file that only mentions the prefix variable is left as it is", () => {
+  const mentions = '# Included before _IMPORT_PREFIX is set.\nset(L "/zp/prefix/lib/libz.a")\n';
+  expect(relocateCmake(mentions, "/zp/prefix")).toBe(mentions);
+  const configured = `get_filename_component(PACKAGE_PREFIX_DIR ...)\n${mentions}`;
+  expect(relocateCmake(configured, "/zp/prefix")).toContain(
+    `set(L "\${PACKAGE_PREFIX_DIR}/lib/libz.a")`,
+  );
+});
+
+test("a file of one configuration's targets uses the variable of the file that includes it", () => {
+  const targets = [
+    "set_target_properties(mad PROPERTIES",
+    `  IMPORTED_LOCATION_RELEASE "\${_IMPORT_PREFIX}/lib/libmad.dylib"`,
+    '  IMPORTED_SONAME_RELEASE "/zp/prefix/lib/libmad.0.dylib"',
+    "  )",
+  ].join("\n");
+  expect(relocateCmake(targets, "/zp/prefix")).toContain(
+    `IMPORTED_SONAME_RELEASE "\${_IMPORT_PREFIX}/lib/libmad.0.dylib"`,
+  );
+});
+
 test("the flags' toolchain names MSVC's programs by name on Windows, and the rest from {prefix}", () => {
   const msvc = "C:/Program Files/Microsoft Visual Studio/18/VC/Tools/MSVC/14.52/bin/HostX64/x64";
   const windows: Toolchain = {
