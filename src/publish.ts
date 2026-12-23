@@ -66,17 +66,20 @@ const failuresOf = (result: Readonly<VariantResult>): string[] => {
 const sameLayers = (one: readonly string[], other: readonly string[]): boolean =>
   one.length === other.length && one.every((digest, index) => other[index] === digest);
 
-/** The holds on the variant's own layers, each at the identity the variant is made of. */
-const holdsOn = (result: Readonly<VariantResult>, holds: readonly Hold[]): Hold[] =>
+/** The holds on a variant's own layers, each at the identity the variant is made of. */
+export const holdsOn = (
+  layers: readonly Omit<StoredLayer, "digest">[],
+  holds: readonly Hold[],
+): Hold[] =>
   holds.filter((hold) =>
-    result.layers.some(
+    layers.some(
       (layer) =>
         layer.layer === hold.layer && layer.key === hold.key && layer.identity === hold.identity,
     ),
   );
 
 /** The reason a variant is held: each layer that holds it, and the cold run that found it. */
-const heldText = (holding: readonly Hold[]): string =>
+export const heldText = (holding: readonly Hold[]): string =>
   holding
     .map(
       (hold) =>
@@ -125,7 +128,7 @@ export const decideVariant = (
   if (failures.length > NONE) {
     return { reason: failures.join(", "), state: "failed" };
   }
-  const holding = holdsOn(result, standing.holds);
+  const holding = holdsOn(result.layers, standing.holds);
   if (holding.length > NONE) {
     return { reason: heldText(holding), state: "held" };
   }

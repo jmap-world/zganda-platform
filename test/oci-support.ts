@@ -26,6 +26,7 @@ export const MACOS = "macos-arm64-release-apple-m1";
 
 /** The annotations every variant's index needs, as a release gives them. */
 export const ANNOTATIONS = {
+  "dev.zganda.platform.run": "20000000002",
   "org.opencontainers.image.created": "2026-12-16T05:17:00Z",
   "org.opencontainers.image.revision": "a82bdc9a82bdc9a82bdc9a82bdc9a82bdc9a82bd",
   "org.opencontainers.image.source": "https://github.com/jmap-world/zganda-platform",

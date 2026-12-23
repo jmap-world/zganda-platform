@@ -107,6 +107,7 @@ const decide = async (args: readonly string[]): Promise<string> => {
     layers,
     out: options.get("out") ?? "",
     revision: actionsVariable("GITHUB_SHA"),
+    runId: actionsVariable("GITHUB_RUN_ID"),
     sbom: options.get("sbom") ?? "",
     smoke: options.get("smoke") ?? "",
     source: repositoryUrl(),

@@ -4,13 +4,18 @@
 /**
  * Releasing one variant once it is decided: its index is pushed under a dated tag with its SBOMs
  * attached, then attested, and the variant's own tag moves to it last, only once its attestation
- * verifies, so that a consumer following the tag never meets an index without one.
+ * verifies, so that a consumer following the tag never meets an index without one. A release can
+ * run long after its decision, when the failed jobs of an old run are run again, so what may have
+ * changed since, the variant's current index and the cold rebuilds' holds, is read again.
  */
 
 import {
   GHCR,
+  IDENTITY_ANNOTATION,
+  KEY_ANNOTATION,
   LAYER_ANNOTATION,
   MEDIA,
+  RUN_ANNOTATION,
   type Registry,
   VARIANT_ANNOTATION,
   type VariantIndex,
@@ -21,13 +26,19 @@ import {
   variantIndex,
   verifyAttestation,
 } from "../oci";
+import { RefusalError, mapInBatches } from "../lib";
+import { fetchManifest, tagsOf } from "./ghcr";
 import { fieldOf, isObject, itemsOf, textAt, textOf } from "../sbom/json";
+import { heldText, holdsOn } from "../publish";
 import { CREATED } from "./variant";
-import { RefusalError } from "../lib";
-import { fetchManifest } from "./ghcr";
 import { file } from "bun";
 import { join } from "node:path/posix";
 import { layerNameOf } from "../layer-names";
+import { readReproStatus } from "./status";
+
+/** How many layers are read at once: each is a request to GHCR. */
+const AT_ONCE = 4;
+const NONE = 0;
 
 /** The SBOM files the SBOM job writes for a variant, each with its media type. */
 const SBOMS = [
@@ -90,9 +101,54 @@ export interface MoveDeps {
 }
 
 /**
- * Moves a variant's tag to its index at `digest`, once the index's attestation verifies, and
- * refuses an artefact that is not an index of that variant: a tag moved to the wrong index would
- * hand consumers another variant's libraries.
+ * The run that decided an index. One without the annotation was made before indexes had it, and
+ * so before every index that has it: it counts as the oldest.
+ */
+const runOf = (index: unknown): number =>
+  Number(textAt(fieldOf(index, "annotations"), RUN_ANNOTATION));
+
+/** Refuses an index of an older run than the variant's current one, which it would replace. */
+const checkNewest = async (index: unknown, variant: string, registry: Registry): Promise<void> => {
+  const tags = await tagsOf(registry);
+  if (!tags.has(variant)) {
+    return;
+  }
+  const { manifest: current } = await fetchManifest(registry, `:${variant}`);
+  if (runOf(current) > runOf(index)) {
+    throw new RefusalError(
+      `the index is of run ${String(runOf(index))}, but the later run ${String(runOf(current))} has released ${variant} since`,
+    );
+  }
+};
+
+/** Refuses an index that lists a layer a cold rebuild holds at the identity the layer has. */
+const checkHolds = async (index: unknown, variant: string, registry: Registry): Promise<void> => {
+  const entries = itemsOf(fieldOf(index, "manifests"));
+  const layers = await mapInBatches(entries, AT_ONCE, async (entry) => {
+    const { manifest } = await fetchManifest(registry, `@${textAt(entry, "digest")}`);
+    const annotations = fieldOf(entry, "annotations");
+    return {
+      identity: textAt(fieldOf(manifest, "annotations"), IDENTITY_ANNOTATION),
+      key: textAt(annotations, KEY_ANNOTATION),
+      layer: textAt(annotations, LAYER_ANNOTATION),
+    };
+  });
+  const repro = await readReproStatus(registry);
+  const holding = holdsOn(
+    layers,
+    repro.flatMap((each) => each.holds),
+  );
+  if (holding.length > NONE) {
+    throw new RefusalError(`${variant} is held: ${heldText(holding)}`);
+  }
+};
+
+/**
+ * Moves a variant's tag to its index at `digest`, once the index's attestation verifies. It
+ * refuses an artefact that is not an index of that variant, since a tag moved to the wrong index
+ * would hand consumers another variant's libraries; an index of an older run than the current
+ * one; and an index with a layer that a cold rebuild holds. The runs of one platform's workflow
+ * never overlap, so no other release moves the tag between the checks and the move.
  */
 export const moveVariantTag = async (
   digest: string,
@@ -108,5 +164,7 @@ export const moveVariantTag = async (
     throw new RefusalError(`${registry.name}@${digest} is not an index of ${variant}`);
   }
   await verify(`${registry.name}@${digest}`);
+  await checkHolds(manifest, variant, registry);
+  await checkNewest(manifest, variant, registry);
   await moveTag(digest, variant, registry);
 };

@@ -12,6 +12,7 @@ import {
   GHCR,
   IDENTITY_ANNOTATION,
   type IndexedLayer,
+  RUN_ANNOTATION,
   type Registry,
   type VariantIndex,
   layerTag,
@@ -52,7 +53,7 @@ export interface VariantInputs {
   readonly smoke: string;
   /** Where the SBOM job's artifact was downloaded: both SBOMs, once validated. */
   readonly sbom: string;
-  /** The annotations a new index carries: when, from which commit, and the repository. */
+  /** The annotations a new index carries: when, in which run, from which commit, and where. */
   readonly annotations: Readonly<Record<string, string>>;
   readonly registry?: Registry;
   readonly verify?: (ref: string) => Promise<void>;
@@ -212,6 +213,8 @@ export interface DecideRequest {
   readonly out: string;
   /** The commit the run built, for the index's `org.opencontainers.image.revision`. */
   readonly revision: string;
+  /** The id of the run, for the index's `RUN_ANNOTATION`. */
+  readonly runId: string;
   /** The repository's URL, for the index's `org.opencontainers.image.source`. */
   readonly source: string;
 }
@@ -224,6 +227,7 @@ export const decideVariantRun = async (request: Readonly<DecideRequest>): Promis
   const { decision, index } = await decideOne({
     annotations: {
       [CREATED]: new Date().toISOString().replace(MILLISECONDS, "Z"),
+      [RUN_ANNOTATION]: request.runId,
       "org.opencontainers.image.revision": request.revision,
       "org.opencontainers.image.source": request.source,
     },

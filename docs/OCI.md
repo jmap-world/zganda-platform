@@ -58,7 +58,9 @@ The index itself carries:
 - `org.opencontainers.image.created`: when its run decided to release it, as RFC 3339;
 - `org.opencontainers.image.revision`: the commit of this repository it was built from;
 - `org.opencontainers.image.source`: this repository's URL;
-- `dev.zganda.platform.variant`: the variant.
+- `dev.zganda.platform.variant`: the variant;
+- `dev.zganda.platform.run`: the id of the workflow run that decided to release it. Indexes made
+  before this annotation existed lack it, and count as older than every index that has it.
 
 A variant's index has two tags:
 
@@ -130,7 +132,12 @@ only:
    unchanged and gets no new index;
 2. `publish.yml` pushes the variant's index under its dated tag, with its SBOMs attached, attests
    it, verifies the attestation, and only then moves the `<variant>` tag
-   (`src/publish/release.ts`);
+   (`src/publish/release.ts`). The failed jobs of an old run can be run again long after its
+   decision, so just before the tag moves the release reads `repro-status` and the current index
+   again. It refuses an index with a layer now held, and one whose run is older than the current
+   index's. The run's id gives the order: it stays the same when a run is run again, and a later
+   run has a greater one. To go back to earlier layers on purpose, revert the change on `main`: the
+   next run is a later one, and releases them;
 3. the variant's status job pushes `variant-status-<variant>`. A variant held or failed fails its
    run there.
 
