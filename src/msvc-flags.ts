@@ -53,8 +53,17 @@ export const MSVC_KIND: Readonly<Record<Kind, readonly string[]>> = {
  */
 const OPTIMISE_LINK = "/OPT:REF,ICF";
 
+/**
+ * `/DEBUG` implies incremental linking, which gives a program a table of jumps to its functions.
+ * On arm64 link.exe leaves the unused last bytes of each entry as it found them in memory, so two
+ * links of the same objects differ. A layer's program is linked once and gains nothing from an
+ * incremental link. A consumer, which links again after each change, keeps it. Release needs no
+ * such option: `/OPT:REF` turns incremental linking off.
+ */
+export const FULL_LINK = "/INCREMENTAL:NO";
+
 export const MSVC_LINK_KIND: Readonly<Record<Kind, readonly string[]>> = {
-  debug: ["/DEBUG"],
+  debug: ["/DEBUG", FULL_LINK],
   release: ["/LTCG", OPTIMISE_LINK],
 };
 

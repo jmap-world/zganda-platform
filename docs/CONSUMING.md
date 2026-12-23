@@ -215,7 +215,8 @@ Written by the toolchain layer (`toolchainRecord` and `systemRecord` in
 Written by the base layer (`writeFlags` in
 [`src/layers/base-flags.ts`](../src/layers/base-flags.ts)) for consumers that compile code of their
 own. It holds the `Flags` that `consumerFlagsFor` of `src/flags.ts` gives, with its keys sorted: the
-variant's own, but that in Windows release variants `cflags` and `cxxflags` leave out `/GL`
+variant's own, but that on Windows `cflags` and `cxxflags` of release variants leave out `/GL`, and
+`ldflags` of debug variants leave out `/INCREMENTAL:NO`
 ([Linking a program](#linking-a-program) says why):
 
 - `cflags` and `cxxflags`: for C and C++; `cxxflags` holds every flag of `cflags` and the flags
@@ -308,8 +309,10 @@ symbol missing from the link may need one of those. What a consumer's build must
 - the variant's flags from `share/zganda-platform/flags.json`, with `{prefix}`, `{build}` and
   `{sdk}` filled in: `rustflags` to rustc, `cflags`, `cxxflags` and `ldflags` to C and C++, and
   `env` to the environment (`MACOSX_DEPLOYMENT_TARGET` on macOS). The file holds the variant's
-  own flags but for one: on Windows release its `cflags` and `cxxflags` leave out `/GL`
-  (`consumerFlagsFor` in [`src/flags.ts`](../src/flags.ts)). Cargo's build scripts, CXX-Qt's and
+  own flags but for two on Windows (`consumerFlagsFor` in [`src/flags.ts`](../src/flags.ts)). In
+  debug its `ldflags` leave out `/INCREMENTAL:NO`, which makes the layers' own programs the same
+  from build to build but would make each of a consumer's links a full one. In release its `cflags`
+  and `cxxflags` leave out `/GL`. Cargo's build scripts, CXX-Qt's and
   cxx's among them, compile C and C++ with the cc crate into archives that rustc copies into each
   crate's rlib, and rustc writes the rlib's symbol index without the symbols of `/GL` objects,
   which it cannot read ([rust-lang/rust#26003](https://github.com/rust-lang/rust/issues/26003)),

@@ -14,6 +14,7 @@ import {
 } from "./clang-flags";
 import { type Kind, PLATFORMS, type Platform, type Variant } from "./platform";
 import {
+  FULL_LINK,
   MSVC_ARCH_LINK,
   MSVC_KIND,
   MSVC_LEVEL,
@@ -182,12 +183,15 @@ const macosFlags = (input: Input): Flags => {
   };
 };
 
-/** The compile flags of the variant's kind, without `WHOLE_PROGRAM` for a consumer. */
-const msvcKind = ({ variant, audience }: Input): readonly string[] =>
-  MSVC_KIND[variant.kind].filter((flag) => audience === "layers" || flag !== WHOLE_PROGRAM);
+/** The flags that only the layers' own builds take. */
+const LAYERS_ONLY: ReadonlySet<string> = new Set([FULL_LINK, WHOLE_PROGRAM]);
+
+/** The flags of one kind for who compiles with them: a consumer gets none of `LAYERS_ONLY`. */
+const forAudience = (flags: readonly string[], audience: Audience): readonly string[] =>
+  flags.filter((flag) => audience === "layers" || !LAYERS_ONLY.has(flag));
 
 const windowsFlags = (input: Input): Flags => {
-  const { variant, platform, ctx } = input;
+  const { variant, platform, ctx, audience } = input;
   const arch = MSVC_LEVEL[variant.level];
   if (typeof arch !== "string") {
     throw new RefusalError(
@@ -197,7 +201,7 @@ const windowsFlags = (input: Input): Flags => {
   }
   const cflags = [
     arch,
-    ...msvcKind(input),
+    ...forAudience(MSVC_KIND[variant.kind], audience),
     "/GS",
     "/guard:cf",
     "/Brepro",
@@ -220,7 +224,7 @@ const windowsFlags = (input: Input): Flags => {
     cxxflags: [...cflags, "/EHsc", "/D_MSVC_STL_HARDENING=1"],
     env: toolEnv(input),
     ldflags: [
-      ...MSVC_LINK_KIND[variant.kind],
+      ...forAudience(MSVC_LINK_KIND[variant.kind], audience),
       "/DYNAMICBASE",
       "/HIGHENTROPYVA",
       "/guard:cf",
@@ -252,7 +256,8 @@ export const flagsFor = flagsForAudience("layers");
 
 /**
  * The flags a consumer compiles and links its own code with against a variant's layers. They are
- * the variant's own but for `WHOLE_PROGRAM` on Windows, which a consumer's C and C++ cannot use;
- * the link still names `/LTCG` for the layers' objects.
+ * the variant's own but for two on Windows: `WHOLE_PROGRAM`, which a consumer's C and C++ cannot
+ * use, while the link still names `/LTCG` for the layers' objects; and `FULL_LINK`, which would
+ * make each of a consumer's debug links a full one.
  */
 export const consumerFlagsFor = flagsForAudience("consumer");

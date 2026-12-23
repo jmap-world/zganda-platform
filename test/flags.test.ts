@@ -203,6 +203,12 @@ test("macOS maps the prefix to a name of its own, and the build tree after it", 
 
 const CONTEXT = { buildRoot: BUILD_ROOT, epoch: EPOCH, prefix: PREFIX, sdk: SDK };
 
+const variantsOf = (system: string, kind: string): Variant[] => {
+  const found = VARIANTS.filter(({ id, kind: of }) => id.startsWith(`${system}-`) && of === kind);
+  expect(found.length).toBeGreaterThan(NO_VARIANTS);
+  return found;
+};
+
 /** Checks that a consumer compiles without `/GL` and otherwise as the layers, and links alike. */
 const expectConsumerWithoutGl = (variant: Variant): void => {
   const layers = flagsFor(variant, TOOLCHAIN, CONTEXT);
@@ -221,21 +227,26 @@ const expectConsumerWithoutGl = (variant: Variant): void => {
 };
 
 test("a consumer's C and C++ on Windows release leave out /GL but link the layers' with /LTCG", () => {
-  const releases = VARIANTS.filter(
-    (variant) => variant.id.startsWith("windows-") && variant.kind === "release",
-  );
-  expect(releases.length).toBeGreaterThan(NO_VARIANTS);
-  for (const variant of releases) {
+  for (const variant of variantsOf("windows", "release")) {
     expectConsumerWithoutGl(variant);
   }
 });
 
-test("a consumer takes the variant's own flags where nothing else differs", () => {
-  const same = VARIANTS.filter(
-    (variant) => !variant.id.startsWith("windows-") || variant.kind === "debug",
-  );
-  expect(same.length).toBeGreaterThan(NO_VARIANTS);
-  for (const variant of same) {
+test("the layers' Windows debug programs are not linked incrementally, and a consumer's may be", () => {
+  for (const variant of variantsOf("windows", "debug")) {
+    const layers = flagsFor(variant, TOOLCHAIN, CONTEXT);
+    const consumer = consumerFlagsFor(variant, TOOLCHAIN, CONTEXT);
+    expectAll(layers.ldflags, ["/DEBUG", "/INCREMENTAL:NO"]);
+    expect(consumer).toEqual(
+      Object.assign(layers, {
+        ldflags: layers.ldflags.filter((flag) => flag !== "/INCREMENTAL:NO"),
+      }),
+    );
+  }
+});
+
+test("a consumer on macOS takes the variant's own flags", () => {
+  for (const variant of [...variantsOf("macos", "debug"), ...variantsOf("macos", "release")]) {
     expect(consumerFlagsFor(variant, TOOLCHAIN, CONTEXT)).toEqual(
       flagsFor(variant, TOOLCHAIN, CONTEXT),
     );
