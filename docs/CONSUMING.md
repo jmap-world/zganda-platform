@@ -370,6 +370,15 @@ without which the offscreen platform draws text as boxes. Qt is relocatable and 
 beside the executable, so a program that reads files from the layers (catalogues, QML modules on
 disk) is told where they are.
 
+On Windows the KDE libraries look for their data through `QStandardPaths`, which searches, after the
+user's and the machine's data directories, the program's directory and `data/` within it. A program
+therefore ships KDE's catalogues by copying the prefix's `share/locale/` to `data/locale/` beside
+its executable, and anything else it uses of KDE's data in `share/`, such as `color-schemes/`, to
+`data/` in the same way. `KLocalizedString::addDomainLocaleDir()`, which the smoke program calls,
+names another directory for one KI18n catalogue (`.mo`), but not for KI18n's scripting files
+(`LC_SCRIPTS/ki18n6/*.js`), which only `QStandardPaths` finds and which the copy of `share/locale/`
+includes; the KDE libraries that use Qt's catalogues (`.qm`) have no such call.
+
 ## Static plugins without a package
 
 KImageFormats' image format plugins and Sonnet's spelling back ends are installed as archives that

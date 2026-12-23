@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Component, componentsOf, optionsFor, readPins } from "../src/pins";
-import { PLATFORMS, type PlatformId, VARIANTS, type Variant } from "../src/platform";
+import { type Os, PLATFORMS, type PlatformId, VARIANTS, type Variant } from "../src/platform";
 import { describe, expect, test } from "bun:test";
 import { basename } from "node:path/posix";
 import { kdeOptions } from "../src/recipes/kde";
 import { sha256File } from "../src/lib";
+import { unexportedPrograms } from "../src/layers/kde";
 
 const PINS = await readPins("pins", { forBuild: true });
 const KDE = PINS.filter((entry) => entry.layers.includes("kde"));
@@ -36,6 +37,19 @@ const expectAll = (options: readonly string[], wanted: readonly string[]): void 
   for (const option of wanted) {
     expect(options).toContain(option);
   }
+};
+
+/** Where ECM puts data under the prefix on each system when a build does not say. */
+const ECM_DATA: Readonly<Record<Os, string>> = { macos: "share", windows: "bin/data" };
+const DATA_OPTION = /^-DKDE_INSTALL_DATAROOTDIR(?::PATH)?=/u;
+
+/** Where a KDE build with these options installs its data, under the prefix. */
+const dataDirOf = (options: readonly string[], variant: Variant): string => {
+  const given = options.findLast((option) => DATA_OPTION.test(option)) ?? "";
+  if (given !== "") {
+    return given.replace(DATA_OPTION, "");
+  }
+  return ECM_DATA[PLATFORMS[variant.platform].os];
 };
 
 /** The patches of each patched component, in the order they apply. */
@@ -152,6 +166,17 @@ describe.each(cases(VARIANTS))("%s: the KDE components", (_id, variant) => {
 
   test("kstatusnotifieritem looks for no X11", () => {
     expect(optionsOf("kstatusnotifieritem", variant)).toContain("-DWITHOUT_X11=ON");
+  });
+});
+
+describe.each(cases(VARIANTS))("%s: the data of every KDE build", (_id, variant) => {
+  test("installs its catalogues in share/locale, where the layer keeps them", () => {
+    for (const entry of builtFor(variant)) {
+      const data = dataDirOf(kdeOptions(entry, variant, PREFIX), variant);
+      const catalogue = `${data}/locale/de/LC_MESSAGES/${entry.name}.mo`;
+      expect(catalogue).toStartWith("share/locale/");
+      expect(unexportedPrograms([catalogue], [])).toEqual([]);
+    }
   });
 });
 
