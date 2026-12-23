@@ -21,7 +21,7 @@ bun = "1.5.0"
 # a build for every platform, Windows on Arm included.
 python = "3.15.3"
 # The build tool of the libraries that use Meson.
-"pipx:meson" = "1.12.1"
+"pipx:meson" = "1.13.1"
 # REUSE compliance.
 "pipx:reuse" = "6.3.0"
 # Workflow lint.
