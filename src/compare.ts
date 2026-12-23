@@ -44,8 +44,8 @@ interface Span {
 
 /**
  * Whether the archive is of the Windows on Arm media layer. `armasm64` has no reproducible-output
- * option, so each of FFmpeg's arm64 assembly objects keeps the time it was assembled in its COFF
- * `TimeDateStamp`, inside the `.lib` archives `lib /Brepro` otherwise makes reproducible. Its
+ * option, so each arm64 assembly object of FFmpeg and dav1d keeps the time it was assembled in its
+ * COFF `TimeDateStamp`, inside the `.lib` archives `lib /Brepro` otherwise makes reproducible. Its
  * objects are compared with that field zeroed; any other byte that differs still counts.
  * `docs/REGISTER.md` records the tolerance.
  */

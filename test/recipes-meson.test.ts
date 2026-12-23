@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-import { BARE, contextOf } from "./recipe-support";
+import { BARE, TOOLCHAIN, contextOf } from "./recipe-support";
 import { PLATFORMS, VARIANTS, type Variant } from "../src/platform";
 import { expect, test } from "bun:test";
 import { RECIPES } from "../src/recipes";
@@ -97,5 +97,21 @@ test("Meson is given no gas-preprocessor where none is installed", () => {
       throw new Error("VARIANTS lacks a variant");
     }
     expect(stepsOf(variant).flatMap((step) => step.cmd)).not.toContain("gas-preprocessor.pl");
+  }
+});
+
+test("on Windows Meson archives with lib's reproducible options, and /LTCG in release", () => {
+  const windows = VARIANTS.filter((variant) => PLATFORMS[variant.platform].os === "windows");
+  const archivers = windows.flatMap((variant) =>
+    stepsOf(variant).map((step) => `${variant.kind} ${step.env["AR"] ?? ""}`),
+  );
+  expect(new Set(archivers)).toEqual(
+    new Set([`debug ${TOOLCHAIN.ar} /Brepro`, `release ${TOOLCHAIN.ar} /LTCG /Brepro`]),
+  );
+});
+
+test("on macOS Meson archives with the toolchain's archiver alone", () => {
+  for (const step of stepsOf(variantOn("macos"))) {
+    expect(step.env).toMatchObject({ AR: TOOLCHAIN.ar });
   }
 });
