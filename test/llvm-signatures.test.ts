@@ -93,12 +93,14 @@ test("an entry without a platform key or a build flag is refused", () => {
 });
 
 describe.skipIf(process.platform === "win32")("the signature checks", () => {
-  test("a bad Sigstore bundle is a refusal", async () => {
+  test("a failed check of the Sigstore bundle is a refusal that names both possible causes", async () => {
     const { cache, release } = await cached();
     await withStubs({ gh: FAIL, gpgv: PASS }, async () => {
       const error = await rejection(verifyBundles(release, "macos-arm64", cache));
       expect(error).toBeInstanceOf(RefusalError);
       expect(String(error)).toContain("Sigstore bundle");
+      expect(String(error)).toContain("may not match");
+      expect(String(error)).toContain("may not have reached Sigstore");
     });
   });
 

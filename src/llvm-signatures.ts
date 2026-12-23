@@ -183,7 +183,7 @@ const verifyBundle = async (archive: string, retry: Readonly<RetryOptions> = {})
     },
   ).catch((error: unknown) => {
     throw new RefusalError(
-      `${archive} does not match its Sigstore bundle from ${signer}: do not use this release`,
+      `gh could not verify ${archive} against its Sigstore bundle from ${signer}: the two may not match, or gh may not have reached Sigstore. Do not use the file unless this check passes`,
       { cause: error },
     );
   });
