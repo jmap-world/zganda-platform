@@ -56,9 +56,8 @@ jobs:
       group: renovate
       queue: max
     runs-on: ubuntu-26.04-arm
-    # The post-upgrade tasks download every file of a moved pin to write its checksum, and an
-    # LLVM release is six archives of about a gigabyte each. Up to 15 minutes go to waiting
-    # between the runs of Renovate below.
+    # Bounds the whole job: up to three runs of Renovate, and the 15 minutes at most that go to
+    # waiting between them. RENOVATE_EXECUTION_TIMEOUT below bounds each command a run starts.
     timeout-minutes: 75
     # For the App's key, not a deployment: the environment's branch policy still holds without
     # one, and a daily run would otherwise bury the deployment history.
@@ -116,6 +115,12 @@ jobs:
           # `enabled`. Otherwise automerge is forced off, over renovate.json and every
           # packageRule. It acts from the next run and cannot recall a merge already made.
           RENOVATE_FORCE: ${{ case(vars.PLATFORM_AUTOMERGE == 'enabled', '', '{"automerge":false}') }}
+          # The minutes a command that Renovate starts may take before it is stopped; its default is
+          # 15. The longest is the task that downloads every file of a moved pin to write its
+          # checksum: the four archives of an LLVM release are about 2.5 GB together. The limit
+          # is for each command, not for the run, and leaves room in the job's timeout-minutes for
+          # the waits and for two runs that fail at their lookups.
+          RENOVATE_EXECUTION_TIMEOUT: "30"
           # The only commands a repository's postUpgradeTasks may run: the first fills the
           # compiler and bootstrapper of a moved Build Tools release in pins/environment.toml, the
           # second every checksum a moved pin left empty. Each pattern is one exact command,
