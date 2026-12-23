@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 cxx = "=1.0.205"
-cxx-qt = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839" }
+cxx-qt = { git = "https://github.com/KDAB/cxx-qt", rev = "9cfa8abe334561bfaa14a547a0f51f4a9f31a841" }
 cxx-qt-lib = { git = "https://github.com/KDAB/cxx-qt", rev = "2e0365c0a18e216b408c484d7a8d80360ddce839", default-features = false, features = [
   "qt_gui",
   "qt_qml",
