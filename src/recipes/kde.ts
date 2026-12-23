@@ -24,6 +24,10 @@ import { cmakeSteps } from "./cmake";
  * `PATH` on the command line: CMake turns an untyped relative value of a `PATH` cache variable
  * into an absolute path below the directory configure runs in.
  *
+ * Data, such as translations, goes in `share/` on every system. On Windows ECM would put it in
+ * `bin/data/`, inside the directory of programs, where the layer deletes every file that no CMake
+ * package names. ECM derives its other data directories from this one.
+ *
  * ECM's `KDECMakeSettings` gives every program and library it installs on macOS a run path to
  * the prefix's `lib`, for the shared libraries a KDE build would install there. The layers hold
  * static libraries only, so the run path finds nothing, and it names the build machine's prefix,
@@ -41,6 +45,7 @@ const COMMON: readonly string[] = [
   "-DKDE_SKIP_RPATH_SETTINGS=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_KF6DocTools=ON",
   "-DCMAKE_DISABLE_FIND_PACKAGE_Qt6Designer=ON",
+  "-DKDE_INSTALL_DATAROOTDIR:PATH=share",
   "-DKDE_INSTALL_USE_QT_SYS_PATHS=ON",
   "-DKDE_INSTALL_QTPLUGINDIR:PATH=plugins",
   "-DKDE_INSTALL_QMLDIR:PATH=qml",

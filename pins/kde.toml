@@ -13,11 +13,6 @@
 # and name the link targets `qmldir` files and package files refer to. Every patch of a component
 # is applied on every platform the component is built for, in order; one that changes only one
 # system's code is inert elsewhere.
-#
-# One shared option is given here all the same, in each component's `options_windows`, since only
-# Windows needs it: `KDE_INSTALL_DATAROOTDIR`, which puts data such as translations in `share/`, as
-# on the other systems. ECM would put it in `bin/data/` there, inside the directory of programs,
-# where the layer deletes every file that no CMake package names. A new component needs it too.
 
 # Build: the CMake modules every KDE project is built with.
 [[component]]
@@ -31,7 +26,6 @@ producer = "KDE"
 license = "BSD-3-Clause"
 purl = "pkg:generic/kde/extra-cmake-modules@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 
 # Needed by the interface, Kirigami Addons, qqc2-desktop-style and Breeze.
@@ -47,7 +41,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kconfig@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/kconfig/kconfig-01-static-linktarget.patch", sha256 = "a58c438c00d84ab422c8298f0c270e887976e97ea5fdefb5320eccd116828bc8" },
@@ -69,7 +62,7 @@ options = []
 # No precompiled headers on Windows: MSVC 14.52's code generator, compiling with /GL, rebuilds the
 # precompiled header's path through the variant's /pathmap as a path with a forward slash, which
 # it cannot open (C1083). Qt is built without them for the same reason.
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share", "-DENABLE_PCH=OFF"]
+options_windows = ["-DENABLE_PCH=OFF"]
 
 # Needed by KColorScheme, Kirigami Addons and Breeze.
 [[component]]
@@ -83,7 +76,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kguiaddons@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 # The geo: URI handler is a program for the desktop, not part of the library.
 options = ["-DBUILD_GEO_SCHEME_HANDLER=OFF"]
 omitted = ["the geo: URI handler"]
@@ -104,7 +96,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/ki18n@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/ki18n/ki18n-01-vcpkg-fix-qml-dependencies.patch", sha256 = "6c246b0c2155d86cf83c930f51cd9a7dcf35e32def9769c2d78bff49096ef5b2" },
@@ -125,7 +116,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kcolorscheme@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/kcolorscheme/kcolorscheme-01-vcpkg-fix-static-dependencies.patch", sha256 = "e506a36728de666acc94a144ee8ef4fcb7181ae82fab98e1aeebedf8f8c3d0af" },
@@ -148,7 +138,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/karchive@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = [
   "-DWITH_BZIP2=OFF",
   "-DWITH_LIBLZMA=OFF",
@@ -172,7 +161,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kwidgetsaddons@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 
 # Needed by KIconThemes: the icon theme, built in.
@@ -192,7 +180,6 @@ producer = "KDE"
 license = "LGPL-3.0-or-later"
 purl = "pkg:generic/kde/breeze-icons@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 # The 24-pixel icons are generated with Python, which the jobs do not have; the release's own
 # icons cover the size.
 options = ["-DWITH_ICONS_LIBRARY=ON", "-DSKIP_INSTALL_ICONS=ON", "-DWITH_ICON_GENERATION=OFF"]
@@ -218,7 +205,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kiconthemes@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/kiconthemes/kiconthemes-01-vcpkg-export-qml-modules.patch", sha256 = "73080a8c49e7a2d43fc24f51047eb13d15733ab186d081398874abf4401f4f23" },
@@ -238,7 +224,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kcrash@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 
 # Needed by the interface: spell checking in text fields.
@@ -263,10 +248,7 @@ options = [
   "-DCMAKE_DISABLE_FIND_PACKAGE_VOIKKO=ON",
 ]
 options_macos = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
-options_windows = [
-  "-DKDE_INSTALL_DATAROOTDIR:PATH=share",
-  "-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON",
-]
+options_windows = ["-DCMAKE_DISABLE_FIND_PACKAGE_HUNSPELL=ON"]
 patches = [
   { file = "patches/sonnet/sonnet-01-static-qml-module.patch", sha256 = "544a14f1895953759c286985952ac450797af11db294ecd501082e749fc1005a" },
 ]
@@ -286,7 +268,6 @@ producer = "KDE"
 license = "LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kwindowsystem@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/kwindowsystem/kwindowsystem-01-static-qml-module.patch", sha256 = "3d5a4b335a009b9d06a846077fc19f08db2bea688cf47aad61443079564a7f65" },
@@ -308,7 +289,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/kirigami@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = ["-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON"]
 patches = [
   { file = "patches/kirigami/kirigami-01-vcpkg-fix-static-dependencies.patch", sha256 = "23b603a6545a9a51327663a6071265d59346ce16e788bf6943e56da7cf398999" },
@@ -330,7 +310,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/qqc2-desktop-style@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-01-static.patch", sha256 = "8ff29f2d5a02981a9d80e0aec953dcd6514c7b6ec3a81d0c0a7fcd33584cc024" },
@@ -352,7 +331,6 @@ producer = "KDE"
 license = "LGPL-3.0-only"
 purl = "pkg:generic/kde/snoretoast@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = ["-DBUILD_STATIC_RUNTIME=OFF"]
 platforms = ["windows-x64", "windows-arm64"]
 
@@ -372,7 +350,7 @@ license = "LGPL-2.0-or-later AND LGPL-2.1-or-later"
 purl = "pkg:generic/kde/knotifications@{version}"
 build = "kde"
 options = []
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share", "-DWITH_SNORETOAST=ON"]
+options_windows = ["-DWITH_SNORETOAST=ON"]
 patches = [
   { file = "patches/knotifications/knotifications-01-static-qml-module.patch", sha256 = "a4a2eb6b59d8d079feeeafe3e573a4cee9256aa23a4387d60c4215757ea9b70f" },
 ]
@@ -390,7 +368,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later"
 purl = "pkg:generic/kde/kstatusnotifieritem@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = ["-DWITHOUT_X11=ON"]
 
 # Needed by the interface: image formats beyond those of Qt.
@@ -424,7 +401,7 @@ options = [
 # With MSVC the headers of libheif and libjxl declare their functions imported from a DLL unless a
 # define is given, which their pkg-config files hold under Cflags.private; pkg-config prints those
 # only with --static, which FindPkgConfig passes when PKG_CONFIG_ARGN names it.
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share", "-DPKG_CONFIG_ARGN=--static"]
+options_windows = ["-DPKG_CONFIG_ARGN=--static"]
 omitted = ["JPEG XR"]
 
 # Needed by qqc2-desktop-style on the desktop: the style it paints with.
@@ -442,7 +419,6 @@ producer = "KDE"
 license = "GPL-2.0-or-later"
 purl = "pkg:generic/kde/breeze@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = [
   "-DBUILD_QT5=OFF",
   "-DBUILD_QT6=ON",
@@ -471,7 +447,6 @@ producer = "KDE"
 license = "LGPL-2.0-or-later"
 purl = "pkg:generic/kde/kirigami-addons@{version}"
 build = "kde"
-options_windows = ["-DKDE_INSTALL_DATAROOTDIR:PATH=share"]
 options = []
 patches = [
   { file = "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch", sha256 = "31e56d953ffc4aaa6ea78096f57406b44ecb391786b4eb26b10066faecba98db" },
