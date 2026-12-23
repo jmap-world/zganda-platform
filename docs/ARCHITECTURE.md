@@ -304,9 +304,7 @@ What Renovate does not move, and why:
 - the SPDX schemas of `[[schema]]`, fixed by the SBOM's format version;
 - the Windows SDK, which is the runner image's and is not pinned;
 - the url and sha256 of the binary-check fixtures in `test/fixtures/bin/fixtures.toml`, a release
-  asset of this repository that changes only when the fixtures are built again;
-- the action pins of the archived spike workflows under `docs/spikes/`, which never run and which
-  no manager reads.
+  asset of this repository that changes only when the fixtures are built again.
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
 a GitHub App, every day before the shared run starts the day's builds, after every push to `main`,

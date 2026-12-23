@@ -15,10 +15,13 @@ state what follows from it.
 
 ## Where the evidence is
 
-The spike branches were deleted after their final trees were archived in
-[`spikes/`](spikes/README.md), one folder each, beside this record. Their workflows sit in each
-folder's `workflows/`, where GitHub does not run them. Commit names below are those of the deleted
-branches; the archive holds each branch's final state.
+The spike branches were deleted after their final trees were archived in `docs/spikes/`, one folder
+each. That directory has since been removed; commit
+`8258047b35a58c267b706715b836f6844497155224c91bc6bed967dbd5b5222b` is the last that holds it
+([its README](https://github.com/jmap-world/zganda-platform/tree/8258047b35a58c267b706715b836f6844497155224c91bc6bed967dbd5b5222b/docs/spikes/README.md)).
+Paths below that begin with `spikes/` name files of `docs/spikes/` at that commit. The workflows
+sit in each folder's `workflows/`, where GitHub did not run them. Commit names below are those of
+the deleted branches; the archive holds each branch's final state.
 The repository uses SHA-256 object names; short names below are their first seven characters.
 
 | Branch | Last commit | Workflow | Scripts | Answers |
@@ -989,7 +992,7 @@ it take? The release was Build Tools 18.13.1, whose bootstrapper is
 `https://download.visualstudio.microsoft.com/download/pr/18746c57-ad0d-4e09-afa4-bf2531c3244f/28426b5f52cc45337c18abf02dc712ad6a95ff2dd409b885ae82988267954e78/vs_BuildTools.exe`.
 The runners carried Visual Studio Enterprise 18.12.1 (both) or 18.13.0 (one windows-2025 job),
 with the default toolset directory `14.52.37025`. Branch `spike/msvc-pin`, archived in
-[`spikes/msvc-pin/`](spikes/msvc-pin/); runs 49751030671, 49751860043 and 49752326406. Each install
+`spikes/msvc-pin/`; runs 49751030671, 49751860043 and 49752326406. Each install
 ran `vs_BuildTools.exe --quiet --wait --norestart --nocache --installPath D:\vs-buildtools --add
 <component>...` under `Start-Process -Wait`; the bootstrapper downloaded in under a second.
 
@@ -1025,7 +1028,7 @@ ran `vs_BuildTools.exe --quiet --wait --norestart --nocache --installPath D:\vs-
 with no space left on `C:`, in build run 49892103194, and what can be removed so that they fit
 without moving the prefix? And why does windows-2025 build the host tools about four times slower
 than ubuntu-26.04? Branch `spike/windows-x64`, archived in
-[`spikes/windows-x64/`](spikes/windows-x64/); runs 49994481834 (cancelled: `du` from Git's bash
+`spikes/windows-x64/`; runs 49994481834 (cancelled: `du` from Git's bash
 took over 30 minutes to size `C:`), 49999487451, 50008778892, 50009702586 (cancelled once its
 list was replaced) and 50011655767. The `qt-base` builds of the spike check out commit
 `5066a2c` of the work branch, the commit run 49892103194 built, and take that run's artifacts of
