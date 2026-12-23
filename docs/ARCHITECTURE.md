@@ -291,7 +291,7 @@ refuses a workflow job named for a platform (such as `probe-windows-x64`) whose 
 that platform's `runner`.
 
 Related pins move together: LLVM alone, Qt's modules, Qt WebEngine, KDE Frameworks, Plasma's
-packages, and the GitHub runner labels.
+packages, CXX-Qt's crates, and the GitHub runner labels.
 
 The lock files pin what no manifest names: `smoke/Cargo.lock` the crates beneath `cxx` and
 CXX-Qt, and `bun.lock` the packages beneath the scripts' own. Renovate refreshes both once a week,

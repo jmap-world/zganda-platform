@@ -17,7 +17,7 @@ state what follows from it.
 
 The spike branches were deleted after their final trees were archived in `docs/spikes/`, one folder
 each. That directory has since been removed; commit
-`8258047b35a58c267b706715b836f6844497155224c91bc6bed967dbd5b5222b` is the last that holds it
+`8258047b35a58c267b706715b836f6844497155224c91bc6bed967dbd5b5222b` holds it as it was
 ([its README](https://github.com/jmap-world/zganda-platform/tree/8258047b35a58c267b706715b836f6844497155224c91bc6bed967dbd5b5222b/docs/spikes/README.md)).
 Paths below that begin with `spikes/` name files of `docs/spikes/` at that commit. The workflows
 sit in each folder's `workflows/`, where GitHub did not run them. Commit names below are those of
