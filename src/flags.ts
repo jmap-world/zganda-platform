@@ -12,7 +12,6 @@ import {
   UNIX_RUST_KIND,
   pathMaps,
 } from "./clang-flags";
-import { type Kind, PLATFORMS, type Platform, type Variant } from "./platform";
 import {
   FULL_LINK,
   MSVC_ARCH_LINK,
@@ -24,6 +23,7 @@ import {
   UCRT_FROM_SYSTEM,
   WHOLE_PROGRAM,
 } from "./msvc-flags";
+import { type Kind, PLATFORMS, type Platform, type Variant } from "./platform";
 import { RefusalError } from "./lib";
 
 /** The programs of the toolchain layer that builds use, and the layer's own directory. */
