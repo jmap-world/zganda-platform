@@ -763,14 +763,14 @@ options_windows = [
 options_windows-x64 = ["--arch=x86_64", "--x86asmexe=nasm"]
 # The arm64 assembly is GNU syntax, which gas-preprocessor translates for `armasm64`.
 options_windows-arm64 = ["--arch=aarch64"]
-# configure adds -O3 and two floating point options of its own, -fomit-frame-pointer, and
-# --as-needed and -z noexecstack to the link; the patch removes them, so that the variant's flags
-# are the only source. configure also gives the assembler the C flags; on Windows on Arm the
+# configure adds -O3, or -O2 with MSVC, two floating point options of its own and
+# -fomit-frame-pointer; the first patch removes them, so that the variant's flags are the only
+# source. configure also gives the assembler the C flags; on Windows on Arm the
 # second patch keeps cl.exe's `/` options, which `armasm64` refuses, from it. With MSVC the
 # pkg-config files list library directories as link.exe's -libpath:, which pkg-config reads as a
 # library; the third patch writes them as -L.
 patches = [
-  { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "24bd7f8515bc473ba8da7a4c4cb910992bc65071c18552ac6adb8caaf3e0169f" },
+  { file = "patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch", sha256 = "770cb65778bde04b75dbc5d1141556a923299e76512f17bb498bcc0647dab21f" },
   { file = "patches/ffmpeg/0002-keep-msvc-compiler-options-from-armasm.patch", sha256 = "b8e34efda2ad3697090ee324856eaca846a98c961bbc62a22136361e1d62f97e" },
   { file = "patches/ffmpeg/0003-write-msvc-library-paths-as-l-in-pkg-config-files.patch", sha256 = "e1e14d57b2f1d0e8fd3d49e5449d0ea977972b5b7ae677c6d6af183e86fffde6" },
 ]
