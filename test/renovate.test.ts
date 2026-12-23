@@ -4,7 +4,8 @@
 import { type Component, readEnvironment, readPins } from "../src/pins";
 import { basename, join } from "node:path/posix";
 import { expect, test } from "bun:test";
-import { isTable } from "../src/toml-table";
+import { isTable, readTable } from "../src/toml-table";
+import { Glob } from "bun";
 import { readFile } from "node:fs/promises";
 
 const ROOT = join(import.meta.dir, "..");
@@ -174,4 +175,46 @@ test("Renovate offers an LLVM release only when it has every file the toolchain 
   expect(new Set(required)).toEqual(new Set(downloaded));
   // Beside each file, verify-llvm and the toolchain jobs download its signature and its bundle.
   expect(CHECKED_BESIDE.filter((suffix) => !strings.includes(suffix))).toEqual([]);
+});
+
+/** The names of the crates that a Cargo manifest takes from a git repository. */
+const gitCrates = async (path: string, repository: string): Promise<string[]> => {
+  const manifest = await readTable(join(ROOT, path));
+  return ["dependencies", "dev-dependencies", "build-dependencies"].flatMap((section) => {
+    const { [section]: crates = {} } = manifest;
+    if (!isTable(crates)) {
+      return [];
+    }
+    return Object.entries(crates)
+      .filter(
+        ([, crate]: readonly [string, unknown]) => isTable(crate) && crate["git"] === repository,
+      )
+      .map(([name]: readonly [string, unknown]) => name);
+  });
+};
+
+/** Whether a pattern of `matchDepNames`, a regular expression (`/…/`) or a glob, matches `name`. */
+const matchesName = (pattern: string, name: string): boolean => {
+  const { groups: { source = "" } = {} } = SLASHED.exec(pattern) ?? {};
+  if (source !== "") {
+    return new RegExp(source, "u").test(name);
+  }
+  return new Glob(pattern).match(name);
+};
+
+/** The groups that the package rules of renovate.json put the dependency `name` in. */
+const groupsOf = (config: Table, name: string): unknown[] =>
+  tables(config["packageRules"])
+    .filter((rule) => texts(rule["matchDepNames"]).some((pattern) => matchesName(pattern, name)))
+    .map((rule) => rule["groupName"]);
+
+test("Renovate moves every crate of the CXX-Qt repository in one pull request", async () => {
+  const [config, crates] = await Promise.all([
+    readConfig(),
+    gitCrates("smoke/Cargo.toml", "https://github.com/KDAB/cxx-qt"),
+  ]);
+  expect(crates).not.toHaveLength(NONE);
+  // Renovate names a crate taken from git by its key in the manifest.
+  const groups = Object.fromEntries(crates.map((name) => [name, groupsOf(config, name)]));
+  expect(groups).toEqual(Object.fromEntries(crates.map((name) => [name, ["CXX-Qt"]])));
 });
