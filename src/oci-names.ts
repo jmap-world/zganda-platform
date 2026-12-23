@@ -34,6 +34,14 @@ export const KEY_ANNOTATION = "dev.zganda.platform.key";
 /** The annotation of a variant's index that names the variant. */
 export const VARIANT_ANNOTATION = "dev.zganda.platform.variant";
 
+/**
+ * The annotation of a variant's index that names the workflow run that decided to release it. A
+ * run keeps its id when it is run again, and a later run has a greater one, so the ids tell which
+ * of two indexes is the newer; the time an index was made does not, since a decision taken again
+ * makes a new one.
+ */
+export const RUN_ANNOTATION = "dev.zganda.platform.run";
+
 /** Where artefacts are pushed and read: a registry's repository, or an OCI image layout. */
 export interface Registry {
   /** The repository, or the layout's directory, that a `:<tag>` or `@<digest>` follows. */
@@ -94,6 +102,13 @@ export const checkCreated = (created: string, what: string): void => {
   }
 };
 
+/** Refuses a text that is not the id of a workflow run. */
+export const checkRunId = (runId: string): void => {
+  if (!RUN_ID.test(runId)) {
+    throw new RefusalError(`\`${runId}\` is not a workflow run id: give its decimal digits`);
+  }
+};
+
 /** Every key a layer is built for: the platforms, the variants, or `all`. */
 const keysOf = (layer: LayerName): string[] => {
   const spec = layerNamed(layer);
@@ -127,9 +142,7 @@ export const layerTag = (layer: LayerName, key: string, identity: string): strin
 export const datedTag = (variant: string, created: string, runId: string): string => {
   variantById(variant);
   checkCreated(created, "the time of the index");
-  if (!RUN_ID.test(runId)) {
-    throw new RefusalError(`\`${runId}\` is not a workflow run id: give its decimal digits`);
-  }
+  checkRunId(runId);
   const day = new Date(created).toISOString().slice(START, DATE_LENGTH).replaceAll("-", "");
   return `${variant}-${day}-${runId}`;
 };

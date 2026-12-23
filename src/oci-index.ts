@@ -7,9 +7,11 @@ import {
   KEY_ANNOTATION,
   LAYER_ANNOTATION,
   MEDIA,
+  RUN_ANNOTATION,
   VARIANT_ANNOTATION,
   checkCreated,
   checkDigest,
+  checkRunId,
 } from "./oci-names";
 import type { LayerName } from "./layer-names";
 import { RefusalError } from "./lib";
@@ -20,11 +22,12 @@ export const INDEX_MEDIA_TYPE = "application/vnd.oci.image.index.v1+json";
 const MANIFEST_MEDIA_TYPE = "application/vnd.oci.image.manifest.v1+json";
 const SCHEMA_VERSION = 2;
 const CREATED = "org.opencontainers.image.created";
-/** The annotations every variant's index carries besides the variant, from the OCI spec. */
+/** The annotations every variant's index carries besides the variant: the OCI spec's, and its run. */
 const INDEX_ANNOTATIONS = [
   CREATED,
   "org.opencontainers.image.revision",
   "org.opencontainers.image.source",
+  RUN_ANNOTATION,
 ] as const;
 const NONE = 0;
 const NO_SIZE = 0;
@@ -54,7 +57,7 @@ export interface IndexedLayer {
   readonly layer: LayerName;
 }
 
-/** Refuses annotations that lack one the OCI spec defines, or that name another variant. */
+/** Refuses annotations that lack one every index carries, or that name another variant. */
 const checkIndexAnnotations = (
   variant: string,
   annotations: Readonly<Record<string, string>>,
@@ -64,6 +67,7 @@ const checkIndexAnnotations = (
     throw new RefusalError(`the index of ${variant} needs the annotations ${missing.join(", ")}`);
   }
   checkCreated(annotations[CREATED] ?? "", CREATED);
+  checkRunId(annotations[RUN_ANNOTATION] ?? "");
   const named = annotations[VARIANT_ANNOTATION] ?? variant;
   if (named !== variant) {
     throw new RefusalError(`${VARIANT_ANNOTATION} is \`${named}\`, but the index is of ${variant}`);
@@ -113,7 +117,7 @@ const checkIndexLayers = (
 /**
  * The OCI image index of a variant: every layer it is made of, in build order, each entry
  * annotated with its layer and key so that a consumer finds a layer by name; and the index
- * annotated with when and from which commit it was built, and which variant it is.
+ * annotated with when, by which run and from which commit it was built, and which variant it is.
  */
 export const variantIndex = (
   variant: string,

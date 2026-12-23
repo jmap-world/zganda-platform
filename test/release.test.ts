@@ -12,6 +12,10 @@ import {
   removeRoot,
 } from "./oci-support";
 import {
+  IDENTITY_ANNOTATION,
+  type IndexedLayer,
+  KEY_ANNOTATION,
+  LAYER_ANNOTATION,
   MEDIA,
   type Registry,
   VARIANT_ANNOTATION,
@@ -26,6 +30,7 @@ import { file, write } from "bun";
 import { expectRefusal } from "./pins-support";
 import { join } from "node:path/posix";
 import { moveVariantTag } from "../src/publish/release";
+import { pushReproStatus } from "../src/publish/status";
 
 afterAll(removeRoot);
 
@@ -127,5 +132,70 @@ test("a variant's tag stays where it is when the index's attestation does not ve
     (error: unknown) => error,
   );
   expect(failed).toBe(refused);
+  expect(await tagged(registry, MACOS)).toBe(false);
+});
+
+/** The runs of a variant, oldest first: the second is the one `ANNOTATIONS` names. */
+const [OLDER, NEWER] = ["20000000001", "20000000002"] as const;
+
+/**
+ * Pushes the index a run makes of the layers, dated later the older its run, as when the decision
+ * of an old run is taken again, and returns its digest.
+ */
+const pushIndexOf = async (
+  registry: Registry,
+  layers: readonly IndexedLayer[],
+  runId: string,
+): Promise<string> => {
+  const annotations = Object.assign(globalThis.structuredClone(ANNOTATIONS), {
+    "dev.zganda.platform.run": runId,
+  });
+  if (runId === OLDER) {
+    annotations["org.opencontainers.image.created"] = "2026-12-18T05:17:00Z";
+  }
+  const digest = await pushIndex(
+    variantIndex(MACOS, layers, annotations),
+    `run-${runId}`,
+    registry,
+  );
+  return digest;
+};
+
+test("an old run's release, run again, never replaces the release of a later run", async () => {
+  const registry = await layout();
+  const { verify } = verifier();
+  const layers = await pushVariant(registry, MACOS);
+  const older = await pushIndexOf(registry, layers, OLDER);
+  const newer = await pushIndexOf(registry, layers, NEWER);
+  await moveVariantTag(older, MACOS, { registry, verify });
+  await moveVariantTag(newer, MACOS, { registry, verify });
+  await expectRefusal(moveVariantTag(older, MACOS, { registry, verify }), [OLDER, NEWER]);
+  expect(await manifestAt(registry, `:${MACOS}`)).toEqual(await manifestAt(registry, `@${newer}`));
+  await moveVariantTag(newer, MACOS, { registry, verify });
+});
+
+test("a release replaces one made before indexes named their run", async () => {
+  const { digest, registry } = await withIndex();
+  const index = variantIndex(MACOS, await pushVariant(registry, MACOS), ANNOTATIONS);
+  const unnamed = Object.assign(index, { annotations: {} });
+  await pushIndex(unnamed, MACOS, registry);
+  await moveVariantTag(digest, MACOS, { registry, verify: verifier().verify });
+  expect(await manifestAt(registry, `:${MACOS}`)).toEqual(await manifestAt(registry, `@${digest}`));
+});
+
+test("a variant is not released with a layer held since its release was decided", async () => {
+  const { digest, registry } = await withIndex();
+  const [entry] = itemsOf(fieldOf(await manifestAt(registry, `@${digest}`), "manifests"));
+  const layer = await manifestAt(registry, `@${textAt(entry, "digest")}`);
+  const hold = {
+    identity: textAt(fieldOf(layer, "annotations"), IDENTITY_ANNOTATION),
+    key: textAt(fieldOf(entry, "annotations"), KEY_ANNOTATION),
+    layer: textAt(fieldOf(entry, "annotations"), LAYER_ANNOTATION),
+    paths: ["lib/libexample.a"],
+    run: "https://github.com/jmap-world/zganda-platform/actions/runs/7",
+  };
+  await pushReproStatus({ at: "2026-12-16T05:17:00Z", holds: [hold], run: hold.run }, registry);
+  const moving = moveVariantTag(digest, MACOS, { registry, verify: verifier().verify });
+  await expectRefusal(moving, [hold.identity, hold.run]);
   expect(await tagged(registry, MACOS)).toBe(false);
 });

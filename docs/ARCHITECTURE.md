@@ -221,8 +221,10 @@ Each variant is released alone, at the end of its own chain on `main`, once ever
 and its attestation verifies, its smoke test passed, its SBOMs are valid, and no cold rebuild
 holds one of its layers at the identity it is made of (`decideVariant` in
 [`src/publish.ts`](../src/publish.ts)). `publish.yml` then pushes its index under a dated tag with
-the SBOMs attached, attests it, and moves the variant's tag last. Nothing about another variant
-counts: variants may be at different versions, and a variant that fails keeps its last release.
+the SBOMs attached, attests it, and moves the variant's tag last, unless a later run has released
+the variant or a cold rebuild has held one of its layers since the decision. Nothing about another
+variant counts: variants may be at different versions, and a variant that fails keeps its last
+release.
 A variant whose layers are those of its current index gets no new index, and a run that built
 none of its layers and finds its current release made of them, with no cold rebuild holding one,
 skips the smoke test, the SBOMs and the decision (`src/publish/current.ts`). A platform's workflow

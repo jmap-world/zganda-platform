@@ -121,8 +121,9 @@ jobs:
 
   # The variant's index, which its decision wrote, pushed under its dated tag with the SBOMs
   # attached, attested with them, and verified. The variant's own tag moves in the last step, once
-  # the index proves to be this variant's and its attestation verifies, so that the job succeeds
-  # only when the variant is released.
+  # the index proves to be this variant's, its attestation verifies, and neither a later run has
+  # released the variant nor a cold rebuild held one of its layers since the decision, so that the
+  # job succeeds only when the variant is released.
   index:
     name: release ${{ inputs.variant }}
     if: ${{ inputs.kind == 'index' && github.ref == 'refs/heads/main' && !inputs.cold }}
