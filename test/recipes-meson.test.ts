@@ -106,7 +106,7 @@ test("on Windows Meson archives with lib's reproducible options, and /LTCG in re
     stepsOf(variant).map((step) => `${variant.kind} ${step.env["AR"] ?? ""}`),
   );
   expect(new Set(archivers)).toEqual(
-    new Set([`debug ${TOOLCHAIN.ar} /Brepro`, `release ${TOOLCHAIN.ar} /LTCG /Brepro`]),
+    new Set([`debug "${TOOLCHAIN.ar}" /Brepro`, `release "${TOOLCHAIN.ar}" /LTCG /Brepro`]),
   );
 });
 

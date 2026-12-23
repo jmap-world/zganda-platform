@@ -76,15 +76,16 @@ const gasppInputs = (ctx: BuildContext, compiled: Compiled, env: Step["env"]): S
  * On Windows, MSVC's linker by its path, and its librarian with the options every archive needs.
  * Meson looks for `link` on PATH, where Git's and MSYS2's coreutils `link` may come before MSVC's,
  * and refuses to go on with either. It gives `lib` no reproducible option of its own, and has no
- * setting for a static library's options, but splits `AR` into a program and its arguments, which
- * it puts first on every command that writes an archive.
+ * setting for a static library's options, but splits `AR` at its spaces into a program and its
+ * arguments, which it puts first on every command that writes an archive. The quotes keep a path
+ * that holds a space whole.
  */
 const msvcEnv = ({ toolchain, variant }: Compiled): Record<string, string> => {
   if (!isWindows(variant)) {
     return {};
   }
   const link = `${toolchain.root}/link.exe`;
-  return { AR: `${toolchain.ar} ${LIBRARIAN[variant.kind]}`, CC_LD: link, CXX_LD: link };
+  return { AR: `"${toolchain.ar}" ${LIBRARIAN[variant.kind]}`, CC_LD: link, CXX_LD: link };
 };
 
 /**
