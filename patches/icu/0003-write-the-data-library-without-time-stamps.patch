@@ -12,41 +12,17 @@ index f85a20b..b544893 100644
  #define LIB_EXT UDATA_LIB_SUFFIX
  #define DLL_EXT UDATA_SO_SUFFIX
 diff --git a/source/tools/toolutil/pkg_genc.cpp b/source/tools/toolutil/pkg_genc.cpp
-index 3188e78..8c925a2 100644
+index 3188e78..1285590 100644
 --- a/source/tools/toolutil/pkg_genc.cpp
 +++ b/source/tools/toolutil/pkg_genc.cpp
-@@ -807,6 +807,25 @@ getOutFilename(
- }
- 
- #ifdef CAN_GENERATE_OBJECTS
-+#if U_PLATFORM_HAS_WIN32_API
-+/*
-+ * The time written into the object: SOURCE_DATE_EPOCH if it holds a whole number of seconds that
-+ * fits the field, so that a build can be reproduced, or else the current time.
-+ */
-+static DWORD
-+getObjectTimeStamp() {
-+    const char *epoch=getenv("SOURCE_DATE_EPOCH");
-+    if(epoch!=nullptr && *epoch>='0' && *epoch<='9') {
-+        char *end=nullptr;
-+        const unsigned long long seconds=strtoull(epoch, &end, 10);
-+        if(*end==0 && seconds<=0xffffffff) {
-+            return static_cast<DWORD>(seconds);
-+        }
-+    }
-+    return static_cast<DWORD>(time(nullptr));
-+}
-+#endif
-+
- static void
- getArchitecture(
-     uint16_t *pCPU,
-@@ -1368,7 +1387,7 @@ writeObjectCode(
+@@ -1368,7 +1368,9 @@ writeObjectCode(
      /* set the file header */
      objHeader.fileHeader.Machine=cpu;
      objHeader.fileHeader.NumberOfSections=2;
 -    objHeader.fileHeader.TimeDateStamp=(DWORD)time(nullptr);
-+    objHeader.fileHeader.TimeDateStamp=getObjectTimeStamp();
++    const char *epoch=getenv("SOURCE_DATE_EPOCH");
++    objHeader.fileHeader.TimeDateStamp=
++        epoch!=nullptr ? (DWORD)strtoul(epoch, nullptr, 10) : (DWORD)time(nullptr);
      objHeader.fileHeader.PointerToSymbolTable=IMAGE_SIZEOF_FILE_HEADER+2*IMAGE_SIZEOF_SECTION_HEADER+length+size; /* start of symbol table */
      objHeader.fileHeader.NumberOfSymbols=1;
  

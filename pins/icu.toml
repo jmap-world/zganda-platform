@@ -39,7 +39,7 @@ options = [
 patches = [
   { file = "patches/icu/0001-name-static-libraries-without-a-prefix.patch", sha256 = "36ea764be6b8cab920371b843259da5b334eb70821141567bc60c253520d43fd" },
   { file = "patches/icu/0002-archive-with-the-librarian-the-build-names.patch", sha256 = "941488eecb83920987e6ea3d4c81e23cf0ba3c1556cd13835b0dfab09d90a64d" },
-  { file = "patches/icu/0003-write-the-data-library-without-time-stamps.patch", sha256 = "20a1d980f77a93367386520805ee239d4f1373999767b9befc939f9fd05ee45d" },
+  { file = "patches/icu/0003-write-the-data-library-without-time-stamps.patch", sha256 = "e789fd7342000a621319dc91fb73800fec79647aac10c5bc9349bb9427152537" },
   { file = "patches/icu/0004-declare-the-libraries-static-in-the-installed-headers.patch", sha256 = "699606907478661a4c3fa07c7ee83cba397cfe4993d883ecbd5cf14bfb4d77cd" },
   { file = "patches/icu/0005-add-automake-compile-and-ar-lib-wrappers.patch", sha256 = "da65b9da9e94096db5ea25882dcc9c200d37509e6904dd557b40c21b29a8d263" },
   { file = "patches/icu/0006-give-the-tools-the-build-directory-as-a-windows-path.patch", sha256 = "5164fa0919e6792fddea5772730a4845937b9138efd01e601be200eeb03106f4" },
