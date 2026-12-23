@@ -143,7 +143,7 @@ dependencies = [
 [[package]]
 name = "cxx-qt"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "cxx",
  "cxx-qt-build",
@@ -156,7 +156,7 @@ dependencies = [
 [[package]]
 name = "cxx-qt-build"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "cc",
  "codespan-reporting 0.11.1",
@@ -172,7 +172,7 @@ dependencies = [
 [[package]]
 name = "cxx-qt-gen"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "clang-format",
  "convert_case",
@@ -186,7 +186,7 @@ dependencies = [
 [[package]]
 name = "cxx-qt-lib"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -197,7 +197,7 @@ dependencies = [
 [[package]]
 name = "cxx-qt-macro"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "cxx-qt-gen",
  "proc-macro2",
@@ -340,7 +340,7 @@ dependencies = [
 [[package]]
 name = "qt-build-utils"
 version = "0.10.0"
-source = "git+https://github.com/KDAB/cxx-qt?rev=2e0365c0a18e216b408c484d7a8d80360ddce839#2e0365c0a18e216b408c484d7a8d80360ddce839"
+source = "git+https://github.com/KDAB/cxx-qt?rev=9cfa8abe334561bfaa14a547a0f51f4a9f31a841#9cfa8abe334561bfaa14a547a0f51f4a9f31a841"
 dependencies = [
  "anyhow",
  "cc",
