@@ -3,10 +3,9 @@
 
 # Builds Windows on x64 (windows-x64) through platform.yml: its host tools when any is missing,
 # then each variant on its own chain, and on `main` releases each variant that passes, on its own.
-# It starts at 18:17 UTC. Its host tools take up to five hours, so the shared run builds them from
-# 05:17, long before this start. The second start, at 00:17, builds what the first did not finish,
-# or a layer a later merge changed, and ends within minutes when nothing is missing. Started by
-# hand, it builds one variant or all of them.
+# Its host tools take up to five hours, so the shared run builds them, long before the first start.
+# The second start builds what the first did not finish, or a layer a later merge changed, and ends
+# within minutes when nothing is missing. Started by hand, it builds one variant or all of them.
 name: windows-x64
 
 on:

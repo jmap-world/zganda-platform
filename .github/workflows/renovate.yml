@@ -22,8 +22,8 @@
 name: renovate
 
 on:
-  # Once a day at 04:17 UTC, an hour before the shared run at 05:17 starts the day's builds, so
-  # that they take in what merged.
+  # Once a day, before the first start of the shared run begins the day's builds, so that they
+  # take in what merged.
   schedule:
     - cron: "17 4 * * *"
   # A person ticking a box on the dashboard. The job runs only for an issue titled as the

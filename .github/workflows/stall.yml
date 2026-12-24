@@ -10,8 +10,8 @@
 name: stall
 
 on:
-  # At 03:47 UTC, after the second starts of every platform, the last at 00:17, have had time to
-  # finish a short retry, and before the day's first builds.
+  # After the second start of every platform has had time to finish a short retry, and before
+  # Renovate and the shared run begin the next day's builds.
   schedule:
     - cron: "47 3 * * *"
   workflow_dispatch:

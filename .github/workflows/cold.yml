@@ -7,8 +7,8 @@
 # is already released stays usable. A layer whose identity has nothing stored, because an input
 # moved since, has nothing to be compared with: the summary names it, and it neither holds nor
 # clears. `fonts` is built by every platform's run, which its smoke tests need, and compared in
-# the macos-arm64 run alone. One platform a day, on Monday, Wednesday and Friday, at 01:17 UTC,
-# before the day's builds; started by hand, it rebuilds the platform chosen.
+# the macos-arm64 run alone. One platform a day, on Monday, Wednesday and Friday, before the day's
+# builds; started by hand, it rebuilds the platform chosen.
 name: cold
 
 on:
