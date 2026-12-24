@@ -187,19 +187,25 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
 
 ### The day
 
-The cron lines of the scheduled workflows give the day's times, in UTC, spread so that about ten
-runners are busy at most. In order:
+The cron lines of the scheduled workflows give the day's times, in UTC. GitHub starts a scheduled
+run late, by two and a half to ten hours in December 2026, so the lines set the order of the runs
+and the distance between them, not the hour each starts. When every platform is rebuilt from nothing
+on one day, up to about 13 runners are busy at once: six for Windows on x64, four for Windows on
+arm64 and three for macOS. A cold run ends with a job for each layer it compares, up to 18 at once
+for a few minutes. In order:
 
 - `cold.yml` rebuilds one platform a day, before the day's builds: macOS on Monday, Windows on
   arm64 on Wednesday and Windows on x64 on Friday.
 - `stall.yml` runs after every platform's second start has had time to finish a short retry.
 - `renovate.yml` runs before the first start of `shared.yml`, so that the day's builds take in
-  what merged. `shared.yml` starts again in the afternoon, for what a merge has changed
-  since.
-- The platforms start one after another. macOS starts first, a few hours after the shared run:
-  its host tools take one to one and a half hours, so the shared run has stored them by then.
-  The Windows platforms start last, since their host tools take up to five hours, and so need the
-  longest head start.
+  what merged. `shared.yml` starts again later in the day, for what a merge has changed since.
+- The platforms start one after another, hours after the first shared run: the host tools take up
+  to five hours on Windows and one to one and a half on macOS, so the shared run has stored them by
+  then. Windows on arm64 starts first, then Windows on x64, then macOS.
+- macOS starts last because of its runners. GitHub is at times short of them, and cancels a job
+  that gets none within 15 minutes. Of 342 macOS jobs from 17 to 24 December 2026 it cancelled 12%
+  of those queued from 03:00 to 12:00 UTC, 39% from 12:00 to 18:00 and 23% in the other hours. Both
+  starts of macOS are set so that, with GitHub's delay, they fall in the early hours.
 - Each platform's workflow has a second start later in the day. It builds only what is missing,
   such as a layer whose job failed in a way no step can retry, or one a later merge changed, and
   ends within minutes when nothing is.

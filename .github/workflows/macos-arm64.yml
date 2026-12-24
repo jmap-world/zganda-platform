@@ -3,16 +3,19 @@
 
 # Builds macOS on Apple silicon (macos-arm64) through platform.yml: its host tools when any is
 # missing, then each variant on its own chain, and on `main` releases each variant that passes, on
-# its own. It starts at 08:17 UTC. Its host tools take one to one and a half hours, so it starts
-# after the shared run has had time to store what all platforms share. The second start, at 22:17,
-# builds what the first did not finish, or a layer a later merge changed, and ends within minutes
-# when nothing is missing. Started by hand, it builds one variant or all of them.
+# its own. The shared run builds its host tools hours earlier. The second start builds what the first
+# did not finish, or a layer a later merge changed, and ends within minutes when nothing is missing.
+# Started by hand, it builds one variant or all of them.
+#
+# GitHub is at times short of macOS runners, and cancels a job that gets none within 15 minutes. That
+# happens least from about 03:00 to 12:00 UTC and most in the afternoon. Both starts are set for the
+# early hours, allowing for the hours by which GitHub starts a scheduled run late.
 name: macos-arm64
 
 on:
   schedule:
-    - cron: "17 8 * * *"
     - cron: "17 22 * * *"
+    - cron: "17 0 * * *"
   workflow_dispatch:
     inputs:
       variant:
