@@ -145,7 +145,7 @@ omitted = ["examples", "tests"]
 # word. With the patch qsb names the shader and the compiler and fails, and it waits five minutes for
 # a compiler, not 30 seconds: the first run of one on a build machine may take longer than that.
 patches = [
-  { file = "patches/qtshadertools/0001-fail-when-fxc-or-dxc-gives-no-bytecode.patch", sha256 = "6b05967fe5724f63d9c8e1f7fa1ec495c2d03c75746590c815bef1be92303177" },
+  { file = "patches/qtshadertools/0001-fail-when-fxc-or-dxc-gives-no-bytecode.patch", sha256 = "1290ca0e5a228787d67e08105e4bf5bc8989fb569ae4099dbec9241d3e1fffc7" },
 ]
 
 [[component]]

@@ -1,18 +1,40 @@
 diff --git a/tools/qsb/qsb.cpp b/tools/qsb/qsb.cpp
-index d5f4fe3..d36ffc6 100644
+index d5f4fe3..4de0c44 100644
 --- a/tools/qsb/qsb.cpp
 +++ b/tools/qsb/qsb.cpp
-@@ -93,7 +93,8 @@ static bool runProcess(const QString &binary, const QStringList &arguments,
+@@ -89,17 +89,21 @@ static bool runProcess(const QString &binary, const QStringList &arguments,
+     if (!silent)
+         qDebug("%s", qPrintable(cmd));
+     if (!p.waitForStarted()) {
++        *errorOutput = p.errorString().toLocal8Bit();
+         if (!silent)
              printError("Failed to run %s: %s", qPrintable(cmd), qPrintable(p.errorString()));
          return false;
      }
 -    if (!p.waitForFinished()) {
 +    // The first run of a compiler may take longer than the default 30 seconds.
 +    if (!p.waitForFinished(300000)) {
++        *errorOutput = p.errorString().toLocal8Bit();
          if (!silent)
              printError("%s timed out", qPrintable(cmd));
          return false;
-@@ -959,7 +960,8 @@ int main(int argc, char **argv)
+     }
+ 
+     if (p.exitStatus() == QProcess::CrashExit) {
++        *errorOutput = p.errorString().toLocal8Bit();
+         if (!silent)
+             printError("%s crashed", qPrintable(cmd));
+         return false;
+@@ -109,6 +113,8 @@ static bool runProcess(const QString &binary, const QStringList &arguments,
+     *errorOutput = p.readAllStandardError();
+ 
+     if (p.exitCode() != 0) {
++        if (output->isEmpty() && errorOutput->isEmpty())
++            *errorOutput = "exit code " + QByteArray::number(p.exitCode());
+         if (!silent)
+             printError("%s returned non-zero error code %d", qPrintable(cmd), p.exitCode());
+         return false;
+@@ -959,7 +965,8 @@ int main(int argc, char **argv)
                      const QString tmpIn = writeTemp(tempDir, QLatin1String("qsb_hlsl_temp"), s, FileType::Text);
                      const QString tmpOut = tempDir.path() + QLatin1String("/qsb_hlsl_temp_out");
                      if (tmpIn.isEmpty())
@@ -22,7 +44,7 @@ index d5f4fe3..d36ffc6 100644
  
                      const QByteArray typeArg = fxcProfile(bs, k);
                      QStringList arguments({
-@@ -977,16 +979,16 @@ int main(int argc, char **argv)
+@@ -977,16 +984,16 @@ int main(int argc, char **argv)
                      bool success = runProcess(compilerName, arguments, &output, &errorOutput);
                      if (success) {
                          const QByteArray bytecode = readFile(tmpOut, FileType::Binary);
