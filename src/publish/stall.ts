@@ -12,8 +12,8 @@ import type { PlatformStatus, ReproStatus, VariantStatus } from "./status";
 
 /**
  * How long a variant may go without passing, and a platform without reporting. Each platform
- * runs twice a day, and a run can take hours, so a day and a half allows for a slow or a failed
- * run but not for a day of them.
+ * runs at least twice a day, and a run can take hours, so a day and a half allows for a slow or a
+ * failed run but not for a day of them.
  */
 export const STALL_HOURS = 36;
 const MS_PER_HOUR = 3_600_000;

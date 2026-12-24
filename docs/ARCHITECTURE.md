@@ -196,24 +196,29 @@ for a few minutes. In order:
 
 - `cold.yml` rebuilds one platform a day, before the day's builds: macOS on Monday, Windows on
   arm64 on Wednesday and Windows on x64 on Friday.
-- `stall.yml` runs after every platform's second start has had time to finish a short retry.
+- `stall.yml` runs after every platform's second start has had time to finish a short retry. The
+  last start of macOS usually comes after it, and counts in the next day's check. The check reads
+  only how long ago each variant passed and each platform reported, not how many runs there were.
 - `renovate.yml` runs before the first start of `shared.yml`, so that the day's builds take in
   what merged. `shared.yml` starts again later in the day, for what a merge has changed since.
 - The platforms start one after another, hours after the first shared run: the host tools take up
   to five hours on Windows and one to one and a half on macOS, so the shared run has stored them by
   then. Windows on arm64 starts first, then Windows on x64, then macOS.
 - macOS starts last because of its runners. GitHub is at times short of them, and cancels a job
-  that gets none within 15 minutes. Of 342 macOS jobs from 17 to 24 December 2026 it cancelled 12%
-  of those queued from 03:00 to 12:00 UTC, 39% from 12:00 to 18:00 and 23% in the other hours. Both
-  starts of macOS are set so that, with GitHub's delay, they fall in the early hours.
-- Each platform's workflow has a second start later in the day. It builds only what is missing,
-  such as a layer whose job failed in a way no step can retry, or one a later merge changed, and
-  ends within minutes when nothing is.
+  that gets none within 15 minutes. In December 2026 it cancelled about one job in ten of those
+  queued from 03:00 to 12:00 UTC, against one in three from 12:00 to 18:00. With GitHub's delay the
+  first start usually comes just before the better hours, and the others within or near them.
+- Each platform's workflow starts again some hours later: once for Windows, and three times for
+  macOS, two hours apart by the cron lines. A later start builds only what is missing, such as a
+  layer whose job failed in a way no step can retry, or one a later merge changed, and ends within
+  minutes when nothing is. macOS has more starts because a job without a runner stops the layers
+  above it, and each start continues where the last one stopped. Its last start comes at about the
+  time of Renovate's run and usually before the next shared run.
 
-Two starts of one workflow on one ref never overlap and never cancel each other: each scheduled
+Starts of one workflow on one ref never overlap and never cancel each other: each scheduled
 workflow has one concurrency group per ref, with `queue: max`, under which a start waits its turn
 however many wait. No workflow runs another's failed jobs again: the `workflow_run` trigger, which
-would do it at once, is refused by zizmor, and the second start covers it.
+would do it at once, is refused by zizmor, and the later starts cover it.
 
 ### The smoke test
 

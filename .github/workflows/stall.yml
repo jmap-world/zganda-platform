@@ -11,7 +11,9 @@ name: stall
 
 on:
   # After the second start of every platform has had time to finish a short retry, and before
-  # Renovate and the shared run begin the next day's builds.
+  # Renovate and the shared run begin the next day's builds. The last start of macOS usually comes
+  # after this check, which then counts what it did a day later. The check reads only how long ago
+  # each variant passed and each platform reported, so the number of starts does not matter to it.
   schedule:
     - cron: "47 3 * * *"
   workflow_dispatch:
