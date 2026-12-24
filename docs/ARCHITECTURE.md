@@ -296,9 +296,9 @@ complete release above the pin is offered, and each Renovate run reads the list 
 upload is taken at the next run. A test keeps the datasource's file names equal to the pin's urls.
 
 The KDE pins follow the tags of KDE's mirrors on GitHub (`github.com/KDE/<project>`), which carry the
-tags of KDE's own GitLab. That GitLab, invent.kde.org, answers a reader elsewhere but refuses
-GitHub's runners, where Renovate runs. Only `vX.Y.Z` tags are read, so release candidates are left
-out. The tarballs still come from download.kde.org.
+tags of KDE's own GitLab, invent.kde.org: lookups there fail from GitHub's runners, where Renovate
+runs. Only `vX.Y.Z` tags are read, so release candidates are left out. The tarballs still come from
+download.kde.org.
 
 The GitHub runner labels are pins too, written in two places: each platform's `runner` in
 `src/platform.ts`, which the layer and smoke jobs run on, and the literal `runs-on` of the other

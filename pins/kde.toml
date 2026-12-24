@@ -7,8 +7,9 @@
 # base.toml, the `# renovate:` comment, `version` and `sha256` stay together, in that order.
 #
 # Renovate reads each version from the tags of the project's mirror in KDE's organisation on
-# GitHub, named by `packageName`, because KDE's own GitLab, invent.kde.org, refuses GitHub's
-# runners. `depName` stays the project's path on invent.kde.org, which renovate.json groups by.
+# GitHub, named by `packageName`, and not from KDE's own GitLab, invent.kde.org: lookups there
+# fail from GitHub's runners, where Renovate runs. `depName` stays the project's path on
+# invent.kde.org, which renovate.json groups by.
 #
 # Components are built in the order of this file, each against those above it and the layers
 # below. The kde recipe (src/recipes/kde.ts) gives every build the options all of them share; the
