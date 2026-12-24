@@ -1,7 +1,8 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "description": "Renovate moves every pin of the repository; pull requests merge themselves once CI is green, unless the kill switch (PLATFORM_AUTOMERGE, see renovate.yml) is off. customManagers:githubActionsVersions reads the `# renovate:` comment above each *_VERSION variable of the workflows, such as MISE_VERSION.",
+  "description": "Renovate moves every pin of the repository; pull requests merge themselves once CI is green, unless the kill switch (PLATFORM_AUTOMERGE, see renovate.yml) is off. customManagers:githubActionsVersions reads the `# renovate:` comment above each *_VERSION variable of the workflows, such as MISE_VERSION. Every release is taken the day it appears, so config:best-practices is used without security:minimumReleaseAgeNpm, its preset that holds each npm release back for three days.",
   "extends": ["config:best-practices", "customManagers:githubActionsVersions"],
+  "ignorePresets": ["security:minimumReleaseAgeNpm"],
   "prHourlyLimit": 0,
   "semanticCommits": "disabled",
   "rebaseWhen": "behind-base-branch",
