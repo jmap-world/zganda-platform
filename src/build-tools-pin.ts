@@ -33,7 +33,9 @@ const ONE = 1;
 
 const WINGET_MANIFESTS =
   "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/m/Microsoft/VisualStudio/BuildTools";
-const BOOTSTRAPPER = /^https:\/\/download\.visualstudio\.microsoft\.com\/\S+\/vs_BuildTools\.exe$/u;
+/** Microsoft's two download hosts, `download.visualstudio.microsoft.com` and `download.microsoft.com`. */
+const BOOTSTRAPPER =
+  /^https:\/\/download\.(?:visualstudio\.)?microsoft\.com\/\S+\/vs_BuildTools\.exe$/u;
 const VS_MANIFEST = "Microsoft.VisualStudio.Manifests.VisualStudio";
 
 /**
@@ -184,7 +186,7 @@ export const bootstrapperOf = (manifest: string, version: string, where: string)
   if (urls.length !== ONE || !BOOTSTRAPPER.test(url)) {
     return refuseIn(
       where,
-      "it needs one x64 installer whose `InstallerUrl` is a `vs_BuildTools.exe` on download.visualstudio.microsoft.com",
+      "it needs one x64 installer whose `InstallerUrl` is a `vs_BuildTools.exe` on download.visualstudio.microsoft.com or download.microsoft.com",
     );
   }
   return url;

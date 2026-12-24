@@ -86,6 +86,12 @@ test("bootstrapperOf takes the x64 installer of the release's manifest", () => {
   );
 });
 
+test("bootstrapperOf takes a bootstrapper on Microsoft's general download host", () => {
+  const url = "https://download.microsoft.com/download/0000/1111/vs_BuildTools.exe";
+  const manifest = installerManifest("18.14.0", X64.replace(BOOTSTRAPPER, url));
+  expect(bootstrapperOf(manifest, "18.14.0", "manifest")).toBe(url);
+});
+
 test.each([
   ["the manifest of another release", installerManifest("18.13.1", X64)],
   ["no x64 installer", installerManifest("18.14.0", X64.replace("x64", "arm64"))],
@@ -94,6 +100,15 @@ test.each([
     "a bootstrapper on another host",
     installerManifest("18.14.0", X64.replace("download.visualstudio.microsoft.com", "example.org")),
   ],
+  [
+    "a bootstrapper on another host of Microsoft's",
+    installerManifest("18.14.0", X64.replace("download.visualstudio", "example")),
+  ],
+  [
+    "a bootstrapper on a host whose name only starts as Microsoft's",
+    installerManifest("18.14.0", X64.replace("microsoft.com", "microsoft.com.example.org")),
+  ],
+  ["a bootstrapper without TLS", installerManifest("18.14.0", X64.replace("https:", "http:"))],
   [
     "an installer that is not vs_BuildTools.exe",
     installerManifest("18.14.0", X64.replace("vs_BuildTools", "vs_Community")),
