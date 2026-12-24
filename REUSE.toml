@@ -248,6 +248,16 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "GPL-3.0-only WITH Qt-GPL-exception-1.0"
 
+# A change to qsb's source, under qsb's licence.
+[[annotations]]
+path = "patches/qtshadertools/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2019 The Qt Company Ltd.",
+  "2026 Aryan Ameri <github@aryan.ameri.coffee>",
+]
+SPDX-License-Identifier = "GPL-3.0-only WITH Qt-GPL-exception-1.0"
+
 # A change to FreeType's build files, under FreeType's licence.
 [[annotations]]
 path = "patches/freetype/**"

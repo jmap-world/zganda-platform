@@ -140,6 +140,13 @@ options = [
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
 omitted = ["examples", "tests"]
+# qsb makes the bytecode of Qt's shaders on Windows with the SDK's fxc and dxc. When one of them gave
+# none, qsb kept the HLSL source in its place and reported success, and the build differed without a
+# word. With the patch qsb names the shader and the compiler and fails, and it waits five minutes for
+# a compiler, not 30 seconds: the first run of one on a build machine may take longer than that.
+patches = [
+  { file = "patches/qtshadertools/0001-fail-when-fxc-or-dxc-gives-no-bytecode.patch", sha256 = "6b05967fe5724f63d9c8e1f7fa1ec495c2d03c75746590c815bef1be92303177" },
+]
 
 [[component]]
 name = "qtdeclarative"

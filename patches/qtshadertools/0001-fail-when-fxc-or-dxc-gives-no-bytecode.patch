@@ -1,0 +1,48 @@
+diff --git a/tools/qsb/qsb.cpp b/tools/qsb/qsb.cpp
+index d5f4fe3..d36ffc6 100644
+--- a/tools/qsb/qsb.cpp
++++ b/tools/qsb/qsb.cpp
+@@ -93,7 +93,8 @@ static bool runProcess(const QString &binary, const QStringList &arguments,
+             printError("Failed to run %s: %s", qPrintable(cmd), qPrintable(p.errorString()));
+         return false;
+     }
+-    if (!p.waitForFinished()) {
++    // The first run of a compiler may take longer than the default 30 seconds.
++    if (!p.waitForFinished(300000)) {
+         if (!silent)
+             printError("%s timed out", qPrintable(cmd));
+         return false;
+@@ -959,7 +960,8 @@ int main(int argc, char **argv)
+                     const QString tmpIn = writeTemp(tempDir, QLatin1String("qsb_hlsl_temp"), s, FileType::Text);
+                     const QString tmpOut = tempDir.path() + QLatin1String("/qsb_hlsl_temp_out");
+                     if (tmpIn.isEmpty())
+-                        break;
++                        return 1;
++                    QFile::remove(tmpOut); // else an earlier entry's bytecode could pass for this one's
+ 
+                     const QByteArray typeArg = fxcProfile(bs, k);
+                     QStringList arguments({
+@@ -977,16 +979,16 @@ int main(int argc, char **argv)
+                     bool success = runProcess(compilerName, arguments, &output, &errorOutput);
+                     if (success) {
+                         const QByteArray bytecode = readFile(tmpOut, FileType::Binary);
+-                        if (!bytecode.isEmpty()) {
++                        success = !bytecode.isEmpty();
++                        if (success) {
+                             const QShader::Source bytecodeType = useDxc ? QShader::DxilShader : QShader::DxbcShader;
+                             replaceShaderContents(&bs, k, bytecodeType, bytecode, s.entryPoint());
+                         }
+-                    } else {
+-                        if ((!output.isEmpty() || !errorOutput.isEmpty()) && !silent) {
+-                            printError("%s\n%s",
+-                                   qPrintable(output.constData()),
+-                                   qPrintable(errorOutput.constData()));
+-                        }
++                    }
++                    if (!success) {
++                        printError("%s gave no bytecode for %s\n%s\n%s", qPrintable(compilerName), qPrintable(fn),
++                                   output.constData(), errorOutput.constData());
++                        return 1;
+                     }
+                 }
+             }
