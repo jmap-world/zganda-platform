@@ -330,7 +330,11 @@ when a person edits the dependency dashboard, and on request. When a datasource'
 server error or 429, Renovate stops the repository with `external-host-error` and updates nothing;
 it tries such a request again only twice, within seconds. The workflow therefore sets
 `exitCodeForErrors`, so that such a run exits with an error, runs Renovate up to three times, 5
-and then 10 minutes apart, and fails the job when the last run fails. A Renovate pull request runs
+and then 10 minutes apart, and fails the job when the last run fails. A lookup that fails in any
+other way, such as a refusal, does not stop Renovate, which makes the other updates and exits with
+success. The workflow's last step therefore reads the report of the last run and fails the job,
+naming the pin and its source, when a lookup failed, and when the report is missing or lists no
+dependency. A dependency that is disabled or skipped is not a failure. A Renovate pull request runs
 `checks.yml` like any other, and Renovate merges it, with a squash through the API, once every check
 has passed and while the repository variable `PLATFORM_AUTOMERGE` is `enabled`. Otherwise Renovate
 opens pull requests and merges none. The scheduled builds after the merge find an update that breaks

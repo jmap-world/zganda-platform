@@ -82,6 +82,11 @@ jobs:
           permission-vulnerability-alerts: read
           permission-workflows: write
 
+      # The container runs as another user, so the directory of its report is open to all. The
+      # action mounts the runner's /tmp into the container, and no other directory.
+      - name: Make the directory of Renovate's report
+        run: mkdir -m 777 /tmp/renovate-report
+
       # No checkout. Renovate clones the repository through the token and reads renovate.json
       # from the default branch.
       #
@@ -111,6 +116,9 @@ jobs:
           RENOVATE_ONBOARDING: "false"
           RENOVATE_REQUIRE_CONFIG: required
           RENOVATE_EXIT_CODE_FOR_ERRORS: "true"
+          # Read by the last step.
+          RENOVATE_REPORT_TYPE: file
+          RENOVATE_REPORT_PATH: /tmp/renovate-report/report.json
           # Commits go through the API, which GitHub signs as the App.
           RENOVATE_PLATFORM_COMMIT: enabled
           # The kill switch, failing closed: Renovate merges only while PLATFORM_AUTOMERGE is
@@ -133,7 +141,9 @@ jobs:
           RENOVATE_ALLOWED_COMMANDS: '["^bun src/build-tools-pin\\.ts$", "^bun src/pin-sums\\.ts pins$"]'
       - name: Wait before running Renovate again
         if: ${{ steps.first.outcome == 'failure' }}
-        run: sleep 300
+        run: |
+          rm -f /tmp/renovate-report/report.json
+          sleep 300
       - id: second
         if: ${{ steps.first.outcome == 'failure' }}
         continue-on-error: true
@@ -142,8 +152,31 @@ jobs:
         env: *renovate-env
       - name: Wait before running Renovate a third time
         if: ${{ steps.second.outcome == 'failure' }}
-        run: sleep 600
+        run: |
+          rm -f /tmp/renovate-report/report.json
+          sleep 600
       - if: ${{ steps.second.outcome == 'failure' }}
         uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
         with: *renovate-with
         env: *renovate-env
+      # Renovate ends with success when a lookup fails without a server error or 429, such as a
+      # refusal or a page without versions: it opens the other updates, and the pin silently stays
+      # where it is. Its report holds a warning on each such dependency, and none on one that is
+      # disabled or skipped. This step comes last, so that every update that can be made is made
+      # before the job fails. The waits above remove the report of a run that failed, so that only
+      # the last run's is read. jq fails the step when the report is missing, empty or in another
+      # shape, and the program does when it lists no dependency. The names go to the log and the
+      # report is not uploaded, because it holds much more than this step needs to publish.
+      # The job has no checkout to install the pinned jq from, so this is the runner image's.
+      - name: Check that Renovate looked up every pin
+        env:
+          FAILED: |
+            [input.repositories[].packageFiles[][] | .packageFile as $file | .deps[] | {$file} + .]
+            | if length == 0 then error("the report lists no dependency") end
+            | .[] | . as $dep | .warnings[]?
+            | "\($dep.file): \($dep.depName), from \([$dep.datasource, $dep.registryUrls[]?] | join(" ")): \(.message)"
+            | "::error::" + gsub("\\s+"; " ")
+        run: |
+          jq -nr "$FAILED" /tmp/renovate-report/report.json > "$RUNNER_TEMP/failed.txt"
+          cat "$RUNNER_TEMP/failed.txt"
+          test ! -s "$RUNNER_TEMP/failed.txt"
