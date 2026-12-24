@@ -53,8 +53,8 @@ options = ["NotoSansCJK-{Regular,Bold}.ttc", "tree:LICENSE"]
 name = "noto-serif-cjk"
 layer = "fonts"
 # renovate: datasource=github-releases depName=notofonts/noto-cjk extractVersion=^Serif(?<version>.+)$
-version = "2.003"
-sha256 = "c76ed8fd491ce98182ec6430238b90a1eabea8857c7db64e9037efa38e198a31"
+version = "2.002"
+sha256 = "941985d9fd860492d15640b53edc9668d568877140c524ccd83deb3d9b7a2950"
 url = "https://github.com/notofonts/noto-cjk/releases/download/Serif{version}/04_NotoSerifCJKOTC.zip"
 producer = "The Noto Project Authors"
 license = "OFL-1.1"
