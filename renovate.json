@@ -26,13 +26,6 @@
       "description": "A directory listing or download page: every link is a candidate, and each pin's extractVersion picks the release files out of it and reads their version.",
       "format": "html"
     },
-    "github-release-numbers": {
-      "description": "The releases of a GitHub project whose tags separate the version's numbers with something other than dots, such as R_2_11_0: the numbers are joined with dots, and drafts, pre-releases and tags with letters after the first number are left out. The publication date is the release date.",
-      "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/releases?per_page=100",
-      "transformTemplates": [
-        "{\"releases\": [$[$not(draft) and $not(prerelease) and $contains(tag_name, /^[A-Za-z_-]*\\d+(?:[._-]\\d+)+$/)].{\"version\": $join($match(tag_name, /\\d+/).match, \".\"), \"releaseTimestamp\": published_at}]}"
-      ]
-    },
     "llvm-releases": {
       "description": "LLVM's releases, offered only once a release has every file pins/toolchain.toml downloads, the archive of each platform and of the Linux arm64 checks host, each beside its OpenPGP signature (`.sig`) and its Sigstore bundle (`.jsonl`), which verify-llvm and the toolchain jobs check. LLVM uploads the archives of a release over days and sometimes never, so the newest tag can lack one; a release without them is not offered, an older release that has them is, and every run reads the list again, so a late upload is taken at the next run. The file names must match the pin's urls, which a test checks. Drafts, pre-releases and tags other than llvmorg-X.Y.Z are left out. The 30 newest releases cover more than a year of LLVM's releases.",
       "defaultRegistryUrlTemplate": "https://api.github.com/repos/{{packageName}}/releases?per_page=30",
