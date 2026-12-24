@@ -93,8 +93,10 @@ jobs:
       # exit with success and update nothing, so that the step fails and is run again after the
       # wait, and the job fails, where it can be seen, when the last run does. A run that fails for
       # a reason that will not pass is run three times all the same; a run again does what the
-      # next scheduled run would. The App token lasts an hour, which covers the waits, two runs
-      # that fail at their lookups, and a third that succeeds.
+      # next scheduled run would. The three runs share one App token, which lasts an hour. The
+      # waits take 15 minutes of it and a run usually less than ten, so it normally covers all
+      # three. A third run that downloads a large release can outlast it, although the job may
+      # still run: it then fails, and the next scheduled run does its work.
       - id: first
         continue-on-error: true
         uses: renovatebot/github-action@6207c0d561960041bfbfef7521f6603c895b286a # v48.0.4
