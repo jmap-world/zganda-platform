@@ -6,6 +6,10 @@
 # and KImageFormats. Every key is described by src/components.ts, which reads this file. As in
 # base.toml, the `# renovate:` comment, `version` and `sha256` stay together, in that order.
 #
+# Renovate reads each version from the tags of the project's mirror in KDE's organisation on
+# GitHub, named by `packageName`, because KDE's own GitLab, invent.kde.org, refuses GitHub's
+# runners. `depName` stays the project's path on invent.kde.org, which renovate.json groups by.
+#
 # Components are built in the order of this file, each against those above it and the layers
 # below. The kde recipe (src/recipes/kde.ts) gives every build the options all of them share; the
 # options here are each project's own, and come after those. Upstream KDE supports no static build
@@ -18,7 +22,7 @@
 [[component]]
 name = "extra-cmake-modules"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/extra-cmake-modules registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/extra-cmake-modules packageName=KDE/extra-cmake-modules extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "fac715dbed88a9faa8ca0c43d7c2fc83d748707a5038178c472ed469cef6fd12"
 url = "https://download.kde.org/stable/frameworks/{minor}/extra-cmake-modules-{version}.tar.xz"
@@ -33,7 +37,7 @@ options = []
 [[component]]
 name = "kconfig"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kconfig registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kconfig packageName=KDE/kconfig extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "d99d1d45b9bf21c50196eee6a0d57c16019941055c74a511d6bf5b63b6512cf4"
 url = "https://download.kde.org/stable/frameworks/{minor}/kconfig-{version}.tar.xz"
@@ -50,7 +54,7 @@ patches = [
 [[component]]
 name = "kcoreaddons"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kcoreaddons registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kcoreaddons packageName=KDE/kcoreaddons extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "911158054cc15842fdef00f6777c8de3365fd2e730b4c7470242032c5fa64e02"
 url = "https://download.kde.org/stable/frameworks/{minor}/kcoreaddons-{version}.tar.xz"
@@ -68,7 +72,7 @@ options_windows = ["-DENABLE_PCH=OFF"]
 [[component]]
 name = "kguiaddons"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kguiaddons registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kguiaddons packageName=KDE/kguiaddons extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "741ba03a63b8ae9f48aec5e32a1bd5cf4f7a29b040f75d7c863db1aca57124d9"
 url = "https://download.kde.org/stable/frameworks/{minor}/kguiaddons-{version}.tar.xz"
@@ -88,7 +92,7 @@ omitted = ["the geo: URI handler"]
 [[component]]
 name = "ki18n"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/ki18n registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/ki18n packageName=KDE/ki18n extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "fcf97b077d407a0bdc1158412f4a03f91fb4b823e3fe408f6d9814f5597e0fd3"
 url = "https://download.kde.org/stable/frameworks/{minor}/ki18n-{version}.tar.xz"
@@ -108,7 +112,7 @@ patches = [
 [[component]]
 name = "kcolorscheme"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kcolorscheme registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kcolorscheme packageName=KDE/kcolorscheme extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "211f14bba1a160ace047dbef59561fc230507b843daaa8403d2023c9e3c89f27"
 url = "https://download.kde.org/stable/frameworks/{minor}/kcolorscheme-{version}.tar.xz"
@@ -130,7 +134,7 @@ patches = [
 [[component]]
 name = "karchive"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/karchive registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/karchive packageName=KDE/karchive extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "0d084f20f3977f3cb94aa2cceb49204178fe65bd273ac0339e784b66cec5ef59"
 url = "https://download.kde.org/stable/frameworks/{minor}/karchive-{version}.tar.xz"
@@ -153,7 +157,7 @@ omitted = ["bzip2 and xz archives", "encrypted zip archives"]
 [[component]]
 name = "kwidgetsaddons"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kwidgetsaddons registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kwidgetsaddons packageName=KDE/kwidgetsaddons extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "3d4dcdf574b6437683754e4b19ab82d40e73e0c910473a1822c592b16e1bab31"
 url = "https://download.kde.org/stable/frameworks/{minor}/kwidgetsaddons-{version}.tar.xz"
@@ -172,7 +176,7 @@ options = []
 [[component]]
 name = "breeze-icons"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/breeze-icons registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/breeze-icons packageName=KDE/breeze-icons extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "e1e6d57c1d6c0552c6fff61caff02af857ea46d65c37e9c370b68e6c6dbe15e3"
 url = "https://download.kde.org/stable/frameworks/{minor}/breeze-icons-{version}.tar.xz"
@@ -197,7 +201,7 @@ omitted = ["the icons as files", "the generated 24-pixel icons"]
 [[component]]
 name = "kiconthemes"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kiconthemes registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kiconthemes packageName=KDE/kiconthemes extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "02a08e602b9107030af9343a7e9d55e977d977e10952cde8ec6767ff44126484"
 url = "https://download.kde.org/stable/frameworks/{minor}/kiconthemes-{version}.tar.xz"
@@ -216,7 +220,7 @@ patches = [
 [[component]]
 name = "kcrash"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kcrash registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kcrash packageName=KDE/kcrash extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "4ce5e146185f01044cc31b3b06ad7b1c3e089e06f06cdd2de2ee79264c769559"
 url = "https://download.kde.org/stable/frameworks/{minor}/kcrash-{version}.tar.xz"
@@ -233,7 +237,7 @@ options = []
 [[component]]
 name = "sonnet"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/sonnet registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/sonnet packageName=KDE/sonnet extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "d854349eda3b4197406f6c3619ba5d2dc5140eb56bc3ff0b40ab957d6ec0f015"
 url = "https://download.kde.org/stable/frameworks/{minor}/sonnet-{version}.tar.xz"
@@ -260,7 +264,7 @@ omitted = ["the Aspell, Hspell and Voikko back ends"]
 [[component]]
 name = "kwindowsystem"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kwindowsystem registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kwindowsystem packageName=KDE/kwindowsystem extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "1ca3494a26ef7dd0a77e71739bd08393b526c750749373ef2bfaaea24e0a4946"
 url = "https://download.kde.org/stable/frameworks/{minor}/kwindowsystem-{version}.tar.xz"
@@ -281,7 +285,7 @@ patches = [
 [[component]]
 name = "kirigami"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kirigami registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kirigami packageName=KDE/kirigami extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "2c92fcac6ba5361257920aa85b1395dac34b89932fffa3e471a546968d432e01"
 url = "https://download.kde.org/stable/frameworks/{minor}/kirigami-{version}.tar.xz"
@@ -302,7 +306,7 @@ patches = [
 [[component]]
 name = "qqc2-desktop-style"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/qqc2-desktop-style registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/qqc2-desktop-style packageName=KDE/qqc2-desktop-style extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "5624e9c7c5f6d42bc9fe156566b54c03bc055c9e75b486dd03e499d28566b914"
 url = "https://download.kde.org/stable/frameworks/{minor}/qqc2-desktop-style-{version}.tar.xz"
@@ -323,7 +327,7 @@ patches = [
 [[component]]
 name = "snoretoast"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=libraries/snoretoast registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=libraries/snoretoast packageName=KDE/snoretoast extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "0.9.3"
 sha256 = "7051b85e97572cb215dbad7e959f0ccc57b2983ba052c031bff1250520791fbc"
 url = "https://download.kde.org/stable/snoretoast/snoretoast-{version}.tar.xz"
@@ -341,7 +345,7 @@ platforms = ["windows-x64", "windows-arm64"]
 [[component]]
 name = "knotifications"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/knotifications registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/knotifications packageName=KDE/knotifications extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "829ad19135c82bda43bb5ae7a936e47d9e271091403bba43461cc3e970b9bb9f"
 url = "https://download.kde.org/stable/frameworks/{minor}/knotifications-{version}.tar.xz"
@@ -360,7 +364,7 @@ patches = [
 [[component]]
 name = "kstatusnotifieritem"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kstatusnotifieritem registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kstatusnotifieritem packageName=KDE/kstatusnotifieritem extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "7ba77f0e887f954014569b584d829766fa0692a2b7c6b1bc663f19760fb81c44"
 url = "https://download.kde.org/stable/frameworks/{minor}/kstatusnotifieritem-{version}.tar.xz"
@@ -379,7 +383,7 @@ options = ["-DWITHOUT_X11=ON"]
 [[component]]
 name = "kimageformats"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=frameworks/kimageformats registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=frameworks/kimageformats packageName=KDE/kimageformats extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.33.0"
 sha256 = "e6d25e98bf638b709671d1668daf117b6217ea653147f863954edef1f93a1f03"
 url = "https://download.kde.org/stable/frameworks/{minor}/kimageformats-{version}.tar.xz"
@@ -411,7 +415,7 @@ omitted = ["JPEG XR"]
 [[component]]
 name = "breeze"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=plasma/breeze registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=plasma/breeze packageName=KDE/breeze extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "6.8.4"
 sha256 = "ebda867fc134719273291839ae05ea1e678989b5c822d724549d59612be907c5"
 url = "https://download.kde.org/stable/plasma/{version}/breeze-{version}.tar.xz"
@@ -439,7 +443,7 @@ omitted = ["the style's settings module", "the cursor theme", "window decoration
 [[component]]
 name = "kirigami-addons"
 layer = "kde"
-# renovate: datasource=gitlab-tags depName=libraries/kirigami-addons registryUrl=https://invent.kde.org
+# renovate: datasource=github-tags depName=libraries/kirigami-addons packageName=KDE/kirigami-addons extractVersion=^v(?<version>\d+\.\d+\.\d+)$
 version = "1.16.2"
 sha256 = "71e5c4dcadfb73547450bae0f8bfe3688832045aa7a84e5b9027fe9d810a9673"
 url = "https://download.kde.org/stable/kirigami-addons/kirigami-addons-{version}.tar.xz"

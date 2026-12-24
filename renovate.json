@@ -119,11 +119,11 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The version of each entry of pins/*.toml with one source, named by the comment above it, and the sha256 beneath it, which the update empties for pin-sums to fill. The comment, version and sha256 must stay adjacent and in this order.",
+      "description": "The version of each entry of pins/*.toml with one source, named by the comment above it, and the sha256 beneath it, which the update empties for pin-sums to fill. `packageName` names what is looked up where that is not depName, which the package rules group by. The comment, version and sha256 must stay adjacent and in this order.",
       "managerFilePatterns": ["/^pins/[^/]+\\.toml$/"],
       "matchStringsStrategy": "recursive",
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nsha256 = \"[0-9a-f]*\"\\n",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: packageName=(?<packageName>\\S+))?(?: registryUrl=(?<registryUrl>\\S+))?(?: versioning=(?<versioning>\\S+))?(?: extractVersion=(?<extractVersion>\\S+))?\\nversion = \"[^\"\\n]+\"\\nsha256 = \"[0-9a-f]*\"\\n",
         "version = \"(?<currentValue>[^\"\\n]+)\"\\nsha256 = \"[0-9a-f]*\"\\n"
       ],
       "autoReplaceStringTemplate": "version = \"{{{newValue}}}\"\nsha256 = \"\"\n"
