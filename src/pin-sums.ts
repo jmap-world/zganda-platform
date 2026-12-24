@@ -175,7 +175,7 @@ const sumOf = async (url: string): Promise<string> => {
 
 /**
  * The checksum of each address. The downloads run one after another, since the toolchain's
- * archives are a gigabyte each.
+ * four archives are about 2.5 GB together.
  */
 const sumsOf = async (urls: readonly string[]): Promise<Map<string, string>> => {
   const [first = "", ...rest] = new Set(urls);

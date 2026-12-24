@@ -80,7 +80,7 @@
       }
     },
     {
-      "description": "LLVM moves alone, in a pull request of its own: its four archives are a gigabyte each, and every layer is built with it.",
+      "description": "LLVM moves alone, in a pull request of its own: its four archives are about 2.5 GB together, and every layer is built with it.",
       "matchDepNames": ["llvm/llvm-project"],
       "groupName": "LLVM"
     },
