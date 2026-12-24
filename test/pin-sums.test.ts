@@ -117,7 +117,21 @@ test("pin-sums refuses an empty sha256 with no url in its table", async () => {
   const { code, stderr } = await pinSums(dir);
   expect(code).not.toBe(SUCCESS);
   expect(stderr).toContain("base.toml:");
+  expect(stderr).toContain("`one`");
   expect(await textOf(dir, "base.toml")).toBe(base);
+});
+
+test("pin-sums refuses an empty url before it downloads, naming the entry, and changes no file", async () => {
+  // An update of `[msvc]` empties its `url` too, which another script fills first.
+  const environment = ENVIRONMENT.replace(`url = "${BASE}/files/vs_BuildTools.exe"`, 'url = ""');
+  const dir = await dirWith({ "base.toml": BASE_TABLE, "environment.toml": environment });
+  const { code, stderr } = await pinSums(dir);
+  expect(code).not.toBe(SUCCESS);
+  expect(stderr).toContain("environment.toml:");
+  expect(stderr).toContain("`[msvc]`");
+  expect(stderr).not.toContain("downloading");
+  expect(await textOf(dir, "base.toml")).toBe(BASE_TABLE);
+  expect(await textOf(dir, "environment.toml")).toBe(environment);
 });
 
 test("pin-sums refuses an empty sha256 in an inline table before it downloads, naming the entry", async () => {

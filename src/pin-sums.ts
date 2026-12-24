@@ -26,7 +26,7 @@ const NONE = 0;
 const FIRST_LINE = 1;
 const SHA256_LENGTH = 64;
 
-/** A `version`, `url` or `sha256` key, plain or dotted (`assets.source.url`), with its string. */
+/** A `name`, `version`, `url` or `sha256` key, plain or dotted (`assets.source.url`), with its string. */
 interface Key {
   readonly line: number;
   readonly prefix: string;
@@ -37,8 +37,10 @@ interface Key {
 /**
  * The keys of one table: the lines from one header to the next. A sub-table, such as
  * `[component.assets.windows-x64]`, belongs to the `[[...]]` entry above it and takes its version.
+ * `header` is the header as written, such as `[msvc]`, or nothing above the first one.
  */
 interface Block {
+  readonly header: string;
   readonly sub: boolean;
   readonly keys: readonly Key[];
 }
@@ -60,7 +62,7 @@ const STAND_IN = "0".repeat(SHA256_LENGTH);
 
 const HEADER = /^\s*(?<open>\[\[?)\s*(?<name>[^\]]+?)\s*\]\]?\s*(?:#.*)?$/u;
 const KEY =
-  /^\s*(?<prefix>(?:[A-Za-z0-9_-]+\.)*)(?<field>version|url|sha256)\s*=\s*"(?<value>[^"]*)"\s*(?:#.*)?$/u;
+  /^\s*(?<prefix>(?:[A-Za-z0-9_-]+\.)*)(?<field>name|version|url|sha256)\s*=\s*"(?<value>[^"]*)"\s*(?:#.*)?$/u;
 
 /** What a line's strings and comment hide from the bracket count. */
 const STRINGS_AND_COMMENT = /"(?:[^"\\]|\\.)*"|'[^']*'|#.*$/gu;
@@ -108,12 +110,12 @@ const headersOf = (lines: readonly string[]): ("none" | "sub" | "table")[] => {
 
 const blocksOf = (lines: readonly string[]): Block[] => {
   const headers = headersOf(lines);
-  let current: { sub: boolean; keys: Key[] } = { keys: [], sub: false };
+  let current: { header: string; sub: boolean; keys: Key[] } = { header: "", keys: [], sub: false };
   const blocks = [current];
   for (const [index, line] of lines.entries()) {
     const header = headers[index] ?? "none";
     if (header !== "none") {
-      current = { keys: [], sub: header === "sub" };
+      current = { header: line.trim(), keys: [], sub: header === "sub" };
       blocks.push(current);
     }
     current.keys.push(...keyOf(line, index));
@@ -121,39 +123,45 @@ const blocksOf = (lines: readonly string[]): Block[] => {
   return blocks;
 };
 
+/** The entry a table belongs to: its name, for messages, and the version its addresses take. */
+type Entry = Readonly<Record<"name" | "version", string>>;
+
+/** The value of a table's own key, or `otherwise` when it has none. */
+const ownValue = (block: Block, field: string, otherwise: string): string =>
+  (block.keys.find((key) => key.field === field && key.prefix === "") ?? { value: otherwise })
+    .value;
+
 /** The empty checksums of one table, each with its table's `url` of the same dotted prefix. */
-const gapsIn = (path: string, block: Block, version: string): Gap[] => {
+const gapsIn = (path: string, block: Block, entry: Entry): Gap[] => {
   const urls = new Map(
     block.keys.filter((key) => key.field === "url").map((key) => [key.prefix, key.value]),
   );
   const empty = block.keys.filter((key) => key.field === "sha256" && key.value === "");
   return empty.map(({ line, prefix }) => {
-    const where = `${path}:${String(line + FIRST_LINE)}`;
-    if (!urls.has(prefix)) {
-      throw new RefusalError(
-        `${where}: an empty \`${prefix}sha256\` with no \`${prefix}url\` in its table`,
-      );
-    }
+    const where = `${path}:${String(line + FIRST_LINE)}: \`${entry.name}\``;
     const url = urls.get(prefix) ?? "";
-    if (url.includes("{") && version === "") {
+    if (url === "") {
+      throw new RefusalError(`${where}: \`${prefix}url\` is missing or empty; set it first`);
+    }
+    if (url.includes("{") && entry.version === "") {
       throw new RefusalError(`${where}: \`${url}\` needs a version, and its entry has none`);
     }
-    return { line, url: expandUrl(url, version) };
+    return { line, url: expandUrl(url, entry.version) };
   });
 };
 
 /** The empty checksums of one file. */
 export const gapsOf = (path: string, lines: readonly string[]): Gap[] => {
-  let version = "";
+  let entry: Entry = { name: "", version: "" };
   return blocksOf(lines).flatMap((block) => {
-    const own = block.keys.find((key) => key.field === "version" && key.prefix === "");
     if (!block.sub) {
-      version = "";
+      entry = { name: block.header, version: "" };
     }
-    if (own) {
-      ({ value: version } = own);
-    }
-    return gapsIn(path, block, version);
+    entry = {
+      name: ownValue(block, "name", entry.name),
+      version: ownValue(block, "version", entry.version),
+    };
+    return gapsIn(path, block, entry);
   });
 };
 
@@ -178,8 +186,8 @@ const sumOf = async (url: string): Promise<string> => {
  * four archives are about 2.5 GB together.
  */
 const sumsOf = async (urls: readonly string[]): Promise<Map<string, string>> => {
-  const [first = "", ...rest] = new Set(urls);
-  if (first === "") {
+  const [first, ...rest] = new Set(urls);
+  if (typeof first !== "string") {
     return new Map();
   }
   const sum = await sumOf(first);
