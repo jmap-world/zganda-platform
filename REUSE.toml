@@ -217,6 +217,16 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "BSD-3-Clause"
 
+# A change to the build files of two Qt Quick Controls styles, under their licence.
+[[annotations]]
+path = "patches/qtdeclarative/**"
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2023 The Qt Company Ltd.",
+  "2026 Aryan Ameri <github@aryan.ameri.coffee>",
+]
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # Changes to Chromium's build files inside Qt WebEngine, under Chromium's licence.
 [[annotations]]
 path = [
