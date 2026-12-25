@@ -99,6 +99,19 @@ const zeroCoffStamps = (whole: Uint8Array<ArrayBuffer>): void => {
   }
 };
 
+/**
+ * An entry's bytes, in a buffer that holds this entry alone and from its first byte. The constructor
+ * copies them in one block; `Uint8Array.from` would first hold every byte as a number, and a static
+ * library of 400 MB would then need more memory than a CI runner has.
+ */
+const wholeOf = async (content: EntryContent): Promise<Uint8Array<ArrayBuffer>> => {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of content) {
+    chunks.push(chunk);
+  }
+  return new Uint8Array(Buffer.concat(chunks));
+};
+
 /** An entry's content: hashed as it streams, or read whole when its stamps are to be zeroed. */
 const contentHash = async (content: EntryContent, zeroStamps: boolean): Promise<string> => {
   const hasher = new CryptoHasher("sha256");
@@ -108,14 +121,7 @@ const contentHash = async (content: EntryContent, zeroStamps: boolean): Promise<
     }
     return hasher.digest("hex");
   }
-  const chunks: Uint8Array[] = [];
-  for await (const chunk of content) {
-    chunks.push(chunk);
-  }
-  // A copy of its own, so that the buffer holds this entry alone and from its first byte. The
-  // constructor copies the bytes in one block; `Uint8Array.from` would hold every byte as a number,
-  // and a static library of 400 MB would then need more memory than a CI runner has.
-  const whole = new Uint8Array(Buffer.concat(chunks));
+  const whole = await wholeOf(content);
   zeroCoffStamps(whole);
   return hasher.update(whole).digest("hex");
 };
