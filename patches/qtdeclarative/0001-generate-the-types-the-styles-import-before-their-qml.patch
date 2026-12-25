@@ -1,0 +1,96 @@
+diff --git a/src/quickcontrols/fluentwinui3/CMakeLists.txt b/src/quickcontrols/fluentwinui3/CMakeLists.txt
+index f2f13d6..120db0d 100644
+--- a/src/quickcontrols/fluentwinui3/CMakeLists.txt
++++ b/src/quickcontrols/fluentwinui3/CMakeLists.txt
+@@ -119,3 +119,7 @@ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2fluentwinui3stylep
+ # Fusion style is the required fallback style.
+ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2fluentwinui3styleplugin
+                                               qtquickcontrols2fusionstyleplugin)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2FluentWinUI3 QuickEffects)
+diff --git a/src/quickcontrols/fluentwinui3/impl/CMakeLists.txt b/src/quickcontrols/fluentwinui3/impl/CMakeLists.txt
+index e5a0704..00c4fde 100644
+--- a/src/quickcontrols/fluentwinui3/impl/CMakeLists.txt
++++ b/src/quickcontrols/fluentwinui3/impl/CMakeLists.txt
+@@ -61,3 +61,7 @@ qt_internal_add_qml_module(QuickControls2FluentWinUI3StyleImpl
+         Qt::QuickPrivate
+         Qt::QuickTemplates2Private
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2FluentWinUI3StyleImpl QuickControls2Impl QuickShapes)
+diff --git a/src/quickcontrols/ios/CMakeLists.txt b/src/quickcontrols/ios/CMakeLists.txt
+index 4bd9aaf..adf38c3 100644
+--- a/src/quickcontrols/ios/CMakeLists.txt
++++ b/src/quickcontrols/ios/CMakeLists.txt
+@@ -143,3 +143,7 @@ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2iosstyleplugin
+ # Basic style is the required fallback style.
+ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2iosstyleplugin
+                                              qtquickcontrols2basicstyleplugin)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2IOS QuickShapes)
+diff --git a/src/quickcontrols/ios/impl/CMakeLists.txt b/src/quickcontrols/ios/impl/CMakeLists.txt
+index dea47c0..7c24be0 100644
+--- a/src/quickcontrols/ios/impl/CMakeLists.txt
++++ b/src/quickcontrols/ios/impl/CMakeLists.txt
+@@ -42,3 +42,7 @@ qt_internal_add_qml_module(QuickControls2IOSStyleImpl
+         Qt::QmlPrivate
+         Qt::QuickPrivate
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2IOSStyleImpl QuickControls2Impl)
+diff --git a/src/quickcontrols/macos/CMakeLists.txt b/src/quickcontrols/macos/CMakeLists.txt
+index fa1e953..a274c08 100644
+--- a/src/quickcontrols/macos/CMakeLists.txt
++++ b/src/quickcontrols/macos/CMakeLists.txt
+@@ -110,3 +110,7 @@ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2macosstyleplugin
+ # Fusion style is the required fallback style.
+ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2macosstyleplugin
+                                               qtquickcontrols2fusionstyleplugin)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2Macos QuickEffects)
+diff --git a/src/quickcontrols/macos/impl/CMakeLists.txt b/src/quickcontrols/macos/impl/CMakeLists.txt
+index 0608e45..586ae50 100644
+--- a/src/quickcontrols/macos/impl/CMakeLists.txt
++++ b/src/quickcontrols/macos/impl/CMakeLists.txt
+@@ -44,3 +44,7 @@ qt_internal_add_qml_module(QuickControls2MacOSStyleImpl
+         QT_NO_CAST_FROM_ASCII
+         QT_NO_CAST_TO_ASCII
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2MacOSStyleImpl QuickControls2Impl QuickNativeStyle)
+diff --git a/src/quickcontrols/windows/CMakeLists.txt b/src/quickcontrols/windows/CMakeLists.txt
+index 9c6dd99..32c3fb5 100644
+--- a/src/quickcontrols/windows/CMakeLists.txt
++++ b/src/quickcontrols/windows/CMakeLists.txt
+@@ -100,3 +100,7 @@ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2windowsstyleplugin
+ # Fusion style is the required fallback style.
+ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2windowsstyleplugin
+                                               qtquickcontrols2fusionstyleplugin)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2Windows QuickEffects)
+diff --git a/src/quickcontrols/windows/impl/CMakeLists.txt b/src/quickcontrols/windows/impl/CMakeLists.txt
+index 97d5f8e..9757810 100644
+--- a/src/quickcontrols/windows/impl/CMakeLists.txt
++++ b/src/quickcontrols/windows/impl/CMakeLists.txt
+@@ -42,3 +42,7 @@ qt_internal_add_qml_module(QuickControls2WindowsStyleImpl
+         QT_NO_CAST_FROM_ASCII
+         QT_NO_CAST_TO_ASCII
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickControls2WindowsStyleImpl QuickControls2Impl)

@@ -172,12 +172,12 @@ options = [
 ]
 options_release = ["-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=ON"]
 omitted = ["QML network access", "the QML debugging service", "examples", "tests"]
-# The QML files of the macOS and Windows styles import a module whose types the build generates, but
-# upstream does not say that they need it. qmlcachegen then compiled more or fewer of their bindings,
-# as the order of the parallel build fell out, and two builds of the same inputs differed. The patch
-# declares the dependency.
+# The QML files of four Quick Controls styles import modules whose types the build generates, but
+# upstream does not say that they need them. qmlcachegen then compiled more or fewer of their
+# bindings, as the order of the parallel build fell out, and two builds of the same inputs differed.
+# The patch declares the dependencies.
 patches = [
-  { file = "patches/qtdeclarative/0001-generate-the-types-the-native-styles-import-before-their-qml.patch", sha256 = "1f1ad2b07e86dff5ecdd640c0773a4a481c9620db8df2c519a4d7c73ae21f56e" },
+  { file = "patches/qtdeclarative/0001-generate-the-types-the-styles-import-before-their-qml.patch", sha256 = "f5716c345d137c394114b066d29548848cc8e291d290b100f7e30a45f4183430" },
 ]
 
 # Only the translation tools, which build qttranslations and KDE's catalogues: lrelease, lupdate
