@@ -441,8 +441,9 @@ patches = [
 omitted = ["the style's settings module", "the cursor theme", "window decorations", "wallpapers"]
 
 # Needed by the interface: components Kirigami lacks.
-# The patch gives a function internal linkage: Kirigami defines one with the same signature, and a
-# static program links both.
+# The first patch gives a function internal linkage: Kirigami defines one with the same signature,
+# and a static program links both. The second declares the modules that QML files import and
+# upstream does not name, so that qmlcachegen compiles the same bindings in every build.
 [[component]]
 name = "kirigami-addons"
 layer = "kde"
@@ -457,4 +458,5 @@ build = "kde"
 options = []
 patches = [
   { file = "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch", sha256 = "31e56d953ffc4aaa6ea78096f57406b44ecb391786b4eb26b10066faecba98db" },
+  { file = "patches/kirigami-addons/kirigami-addons-02-compile-qml-after-its-imports.patch", sha256 = "f947aacb66d7f8d388495877121c8166011faec5cc71ab9925c2ad9fb242259f" },
 ]

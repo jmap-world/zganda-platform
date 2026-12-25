@@ -1,0 +1,72 @@
+diff --git a/src/actions/private/CMakeLists.txt b/src/actions/private/CMakeLists.txt
+index 5749d32..656a3f1 100644
+--- a/src/actions/private/CMakeLists.txt
++++ b/src/actions/private/CMakeLists.txt
+@@ -41,3 +41,7 @@ if (HAVE_KGLOBALACCEL)
+ endif()
+ 
+ ecm_finalize_qml_module(statefulappprivateplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(statefulappprivateplugin formcardplugin_tooling)
+diff --git a/src/components/CMakeLists.txt b/src/components/CMakeLists.txt
+index 6c7badc..3b0d723 100644
+--- a/src/components/CMakeLists.txt
++++ b/src/components/CMakeLists.txt
+@@ -162,3 +162,7 @@ target_link_libraries(componentsplugin PRIVATE
+ )
+ 
+ ecm_finalize_qml_module(componentsplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(componentsplugin formcardplugin_tooling)
+diff --git a/src/components/templates/CMakeLists.txt b/src/components/templates/CMakeLists.txt
+index 1f4923f..e0a796c 100644
+--- a/src/components/templates/CMakeLists.txt
++++ b/src/components/templates/CMakeLists.txt
+@@ -23,3 +23,7 @@ ecm_target_qml_sources(componentstemplatesplugin PRIVATE PATH private SOURCES
+ )
+ 
+ ecm_finalize_qml_module(componentstemplatesplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(componentstemplatesplugin componentsplugin_tooling)
+diff --git a/src/formcard/templates/CMakeLists.txt b/src/formcard/templates/CMakeLists.txt
+index 743b9e1..2458f20 100644
+--- a/src/formcard/templates/CMakeLists.txt
++++ b/src/formcard/templates/CMakeLists.txt
+@@ -17,3 +17,7 @@ ecm_target_qml_sources(formcardtemplatesplugin SOURCES
+ )
+ 
+ ecm_finalize_qml_module(formcardtemplatesplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(formcardtemplatesplugin formcardplugin_tooling)
+diff --git a/src/settings/CMakeLists.txt b/src/settings/CMakeLists.txt
+index c66695b..169363e 100644
+--- a/src/settings/CMakeLists.txt
++++ b/src/settings/CMakeLists.txt
+@@ -28,3 +28,7 @@ target_link_libraries(settingsplugin PRIVATE
+ )
+ 
+ ecm_finalize_qml_module(settingsplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(settingsplugin KirigamiAddonsStatefulApp)
+diff --git a/src/settings/private/CMakeLists.txt b/src/settings/private/CMakeLists.txt
+index 2aec856..32ddf82 100644
+--- a/src/settings/private/CMakeLists.txt
++++ b/src/settings/private/CMakeLists.txt
+@@ -35,3 +35,7 @@ target_link_libraries(settingsprivateplugin PRIVATE
+ )
+ 
+ ecm_finalize_qml_module(settingsprivateplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(settingsprivateplugin formcardplugin_tooling formcardtemplatesplugin_tooling settingsplugin_tooling)
