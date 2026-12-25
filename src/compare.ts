@@ -88,17 +88,15 @@ const isArm64Object = (bytes: Readonly<ArrayBuffer>, span: Readonly<Span>): bool
   new DataView(bytes).getUint16(span.start, LITTLE_ENDIAN) === ARM64_MACHINE;
 
 /**
- * A file's bytes with the `TimeDateStamp` of every arm64 COFF object zeroed: the file itself
- * when it is one, and each member when it is an `ar` archive. Other bytes are left as they are.
+ * Zeroes, in place, the `TimeDateStamp` of every arm64 COFF object in a file: the file itself when
+ * it is one, and each member when it is an `ar` archive. Other bytes are left as they are.
  */
-const withoutCoffStamps = (bytes: Readonly<ArrayBuffer>): Uint8Array => {
-  const copy = new Uint8Array(bytes.slice(NONE));
-  for (const span of objectsIn(bytes)) {
-    if (isArm64Object(bytes, span)) {
-      copy.fill(NONE, span.start + COFF_STAMP_AT, span.start + COFF_STAMP_END);
+const zeroCoffStamps = (whole: Uint8Array<ArrayBuffer>): void => {
+  for (const span of objectsIn(whole.buffer)) {
+    if (isArm64Object(whole.buffer, span)) {
+      whole.fill(NONE, span.start + COFF_STAMP_AT, span.start + COFF_STAMP_END);
     }
   }
-  return copy;
 };
 
 /** An entry's content: hashed as it streams, or read whole when its stamps are to be zeroed. */
@@ -114,9 +112,12 @@ const contentHash = async (content: EntryContent, zeroStamps: boolean): Promise<
   for await (const chunk of content) {
     chunks.push(chunk);
   }
-  // A copy of its own, so that the buffer holds this entry alone and from its first byte.
-  const whole = Uint8Array.from(Buffer.concat(chunks));
-  return hasher.update(withoutCoffStamps(whole.buffer)).digest("hex");
+  // A copy of its own, so that the buffer holds this entry alone and from its first byte. The
+  // constructor copies the bytes in one block; `Uint8Array.from` would hold every byte as a number,
+  // and a static library of 400 MB would then need more memory than a CI runner has.
+  const whole = new Uint8Array(Buffer.concat(chunks));
+  zeroCoffStamps(whole);
+  return hasher.update(whole).digest("hex");
 };
 
 /** Each entry's path → what makes it the same as another: kind, mode, time, link and content. */
