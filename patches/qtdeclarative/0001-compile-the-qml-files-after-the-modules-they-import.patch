@@ -1,3 +1,43 @@
+diff --git a/src/labs/stylekit/CMakeLists.txt b/src/labs/stylekit/CMakeLists.txt
+index 132becd..26881e3 100644
+--- a/src/labs/stylekit/CMakeLists.txt
++++ b/src/labs/stylekit/CMakeLists.txt
+@@ -122,3 +122,10 @@ if(TARGET Qt::Widgets)
+     # apps that didn't opt in. Use QStyleKitStyle directly instead.
+     # add_subdirectory(widgets/plugin)
+ endif()
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(LabsStyleKit QuickControls2Basic)
++# qmlcachegen also reads the QML files of the implementation module, from the directory
++# that LabsStyleKitImpl_tooling copies them to.
++add_dependencies(LabsStyleKit LabsStyleKitImpl_tooling)
+diff --git a/src/labs/stylekit/impl/CMakeLists.txt b/src/labs/stylekit/impl/CMakeLists.txt
+index 256b517..8edb0d4 100644
+--- a/src/labs/stylekit/impl/CMakeLists.txt
++++ b/src/labs/stylekit/impl/CMakeLists.txt
+@@ -30,3 +30,7 @@ qt_internal_add_qml_module(LabsStyleKitImpl
+         Qt6::QuickTemplates2Private
+         Qt6::LabsStyleKit
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(LabsStyleKitImpl QuickEffects)
+diff --git a/src/quickcontrols/basic/CMakeLists.txt b/src/quickcontrols/basic/CMakeLists.txt
+index 294ca36..74cc778 100644
+--- a/src/quickcontrols/basic/CMakeLists.txt
++++ b/src/quickcontrols/basic/CMakeLists.txt
+@@ -255,3 +255,8 @@ qt_internal_add_resource(QuickControls2Basic "qtquickcontrols2basicstyle"
+ 
+ _qt_internal_add_qml_static_plugin_dependency(qtquickcontrols2basicstyleplugin
+                                               qtquickcontrols2basicstyleimplplugin)
++
++# For TextEditingContextMenu.qml of every style, qmlcachegen reads the QML files of this
++# module, from the directory that QuickControls2Basic_tooling copies them to. Every
++# style's implementation module waits for QuickControls2Impl.
++add_dependencies(QuickControls2Impl QuickControls2Basic_tooling)
 diff --git a/src/quickcontrols/fluentwinui3/CMakeLists.txt b/src/quickcontrols/fluentwinui3/CMakeLists.txt
 index f2f13d6..120db0d 100644
 --- a/src/quickcontrols/fluentwinui3/CMakeLists.txt
@@ -70,6 +110,18 @@ index 0608e45..586ae50 100644
 +# qmlcachegen compiles fewer bindings of the QML files when it runs before the
 +# types they import are generated.
 +add_dependencies(QuickControls2MacOSStyleImpl QuickControls2Impl QuickNativeStyle)
+diff --git a/src/quickcontrols/quicknativestyle/CMakeLists.txt b/src/quickcontrols/quicknativestyle/CMakeLists.txt
+index 9636c08..ab1d45e 100644
+--- a/src/quickcontrols/quicknativestyle/CMakeLists.txt
++++ b/src/quickcontrols/quicknativestyle/CMakeLists.txt
+@@ -155,3 +155,7 @@ qt_internal_extend_target(qtquicknativestyleplugin
+         Qt::QuickControls2Private
+         Qt::QuickNativeStylePrivate
+ )
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated.
++add_dependencies(QuickNativeStyle QuickControls2Impl)
 diff --git a/src/quickcontrols/windows/CMakeLists.txt b/src/quickcontrols/windows/CMakeLists.txt
 index 9c6dd99..32c3fb5 100644
 --- a/src/quickcontrols/windows/CMakeLists.txt
@@ -94,3 +146,31 @@ index 97d5f8e..9757810 100644
 +# qmlcachegen compiles fewer bindings of the QML files when it runs before the
 +# types they import are generated.
 +add_dependencies(QuickControls2WindowsStyleImpl QuickControls2Impl)
+diff --git a/src/quickdialogs/quickdialogsquickimpl/CMakeLists.txt b/src/quickdialogs/quickdialogsquickimpl/CMakeLists.txt
+index ddd2ccc..725d650 100644
+--- a/src/quickdialogs/quickdialogsquickimpl/CMakeLists.txt
++++ b/src/quickdialogs/quickdialogsquickimpl/CMakeLists.txt
+@@ -131,6 +131,9 @@ qt_internal_add_qml_module(QuickDialogs2QuickImpl
+ 
+ if(QT_FEATURE_qml_labs)
+     add_dependencies(QuickDialogs2QuickImpl Qt::LabsFolderListModelPrivate)
++    # The private target is an interface library: waiting for it does not wait for the
++    # types that FileDialog.qml imports.
++    add_dependencies(QuickDialogs2QuickImpl LabsFolderListModel)
+ endif()
+ 
+ add_dependencies(QuickDialogs2QuickImpl Qt::QuickControls2Basic)
+diff --git a/tools/qml/CMakeLists.txt b/tools/qml/CMakeLists.txt
+index 242d789..e372386 100644
+--- a/tools/qml/CMakeLists.txt
++++ b/tools/qml/CMakeLists.txt
+@@ -62,3 +62,9 @@ if(MACOS)
+         DESTINATION "${INSTALL_BINDIR}"
+     )
+ endif()
++
++# qmlcachegen compiles fewer bindings of ResizeItemToWindow.qml when it runs before the
++# types it imports are generated.
++if(TARGET Quick)
++    add_dependencies(qml_tool Quick)
++endif()
