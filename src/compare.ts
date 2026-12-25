@@ -24,7 +24,7 @@ const AR_SIZE_LENGTH = 10;
 /** A COFF object's file header, and where its `TimeDateStamp` lies in it. */
 const COFF_HEADER = 20;
 const COFF_STAMP_AT = 4;
-const COFF_STAMP_END = 8;
+const COFF_STAMP_LENGTH = 4;
 /** `IMAGE_FILE_MACHINE_ARM64`, the first field of an arm64 COFF object, little-endian. */
 const ARM64_MACHINE = 0xaa_64;
 const LITTLE_ENDIAN = true;
@@ -88,16 +88,13 @@ const isArm64Object = (bytes: Readonly<ArrayBuffer>, span: Readonly<Span>): bool
   new DataView(bytes).getUint16(span.start, LITTLE_ENDIAN) === ARM64_MACHINE;
 
 /**
- * Zeroes, in place, the `TimeDateStamp` of every arm64 COFF object in a file: the file itself when
- * it is one, and each member when it is an `ar` archive. Other bytes are left as they are.
+ * Where the `TimeDateStamp` of each arm64 COFF object in a file starts: one place when the file is
+ * such an object, and one for each member that is when it is an `ar` archive.
  */
-const zeroCoffStamps = (whole: Uint8Array<ArrayBuffer>): void => {
-  for (const span of objectsIn(whole.buffer)) {
-    if (isArm64Object(whole.buffer, span)) {
-      whole.fill(NONE, span.start + COFF_STAMP_AT, span.start + COFF_STAMP_END);
-    }
-  }
-};
+const coffStampsIn = (bytes: Readonly<ArrayBuffer>): number[] =>
+  objectsIn(bytes)
+    .filter((span) => isArm64Object(bytes, span))
+    .map((span) => span.start + COFF_STAMP_AT);
 
 /**
  * An entry's bytes, in a buffer that holds this entry alone and from its first byte. The constructor
@@ -122,7 +119,9 @@ const contentHash = async (content: EntryContent, zeroStamps: boolean): Promise<
     return hasher.digest("hex");
   }
   const whole = await wholeOf(content);
-  zeroCoffStamps(whole);
+  for (const stamp of coffStampsIn(whole.buffer)) {
+    whole.fill(NONE, stamp, stamp + COFF_STAMP_LENGTH);
+  }
   return hasher.update(whole).digest("hex");
 };
 
