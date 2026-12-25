@@ -1,0 +1,53 @@
+diff --git a/src/dialogs/CMakeLists.txt b/src/dialogs/CMakeLists.txt
+index fecdd9c..1192e1a 100644
+--- a/src/dialogs/CMakeLists.txt
++++ b/src/dialogs/CMakeLists.txt
+@@ -37,3 +37,7 @@ add_dependencies(KirigamiDialogs
+ ecm_finalize_qml_module(KirigamiDialogs EXPORT KirigamiTargets)
+ 
+ install(TARGETS KirigamiDialogs EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated and the QML files behind those types are copied.
++add_dependencies(KirigamiDialogs KirigamiControls)
+diff --git a/src/forms/CMakeLists.txt b/src/forms/CMakeLists.txt
+index b4314fd..e5f6168 100644
+--- a/src/forms/CMakeLists.txt
++++ b/src/forms/CMakeLists.txt
+@@ -151,3 +151,9 @@ install(TARGETS KirigamiFormsPrivateTemplates EXPORT KirigamiTargets ${KF_INSTAL
+ install(TARGETS KirigamiFormsPrivateFlat EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(TARGETS KirigamiFormsPrivateCards EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(TARGETS KirigamiForms EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated and the QML files behind those types are copied.
++add_dependencies(KirigamiFormsPrivateTemplates KirigamiControls KirigamiTemplates)
++add_dependencies(KirigamiFormsPrivateFlat KirigamiFormsPrivateTemplates)
++add_dependencies(KirigamiFormsPrivateCards KirigamiFormsPrivateTemplates)
+diff --git a/src/layouts/CMakeLists.txt b/src/layouts/CMakeLists.txt
+index 054eaec..2511729 100644
+--- a/src/layouts/CMakeLists.txt
++++ b/src/layouts/CMakeLists.txt
+@@ -74,3 +74,10 @@ ecm_finalize_qml_module(KirigamiLayouts EXPORT KirigamiTargets)
+ 
+ install(TARGETS KirigamiLayouts EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
+ install(TARGETS KirigamiLayoutsPrivate EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# types they import are generated and the QML files behind those types are copied.
++# Controls and Templates are built after the layouts, so only their *_tooling
++# targets, which copy their QML files, can come first.
++add_dependencies(KirigamiLayoutsPrivate KirigamiPrimitives_tooling)
++add_dependencies(KirigamiLayouts KirigamiPrimitives KirigamiControls_tooling KirigamiTemplates_tooling)
+diff --git a/src/templates/CMakeLists.txt b/src/templates/CMakeLists.txt
+index 1198bb3..b283de6 100644
+--- a/src/templates/CMakeLists.txt
++++ b/src/templates/CMakeLists.txt
+@@ -48,3 +48,7 @@ add_dependencies(KirigamiTemplates
+ ecm_finalize_qml_module(KirigamiTemplates EXPORT KirigamiTargets)
+ 
+ install(TARGETS KirigamiTemplates EXPORT KirigamiTargets ${KF_INSTALL_TARGETS_DEFAULT_ARGS})
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(KirigamiTemplates KirigamiControls_tooling)

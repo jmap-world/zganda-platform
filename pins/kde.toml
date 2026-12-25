@@ -281,8 +281,9 @@ patches = [
 # Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The
 # second builds Kirigami's icon without network images: Qt is built without `qml-network`, so QML
-# reaches no network and the icon has no network reply to wait for. OpenMP is never looked for:
-# a static program would have to link the machine's runtime.
+# reaches no network and the icon has no network reply to wait for. The third declares the modules
+# that QML files import and upstream does not name, so that qmlcachegen compiles the same bindings in
+# every build. OpenMP is never looked for: a static program would have to link the machine's runtime.
 [[component]]
 name = "kirigami"
 layer = "kde"
@@ -298,6 +299,7 @@ options = ["-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON"]
 patches = [
   { file = "patches/kirigami/kirigami-01-vcpkg-fix-static-dependencies.patch", sha256 = "23b603a6545a9a51327663a6071265d59346ce16e788bf6943e56da7cf398999" },
   { file = "patches/kirigami/kirigami-02-no-qml-network.patch", sha256 = "c4fd3307ac7b0ea9aa4e15d63474bf4cf9f1b6ba65775becfe5e929b1061fe4d" },
+  { file = "patches/kirigami/kirigami-03-compile-qml-after-its-imports.patch", sha256 = "51f35a1ee7f78fd3dc8c27c83d2f5c6474a19004b134aa5a7697280bb8c469e5" },
 ]
 
 # Needed by the interface: the desktop style of Qt Quick Controls.
