@@ -51,90 +51,110 @@ of `docs/superpowers/plans/2026-12-17-ci-split.md` and replaces their open steps
 
 Changes nothing. Sonnet.
 
-- [ ] **Step 1: Qt6Pdf's symbols.** Download the released debug `qtpdf` and `base` layers for
+- [x] **Step 1: Qt6Pdf's symbols.** Download the released debug `qtpdf` and `base` layers for
   windows-x64 and macos-arm64. With the pinned `llvm-nm`, list the defined external symbols of
   Qt6Pdf's archive that the prefix's FreeType, libpng, libjpeg, zlib and HarfBuzz archives also
   define.
   Expected: none for FreeType, libpng and libjpeg. zlib is renamed by Chromium (`Cr_z_`).
-- [ ] **Step 2: FFmpeg's flags.** In the media build logs of the released layers, and in
+  Found none of FreeType, libpng, libjpeg, zlib or HarfBuzz; lcms2 and OpenJPEG stay, as the
+  register says.
+- [x] **Step 2: FFmpeg's flags.** In the media build logs of the released layers, and in
   `config.mak` where a log does not show it, find whether each flag removed by
   `patches/ffmpeg/0001-use-only-the-flags-the-build-is-given.patch` could be added on macOS or
   Windows: `-fomit-frame-pointer`, `-Wl,--as-needed`, `-Wl,-z,noexecstack`, `-O*`,
   `-fno-math-errno`, `-fno-signed-zeros`.
   Expected: the two ELF linker flags are refused by both linkers, so their hunk does nothing now
   that Linux is not built. If so it goes to Task 4; the other hunks stay.
-- [ ] **Step 3:** Record both results in `docs/REGISTER.md` where a row covers them. Anything
+  The ELF linker hunk did nothing on either platform and was removed; the other hunks are needed.
+- [x] **Step 3:** Record both results in `docs/REGISTER.md` where a row covers them. Anything
   unexpected goes to the developer before a fix.
 
 ### Task 2: The Renovate pull requests that rebuild nothing
 
 **Files:** `renovate.json`, `test/renovate.test.ts`, `smoke/Cargo.toml`, `smoke/Cargo.lock`
 
-- [ ] **Step 1: Sort the ten by identity.** For each branch, compare all 66 identities with `main`.
+- [x] **Step 1: Sort the ten by identity.** For each branch, compare all 66 identities with `main`.
   Expected to change none: #19, #20, #21, #22, #23, #41. To be found out: #28, #37, #42, #43.
   Those that change any go to Task 4.
-- [ ] **Step 2: Group CXX-Qt.** Failing test first: the three packages `cxx-qt`, `cxx-qt-build` and
+  Only #42 and #43 changed identities.
+- [x] **Step 2: Group CXX-Qt.** Failing test first: the three packages `cxx-qt`, `cxx-qt-build` and
   `cxx-qt-lib` match one package rule with `groupName: "CXX-Qt"`. Then add the rule.
-- [ ] **Step 3: Land the updates that change no layer,** one at a time, signed and by fast-forward.
+- [x] **Step 3: Land the updates that change no layer,** one at a time, signed and by fast-forward.
   Renovate then replaces #19 to #21 with one pull request; if its checks pass, dispatch
   `windows-arm64` and `macos-arm64` with `full` on its branch, since only the smoke tests exercise
   the crates. Land it when they pass.
+  CXX-Qt landed as #51 with Renovate's image. Its macOS debug smoke job never ran to an end.
 
 ### Task 3: Cold builds that finish
 
-- [ ] **Step 1: Read the windows-arm64 run in progress** (`51274193390`). List every layer that
+- [x] **Step 1: Read the windows-arm64 run in progress** (`51274193390`). List every layer that
   differs from the released one, and in what: archive members, timestamps, paths, order.
-- [ ] **Step 2: Dispatch `cold.yml` for windows-x64,** then for macos-arm64. Rerun the failed jobs of
+- [x] **Step 2: Dispatch `cold.yml` for windows-x64,** then for macos-arm64. Rerun the failed jobs of
   macos-arm64 while GitHub reports no runner.
-- [ ] **Step 3: Record in `docs/SPIKES.md`** what did not reproduce. For each cause, take the fix or
+  Done differently: the macOS run of `8258047` got no runners and was cancelled; macOS was compared
+  on later commits.
+- [x] **Step 3: Record in `docs/SPIKES.md`** what did not reproduce. For each cause, take the fix or
   the accepted difference to the developer. A fix in build code joins Task 4.
+- [ ] **Cold rebuild of each platform after the second batch,** and record the results in
+  `docs/SPIKES.md`.
 
 ### Task 4: One batch for everything that rebuilds all layers
 
 Starts when Tasks 1 to 3 have named their contents. Opus.
 
-- [ ] **Step 1: Collect,** each as its own commit:
+- [x] **Step 1: Collect,** each as its own commit:
   - the tool and lock file updates Task 2 found to change identities;
   - `KDE_INSTALL_DATAROOTDIR` moved from `pins/kde.toml` to `src/recipes/kde.ts`, once, for every
     build, with its register row and test;
   - FFmpeg's dead hunk, if Task 1 confirms it and the developer approves the patch change;
   - fixes from Task 3;
   - the deferred review minors in build code that the developer picks (Task 7 step 1, asked first).
-- [ ] **Step 2: Review the whole branch,** then prove it on one platform by dispatching
+  The cold results added patches to ICU, qtshadertools and qtdeclarative.
+- [x] **Step 2: Review the whole branch,** then prove it on one platform by dispatching
   `windows-arm64` on the branch.
-- [ ] **Step 3: Land, and dispatch the three platforms.** Done when all seven variants release
+- [x] **Step 3: Land, and dispatch the three platforms.** Done when all seven variants release
   again.
+  All seven variants released from `4dc837f`. A second batch followed (below).
+- [ ] **Release the second batch** (`538c0c0`, the QML build order) on all three platforms.
 
 ### Task 5: Schedules that fit the measured times
 
 **Files:** the `cron` lines and header comments of `.github/workflows/*.yml`
 
-- [ ] **Step 1: Measure** from the runs of Task 4: wall time of each platform from nothing, time when
+- [x] **Step 1: Measure** from the runs of Task 4: wall time of each platform from nothing, time when
   nothing changed, and how often and at what hours macOS jobs were refused a runner.
-- [ ] **Step 2: Retime** so that at most about 10 runners are busy, cold runs do not overlap a
+- [x] **Step 2: Retime** so that at most about 10 runners are busy, cold runs do not overlap a
   platform's own run, and macOS starts at its best hours. Propose to the developer whether a macOS
   run may rerun itself when GitHub had no runner: today that needs a person.
-- [ ] **Step 3: Confirm the stall check passes** on its next scheduled run. If it does not, fix the
+  Done differently: only macOS's starts changed: the developer chose four a day instead of a run
+  that reruns itself.
+- [x] **Step 3: Confirm the stall check passes** on its next scheduled run. If it does not, fix the
   cause.
 
 ### Task 6: Let Renovate run, and rehearse it
 
-- [ ] **Step 1: Ask how Renovate merges.** `squash` through GitHub makes a commit that GitHub signs,
+- [x] **Step 1: Ask how Renovate merges.** `squash` through GitHub makes a commit that GitHub signs,
   not the developer, and this project otherwise never squashes. Take the choices that `main`'s rules
   allow to the developer, and set `automergeStrategy` to the answer.
-- [ ] **Step 2: Rehearse.** Move back by one version one pin of each kind Renovate reads: one
+  The developer kept `squash`, and `main` has no rules.
+- [x] **Step 2: Rehearse.** Move back by one version one pin of each kind Renovate reads: one
   single-source pin, one with an asset per platform, one by commit, one from each custom data
   source that has an older release, one tool, one action. Choose pins that few layers depend on.
   Watch Renovate bring each back, with its checksum filled and its checks passing.
+  Done differently: two rollbacks only (a font and a runner label), since past pull requests or
+  local runs proved the other kinds. It found faults in Renovate's lookups and `pin-sums` (#58). The
+  pull requests were merged by hand.
 - [ ] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
   merge without help and the next scheduled run release it.
 - [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
 
 ### Task 7: Close the books
 
-- [ ] **Step 1: Triage the deferred minors** in the ledger, before Task 4 starts. Drop those that
+- [x] **Step 1: Triage the deferred minors** in the ledger, before Task 4 starts. Drop those that
   Linux took with it or that are already fixed. Take the rest to the developer in groups: fix in
   Task 4, file as an issue, or drop.
+  The developer chose to fix all of them. A comment in `src/llvm-signatures.ts` and a `CDPATH` fault
+  in the qmake wrapper wait for a later rebuild of every layer.
 - [ ] **Step 2: List what can go,** and delete only on the developer's word: merged branches on
   GitHub, the superseded `fix/windows-kde-data` and `try/windows-kde-data`, the merged worktrees
   beside this one, and the runs of the temporary spike workflows.
