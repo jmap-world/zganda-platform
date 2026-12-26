@@ -26,7 +26,7 @@ of `docs/superpowers/plans/2026-12-17-ci-split.md` and replaces their open steps
 - `fish -c 'just ci'` passes after the last commit of each branch.
 - Nothing is deleted on GitHub or on disk without the developer's word.
 
-## Where things stand
+## Where things stand on 23 December 2026
 
 | Item | State |
 | --- | --- |
@@ -112,6 +112,9 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   The cold results added patches to ICU, qtshadertools and qtdeclarative.
 - [x] **Step 2: Review the whole branch,** then prove it on one platform by dispatching
   `windows-arm64` on the branch.
+  Differently: the arm64 trial (run 51427493380) ran at `2ca7cea`. The qsb patch was then tried on
+  windows-x64 up to `qt-tools-rest` (run 51525486116, at `25954f9`, then cancelled), and the first
+  qtdeclarative patch was first built on `main`.
 - [x] **Step 3: Land, and dispatch the three platforms.** Done when all seven variants release
   again.
   All seven variants released from `4dc837f`. A second batch followed (below).
@@ -149,6 +152,7 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   Differently: the developer approved that the variable is set for them once the cold builds are
   finished and what they found is dealt with. It is still to be set.
 - [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
+  This means the pins still to move: the rehearsal's two needed no test.
 
 ### Task 7: Close the books
 

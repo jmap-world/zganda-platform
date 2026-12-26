@@ -1163,13 +1163,19 @@ on windows-2025, and 3.40 s in one process and 3.61 s in four at once on ubuntu-
   are changes to the build code, left as they are.
 
 
-## Cold rebuilds: what did not reproduce (2026-12-23 to 2026-12-26)
+## Cold rebuilds: what did not reproduce (2026-12-18 to 2026-12-26)
 
 **Question.** Does a platform rebuilt from nothing give, byte for byte, the layers already stored
 at the same identities? This answers the design's item 7. `cold.yml` compares them; the causes
 were then read from the differing files and from the build logs.
 
-**The first comparisons**, at commit `8258047`:
+**An earlier comparison** of windows-x64 on 18 December (run 50240817597, at `77cc813`) found ten
+layers that differed: the three `base`, three `icu` and three `media` layers, in the same four
+libraries as below, and `qt-tools-rest`, in `Qt6Quick.lib`, `qmleasing.exe` and
+`qmltestrunner.exe`. Four comparison jobs failed. That run exposed the shader fault described
+below.
+
+**The first whole-platform comparisons**, at commit `8258047`:
 
 | Platform | Run | Layers that reproduced | What differed |
 | --- | --- | --- | --- |
@@ -1198,9 +1204,10 @@ were then read from the differing files and from the build logs.
   undeclared orders that had not changed any output were listed in the register and left.
 
 **A time limit found on the way.** `qsb` waits 30 seconds for fxc or dxc, and when it gets no
-bytecode it keeps the HLSL source and exits with success. One released `Qt6Quick.lib` (run
-50199009902) held one such shader of 182: the first dxc run on that machine, which took 29.99 s.
-The 29 released Windows layers that were then scanned had none where precompiling was asked for.
+bytecode it keeps the HLSL source and exits with success. A stored `Qt6Quick.lib` of the host
+tools (`qt-tools-rest`, run 50199009902) held one such shader of 182: that of the first dxc run on
+that machine, whose build step ended 29.99 s after the step before it. The 29 released Windows
+layers that were then scanned had none where precompiling was asked for.
 A patch to qtshadertools now waits five minutes and fails the build with the reason.
 
 **A comparison that did not fit.** On arm64 the release `media` layer was never compared:
@@ -1221,8 +1228,9 @@ The hold that the last one put on `windows-x64-release-x86-64-v2` stopped that v
 release, as intended.
 
 **The last fix.** Every `qmlcachegen` step was run with each imported file hidden that the build
-graph does not guarantee. The outputs that changed were 91 of 691 in qtdeclarative, 15 of 116 in
-Kirigami, 11 of 138 in Kirigami Addons and 2 of 63 in qqc2-desktop-style. Patches to all four now
-declare these imports (commit `538c0c0`), and the same test changes no output.
+graph does not guarantee. With upstream's build files, without any patch, the outputs that changed
+were 91 of 691 in qtdeclarative, 15 of 116 in Kirigami, 11 of 138 in Kirigami Addons and 2 of 63
+in qqc2-desktop-style. Patches to all four now declare these imports (commit `538c0c0`), and the
+same test changes no output.
 
 **NOT YET KNOWN: the results of the cold rebuilds after the last fix.**
