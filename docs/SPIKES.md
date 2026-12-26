@@ -1161,3 +1161,68 @@ on windows-2025, and 3.40 s in one process and 3.61 s in four at once on ubuntu-
   host programs no platform here needs (`wasmdeployqt`, `harmonyostestrunner`,
   `androiddeployqt`), and the time `build.ts` spends reading and packing the prefix on Windows,
   are changes to the build code, left as they are.
+
+
+## Cold rebuilds: what did not reproduce (2026-12-23 to 2026-12-26)
+
+**Question.** Does a platform rebuilt from nothing give, byte for byte, the layers already stored
+at the same identities? This answers the design's item 7. `cold.yml` compares them; the causes
+were then read from the differing files and from the build logs.
+
+**The first comparisons**, at commit `8258047`:
+
+| Platform | Run | Layers that reproduced | What differed |
+| --- | --- | --- | --- |
+| windows-arm64 | 51274193390 | 12 of 18 compared | `harfbuzz.lib` (both `base`), `icudt.lib` (both `icu`), `dav1d.lib` and `lcms2.lib` (debug `media`), `kconfig_compiler_kf6.exe` (debug `kde`). The release `media` comparison lost its runner |
+| windows-x64 | 51299954698 | 17 of 27 | `harfbuzz.lib` (three `base`), `icudt.lib` (three `icu`), `dav1d.lib` and `lcms2.lib` (three `media`), `Qt6QuickControls2WindowsStyleImpl.lib` (debug `qt-declarative`) |
+| macos-arm64 | 51299984340 | none compared | GitHub had no runners for it, and the run was cancelled |
+
+**Causes and fixes.**
+
+- **`harfbuzz.lib`, `dav1d.lib`, `lcms2.lib`.** Only the dates in the archive's member headers
+  differed. Meson ran `lib.exe` without `/Brepro`. The Meson recipe now passes it. The time
+  stamps that armasm64 writes into dav1d's objects on arm64 were already tolerated by the
+  comparison.
+- **`icudt.lib`.** Three bytes: the COFF time stamp of the data object, which ICU's
+  `pkg_genc.cpp` takes from `time(nullptr)`. ICU's patch for time stamps now takes this one from
+  `SOURCE_DATE_EPOCH` too.
+- **`kconfig_compiler_kf6.exe`.** Bytes 12 to 15 of each 16-byte jump thunk of the arm64
+  incremental link table, which the linker leaves uninitialised, and the hash derived from them.
+  `/DEBUG` implies `/INCREMENTAL`. The layers now link with `/INCREMENTAL:NO`; consumers' flags
+  are as before.
+- **`Qt6QuickControls2WindowsStyleImpl.lib`.** Only `CheckIndicator_qml.cpp.obj` differed. The
+  style imports `QtQuick.Controls.impl` without declaring it to the build. The logs show
+  `qmlcachegen` running after that module's types in one build and before them in the other, and
+  a local `qmlcachegen` run with and without the types compiles one function and none. The logs of
+  the macOS style show the same race. A patch to qtdeclarative declared both dependencies; other
+  undeclared orders that had not changed any output were listed in the register and left.
+
+**A time limit found on the way.** `qsb` waits 30 seconds for fxc or dxc, and when it gets no
+bytecode it keeps the HLSL source and exits with success. One released `Qt6Quick.lib` (run
+50199009902) held one such shader of 182: the first dxc run on that machine, which took 29.99 s.
+The 29 released Windows layers that were then scanned had none where precompiling was asked for.
+A patch to qtshadertools now waits five minutes and fails the build with the reason.
+
+**A comparison that did not fit.** On arm64 the release `media` layer was never compared:
+`compare.ts` copied each library to be compared in memory with `Uint8Array.from`, which first
+collects every byte as a number, and for `lib/heif.lib`, over 400 MB, that needed 38 GB and the
+runner was shut down. It now copies the bytes in one block; the same comparison takes 4.5 GB and
+gives the same result.
+
+**After these fixes** (commit `4dc837f`, and for macOS a later commit with the same layers):
+
+| Platform | Run | Result |
+| --- | --- | --- |
+| windows-arm64 | 51637614737 | 19 of 19: 18 in the run, and the release `media` layer compared by hand |
+| macos-arm64 | 51674144733 | 20 of 20, at the tenth attempt for want of runners |
+| windows-x64 | 51660787285 | 26 of 27. `Qt6QuickControls2FluentWinUI3StyleImpl.lib` differed in the release x86-64-v2 `qt-declarative`, one of the orders the register had listed |
+
+The hold that the last one put on `windows-x64-release-x86-64-v2` stopped that variant's next
+release, as intended.
+
+**The last fix.** Every `qmlcachegen` step was run with each imported file hidden that the build
+graph does not guarantee. The outputs that changed were 91 of 691 in qtdeclarative, 15 of 116 in
+Kirigami, 11 of 138 in Kirigami Addons and 2 of 63 in qqc2-desktop-style. Patches to all four now
+declare these imports (commit `538c0c0`), and the same test changes no output.
+
+**NOT YET KNOWN: the results of the cold rebuilds after the last fix.**
