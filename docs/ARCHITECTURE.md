@@ -358,7 +358,9 @@ Set by the developer, in the repository's settings:
   alerts to read.
 - **The repository variable `PLATFORM_AUTOMERGE`**, set to `enabled` when Renovate may merge its
   own pull requests; any other value, or none, stops every merge from the next run.
-- **The rules of `main`**, which must let the App merge a pull request whose checks have passed.
+- **No rules on `main`.** `main` has no branch protection and no ruleset, so nothing on GitHub
+  stops an untested commit. What does is that Renovate merges a pull request only once its checks
+  have passed, and that every other change lands only as a commit whose checks have passed.
 - **The GHCR package** `ghcr.io/jmap-world/zganda-platform`, public, linked to this repository,
   with write access for its workflows.
 
