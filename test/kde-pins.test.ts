@@ -82,6 +82,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   "qqc2-desktop-style": [
     "qqc2-desktop-style-01-static.patch",
     "qqc2-desktop-style-02-static-linktarget.patch",
+    "qqc2-desktop-style-03-compile-qml-after-its-imports.patch",
   ],
   sonnet: ["sonnet-01-static-qml-module.patch"],
 };

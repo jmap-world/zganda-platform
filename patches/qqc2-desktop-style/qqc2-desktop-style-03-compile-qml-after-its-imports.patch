@@ -1,0 +1,14 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3b5a661..0acd7a2 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -200,6 +200,9 @@ endif()
+ 
+ # See https://bugreports.qt.io/browse/QTBUG-123216
+ add_dependencies(org_kde_desktop qqc2desktopstyleplugin org_kde_desktop_private)
++# qmlcachegen compiles fewer bindings of the private module's QML files when it runs
++# before org_kde_desktop_tooling copies the QML files of org.kde.desktop.
++add_dependencies(org_kde_desktop_private org_kde_desktop_tooling)
+ 
+ ecm_install_po_files_as_qm(poqm)
+ 

@@ -303,9 +303,10 @@ patches = [
 ]
 
 # Needed by the interface: the desktop style of Qt Quick Controls.
-# The patches build the desktop style's plugins and Kirigami's platform plugin,
+# The first two patches build the desktop style's plugins and Kirigami's platform plugin,
 # `KirigamiPlasmaFactory`, exported as `KF6::org.kde.desktop`, as static plugins, and name their
-# link targets with their namespace.
+# link targets with their namespace. The third declares a module that QML files import and upstream
+# does not name, so that qmlcachegen compiles the same bindings in every build.
 [[component]]
 name = "qqc2-desktop-style"
 layer = "kde"
@@ -321,6 +322,7 @@ options = []
 patches = [
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-01-static.patch", sha256 = "8ff29f2d5a02981a9d80e0aec953dcd6514c7b6ec3a81d0c0a7fcd33584cc024" },
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-02-static-linktarget.patch", sha256 = "de0c99aa965f641be98187c0cca1f47b97b8688328c264454ba93fb8690e6653" },
+  { file = "patches/qqc2-desktop-style/qqc2-desktop-style-03-compile-qml-after-its-imports.patch", sha256 = "e282c45d46e7b72cac1eb402ee855425024581a59770c1ac327d3fa8c7871270" },
 ]
 
 # Windows: KNotifications' back end.

@@ -338,7 +338,7 @@ precedence = "override"
 SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
 SPDX-License-Identifier = "LGPL-2.0-or-later"
 
-# The build files of Kirigami Addons have a licence of their own.
+# The build files this patch changes are under BSD-2-Clause.
 [[annotations]]
 path = "patches/kirigami-addons/kirigami-addons-02-compile-qml-after-its-imports.patch"
 precedence = "override"
