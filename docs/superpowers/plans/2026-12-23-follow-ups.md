@@ -146,6 +146,8 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   pull requests were merged by hand.
 - [ ] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
   merge without help and the next scheduled run release it.
+  Differently: the developer approved that the variable is set for them once the cold builds are
+  finished and what they found is dealt with. It is still to be set.
 - [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
 
 ### Task 7: Close the books
@@ -153,11 +155,15 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
 - [x] **Step 1: Triage the deferred minors** in the ledger, before Task 4 starts. Drop those that
   Linux took with it or that are already fixed. Take the rest to the developer in groups: fix in
   Task 4, file as an issue, or drop.
-  The developer chose to fix all of them. A comment in `src/llvm-signatures.ts` and a `CDPATH` fault
-  in the qmake wrapper wait for a later rebuild of every layer.
+  The developer chose to fix all of them. Two wait for the next rebuild of every layer: the comment
+  in `src/llvm-signatures.ts` that says LLVM's release files are several gigabytes together, when
+  they are about 1.4 GB; and the shell wrapper `bin/qmake` (`src/layers/qt-qmake.ts`), which fails
+  when it is run by a relative path without `./` while `CDPATH` is exported, since `cd` then may
+  take another directory and prints its name.
 - [ ] **Step 2: List what can go,** and delete only on the developer's word: merged branches on
   GitHub, the superseded `fix/windows-kde-data` and `try/windows-kde-data`, the merged worktrees
   beside this one, and the runs of the temporary spike workflows.
+  The developer has approved the clean-up; it runs after the release.
 - [ ] **Step 3: Tick off Tasks 37 and 38** in the earlier plan by pointing to this one, and tell the
   developer that zganda's adoption stage can be specified.
 
