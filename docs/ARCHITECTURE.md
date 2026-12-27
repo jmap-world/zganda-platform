@@ -199,8 +199,10 @@ for a few minutes. In order:
 - `stall.yml` runs after every platform's second start has had time to finish a short retry. The
   last start of macOS usually comes after it, and counts in the next day's check. The check reads
   only how long ago each variant passed and each platform reported, not how many runs there were.
-- `renovate.yml` runs before the first start of `shared.yml`, so that the day's builds take in
-  what merged. `shared.yml` starts again later in the day, for what a merge has changed since.
+- `renovate.yml` runs every three hours, all day. One of its starts comes before the first start
+  of `shared.yml`, so that the day's builds take in what merged. A merge while they run does not
+  disturb them: a run builds the commit it started from, and a later start builds what the merge
+  changed. `shared.yml` starts again later in the day for the same reason.
 - The platforms start one after another, hours after the first shared run: the host tools take up
   to five hours on Windows and one to one and a half on macOS, so the shared run has stored them by
   then. Windows on arm64 starts first, then Windows on x64, then macOS.
@@ -212,8 +214,8 @@ for a few minutes. In order:
   macOS, two hours apart by the cron lines. A later start builds only what is missing, such as a
   layer whose job failed in a way no step can retry, or one a later merge changed, and ends within
   minutes when nothing is. macOS has more starts because a job without a runner stops the layers
-  above it, and each start continues where the last one stopped. Its last start comes at about the
-  time of Renovate's run and usually before the next shared run.
+  above it, and each start continues where the last one stopped. Its last start usually comes
+  before the next shared run.
 
 Starts of one workflow on one ref never overlap and never cancel each other: each scheduled
 workflow has one concurrency group per ref, with `queue: max`, under which a start waits its turn
@@ -325,8 +327,10 @@ What Renovate does not move, and why:
   asset of this repository that changes only when the fixtures are built again.
 
 [`.github/workflows/renovate.yml`](../.github/workflows/renovate.yml) runs Renovate self-hosted, as
-a GitHub App, every day before the shared run starts the day's builds, after every push to `main`,
-when a person edits the dependency dashboard, and on request. When a datasource's host answers a
+a GitHub App, every three hours, after every push to `main`, when a person edits the dependency
+dashboard, and on request. Each run merges at most one pull request: the others are then behind
+`main`, and must be rebased and pass their checks again. Nothing starts Renovate when those checks
+end, so the next scheduled run merges the next one. When a datasource's host answers a
 server error or 429, Renovate stops the repository with `external-host-error` and updates nothing;
 it tries such a request again only twice, within seconds. The workflow therefore sets
 `exitCodeForErrors`, so that such a run exits with an error, runs Renovate up to three times, 5

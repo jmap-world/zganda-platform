@@ -22,10 +22,12 @@
 name: renovate
 
 on:
-  # Once a day, before the first start of the shared run begins the day's builds, so that they
-  # take in what merged.
+  # Every three hours, because each run merges one pull request and nothing starts this workflow
+  # when the checks of the next one end. The start at 04:07 comes before the first start of the
+  # shared run begins the day's builds, so that they take in what merged. No other workflow is
+  # scheduled at this minute.
   schedule:
-    - cron: "17 4 * * *"
+    - cron: "7 1-22/3 * * *"
   # A person ticking a box on the dashboard. The job runs only for an issue titled as the
   # dashboard that a bot opened, edited by a user.
   issues:
@@ -60,7 +62,7 @@ jobs:
     # waiting between them. RENOVATE_EXECUTION_TIMEOUT below bounds each command a run starts.
     timeout-minutes: 75
     # For the App's key, not a deployment: the environment's branch policy still holds without
-    # one, and a daily run would otherwise bury the deployment history.
+    # one, and the scheduled runs would otherwise bury the deployment history.
     environment:
       name: renovate
       deployment: false

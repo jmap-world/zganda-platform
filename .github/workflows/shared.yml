@@ -4,7 +4,7 @@
 # Builds what the platforms' own runs would otherwise wait for: `fonts`, which every platform's
 # variants hold, and each platform's host tools, through platform.yml with no
 # variant. It is a head start, not a gate: a platform's run builds whatever is still missing
-# itself. The first start follows Renovate's run, so that the day's builds take in what merged;
+# itself. The first start follows a run of Renovate, so that the day's builds take in what merged;
 # Windows, whose tools take longest, gains the most. The second builds again what a merge since has
 # changed. Started by hand, it builds the data layers and the host tools of one platform or of all
 # of them.
