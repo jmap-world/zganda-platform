@@ -108,6 +108,12 @@
       "description": "The GitHub runner labels move together, in one pull request: the github-actions manager reads each literal runs-on of the workflows, and a regex manager the runner of each platform in src/platform.ts, which the layer and smoke jobs run on. A probe job must run on the image its platform's layers build on, and a test refuses a workflow job named for a platform whose runs-on differs from that platform's runner.",
       "matchDatasources": ["github-runners"],
       "groupName": "GitHub runners"
+    },
+    {
+      "description": "Rust waits in its pull request until the platform's LLVM is as new as rustc's, which a test checks, and then merges. Renovate turns automerge off for an update it has merged before, so a Rust version that was merged and then moved back would wait for a person; `recreateWhen` stops it looking for the earlier pull request. It also opens again a Rust pull request that a person closed.",
+      "matchManagers": ["mise"],
+      "matchDepNames": ["rust"],
+      "recreateWhen": "always"
     }
   ],
   "customManagers": [
