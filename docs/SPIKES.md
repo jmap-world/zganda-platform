@@ -1233,4 +1233,16 @@ were 91 of 691 in qtdeclarative, 15 of 116 in Kirigami, 11 of 138 in Kirigami Ad
 in qqc2-desktop-style. Patches to all four now declare these imports (commit `538c0c0`), and the
 same test changes no output.
 
-**NOT YET KNOWN: the results of the cold rebuilds after the last fix.**
+**After the last fix.** All seven variants were released from `538c0c0`, each passing the 9 smoke
+checks. Of the cold rebuilds of that commit:
+
+| Platform | Run | Result |
+| --- | --- | --- |
+| windows-x64 | 51933577765 | 27 of 27, the FluentWinUI3 style's library included |
+| macos-arm64 | 51911329095 | **NOT YET KNOWN: still running** |
+| windows-arm64 | 51927487231 | **NOT YET KNOWN: still running** |
+
+The first attempt of the windows-arm64 run stopped in the release `base` layer: libiconv's
+`configure`, run by MSYS2's bash, ended with exit code 4 within a second and printed nothing. The
+same inputs had passed in the release run, and no arm64 build of the last 30 scheduled and release
+runs had failed so. The cause is not known; the job was run again.

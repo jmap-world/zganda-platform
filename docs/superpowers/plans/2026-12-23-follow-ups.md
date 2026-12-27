@@ -97,6 +97,7 @@ Changes nothing. Sonnet.
   the accepted difference to the developer. A fix in build code joins Task 4.
 - [ ] **Cold rebuild of each platform after the second batch,** and record the results in
   `docs/SPIKES.md`.
+  windows-x64 reproduced all 27 layers; macOS and windows-arm64 are still running.
 
 ### Task 4: One batch for everything that rebuilds all layers
 
@@ -118,7 +119,7 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
 - [x] **Step 3: Land, and dispatch the three platforms.** Done when all seven variants release
   again.
   All seven variants released from `4dc837f`. A second batch followed (below).
-- [ ] **Release the second batch** (`538c0c0`, the QML build order) on all three platforms.
+- [x] **Release the second batch** (`538c0c0`, the QML build order) on all three platforms.
 
 ### Task 5: Schedules that fit the measured times
 
@@ -150,9 +151,15 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
 - [ ] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
   merge without help and the next scheduled run release it.
   Differently: the developer approved that the variable is set for them once the cold builds are
-  finished and what they found is dealt with. It is still to be set.
+  finished and what they found is dealt with. It is now `enabled`. Renovate merged #55, #28 and #23
+  by itself; the queue then stood still, because nothing starts Renovate when checks end, and the
+  rest merged after starts by hand. A pull request of its own makes Renovate run every three hours.
+  It is not yet known whether a scheduled build takes in the dav1d update (#65) and releases it
+  without anyone.
 - [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
-  This means the pins still to move: the rehearsal's two needed no test.
+  This means the pins still to move: the rehearsal's two needed no test. The dav1d update (#65)
+  touches the rows on FFmpeg's static link, on libavif's CMake package and on the object time stamps
+  of windows-arm64, and is not yet tested.
 
 ### Task 7: Close the books
 
@@ -164,12 +171,14 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   they are about 1.4 GB; and the shell wrapper `bin/qmake` (`src/layers/qt-qmake.ts`), which fails
   when it is run by a relative path without `./` while `CDPATH` is exported, since `cd` then may
   take another directory and prints its name.
-- [ ] **Step 2: List what can go,** and delete only on the developer's word: merged branches on
+- [x] **Step 2: List what can go,** and delete only on the developer's word: merged branches on
   GitHub, the superseded `fix/windows-kde-data` and `try/windows-kde-data`, the merged worktrees
   beside this one, and the runs of the temporary spike workflows.
-  The developer has approved the clean-up; it runs after the release.
-- [ ] **Step 3: Tick off Tasks 37 and 38** in the earlier plan by pointing to this one, and tell the
+  Done after the release, on the developer's approval: 17 worktrees, 61 local and 51 remote
+  branches, and 69 runs of nine workflows that no longer exist.
+- [x] **Step 3: Tick off Tasks 37 and 38** in the earlier plan by pointing to this one, and tell the
   developer that zganda's adoption stage can be specified.
+  The developer was told that it can be, once zganda's stage in progress closes.
 
 ## Order
 
