@@ -275,7 +275,9 @@ line of `rustc -vV` with `toolchain.json`'s `llvm`, each part as a number, and s
 when rustc's is newer. An older or equal LLVM is accepted. `checkLlvm` in
 [`src/checks/llvm.ts`](../src/checks/llvm.ts) is the rule, and the smoke build runs it against its
 own rustc in every variant on macOS. Windows does not need it, since MSVC, not LLVM, compiles its
-layers.
+layers. The platform's own Rust, in `mise.toml`, is held to the same rule before it moves: a test
+compares its LLVM with the one `pins/toolchain.toml` pins. A Rust release can bring an LLVM that no
+platform version has yet, and a consumer then keeps its older rustc until one does.
 
 ### MSVC's compiler on Windows
 

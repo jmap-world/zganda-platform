@@ -297,6 +297,13 @@ the toolchain jobs check, and leaves out the rest. When the newest release is in
 complete release above the pin is offered, and each Renovate run reads the list again, so a late
 upload is taken at the next run. A test keeps the datasource's file names equal to the pin's urls.
 
+Rust, in `mise.toml`, waits for LLVM. The platform's linker on macOS cannot read the bitcode of a
+newer LLVM, so `test/llvm.test.ts` refuses a rustc whose LLVM is newer than the pinned one. The pull
+request of such a Rust update stays open and red while the others merge. Once the LLVM pin has moved
+far enough, Renovate rebases it, its checks pass and it merges. Renovate does not merge by itself an
+update it has merged before, such as one that was then moved back; `recreateWhen` in `renovate.json`
+lifts that for Rust.
+
 The KDE pins follow the tags of KDE's mirrors on GitHub (`github.com/KDE/<project>`), which carry the
 tags of KDE's own GitLab, invent.kde.org: lookups there fail from GitHub's runners, where Renovate
 runs. Only `vX.Y.Z` tags are read, so release candidates are left out. The tarballs still come from
