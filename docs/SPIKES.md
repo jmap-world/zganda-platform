@@ -1240,9 +1240,11 @@ checks. Of the cold rebuilds of that commit:
 | --- | --- | --- |
 | windows-x64 | 51933577765 | 27 of 27, the FluentWinUI3 style's library included |
 | macos-arm64 | 51911329095 | **NOT YET KNOWN: still running** |
-| windows-arm64 | 51927487231 | **NOT YET KNOWN: still running** |
+| windows-arm64 | 51927487231 | 19 of 19 at the second attempt, the release `media` layer compared in the run |
 
 The first attempt of the windows-arm64 run stopped in the release `base` layer: libiconv's
 `configure`, run by MSYS2's bash, ended with exit code 4 within a second and printed nothing. The
 same inputs had passed in the release run, and no arm64 build of the last 30 scheduled and release
-runs had failed so. The cause is not known; the job was run again.
+runs had failed so. The cause is not known; the job was run again, and the crash did not repeat.
+
+**NOT YET KNOWN: the cold rebuild of windows-arm64 with dav1d 1.6.0 (run 52168656289).**

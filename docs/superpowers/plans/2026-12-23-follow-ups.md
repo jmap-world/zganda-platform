@@ -97,7 +97,8 @@ Changes nothing. Sonnet.
   the accepted difference to the developer. A fix in build code joins Task 4.
 - [ ] **Cold rebuild of each platform after the second batch,** and record the results in
   `docs/SPIKES.md`.
-  windows-x64 reproduced all 27 layers; macOS and windows-arm64 are still running.
+  windows-x64 reproduced all 27 layers and windows-arm64 all 19.
+  **Waiting:** cold macOS, run 51911329095.
 
 ### Task 4: One batch for everything that rebuilds all layers
 
@@ -148,18 +149,28 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   Done differently: two rollbacks only (a font and a runner label), since past pull requests or
   local runs proved the other kinds. It found faults in Renovate's lookups and `pin-sums` (#58). The
   pull requests were merged by hand.
-- [ ] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
+- [x] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
   merge without help and the next scheduled run release it.
   Differently: the developer approved that the variable is set for them once the cold builds are
   finished and what they found is dealt with. It is now `enabled`. Renovate merged #55, #28 and #23
   by itself; the queue then stood still, because nothing starts Renovate when checks end, and the
-  rest merged after starts by hand. A pull request of its own makes Renovate run every three hours.
-  It is not yet known whether a scheduled build takes in the dav1d update (#65) and releases it
-  without anyone.
+  rest merged after starts by hand. Renovate now runs every three hours (#67).
+  Renovate merged dav1d 1.6.0 (#65), and scheduled runs built and released it on windows-x64
+  release v2 and v3 and windows-arm64 release (runs 52063758214 and 52064415418). Both Windows debug
+  variants needed a rerun: Microsoft's Build Tools installer ended with exit code 1 ("Unable to cache
+  catalog using channel uri https://aka.ms/vs/18/stable/channel"), which the workflow does not retry.
+  macOS was released by a run started by hand (52115433124), at its second attempt for want of a
+  runner. All seven variants passed the 9 smoke checks.
+  Rust is held back: Renovate merged Rust 1.101.0 (#57), whose LLVM 23.1.8 is newer than the
+  platform's 23.1.5, and the macOS smoke jobs failed. #69 went back to 1.100.1 and compares the two
+  on every pull request; the developer decided to wait. The Rust update (#71) is open and red by
+  design, and #68 and #70 merged past it without anyone.
 - [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
   This means the pins still to move: the rehearsal's two needed no test. The dav1d update (#65)
   touches the rows on FFmpeg's static link, on libavif's CMake package and on the object time stamps
-  of windows-arm64, and is not yet tested.
+  of windows-arm64. The `media` builds and the smoke checks `images` and `media` passed on all three
+  platforms.
+  **Waiting:** the time-stamp row, for cold windows-arm64, run 52168656289.
 
 ### Task 7: Close the books
 
