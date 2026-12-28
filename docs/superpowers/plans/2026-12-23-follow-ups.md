@@ -31,7 +31,7 @@ of `docs/superpowers/plans/2026-12-17-ci-split.md` and replaces their open steps
 | Item | State |
 | --- | --- |
 | Releases | All seven variants, 9 of 9 smoke checks each |
-| Cold builds | Already one platform a day. No run has yet compared a whole platform: the last two finished runs failed, windows-x64 on defects since fixed and macos-arm64 for want of runners. windows-arm64 is running on `8258047` |
+| Cold builds | Already one platform a day. No run has yet compared a whole platform: the last two finished runs failed, windows-x64 on defects since fixed and macos-arm64 for want of runners. windows-arm64 was running on `8258047` |
 | Renovate pull requests | 10 open. Seven pass. #19, #20 and #21 fail because each moves one CXX-Qt crate and the three must share a revision |
 | Merging by Renovate | Off (`PLATFORM_AUTOMERGE`). `renovate.json` also says `squash`, which this project does not use |
 | Stall check | Failed daily up to the last run seen, before every variant was released |
@@ -95,10 +95,10 @@ Changes nothing. Sonnet.
   on later commits.
 - [x] **Step 3: Record in `docs/SPIKES.md`** what did not reproduce. For each cause, take the fix or
   the accepted difference to the developer. A fix in build code joins Task 4.
-- [ ] **Cold rebuild of each platform after the second batch,** and record the results in
+- [x] **Cold rebuild of each platform after the second batch,** and record the results in
   `docs/SPIKES.md`.
-  windows-x64 reproduced all 27 layers and windows-arm64 all 19.
-  **Waiting:** cold macOS, run 51911329095.
+  Every layer reproduced: windows-x64 27 of 27, windows-arm64 19 of 19 and macOS 20 of 20 (runs
+  51933577765, 51927487231 and 51911329095).
 
 ### Task 4: One batch for everything that rebuilds all layers
 
@@ -165,12 +165,12 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   platform's 23.1.5, and the macOS smoke jobs failed. #69 went back to 1.100.1 and compares the two
   on every pull request; the developer decided to wait. The Rust update (#71) is open and red by
   design, and #68 and #70 merged past it without anyone.
-- [ ] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
-  This means the pins still to move: the rehearsal's two needed no test. The dav1d update (#65)
+- [x] **Step 4:** Test again each `docs/REGISTER.md` row that a moved pin touches.
+  The rehearsal's two pins needed no test. Of the pins that moved since, the dav1d update (#65)
   touches the rows on FFmpeg's static link, on libavif's CMake package and on the object time stamps
   of windows-arm64. The `media` builds and the smoke checks `images` and `media` passed on all three
-  platforms.
-  **Waiting:** the time-stamp row, for cold windows-arm64, run 52168656289.
+  platforms, and a cold rebuild of windows-arm64 reproduced all 19 layers with only the `media`
+  objects' time stamps set aside (run 52168656289).
 
 ### Task 7: Close the books
 
@@ -195,3 +195,10 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
 
 Tasks 1, 2, 3 and step 1 of Task 7 run side by side. Task 4 waits for them. Tasks 5 and 6 follow
 Task 4. The rest of Task 7 is last.
+
+## Still open
+
+- **Rust 1.101.0** (#71) waits for an LLVM release with macOS archives that is new enough for it.
+- **Two small corrections** wait for the next rebuild of every layer (Task 7 step 1).
+- **The last line of Task 38** in the earlier plan: no scheduled macOS run has yet released an
+  update by itself.

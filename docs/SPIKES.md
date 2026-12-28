@@ -1163,7 +1163,7 @@ on windows-2025, and 3.40 s in one process and 3.61 s in four at once on ubuntu-
   are changes to the build code, left as they are.
 
 
-## Cold rebuilds: what did not reproduce (2026-12-18 to 2026-12-26)
+## Cold rebuilds: what did not reproduce (2026-12-18 to 2026-12-28)
 
 **Question.** Does a platform rebuilt from nothing give, byte for byte, the layers already stored
 at the same identities? This answers the design's item 7. `cold.yml` compares them; the causes
@@ -1239,7 +1239,7 @@ checks. Of the cold rebuilds of that commit:
 | Platform | Run | Result |
 | --- | --- | --- |
 | windows-x64 | 51933577765 | 27 of 27, the FluentWinUI3 style's library included |
-| macos-arm64 | 51911329095 | **NOT YET KNOWN: still running** |
+| macos-arm64 | 51911329095 | 20 of 20, at the eighth attempt for want of runners |
 | windows-arm64 | 51927487231 | 19 of 19 at the second attempt, the release `media` layer compared in the run |
 
 The first attempt of the windows-arm64 run stopped in the release `base` layer: libiconv's
@@ -1247,4 +1247,6 @@ The first attempt of the windows-arm64 run stopped in the release `base` layer: 
 same inputs had passed in the release run, and no arm64 build of the last 30 scheduled and release
 runs had failed so. The cause is not known; the job was run again, and the crash did not repeat.
 
-**NOT YET KNOWN: the cold rebuild of windows-arm64 with dav1d 1.6.0 (run 52168656289).**
+**With dav1d 1.6.0.** windows-arm64 was rebuilt from nothing once more, at `ee268f8` (run
+52168656289): 19 of 19 layers reproduced, both `media` layers compared with only their objects'
+time stamps set aside.
