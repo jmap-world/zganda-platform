@@ -30,8 +30,10 @@ const groupsOf = (pattern: Readonly<RegExp>, text: string): Readonly<Record<stri
   return match.groups ?? {};
 };
 
-const isEnabledKind = (kind: string): kind is EnabledKind =>
-  ENABLED_KINDS.some((known) => known === kind);
+/** `ENABLED_KINDS` as plain strings, so that any string can be looked up in it. */
+const KNOWN_KINDS: readonly string[] = ENABLED_KINDS;
+
+const isEnabledKind = (kind: string): kind is EnabledKind => KNOWN_KINDS.includes(kind);
 
 /**
  * The components each `--enable-<kind>=a,b` option enables, by kind. FFmpeg's media libraries
