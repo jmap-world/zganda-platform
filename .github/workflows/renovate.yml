@@ -112,7 +112,7 @@ jobs:
           # The action's own default is the floating major tag. Renovate's github-actions manager
           # reads a tag and digest from this input and moves both, so the bot updates itself
           # through a pull request like everything else.
-          renovate-image: ghcr.io/renovatebot/renovate:45.57.0@sha256:bd340e80c21aa82141ee3d6c5514ab161cb373caa92e38dde32cf4268a26a392
+          renovate-image: ghcr.io/renovatebot/renovate:45.59.1@sha256:37c3d096c292b6ceae286c3de2b1403cbf759baf3e1e4915ed83fba87286405a
         env: &renovate-env
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
