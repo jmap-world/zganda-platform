@@ -151,14 +151,16 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
   pull requests were merged by hand.
 - [x] **Step 3: Ask the developer to set `PLATFORM_AUTOMERGE` to `enabled`,** then watch one update
   merge without help and the next scheduled run release it.
-  Differently: the developer approved that the variable is set for them once the cold builds are
-  finished and what they found is dealt with. It is now `enabled`. Renovate merged #55, #28 and #23
-  by itself; the queue then stood still, because nothing starts Renovate when checks end, and the
-  rest merged after starts by hand. Renovate now runs every three hours (#67).
+  Differently: the developer approved that the variable is set for them once the first cold builds
+  of every platform are finished and what they found is dealt with. It has been `enabled` since the
+  second batch was released, before the cold builds of that batch ended. Renovate merged #55, #28
+  and #23 by itself; the queue then stood still, because nothing starts Renovate when checks end,
+  and the rest merged after starts by hand. Renovate now runs every three hours (#67).
   Renovate merged dav1d 1.6.0 (#65), and scheduled runs built and released it on windows-x64
   release v2 and v3 and windows-arm64 release (runs 52063758214 and 52064415418). Both Windows debug
   variants needed a rerun: Microsoft's Build Tools installer ended with exit code 1 ("Unable to cache
-  catalog using channel uri https://aka.ms/vs/18/stable/channel"), which the workflow does not retry.
+  catalog using channel uri https://aka.ms/vs/18/stable/channel"), which the workflow did not retry
+  then and does since #78.
   macOS was released by a run started by hand (52115433124), at its second attempt for want of a
   runner. All seven variants passed the 9 smoke checks.
   Rust is held back: Renovate merged Rust 1.101.0 (#57), whose LLVM 23.1.8 is newer than the
