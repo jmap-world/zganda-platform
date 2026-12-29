@@ -175,7 +175,8 @@ uploaded. Each layer is packed as a deterministic archive with a record of its i
     tasks download the same way.
   - The workflows' own steps follow the same waits: the GHCR login, the artifact downloads, the
     runner's apt in `checks.yml` and `tools.yml`, and the MSVC installer when it exits with one of
-    the codes Microsoft documents for a failed download (5003, 8005, -1073720687). mise
+    the codes Microsoft documents for a failed download (5003, 8005, -1073720687), or with 1 when
+    its log says that it could not fetch the catalogue of the release channel. mise
     (`MISE_HTTP_RETRIES`) and `bun install` (`BUN_CONFIG_HTTP_RETRY_BACKOFF`) retry with their own
     settings, and the actions with theirs: actions/checkout, mise-action, the artifact actions,
     actions/attest and create-github-app-token each retry within seconds, and none can be told

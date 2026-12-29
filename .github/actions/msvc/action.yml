@@ -53,15 +53,23 @@ runs:
         # The installer downloads the toolset from Microsoft's servers. Three of its documented exit
         # codes say that a download failed: 5003 (the bootstrapper could not download the
         # installer), 8005 (a downloaded payload did not verify) and -1073720687 (no connection).
+        # A fourth failure is told apart only by the installer's log: when the catalogue of the
+        # release channel cannot be fetched, the exit code is 1, which other failures share.
         # These are run again after a wait that doubles, into the same directory, where the
         # installer takes up what it left; any other failure is reported at once.
         $transient = @(5003, 8005, -1073720687)
+        $noCatalogue = 'Unable to cache catalog'
         $waits = @(30, 60, 120, 240)
         $attempt = 0
         while ($true) {
+          $start = Get-Date
           $installer = Start-Process -FilePath $env:BOOTSTRAPPER -ArgumentList $arguments -Wait -PassThru
           $code = $installer.ExitCode
-          if ($code -notin $transient -or $attempt -ge $waits.Count) { break }
+          # Only the logs of this attempt count: an earlier one leaves its own beside them.
+          $logs = Get-ChildItem $env:TEMP -Filter 'dd_*.log' | Where-Object LastWriteTime -ge $start
+          $retry = $code -in $transient -or
+            ($code -eq 1 -and ($logs | Select-String -SimpleMatch $noCatalogue -Quiet))
+          if (-not $retry -or $attempt -ge $waits.Count) { break }
           Write-Output "the Build Tools installer failed with exit code $code; trying again in $($waits[$attempt]) s"
           Start-Sleep -Seconds $waits[$attempt]
           $attempt++
