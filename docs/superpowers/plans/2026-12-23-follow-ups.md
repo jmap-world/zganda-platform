@@ -202,5 +202,3 @@ Task 4. The rest of Task 7 is last.
 
 - **Rust 1.101.0** (#71) waits for an LLVM release with macOS archives that is new enough for it.
 - **Two small corrections** wait for the next rebuild of every layer (Task 7 step 1).
-- **The last line of Task 38** in the earlier plan: no scheduled macOS run has yet released an
-  update by itself.
