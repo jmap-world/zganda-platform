@@ -201,4 +201,10 @@ Task 4. The rest of Task 7 is last.
 ## Still open
 
 - **Rust 1.101.0** (#71) waits for an LLVM release with macOS archives that is new enough for it.
-- **Two small corrections** wait for the next rebuild of every layer (Task 7 step 1).
+- **Four small corrections** wait for the next rebuild of every layer. Two are in Task 7 step 1.
+  The others came from zganda's first use of the platform:
+  - `toolchain/toolchain.json` gives the variant and the flags of the platform's baseline release
+    in every prefix, debug ones too, since the layer is shared (`src/layers/toolchain.ts`).
+    `docs/CONSUMING.md` says so; the record should not name a variant the prefix does not hold.
+  - The check that refuses paths of the build machine (`needlesOf` in `src/build-finish.ts`) does
+    not look for the macOS SDK's path, so it let KGuiAddons' package name one.

@@ -20,9 +20,9 @@ those:
 Debug variants are built at the platform's baseline level, the lowest of its release levels.
 Each kind has one purpose. The flags of every variant are written once, in
 [`src/flags.ts`](../src/flags.ts) (MSVC's switches in
-[`src/msvc-flags.ts`](../src/msvc-flags.ts)); `toolchain/toolchain.json` and
-`share/zganda-platform/flags.json` in each prefix record them. This section says what each kind
-is for and why its flags are what they are; the code holds the exact list.
+[`src/msvc-flags.ts`](../src/msvc-flags.ts)); `share/zganda-platform/flags.json` in each prefix
+records them. This section says what each kind is for and why its flags are what they are; the
+code holds the exact list.
 
 ### Debug: daily development
 
@@ -197,10 +197,13 @@ Each archive's paths are relative to the prefix. After unpacking, the prefix hol
 Written by the toolchain layer (`toolchainRecord` and `systemRecord` in
 [`src/layers/toolchain.ts`](../src/layers/toolchain.ts)):
 
-- `variant`: the variant id.
+- `variant`: the id of the variant the toolchain layer was built as. One toolchain layer serves
+  every variant of a platform, so this is the platform's release variant at its lowest level, in
+  a debug prefix too. It does not say which variant a prefix holds.
 - `llvm`: the LLVM release of the toolchain layer, such as `23.1.5`.
-- `flags`: `cflags`, `cxxflags`, `ldflags` and `rustflags`, the variant's flags as the layers
-  were built with them, with placeholders for the paths of the build machine.
+- `flags`: `cflags`, `cxxflags`, `ldflags` and `rustflags`, the flags of that same variant, with
+  placeholders for the paths of the build machine. The flags of the variant a prefix holds are in
+  `share/zganda-platform/flags.json`, below.
 - `placeholders`: each placeholder the flags use, with what it stands for.
 - On macOS, `xcode`: the Xcode whose SDK the layers were built against.
 - On Windows, `msvc_full_version`: the compiler's `_MSC_FULL_VER`, such as `195237032`;
@@ -333,6 +336,13 @@ symbol missing from the link may need one of those. What a consumer's build must
   link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
   after those already listed, so ECM's `FindFFmpeg`, which defines `FFmpeg::AVFORMAT` instead,
   would be taken and the configuration would fail to generate;
+- `find_package(KF6Sonnet)` beside `find_package(KF6QQC2DesktopStyle)`: the desktop style's QML
+  imports `org.kde.sonnet`, but its CMake package does not find Sonnet's, which defines the
+  module's plugin target;
+- on macOS, `-lc++` for a program in which no crate compiles C++. The link line CMake gives leaves
+  out the C++ library, which a C++ compiler driver adds by itself and rustc, which links with
+  `cc`, does not. A crate that compiles C++ with the cc crate, as the smoke program does, names it
+  already;
 - pkg-config, for `ZgandaPlatformPlugins`.
 
 ### KDE's Qt plugins
