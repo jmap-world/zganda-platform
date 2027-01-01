@@ -8,9 +8,9 @@ import { join } from "node:path/posix";
 
 /**
  * Where the host's QML tools find QML modules by default. Without an import path on the command
- * line, qmlcachegen, qmltc, qmllint and qmlimportscanner read the directory that QtCore gives as
- * `QmlImportsPath`. In a static Qt with no `qt.conf` that is `qml/` beside the program, which does
- * not exist. CXX-Qt runs qmlcachegen so, with an empty environment and no option to add a path:
+ * line, qmlcachegen, qmltc and qmllint read the directory that QtCore gives as `QmlImportsPath`.
+ * In a static Qt with no `qt.conf` that is `qml/` beside the program, which does not exist. CXX-Qt
+ * runs qmlcachegen so, with an empty environment and no option to add a path:
  * no import is then found, and every binding that uses an imported type stays bytecode. A
  * `qt.conf` beside the tools names the `qml/` of the variant's Qt, which holds the modules of Qt
  * and of KDE that a program links. Qt's CMake functions pass `--bare` and every import path, so
