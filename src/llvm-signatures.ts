@@ -232,7 +232,7 @@ const writeKeyring = async (paths: VerifyPaths): Promise<string> => {
  * Refuses the release unless every file the toolchain builds of `platforms` unpack matches its
  * pin, its Sigstore bundle and its OpenPGP signature. Each file is downloaded, checked and
  * deleted in turn, with its signatures, so that the cache never holds more than one: together
- * they are several gigabytes. Returns one line per file checked.
+ * they are well over a gigabyte. Returns one line per file checked.
  */
 export const verifyReleases = async (
   llvm: Component,
