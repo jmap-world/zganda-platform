@@ -20,8 +20,8 @@
 name = "noto-fonts"
 layer = "fonts"
 # renovate: datasource=github-releases depName=notofonts/notofonts.github.io extractVersion=^noto-monthly-release-(?<version>.+)$
-version = "2026.12.01"
-sha256 = "d3b489b0caf5d94c3321946c927ad116275a64a018a82809491f23a2b4c5c43f"
+version = "2027.01.01"
+sha256 = "cd9b23f2b50f6d1b33e57b5ae554dbae861c905aa64d20aefd92f9e94caddea7"
 url = "https://github.com/notofonts/notofonts.github.io/archive/refs/tags/noto-monthly-release-{version}.tar.gz"
 producer = "The Noto Project Authors"
 license = "OFL-1.1"
