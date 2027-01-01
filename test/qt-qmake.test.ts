@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
 import { type Os, PLATFORMS, VARIANTS, type Variant } from "../src/platform";
-import { access, chmod, constants, mkdir, mkdtemp, rename, rm } from "node:fs/promises";
+import { access, chmod, constants, mkdir, mkdtemp, realpath, rename, rm } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { dirname, join } from "node:path/posix";
 import { file, spawn } from "bun";
@@ -98,11 +98,16 @@ const moveWithHostQmake = async (): Promise<string> => {
   return unpacked;
 };
 
-/** What a program prints and returns when run with an empty environment, as CXX-Qt runs qmake. */
+/**
+ * What a program prints and returns when run with an empty environment, as CXX-Qt runs qmake, or
+ * with the one given.
+ */
 const runBare = async (
   cmd: readonly string[],
+  options: Readonly<{ cwd?: string; env?: Readonly<Record<string, string>> }> = {},
 ): Promise<Readonly<{ code: number; err: string; out: string }>> => {
-  const child = spawn({ cmd: [...cmd], env: {}, stderr: "pipe", stdout: "pipe" });
+  const { cwd = ".", env = {} } = options;
+  const child = spawn({ cmd: [...cmd], cwd, env, stderr: "pipe", stdout: "pipe" });
   const [out, err, code] = await Promise.all([
     child.stdout.text(),
     child.stderr.text(),
@@ -133,6 +138,21 @@ describe("the qt-base layer's qmake on macOS", () => {
         err: "",
         out: `-qtconf\n${unpacked}/bin/target_qt.conf\n-query\nQT_VERSION\n`,
       });
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "a relative path finds the script's own directory, whatever CDPATH names",
+    async () => {
+      await packQtBase(MACOS);
+      const unpacked = await realpath(await moveWithHostQmake());
+      const other = join(root, "other");
+      await mkdir(join(other, "bin"), { recursive: true });
+      const run = await runBare(["/bin/sh", "bin/qmake"], {
+        cwd: unpacked,
+        env: { CDPATH: other },
+      });
+      expect(run).toEqual({ code: 0, err: "", out: `-qtconf\n${unpacked}/bin/target_qt.conf\n` });
     },
   );
 });

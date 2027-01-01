@@ -22,7 +22,9 @@ import { join } from "node:path/posix";
  * Windows on Arm runs no batch file at all when `SystemRoot` is not set. Every path is relative
  * to `bin/`, and qmake resolves a relative prefix against the directory of the file that names
  * it, so the prefix can be unpacked anywhere. The shell wrapper uses no variable but its own
- * path and runs no program by name, so it too works with an empty environment.
+ * path and runs no program by name, so it too works with an empty environment. It empties
+ * `CDPATH` for its `cd`, which would otherwise search the directories named there for a relative
+ * path and print the one it found.
  */
 
 const BIN = "bin";
@@ -59,7 +61,7 @@ const SHELL_WRAPPER = [
   `*/*) dir=\${0%/*} ;;`,
   "*) dir=. ;;",
   "esac",
-  'dir=$(cd "$dir" && pwd) || exit',
+  'dir=$(CDPATH= cd "$dir" && pwd) || exit',
   `exec "$dir/../${HOST_DIR}/bin/qmake" -qtconf "$dir/target_qt.conf" "$@"`,
 ];
 
