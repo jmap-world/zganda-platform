@@ -5,7 +5,6 @@ import { type Toolchain, consumerFlagsFor } from "../flags";
 import { basename, dirname, join } from "node:path/posix";
 import type { BasePack } from "./base";
 import type { FlagsView } from "../recipes";
-import { PLACEHOLDERS } from "./toolchain";
 import { TOOLCHAIN_DIR } from "../toolchain";
 import { byCodeUnits } from "../tree";
 import { file } from "bun";
@@ -16,6 +15,13 @@ import { mkdir } from "node:fs/promises";
  * The flags file of the base layer: the flags for consumers that compile C of their own, with
  * the build machine's directories replaced by placeholders.
  */
+
+/** Placeholders in the recorded flags, for the paths each consumer chooses. */
+export const PLACEHOLDERS = {
+  build: "{build}",
+  prefix: "{prefix}",
+  sdk: "{sdk}",
+} as const;
 
 /** Where the flags of the variant are written, for C compiled outside the platform. */
 export const FLAGS_FILE = "share/zganda-platform/flags.json";
@@ -74,8 +80,7 @@ export const portableToolchain = (toolchain: Toolchain, prefix: string): Toolcha
 
 /**
  * Writes the variant's flags with `{prefix}` for the directory the layers are unpacked into,
- * `{build}` for the directory sources are built in and `{sdk}` for the macOS SDK, as
- * `toolchain/toolchain.json` writes them.
+ * `{build}` for the directory sources are built in and `{sdk}` for the macOS SDK.
  */
 export const writeFlags = async (ctx: BasePack): Promise<void> => {
   const { flags, prefix, toolchain, variant } = ctx;

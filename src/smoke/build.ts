@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
+import { FLAGS_FILE, PLACEHOLDERS } from "../layers/base-flags";
 import type { Flags, Toolchain } from "../flags";
 import { PLATFORMS, type PlatformId, type Variant } from "../platform";
 import { RefusalError, run } from "../lib";
@@ -8,9 +9,7 @@ import { TOOLCHAIN_DIR, toolchainOf } from "../toolchain";
 import { checkLlvm, llvmOfRustc } from "../checks/llvm";
 import { dirname, join } from "node:path/posix";
 import { probeOptions, qmakeOf } from "./probe";
-import { FLAGS_FILE } from "../layers/base-flags";
 import { MSVC_KEYS } from "../probe";
-import { PLACEHOLDERS } from "../layers/toolchain";
 import { bannerOf } from "../build-inputs";
 import { checkHardening } from "../checks/hardening";
 import { checkMsvc } from "../checks/msvc";

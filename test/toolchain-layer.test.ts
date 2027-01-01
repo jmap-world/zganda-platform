@@ -82,30 +82,8 @@ test("the check of the release refuses a build without a variant", async () => {
 });
 
 describe("toolchain.json", () => {
-  const MACOS = variantById("macos-arm64-release-apple-m1");
-
-  test("records LLVM, the variant, its flags with placeholders, and the system", () => {
-    const record = toolchainRecord(
-      { epoch: EPOCH, llvm: "23.1.5", variant: MACOS },
-      { xcode: "26.6" },
-    );
-    expect(record).toMatchObject({ llvm: "23.1.5", variant: MACOS.id, xcode: "26.6" });
-    expect(Object.keys(record).toSorted()).toEqual([
-      "flags",
-      "llvm",
-      "placeholders",
-      "variant",
-      "xcode",
-    ]);
-    const text = JSON.stringify(record);
-    expect(text).toContain("{sdk}");
-    expect(text).toContain("-ffile-prefix-map={build}=.");
-    expect(text).toContain("-ffile-prefix-map={prefix}=zganda-platform");
-    expect(Object.keys(record["placeholders"] ?? {}).toSorted()).toEqual([
-      "{build}",
-      "{prefix}",
-      "{sdk}",
-    ]);
+  test("records LLVM and the system, and nothing of one variant", () => {
+    expect(toolchainRecord("23.1.5", { xcode: "26.6" })).toEqual({ llvm: "23.1.5", xcode: "26.6" });
   });
 
   test("records Xcode on macOS", async () => {
