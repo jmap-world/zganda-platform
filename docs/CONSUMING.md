@@ -81,6 +81,11 @@ does: its CMake probe declares the QML files in a static module (`qt_add_qml_mod
 host's `qmlcachegen` on them, and the program links the module's plugin target, whose compiled
 units it then holds; the smoke check `qml-aot` finds them there.
 
+CXX-Qt compiles the QML files of its modules with the same `qmlcachegen`, but gives it no import
+path. The tool then looks for the modules a file imports where the `qt.conf` beside it says: in the
+prefix's `qml/`. `qml-aot` checks a file built this way too, `smoke/qml/Typed.qml`. Only modules in
+that directory are found this way.
+
 The QML JIT stays at Qt's default. Qt builds it on Windows x64. On macOS arm64 and Windows arm64
 Qt has no JIT, and what is not compiled ahead of time runs in the
 interpreter.
@@ -195,16 +200,11 @@ Each archive's paths are relative to the prefix. After unpacking, the prefix hol
 ### `toolchain/toolchain.json`
 
 Written by the toolchain layer (`toolchainRecord` and `systemRecord` in
-[`src/layers/toolchain.ts`](../src/layers/toolchain.ts)):
+[`src/layers/toolchain.ts`](../src/layers/toolchain.ts)). One toolchain layer serves every variant
+of a platform, so the file says nothing of the variant a prefix holds, whose flags are in
+`flags.json`, below. It holds:
 
-- `variant`: the id of the variant the toolchain layer was built as. One toolchain layer serves
-  every variant of a platform, so this is the platform's release variant at its lowest level, in
-  a debug prefix too. It does not say which variant a prefix holds.
 - `llvm`: the LLVM release of the toolchain layer, such as `23.1.5`.
-- `flags`: `cflags`, `cxxflags`, `ldflags` and `rustflags`, the flags of that same variant, with
-  placeholders for the paths of the build machine. The flags of the variant a prefix holds are in
-  `share/zganda-platform/flags.json`, below.
-- `placeholders`: each placeholder the flags use, with what it stands for.
 - On macOS, `xcode`: the Xcode whose SDK the layers were built against.
 - On Windows, `msvc_full_version`: the compiler's `_MSC_FULL_VER`, such as `195237032`;
   `msvc_toolset`: the toolset's directory name under `VC/Tools/MSVC`; `windows_sdk`: the
@@ -233,7 +233,7 @@ variant's own, but that on Windows `cflags` and `cxxflags` of release variants l
 
 ### The placeholders
 
-Both files write the paths of the build machine as placeholders, which the consumer fills in
+`flags.json` writes the paths of the build machine as placeholders, which the consumer fills in
 before use, as `fillPlaceholders` in [`src/smoke/build.ts`](../src/smoke/build.ts) does:
 
 - `{prefix}`: the directory the layers are unpacked into. On macOS the C and C++ flags map it to
@@ -330,7 +330,8 @@ symbol missing from the link may need one of those. What a consumer's build must
   `host` directory, where the host Qt's tools are;
 - the CMake options `src/recipes/kde-consumer.ts` gives every project that finds the KDE
   packages: `msgfmt` and `msgmerge` for KF6I18n's macros, the base layer's static libintl on
-  macOS and Windows, and on Windows its static zlib;
+  macOS and Windows, and on Windows its static zlib. On macOS the two programs are in the prefix's
+  `bin/`. The Windows variants ship neither, and the consumer names its own, such as MSYS2's;
 - Qt found before ECM's find modules go on `CMAKE_MODULE_PATH`, as the probe does: Qt
   Multimedia's static FFmpeg plugin needs Qt's own `FindFFmpeg`, which defines the targets its
   link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
@@ -345,7 +346,9 @@ symbol missing from the link may need one of those. What a consumer's build must
   leaves out the C++ library, which a C++ compiler driver adds by itself and rustc, which links
   with `cc`, does not. For a program that uses a crate whose C++ the cc crate compiled, as the
   smoke program does, rustc names it already;
-- pkg-config, for `ZgandaPlatformPlugins`.
+- pkg-config, which the prefix does not hold, for KF6Archive's package, which finds zstd with it,
+  and so for every package that finds KF6Archive's, such as KF6IconThemes; and for
+  `ZgandaPlatformPlugins`.
 
 ### KDE's Qt plugins
 

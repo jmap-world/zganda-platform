@@ -179,7 +179,8 @@ Starts when Tasks 1 to 3 have named their contents. Opus.
 - [x] **Step 1: Triage the deferred minors** in the ledger, before Task 4 starts. Drop those that
   Linux took with it or that are already fixed. Take the rest to the developer in groups: fix in
   Task 4, file as an issue, or drop.
-  The developer chose to fix all of them. Two wait for the next rebuild of every layer: the comment
+  The developer chose to fix all of them. Two waited for the next rebuild of every layer, and are
+  done with the `qt.conf` beside the host's QML tools: the comment
   in `src/llvm-signatures.ts` that says LLVM's release files are several gigabytes together, when
   they are about 1.4 GB; and the shell wrapper `bin/qmake` (`src/layers/qt-qmake.ts`), which fails
   when it is run by a relative path without `./` while `CDPATH` is exported, since `cd` then may
@@ -201,10 +202,3 @@ Task 4. The rest of Task 7 is last.
 ## Still open
 
 - **Rust 1.101.0** (#71) waits for an LLVM release with macOS archives that is new enough for it.
-- **Four small corrections** wait for the next rebuild of every layer. Two are in Task 7 step 1.
-  The others came from zganda's first use of the platform:
-  - `toolchain/toolchain.json` gives the variant and the flags of the platform's baseline release
-    in every prefix, debug ones too, since the layer is shared (`src/layers/toolchain.ts`).
-    `docs/CONSUMING.md` says so; the record should not name a variant the prefix does not hold.
-  - The check that refuses paths of the build machine (`needlesOf` in `src/build-finish.ts`) does
-    not look for the macOS SDK's path, so it let KGuiAddons' package name one.
