@@ -70,11 +70,11 @@ const build = async (
   await hook.afterComponent(ctx);
 };
 
-const packed = async (hook: LayerHook): Promise<void> => {
+const packed = async (hook: LayerHook, variant: Variant = MACOS): Promise<void> => {
   if (!hook.beforePack) {
     throw new Error("the layer has no pack hook");
   }
-  await hook.beforePack({ prefix });
+  await hook.beforePack({ prefix, variant });
 };
 
 const textOf = async (path: string): Promise<string> => {
@@ -266,5 +266,32 @@ describe("the qt-tools-rest layer's QML compilers", () => {
       "lib/libQt6Qml.a": "",
     });
     expect(await exists("lib/libQt6Qml.a")).toBe(true);
+  });
+});
+
+// `Prefix` is `host/`, so `QmlImports` names the `qml/` of the variant's Qt beside it.
+const QML_CONF = "[Paths]\nPrefix=..\nQmlImports=../qml\n";
+
+describe("the import path of the host's QML tools", () => {
+  test("a qt.conf beside the host's tools names the variant's QML modules", async () => {
+    const hook = qtToolsRestHook();
+    await build(hook, contextFor("qtdeclarative", "qt-tools-rest"), {
+      "host/bin/qmltc": "",
+      "host/libexec/qmlcachegen": "",
+    });
+    await packed(hook);
+    expect(await textOf("host/libexec/qt.conf")).toBe(QML_CONF);
+    expect(await textOf("host/bin/qt.conf")).toBe(QML_CONF);
+  });
+
+  test("on Windows, where the host's tools are all in bin, so is the one qt.conf", async () => {
+    const hook = qtToolsRestHook();
+    await build(hook, contextFor("qtdeclarative", "qt-tools-rest", WINDOWS), {
+      "host/bin/qmlcachegen.exe": "",
+      "host/bin/qmltc.exe": "",
+    });
+    await packed(hook, WINDOWS);
+    expect(await textOf("host/bin/qt.conf")).toBe(QML_CONF);
+    expect(await exists("host/libexec/qt.conf")).toBe(false);
   });
 });

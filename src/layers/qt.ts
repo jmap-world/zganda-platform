@@ -12,6 +12,7 @@ import { file } from "bun";
 import { join } from "node:path/posix";
 import { relocateText } from "./media";
 import { walkTree } from "../tree";
+import { writeHostQmlPath } from "./qt-host-qml";
 import { writeQmake } from "./qt-qmake";
 
 /**
@@ -20,7 +21,8 @@ import { writeQmake } from "./qt-qmake";
  * After each module those files are made to find the prefix from where the layer is unpacked,
  * and the path of qtbase's deleted source tree is dropped. The programs that only the build or
  * Qt's own developers use are not packed. The qt-base layer adds the variant's qmake
- * (`writeQmake`), which Qt does not install.
+ * (`writeQmake`), which Qt does not install, and the qt-tools-rest layer tells the host's QML
+ * tools where the QML modules are (`writeHostQmlPath`).
  */
 
 const HOST = `${HOST_DIR}/`;
@@ -157,10 +159,10 @@ const checkHostTools = async (ctx: BuildContext): Promise<void> => {
   }
 };
 
-/** The system of a layer of the variant's Qt, which is always built for a variant. */
+/** The system of a Qt layer, which is always built for a variant. */
 const osOf = (ctx: PackContext): Os => {
   if (!ctx.variant) {
-    throw new Error("a layer of the variant's Qt was packed with no variant");
+    throw new Error("a Qt layer was packed with no variant");
   }
   return PLATFORMS[ctx.variant.platform].os;
 };
@@ -192,6 +194,9 @@ const hookOf = (rules: PruneRules): QtHook => {
       await tracker.beforePack(ctx.prefix);
       if (rules.layer === "qt-base") {
         await writeQmake(ctx.prefix, osOf(ctx));
+      }
+      if (rules.layer === "qt-tools-rest") {
+        await writeHostQmlPath(ctx.prefix, osOf(ctx));
       }
     },
   };

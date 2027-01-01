@@ -107,7 +107,8 @@ fn main() {
 
     let module = QmlModule::new("org.zganda.smoke")
         .version(1, 0)
-        .qml_file("qml/Main.qml");
+        .qml_file("qml/Main.qml")
+        .qml_file("qml/Typed.qml");
     let mut builder = CxxQtBuilder::new_qml_module(module).files(["src/bridge.rs"]);
     for module in ["Core", "Gui", "Widgets", "Qml", "Quick", "QuickControls2"] {
         builder = builder.qt_module(module);

@@ -411,32 +411,54 @@ rust::String smoke_translations(rust::Str prefix)
     return fail(failures.join(QStringLiteral("; ")));
 }
 
-rust::String smoke_qml_aot()
+namespace {
+
+// Why the type `name` of the module `uri` was not compiled to C++, or an empty string. Its
+// property `answer` is the value of a binding, 42.
+QString aotFailure(const QString &uri, const QString &name)
 {
     QQmlEngine engine;
     QQmlComponent component(&engine);
-    component.loadFromModule("org.zganda.smoke.compiled", "Compiled");
+    component.loadFromModule(uri, name);
     std::unique_ptr<QObject> object(component.create());
     if (!object) {
-        return fail(QStringLiteral("Compiled.qml does not load: ") + qmlErrors(component.errors()));
+        return QStringLiteral("%1.qml does not load: %2").arg(name, qmlErrors(component.errors()));
     }
     const int answer = object->property("answer").toInt();
     if (answer != 42) {
-        return fail(QStringLiteral("the binding evaluates to %1, not 42").arg(answer));
+        return QStringLiteral("the binding of %1.qml evaluates to %2, not 42").arg(name).arg(answer);
     }
     QUrl url = component.url();
     if (url.isEmpty()) {
-        url = QUrl(QStringLiteral("qrc:/qt/qml/org/zganda/smoke/compiled/Compiled.qml"));
+        QString path = uri;
+        path.replace(QLatin1Char('.'), QLatin1Char('/'));
+        url = QUrl(QStringLiteral("qrc:/qt/qml/%1/%2.qml").arg(path, name));
     }
     QQmlMetaType::CachedUnitLookupError status = QQmlMetaType::CachedUnitLookupError::NoError;
     const QQmlPrivate::CachedQmlUnit *unit =
         QQmlMetaType::findCachedCompilationUnit(url, QQmlMetaType::AcceptUntyped, &status);
     if (unit == nullptr) {
-        return fail(QStringLiteral("%1 was not compiled ahead of time (lookup error %2)")
-                        .arg(url.toString()).arg(static_cast<int>(status)));
+        return QStringLiteral("%1 was not compiled ahead of time (lookup error %2)")
+            .arg(url.toString()).arg(static_cast<int>(status));
     }
     if (unit->aotCompiledFunctions == nullptr || unit->aotCompiledFunctions[0].functionPtr == nullptr) {
-        return fail(QStringLiteral("%1 has no function compiled to C++").arg(url.toString()));
+        return QStringLiteral("%1 has no function compiled to C++").arg(url.toString());
+    }
+    return {};
+}
+
+} // namespace
+
+rust::String smoke_qml_aot()
+{
+    // The first module is built by Qt's CMake functions, the second by CXX-Qt.
+    QStringList failures = {
+        aotFailure(QStringLiteral("org.zganda.smoke.compiled"), QStringLiteral("Compiled")),
+        aotFailure(QStringLiteral("org.zganda.smoke"), QStringLiteral("Typed")),
+    };
+    failures.removeAll(QString());
+    if (!failures.isEmpty()) {
+        return fail(failures.join(QStringLiteral("; ")));
     }
     return {};
 }
