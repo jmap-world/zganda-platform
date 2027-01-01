@@ -83,6 +83,10 @@ purl = "pkg:generic/kde/kguiaddons@{version}"
 build = "kde"
 # The geo: URI handler is a program for the desktop, not part of the library.
 options = ["-DBUILD_GEO_SCHEME_HANDLER=OFF"]
+# KGuiAddons finds AppKit with find_library(), which gives the framework's path in the SDK of the
+# Xcode that builds the layer, and the static library's package then names that path. Given the
+# linker's option in its place, the package names AppKit alone, which every SDK has.
+options_macos = ["-DAPPKIT_LIBRARY=-framework AppKit"]
 omitted = ["the geo: URI handler"]
 
 # Needed by the interface for translated strings, and by most of the libraries below.
