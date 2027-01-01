@@ -72,14 +72,22 @@ const formsOf = async (dir: string, windows: boolean): Promise<string[]> => {
 
 /**
  * The needles `findBuildPaths` looks for: each directory the build used (the prefix, under every
- * spelling a recipe is given it, the work directory that holds every source and build tree, and
- * the toolchain's), as given and as its real path, in each form a tool may write it.
+ * spelling a recipe is given it, the work directory that holds every source and build tree, the
+ * toolchain's and, on macOS, the SDK's), as given and as its real path, in each form a tool may
+ * write it. The SDK is the one the variant's flags name: its path holds the version of Xcode that
+ * built the layer, which a consumer need not have.
  */
 const needlesOf = async (build: LayerBuild): Promise<string[]> => {
-  const { built, prefix, toolchain, work } = build;
+  const { built, flags, prefix, toolchain, work } = build;
   const dirs = [...namesOf(prefix), work];
   if (toolchain) {
     dirs.push(toolchain.root);
+  }
+  if (flags) {
+    const { SDKROOT: sdk } = flags.env;
+    if (typeof sdk === "string") {
+      dirs.push(sdk);
+    }
   }
   const forms = await Promise.all(
     dirs.map(async (dir) => {

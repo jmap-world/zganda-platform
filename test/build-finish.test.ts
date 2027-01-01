@@ -121,3 +121,28 @@ test.skipIf(!BUILDS_HERE || set.variant.platform !== "macos-arm64")(
     expect(String(error)).toContain("bin/msgfmt");
   },
 );
+
+const SDK = "/Applications/Xcode_26.6.app/Contents/Developer/SDKs/MacOSX26.5.sdk";
+
+test("a package file that names the SDK the variant's flags name is refused", async () => {
+  const dir = await mkdtemp(join(root, "sdk-"));
+  const prefix = join(dir, "prefix");
+  const named = "lib/cmake/Foo/FooTargets.cmake";
+  const build: LayerBuild = {
+    built: set.variant,
+    cache: join(dir, "cache"),
+    epoch: EPOCH,
+    flags: { cflags: [], cxxflags: [], env: { SDKROOT: SDK }, ldflags: [], rustflags: [] },
+    hook: {},
+    jobs: JOBS,
+    layer: "base",
+    prefix,
+    repoRoot: dir,
+    work: join(dir, "work"),
+  };
+  await mkdir(dirname(join(prefix, named)), { recursive: true });
+  await file(join(prefix, named)).write(`${SDK}/System/Library/Frameworks/AppKit.framework\n`);
+  const error = await rejection(finish(build, { components: [], name: "base" }, new Map()));
+  expect(error).toBeInstanceOf(RefusalError);
+  expect(String(error)).toContain(`${named} (${SDK})`);
+});
