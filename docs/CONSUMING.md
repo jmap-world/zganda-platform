@@ -336,13 +336,15 @@ symbol missing from the link may need one of those. What a consumer's build must
   link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
   after those already listed, so ECM's `FindFFmpeg`, which defines `FFmpeg::AVFORMAT` instead,
   would be taken and the configuration would fail to generate;
-- `find_package(KF6Sonnet)` beside `find_package(KF6QQC2DesktopStyle)`: the desktop style's QML
-  imports `org.kde.sonnet`, but its CMake package does not find Sonnet's, which defines the
-  module's plugin target;
-- on macOS, `-lc++` for a program in which no crate compiles C++. The link line CMake gives leaves
-  out the C++ library, which a C++ compiler driver adds by itself and rustc, which links with
-  `cc`, does not. A crate that compiles C++ with the cc crate, as the smoke program does, names it
-  already;
+- `find_package(KF6Kirigami)` and `find_package(KF6Sonnet)` beside
+  `find_package(KF6QQC2DesktopStyle)`: the desktop style's QML imports `org.kde.kirigami` and
+  `org.kde.sonnet`, but its CMake package finds neither package, and these define the plugin
+  targets of the two modules;
+- on macOS, `-lc++` for a program that uses no crate with C++ in it, such as a second binary of a
+  package, since the build script's link arguments go to every binary. The link line CMake gives
+  leaves out the C++ library, which a C++ compiler driver adds by itself and rustc, which links
+  with `cc`, does not. For a program that uses a crate whose C++ the cc crate compiled, as the
+  smoke program does, rustc names it already;
 - pkg-config, for `ZgandaPlatformPlugins`.
 
 ### KDE's Qt plugins
