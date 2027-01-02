@@ -34,6 +34,17 @@ index 1f4923f..e0a796c 100644
 +# qmlcachegen compiles fewer bindings of the QML files when it runs before the
 +# *_tooling targets copy the QML files of the modules they import.
 +add_dependencies(componentstemplatesplugin componentsplugin_tooling)
+diff --git a/src/delegates/CMakeLists.txt b/src/delegates/CMakeLists.txt
+--- a/src/delegates/CMakeLists.txt
++++ b/src/delegates/CMakeLists.txt
+@@ -47,3 +47,7 @@
+ )
+ 
+ ecm_finalize_qml_module(delegatesplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAddonsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(delegatesplugin treeviewplugin_tooling)
 diff --git a/src/formcard/templates/CMakeLists.txt b/src/formcard/templates/CMakeLists.txt
 index 743b9e1..2458f20 100644
 --- a/src/formcard/templates/CMakeLists.txt
