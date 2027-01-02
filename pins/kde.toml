@@ -357,6 +357,7 @@ options = []
 patches = [
   { file = "patches/kirigami-app-components/kirigami-app-components-01-static-dependencies.patch", sha256 = "e7cacc0d3cee3f2507c92dadcc04c217a017935bc2a4485506b5ca3c651bdbe2" },
   { file = "patches/kirigami-app-components/kirigami-app-components-02-settings-plugin-names.patch", sha256 = "5c2762e36773f6d5ee45f0f53c4f5a6aad97a8b62bc161f0b27664702f106168" },
+  { file = "patches/kirigami-app-components/kirigami-app-components-03-settings-by-keyboard.patch", sha256 = "ce177c7becf40d03769e28a655ea9557dfc5b5c0cfbcd82bff193de7ee7459a7" },
 ]
 
 # Needed by the interface: the desktop style of Qt Quick Controls.

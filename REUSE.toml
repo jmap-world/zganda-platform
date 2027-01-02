@@ -362,6 +362,13 @@ SPDX-FileCopyrightText = [
 ]
 SPDX-License-Identifier = "BSD-2-Clause"
 
+# The QML files this patch changes are under three licences.
+[[annotations]]
+path = "patches/kirigami-app-components/kirigami-app-components-03-settings-by-keyboard.patch"
+precedence = "override"
+SPDX-FileCopyrightText = ["KDE contributors", "2026 Aryan Ameri <github@aryan.ameri.coffee>"]
+SPDX-License-Identifier = "LGPL-2.0-or-later AND LGPL-2.1-or-later AND (LGPL-2.1-only OR LGPL-3.0-only)"
+
 [[annotations]]
 path = "patches/kirigami-addons/kirigami-addons-02-compile-qml-after-its-imports.patch"
 precedence = "override"

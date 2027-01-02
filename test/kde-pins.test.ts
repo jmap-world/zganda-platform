@@ -83,6 +83,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
   "kirigami-app-components": [
     "kirigami-app-components-01-static-dependencies.patch",
     "kirigami-app-components-02-settings-plugin-names.patch",
+    "kirigami-app-components-03-settings-by-keyboard.patch",
   ],
   kitemmodels: ["kitemmodels-01-static-qml-module.patch"],
   knotifications: ["knotifications-01-static-qml-module.patch"],

@@ -1,0 +1,113 @@
+Make the settings view and the shortcut editor work from the keyboard
+
+KeySequenceItem: a RadioDelegate takes no focus by default, so a shortcut at its
+default could be changed with the pointer alone. Let the two delegates take focus
+by Tab, and frame the one that has it, since without a background it shows none.
+The delegate of the custom shortcut has no text, so name it for screen readers.
+
+ShortcutsEditor: closeDialog() exists only on a page pushed as a dialog. Send the
+PageStack signal instead, which closes a dialog and does nothing on other pages.
+
+SettingsView: scrollablePageData is a property of ScrollablePage, not of Page.
+createObject() has already given the content its parent, so drop the call that
+failed; mainContent then holds the content, and focusResult() can reach it. Bind
+searchTitleItem to the search field rather than to its text, so that focusSearch()
+can return to it.
+
+ConfigDesktopSidebar: let Tab reach the list of modules, unless the search left it
+empty.
+
+diff --git a/src/actioncollection/qml/KeySequenceItem.qml b/src/actioncollection/qml/KeySequenceItem.qml
+index 6e99603..55174b2 100644
+--- a/src/actioncollection/qml/KeySequenceItem.qml
++++ b/src/actioncollection/qml/KeySequenceItem.qml
+@@ -92,6 +92,13 @@ QQC.Control {
+         }
+     }
+ 
++    component FocusFrame : Rectangle {
++        color: "transparent"
++        radius: Kirigami.Units.cornerRadius
++        border.color: Kirigami.Theme.focusColor
++        visible: (parent as QQC.RadioDelegate)?.visualFocus ?? false
++    }
++
+     contentItem: ColumnLayout {
+         spacing: Kirigami.Units.smallSpacing
+ 
+@@ -103,7 +110,8 @@ QQC.Control {
+ 
+         QQC.RadioDelegate {
+             Layout.fillWidth: true
+-            background: null
++            focusPolicy: Qt.TabFocus
++            background: FocusFrame { }
+             checked: root.keySequence === root.defaultKeySequence
+             onToggled: {
+                 if (checked) {
+@@ -118,7 +126,9 @@ QQC.Control {
+         QQC.RadioDelegate {
+             id: customDelegate
+             Layout.fillWidth: true
+-            background: null
++            focusPolicy: Qt.TabFocus
++            background: FocusFrame { }
++            Accessible.name: _tr.i18nc("@option:radio A shortcut other than the default one", "Custom")
+             checked: root.keySequence !== root.defaultKeySequence
+             onToggled: {
+                 if (checked) {
+diff --git a/src/actioncollection/qml/ShortcutsEditor.qml b/src/actioncollection/qml/ShortcutsEditor.qml
+index 84b3c13..3657a48 100644
+--- a/src/actioncollection/qml/ShortcutsEditor.qml
++++ b/src/actioncollection/qml/ShortcutsEditor.qml
+@@ -261,7 +261,7 @@ Kirigami.ScrollablePage {
+ 
+             onAccepted: {
+                 root.model.save()
+-                root.closeDialog();
++                root.Kirigami.PageStack.closeDialog();
+             }
+             onReset: root.model.resetAll()
+         }
+diff --git a/src/settings/SettingsView.qml b/src/settings/SettingsView.qml
+index b60c13c..ba741e3 100644
+--- a/src/settings/SettingsView.qml
++++ b/src/settings/SettingsView.qml
+@@ -207,7 +207,7 @@ Kirigami.Page {
+     }
+ 
+     function focusResult(index: int): void {
+-        if (d.mainContent.item && typeof d.mainContent.focusResult === "function") {
++        if (d.mainContent && typeof d.mainContent.focusResult === "function") {
+             d.mainContent.focusResult(index);
+         }
+     }
+@@ -291,7 +291,7 @@ Kirigami.Page {
+                 Binding {
+                     target: d
+                     property: "searchTitleItem"
+-                    value: searchField.text
++                    value: searchField
+                 }
+             }
+         }
+@@ -304,7 +304,6 @@ Kirigami.Page {
+             } else {
+                 cont =  d.desktopContentComponent.createObject(root);
+             }
+-            root.scrollablePageData.push(cont);
+             return cont;
+         }
+     }
+diff --git a/src/settings/private/ConfigDesktopSidebar.qml b/src/settings/private/ConfigDesktopSidebar.qml
+index e1db1e2..2269caf 100644
+--- a/src/settings/private/ConfigDesktopSidebar.qml
++++ b/src/settings/private/ConfigDesktopSidebar.qml
+@@ -18,6 +18,7 @@ ListView {
+     width: parent.width
+     height: parent.height
+     interactive: false
++    activeFocusOnTab: count > 0
+ 
+     signal moduleSelected(SettingsModule module)
+ 
