@@ -363,7 +363,8 @@ patches = [
 # The first two patches build the desktop style's plugins and Kirigami's platform plugin,
 # `KirigamiPlasmaFactory`, exported as `KF6::org.kde.desktop`, as static plugins, and name their
 # link targets with their namespace; the second also gives the catalogue loader to the style's
-# target. The third declares a module that QML files import and upstream does not name, so that qmlcachegen compiles the same bindings in every build.
+# target. The third declares a module that QML files import and upstream does not name, so that
+# qmlcachegen compiles the same bindings in every build.
 [[component]]
 name = "qqc2-desktop-style"
 layer = "kde"

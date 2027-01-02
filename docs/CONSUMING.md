@@ -407,25 +407,29 @@ names another directory for one KI18n catalogue (`.mo`), but not for KI18n's scr
 includes; the KDE libraries that use Qt's catalogues (`.qm`) have no such call.
 
 On macOS they search the user's and the machine's `Application Support/<program>` and then the
-bundle's `Contents/Resources`, or the program's directory where there is no bundle. Qt's catalogues
-go to `Contents/Resources/locale/<language>/LC_MESSAGES/`; KI18n looks for its own through
-`QStandardPaths` too.
+bundle's `Contents/Resources`, or the program's directory where there is no bundle. The KDE
+libraries' catalogues, `.qm` and `.mo`, go to `Contents/Resources/locale/<language>/LC_MESSAGES/`.
+KI18n's scripting files are the exception: it looks for them in the user's and the machine's
+`Application Support/` alone, never in the bundle.
 
-When the program starts, KI18n loads Qt's own catalogue, `qtbase_<language>.qm`, and the KDE
-libraries load theirs, for the system's languages or those `LANGUAGE` lists. Qt takes the direction
-of the layout from its catalogue: without it a program in Arabic, Hebrew or Persian is laid out from
-left to right. Qt must be told where it is, since this Qt has no prefix and looks in
-`/translations`. A program ships the prefix's `translations/qtbase_*.qm` and a `qt.conf`:
+When the program starts, KI18n loads Qt's own catalogues, `qtbase_<language>.qm` and
+`qtmultimedia_<language>.qm`, and the KDE libraries load theirs. Both take the system's languages
+unless `LANGUAGE` is set; KI18n then tries every language it lists, and the KDE libraries the first
+alone. Qt takes the direction of the layout from `qtbase`'s catalogue: without it a program in
+Arabic, Hebrew or Persian is laid out from left to right.
 
-- on Windows `qt.conf` is beside the executable, and its paths start there:
+A program ships these catalogues from the prefix's `translations/`, and a `qt.conf` that says where
+they are. On macOS Qt does not find them without one: it looks in `/translations`.
+
+- On macOS `qt.conf` is in `Contents/Resources/`, and its paths start at `Contents/`:
 
   ```ini
   [Paths]
-  Translations = translations
+  Translations = Resources/translations
   ```
 
-- on macOS it is in `Contents/Resources/`, and its paths start at `Contents/`, so it gives
-  `Translations = Resources/translations`.
+- On Windows, and in a macOS program without a bundle, it is beside the executable, and its paths
+  start there, so it gives `Translations = translations`.
 
 The loaders reach the program through items of the link line that ask for their symbols,
 `-Wl,-u,_ecm_qm_loader_<catalogue>` on macOS and `-INCLUDE:ecm_qm_loader_<catalogue>` on Windows. A

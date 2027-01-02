@@ -19,7 +19,7 @@ const LOCALE: &str = if cfg!(windows) {
     "locale"
 };
 
-/// Names the directory of Qt's catalogues, which a Qt without a prefix cannot know.
+/// Names the directory of Qt's catalogues. On macOS Qt does not look beside the program without it.
 const QT_CONF: &str = "[Paths]\nTranslations = translations\n";
 
 /// Copies the catalogues of `LANGUAGE` from the layers in `prefix` into `dir`, the program's.
