@@ -1,4 +1,10 @@
-Make the settings view and the shortcut editor work from the keyboard
+Keep a removed shortcut, and make the settings work from the keyboard
+
+ActionData: setDefaultShortcut gave an action its default whenever the saved key
+was the old default. While an action is being declared the old default is empty,
+so a shortcut the user removed, which is saved as an empty key, looked unchanged:
+the default came back and the saved entry was deleted. Keep any saved entry, and
+let only an action with none follow its default.
 
 KeySequenceItem: a RadioDelegate takes no focus by default, so a shortcut at its
 default could be changed with the pointer alone. Let the two delegates take focus
@@ -17,6 +23,29 @@ can return to it.
 ConfigDesktopSidebar: let Tab reach the list of modules, unless the search left it
 empty.
 
+diff --git a/src/actioncollection/actiondata.cpp b/src/actioncollection/actiondata.cpp
+index 1c656b9..5e43f6c 100644
+--- a/src/actioncollection/actiondata.cpp
++++ b/src/actioncollection/actiondata.cpp
+@@ -315,13 +315,14 @@ void ActionData::setDefaultShortcut(const QVariant &shortcut)
+     KConfigGroup cg(KSharedConfig::openConfig(), QStringLiteral("Shortcuts"));
+     cg = KConfigGroup(&cg, m_collection->name());
+     cg = KConfigGroup(&cg, m_name);
+-    QKeySequence savedShortcut = cg.readEntry(QStringLiteral("Shortcut"), m_defaultShortcut.toString());
+-
+-    const bool wasDefault = savedShortcut == m_defaultShortcut;
++    // A saved entry is the user's choice, and an empty one is a shortcut the user removed. The
++    // saved key cannot be compared with the old default, which is empty while the action is
++    // being declared.
++    const bool isSaved = cg.hasKey(QStringLiteral("Shortcut"));
+ 
+     m_defaultShortcut = seq;
+ 
+-    if (wasDefault) {
++    if (!isSaved) {
+         setVariantShortcut(m_defaultShortcut);
+     }
+ 
 diff --git a/src/actioncollection/qml/KeySequenceItem.qml b/src/actioncollection/qml/KeySequenceItem.qml
 index 6e99603..55174b2 100644
 --- a/src/actioncollection/qml/KeySequenceItem.qml
