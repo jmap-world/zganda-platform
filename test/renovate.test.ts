@@ -220,23 +220,29 @@ test("Renovate moves every crate of the CXX-Qt repository in one pull request", 
   expect(groups).toEqual(Object.fromEntries(crates.map((name) => [name, ["CXX-Qt"]])));
 });
 
-test("Renovate reads every KDE pin from the project's mirror on GitHub, keeping its group", async () => {
-  const [config, text, pins] = await Promise.all([
-    readConfig(),
-    readFile(join(ROOT, KDE_PATH), "utf8"),
+/** What the regex managers of renovate.json read in the file of the KDE pins. */
+const kdePinsFound = async (): Promise<ReturnType<typeof extracted>> => {
+  const [config, text] = await Promise.all([readConfig(), readFile(join(ROOT, KDE_PATH), "utf8")]);
+  return tables(config["customManagers"]).flatMap((manager) => extracted(manager, KDE_PATH, text));
+};
+
+test("Renovate reads every KDE pin from the project's mirror on GitHub", async () => {
+  const [found, pins] = await Promise.all([
+    kdePinsFound(),
     readPins(join(ROOT, "pins"), { forBuild: true }),
   ]);
   const names = pins.filter(({ layers }) => layers.includes("kde")).map(({ name }) => name);
-  const found = tables(config["customManagers"]).flatMap((manager) =>
-    extracted(manager, KDE_PATH, text),
-  );
   // A pin that follows a branch names the mirror's whole address, in depName.
   const mirrors = found.map(({ depName = "", packageName }) =>
     (packageName ?? depName).replace("https://github.com/", ""),
   );
   expect(mirrors.toSorted()).toEqual(names.map((name) => `KDE/${name}`).toSorted());
-  const released = found.filter(({ packageName }) => packageName);
+  const released = found.filter(({ packageName = "" }) => packageName !== "");
   expect(new Set(released.map(({ datasource }) => datasource))).toEqual(new Set(["github-tags"]));
+});
+
+test("Renovate moves the KDE Frameworks together", async () => {
+  const [config, found] = await Promise.all([readConfig(), kdePinsFound()]);
   // The groups are matched by depName, so it must name the project's path, not the mirror's.
   const frameworks = found.filter(({ depName = "" }) => depName.startsWith("frameworks/"));
   expect(frameworks).not.toHaveLength(NONE);
