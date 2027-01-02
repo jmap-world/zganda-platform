@@ -21,8 +21,8 @@
 #include <QAudioBuffer>
 #include <QAudioDecoder>
 #include <QByteArray>
-#include <QElapsedTimer>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
