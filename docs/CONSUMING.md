@@ -345,6 +345,9 @@ symbol missing from the link may need one of those. What a consumer's build must
   QML of Kirigami Addons' `delegates`, `treeview` and `statefulapp` imports `org.kde.kitemmodels`,
   and that of `formcard` and others imports `delegates`. Without it CMake warns that the plugin is
   not linked and goes on, and the types that need it, such as `ShortcutsEditor`, do not load;
+- `find_package(KF6KirigamiAppComponents)` for `org.kde.kirigami.actioncollection` and
+  `org.kde.kirigami.settings`, with the packages of the modules their QML imports: KF6ItemModels,
+  KF6Kirigami, KF6CoreAddons and KF6Sonnet;
 - on macOS, `-lc++` for a program that uses no crate with C++ in it, such as a second binary of a
   package, since the build script's link arguments go to every binary. The link line CMake gives
   leaves out the C++ library, which a C++ compiler driver adds by itself and rustc, which links

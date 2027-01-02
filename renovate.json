@@ -94,6 +94,11 @@
       "groupName": "KDE Frameworks"
     },
     {
+      "description": "kirigami-app-components follows its main branch, where most commits only synchronise translations. It moves once a week, on Mondays (UTC), as the lock files do, and not at every commit: each move rebuilds the KDE layer of every variant.",
+      "matchDepNames": ["https://github.com/KDE/kirigami-app-components"],
+      "schedule": ["* * * * 1"]
+    },
+    {
       "description": "Plasma's packages, such as Breeze, move together, releases only: patch levels 80 and up are betas, which download.kde.org/stable does not carry.",
       "matchDepNames": ["plasma/**"],
       "allowedVersions": "!/^\\d+\\.\\d+\\.(8|9)\\d$/",

@@ -1,0 +1,85 @@
+diff --git a/src/settings/CMakeLists.txt b/src/settings/CMakeLists.txt
+--- a/src/settings/CMakeLists.txt
++++ b/src/settings/CMakeLists.txt
+@@ -4,28 +4,33 @@
+ 
+ add_subdirectory(private)
+ 
+-ecm_add_qml_module(settingsplugin
++ecm_add_qml_module(kirigamisettingsplugin
+     URI "org.kde.kirigami.settings"
+     VERSION 1.0
+     GENERATE_PLUGIN_SOURCE
++    INSTALLED_PLUGIN_TARGET KF6::kirigamisettingsplugin
+     DEPENDENCIES
+         org.kde.kirigami
+         org.kde.ki18n
+         "org.kde.kirigami.settings.private"
+ )
+ 
+-ecm_generate_qdoc(settingsplugin kirigamisettings.qdocconf)
++ecm_generate_qdoc(kirigamisettingsplugin kirigamisettings.qdocconf)
+ 
+-ecm_target_qml_sources(settingsplugin SOURCES
++ecm_target_qml_sources(kirigamisettingsplugin SOURCES
+     SettingsView.qml
+     SettingsModule.qml
+     SpellcheckingSettingsModule.qml
+     ShortcutsSettingsModule.qml
+ )
+ 
+-target_link_libraries(settingsplugin PRIVATE
++target_link_libraries(kirigamisettingsplugin PRIVATE
+     Qt6::Quick
+     Qt6::Qml
+ )
+ 
+-ecm_finalize_qml_module(settingsplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAppComponentsTargets)
++ecm_finalize_qml_module(kirigamisettingsplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAppComponentsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(kirigamisettingsplugin kirigamisettingsprivateplugin_tooling)
+diff --git a/src/settings/private/CMakeLists.txt b/src/settings/private/CMakeLists.txt
+--- a/src/settings/private/CMakeLists.txt
++++ b/src/settings/private/CMakeLists.txt
+@@ -8,13 +8,14 @@
+     list(APPEND _settings_private_deps org.kde.sonnet)
+ endif()
+ 
+-ecm_add_qml_module(settingsprivateplugin
++ecm_add_qml_module(kirigamisettingsprivateplugin
+     URI "org.kde.kirigami.settings.private"
+     GENERATE_PLUGIN_SOURCE
++    INSTALLED_PLUGIN_TARGET KF6::kirigamisettingsprivateplugin
+     DEPENDENCIES ${_settings_private_deps}
+ )
+ 
+-ecm_target_qml_sources(settingsprivateplugin SOURCES
++ecm_target_qml_sources(kirigamisettingsprivateplugin SOURCES
+     ConfigDesktopSidebar.qml
+     ConfigMobilePage.qml
+     ConfigurationSearch.qml
+@@ -22,15 +23,19 @@
+ )
+ 
+ if (NOT ANDROID)
+-    ecm_target_qml_sources(settingsprivateplugin SOURCES
++    ecm_target_qml_sources(kirigamisettingsprivateplugin SOURCES
+         SonnetConfigPage.qml
+     )
+ endif()
+ 
+-target_link_libraries(settingsprivateplugin PRIVATE
++target_link_libraries(kirigamisettingsprivateplugin PRIVATE
+     Qt6::Quick
+     Qt6::QuickControls2
+     Qt6::Qml
+ )
+ 
+-ecm_finalize_qml_module(settingsprivateplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAppComponentsTargets)
++ecm_finalize_qml_module(kirigamisettingsprivateplugin DESTINATION ${KDE_INSTALL_QMLDIR} EXPORT KirigamiAppComponentsTargets)
++
++# qmlcachegen compiles fewer bindings of the QML files when it runs before the
++# *_tooling targets copy the QML files of the modules they import.
++add_dependencies(kirigamisettingsprivateplugin kirigamisettingsplugin_tooling)

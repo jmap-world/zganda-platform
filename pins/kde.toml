@@ -282,7 +282,7 @@ patches = [
   { file = "patches/kwindowsystem/kwindowsystem-01-static-qml-module.patch", sha256 = "3d5a4b335a009b9d06a846077fc19f08db2bea688cf47aad61443079564a7f65" },
 ]
 
-# Needed by Kirigami Addons, whose QML files import its QML module.
+# Needed by Kirigami Addons and kirigami-app-components, whose QML files import its QML module.
 # The patch names the QML plugin's link target with its namespace, as the package exports it, and
 # makes the static package find Qt QML, which the plugin links.
 [[component]]
@@ -323,6 +323,30 @@ patches = [
   { file = "patches/kirigami/kirigami-01-vcpkg-fix-static-dependencies.patch", sha256 = "23b603a6545a9a51327663a6071265d59346ce16e788bf6943e56da7cf398999" },
   { file = "patches/kirigami/kirigami-02-no-qml-network.patch", sha256 = "c4fd3307ac7b0ea9aa4e15d63474bf4cf9f1b6ba65775becfe5e929b1061fe4d" },
   { file = "patches/kirigami/kirigami-03-compile-qml-after-its-imports.patch", sha256 = "51f35a1ee7f78fd3dc8c27c83d2f5c6474a19004b134aa5a7697280bb8c469e5" },
+]
+
+# Needed by the interface: actions declared in QML, a searchable list of them, an editor of their
+# shortcuts and a settings view.
+# It follows its main branch, pinned by commit, since its releases are few and lack fixes of the
+# list and the editor; renovate.json moves it once a week. The first patch makes the static package
+# find the packages its libraries link. The second gives the settings module's plugins names of
+# their own, since Kirigami Addons installs archives of the same names, names their link targets
+# with the package's namespace, and orders the two modules' build as Kirigami's third patch does.
+[[component]]
+name = "kirigami-app-components"
+layer = "kde"
+# renovate: datasource=git-refs depName=https://github.com/KDE/kirigami-app-components branch=master
+version = "f5fc86e86c3ae30dc94e13f6f5c6470d10d9a8d0"
+sha256 = "ce85df550f5779e664cf105fe2a94f0bd2ff550a2cda91a74636b36bdf04b1f6"
+url = "https://github.com/KDE/kirigami-app-components/archive/{version}.tar.gz"
+producer = "KDE"
+license = "LGPL-2.0-or-later AND LGPL-2.1-or-later AND (LGPL-2.1-only OR LGPL-3.0-only)"
+purl = "pkg:github/KDE/kirigami-app-components@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/kirigami-app-components/kirigami-app-components-01-static-dependencies.patch", sha256 = "e7cacc0d3cee3f2507c92dadcc04c217a017935bc2a4485506b5ca3c651bdbe2" },
+  { file = "patches/kirigami-app-components/kirigami-app-components-02-settings-plugin-names.patch", sha256 = "5c2762e36773f6d5ee45f0f53c4f5a6aad97a8b62bc161f0b27664702f106168" },
 ]
 
 # Needed by the interface: the desktop style of Qt Quick Controls.

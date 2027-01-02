@@ -244,6 +244,10 @@ rust::String smoke_window()
     if (!themeClass.contains(QLatin1String("PlasmaDesktopTheme"))) {
         failures.append(QStringLiteral("Kirigami.Theme is %1, not a PlasmaDesktopTheme").arg(themeClass));
     }
+    const QString actionText = window->property("actionText").toString();
+    if (actionText != QLatin1String("Open")) {
+        failures.append(QStringLiteral("the action has the text \"%1\", not its collection's \"Open\"").arg(actionText));
+    }
     auto *card = window->findChild<QQuickItem *>(QStringLiteral("formCard"));
     if (card == nullptr || !card->isVisible() || card->height() <= 0) {
         failures.append(QStringLiteral("the FormCard is not shown"));
