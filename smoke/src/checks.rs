@@ -3,7 +3,7 @@
 
 //! The checks, what each expects, and the files each reads.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::bridge::ffi;
@@ -206,8 +206,36 @@ fn module_of(qmldir: &str) -> Option<&str> {
         .map(str::trim)
 }
 
-/// Every qmldir under `dir`, in a stable order.
-fn qmldirs(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
+/// The modules a QML file imports: those its `import` lines name, which come before its first
+/// object, and not the files and directories they quote.
+fn imported_modules(qml: &str) -> Vec<&str> {
+    let mut modules = Vec::new();
+    let mut rest = qml.trim_start();
+    loop {
+        let end = if rest.starts_with("/*") {
+            rest.find("*/").map(|at| at + "*/".len())
+        } else if ["//", "import ", "pragma "]
+            .iter()
+            .any(|start| rest.starts_with(start))
+        {
+            rest.find('\n')
+        } else {
+            return modules;
+        };
+        let (line, after) = rest.split_at(end.unwrap_or(rest.len()));
+        modules.extend(
+            line.strip_prefix("import ")
+                .and_then(|names| names.split_whitespace().next())
+                .map(|name| name.trim_end_matches(';'))
+                .filter(|name| !name.starts_with(['"', '\''])),
+        );
+        rest = after.trim_start();
+    }
+}
+
+/// Every qmldir and QML file under `dir`, in a stable order. Qt's `designer` directories are left
+/// out: Qt Creator alone loads their files, which import a module of its own.
+fn qml_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries =
         std::fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;
     let mut paths: Vec<PathBuf> = entries
@@ -217,24 +245,36 @@ fn qmldirs(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     paths.sort();
     for path in paths {
         if path.is_dir() {
-            qmldirs(&path, found)?;
-        } else if path.file_name().is_some_and(|name| name == "qmldir") {
+            if path.file_name().is_some_and(|name| name != "designer") {
+                qml_files(&path, found)?;
+            }
+        } else if path.file_name().is_some_and(|name| name == "qmldir")
+            || path.extension().is_some_and(|extension| extension == "qml")
+        {
             found.push(path);
         }
     }
     Ok(())
 }
 
-/// Imports each QML module installed under the prefix's `qml` directory.
+/// Imports each QML module installed under the prefix's `qml` directory, and each that an
+/// installed QML file imports. Importing a module loads none of its types' files, so a module
+/// that only such a file needs is missed unless it is imported by itself.
 fn imports(prefix: &Path) -> Result<(), String> {
     let mut found = Vec::new();
-    qmldirs(&prefix.join("qml"), &mut found)?;
-    let mut modules = BTreeSet::new();
+    qml_files(&prefix.join("qml"), &mut found)?;
+    // Each module, and a file that declares or imports it.
+    let mut modules = BTreeMap::new();
     for path in &found {
         let text = std::fs::read_to_string(path)
             .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-        if let Some(module) = module_of(&text) {
-            modules.insert(module.to_owned());
+        let named = if path.file_name().is_some_and(|name| name == "qmldir") {
+            module_of(&text).into_iter().collect()
+        } else {
+            imported_modules(&text)
+        };
+        for module in named {
+            modules.entry(module.to_owned()).or_insert(path);
         }
     }
     if modules.is_empty() {
@@ -243,9 +283,10 @@ fn imports(prefix: &Path) -> Result<(), String> {
             prefix.join("qml").display()
         ));
     }
-    all(modules
-        .iter()
-        .map(|module| verdict(ffi::smoke_import(module))))
+    all(modules.iter().map(|(module, path)| {
+        verdict(ffi::smoke_import(module))
+            .map_err(|reason| format!("{reason} (named by {})", path.display()))
+    }))
 }
 
 /// Refuses a build that lacks a plugin key of this system or one of KDE's plugins.
