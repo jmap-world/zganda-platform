@@ -40,6 +40,7 @@ find_package(KF6I18n REQUIRED)
 find_package(KF6Sonnet REQUIRED)
 find_package(KF6WindowSystem REQUIRED)
 find_package(KF6Notifications REQUIRED)
+find_package(KF6StatusNotifierItem REQUIRED)
 find_package(Breeze REQUIRED)
 find_package(ZgandaPlatformPlugins REQUIRED)
 
@@ -96,6 +97,9 @@ target_link_libraries(linkset PRIVATE
     Qt6::QuickControls2 Qt6::Svg Qt6::Pdf Qt6::Multimedia
     KF6::IconThemes KF6::I18n KF6::KIconEnginePlugin
     Breeze::breeze6
+    # Nothing in the program calls these two. The `translations` check expects the catalogue of
+    # every KDE library that has one of its own.
+    KF6::SonnetUi KF6::StatusNotifierItem
     KF6::org.kde.desktop
     smoke_compiledplugin
     ${smoke_zganda_plugins})

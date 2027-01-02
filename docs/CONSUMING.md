@@ -406,6 +406,32 @@ names another directory for one KI18n catalogue (`.mo`), but not for KI18n's scr
 (`LC_SCRIPTS/ki18n6/*.js`), which only `QStandardPaths` finds and which the copy of `share/locale/`
 includes; the KDE libraries that use Qt's catalogues (`.qm`) have no such call.
 
+On macOS they search the user's and the machine's `Application Support/<program>` and then the
+bundle's `Contents/Resources`, or the program's directory where there is no bundle. Qt's catalogues
+go to `Contents/Resources/locale/<language>/LC_MESSAGES/`; KI18n looks for its own through
+`QStandardPaths` too.
+
+When the program starts, KI18n loads Qt's own catalogue, `qtbase_<language>.qm`, and the KDE
+libraries load theirs, for the system's languages or those `LANGUAGE` lists. Qt takes the direction
+of the layout from its catalogue: without it a program in Arabic, Hebrew or Persian is laid out from
+left to right. Qt must be told where it is, since this Qt has no prefix and looks in
+`/translations`. A program ships the prefix's `translations/qtbase_*.qm` and a `qt.conf`:
+
+- on Windows `qt.conf` is beside the executable, and its paths start there:
+
+  ```ini
+  [Paths]
+  Translations = translations
+  ```
+
+- on macOS it is in `Contents/Resources/`, and its paths start at `Contents/`, so it gives
+  `Translations = Resources/translations`.
+
+The loaders reach the program through items of the link line that ask for their symbols,
+`-Wl,-u,_ecm_qm_loader_<catalogue>` on macOS and `-INCLUDE:ecm_qm_loader_<catalogue>` on Windows. A
+build that reads the link line itself must pass them on. The smoke program ships its catalogues in
+[`smoke/src/catalogues.rs`](../smoke/src/catalogues.rs).
+
 ## Static plugins without a package
 
 KImageFormats' image format plugins and Sonnet's spelling back ends are installed as archives that
