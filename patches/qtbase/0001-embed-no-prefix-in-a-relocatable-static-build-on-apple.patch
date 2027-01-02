@@ -26,7 +26,7 @@ index ba97425..d03b755 100644
      // prefix for non-sandboxed apps.
 -    if (!qt_apple_isSandboxed())
 +    // A relocatable build embeds no prefix to fall back to.
-+    if (!qt_apple_isSandboxed() && *QT_CONFIGURE_PREFIX_PATH != '\0')
++    if (!qt_apple_isSandboxed() && *(QT_CONFIGURE_PREFIX_PATH) != '\0')
          return QString::fromLocal8Bit(QT_CONFIGURE_PREFIX_PATH);
  # endif
      prefixPath = QLibraryPrefixes::appPrefix();

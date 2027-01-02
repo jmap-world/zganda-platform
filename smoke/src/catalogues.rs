@@ -19,12 +19,9 @@ const LOCALE: &str = if cfg!(windows) {
     "locale"
 };
 
-/// Names the directory of Qt's catalogues. On macOS Qt does not look beside the program without it.
-const QT_CONF: &str = "[Paths]\nTranslations = translations\n";
-
 /// Copies the catalogues of `LANGUAGE` from the layers in `prefix` into `dir`, the program's.
 pub fn ship(prefix: &Path, dir: &Path) -> io::Result<()> {
-    fs::write(dir.join("qt.conf"), QT_CONF)?;
+    // Without a qt.conf Qt looks in `translations`, beside the program.
     let qt = dir.join("translations");
     fs::create_dir_all(&qt)?;
     let name = format!("qtbase_{LANGUAGE}.qm");
