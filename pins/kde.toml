@@ -282,6 +282,25 @@ patches = [
   { file = "patches/kwindowsystem/kwindowsystem-01-static-qml-module.patch", sha256 = "3d5a4b335a009b9d06a846077fc19f08db2bea688cf47aad61443079564a7f65" },
 ]
 
+# Needed by Kirigami Addons, whose QML files import its QML module.
+# The patch names the QML plugin's link target with its namespace, as the package exports it, and
+# makes the static package find Qt QML, which the plugin links.
+[[component]]
+name = "kitemmodels"
+layer = "kde"
+# renovate: datasource=github-tags depName=frameworks/kitemmodels packageName=KDE/kitemmodels extractVersion=^v(?<version>\d+\.\d+\.\d+)$
+version = "6.33.0"
+sha256 = "76f2778d648536bbe64fc791113095138a2a5a55d06906111bc9d65d0f8b6061"
+url = "https://download.kde.org/stable/frameworks/{minor}/kitemmodels-{version}.tar.xz"
+producer = "KDE"
+license = "LGPL-2.0-or-later"
+purl = "pkg:generic/kde/kitemmodels@{version}"
+build = "kde"
+options = []
+patches = [
+  { file = "patches/kitemmodels/kitemmodels-01-static-qml-module.patch", sha256 = "b81141e2622c270a8b213e9047b385ac787d72a95d7162bb5d828fbdce647f56" },
+]
+
 # Needed by the interface: its QML components.
 # The first patch, from vcpkg, makes the static package find the packages its plugins link. The
 # second builds Kirigami's icon without network images: Qt is built without `qml-network`, so QML

@@ -148,13 +148,14 @@ expressions are given, and each package's pin records the expression of its tarb
 | KConfig, KCoreAddons, KGuiAddons, KI18n, KColorScheme, KArchive, KWidgetsAddons, KIconThemes, KCrash, Sonnet, Kirigami, qqc2-desktop-style, KWindowSystem | 6.33.0 | LGPL-2.0-or-later AND LGPL-2.1-or-later | The interface's components and what they require, as in zganda's `docs/DEPENDENCIES.md`; KIconThemes' `KIconEnginePlugin` ported to a static plugin | all | Approved 2026-12-10 |
 | Breeze Icons | 6.33.0 | LGPL-3.0-or-later | The icon theme, built into the binary as a resource library (`WITH_ICONS_LIBRARY`, §5.5) so that no icon is missing on a desktop without it | all | Icons installed as files, found only where the desktop has them. Approved 2026-12-10 |
 | Kirigami Addons | 1.16.2 | LGPL-2.0-or-later | Components Kirigami lacks | all | Approved 2026-12-10 |
+| KItemModels | 6.33.0 | LGPL-2.0-or-later | Kirigami Addons' shortcuts editor, tree delegate and tree decoration import its QML module, and do not load without it | all | Leaving those types unusable on macOS and Windows, or patching Kirigami Addons. Approved 2027-01-02 |
 | Breeze | 6.8.4 | GPL-2.0-or-later | The `QStyle` the desktop style paints with, built as a static plugin; KCMUtils made optional by the patch set | all | Approved 2026-12-10 |
 | KNotifications | 6.33.0 | LGPL-2.0-or-later AND LGPL-2.1-or-later | Notifications with actions (§5.5): SnoreToast on Windows, the system's on macOS | all | Approved 2026-12-10 |
 | KStatusNotifierItem | 6.33.0 | LGPL-2.0-or-later | The tray or menu-bar icon (§5.5); `WITHOUT_X11` | all | Approved 2026-12-10 |
 | KImageFormats | 6.33.0 | LGPL-2.1-or-later | AVIF, HEIF and JPEG XL images (§5.4), JPEG 2000, OpenEXR and camera raw, and the formats that need no library | all | **Decided 2026-12-10:** the further formats JPEG 2000, OpenEXR and camera raw added. Lost: only the design's three |
 | SnoreToast | 0.9.3 | LGPL-3.0-only | KNotifications' Windows toast back end; without it KNotifications falls back to D-Bus and Canberra, which Windows lacks. It is a separate program that KNotifications starts, so zganda will ship it beside its executable | Windows | Approved 2026-12-10 |
 
-**Patches.** The KDE layer carries 18 patches: the static-build ports of SPIKES.md (item 1), among
+**Patches.** The KDE layer carries 22 patches: the static-build ports of SPIKES.md (item 1), among
 them the static-plugin ports of Breeze's style, the desktop style's plugins and KIconThemes' icon
 engine. Four come from vcpkg at commit `c0706c6ec04ffaa774f72da8d661935ae65848b3`, under vcpkg's MIT
 licence, kept with their notice: `kirigami/fix-static-dependencies.patch`,
