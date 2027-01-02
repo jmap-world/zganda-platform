@@ -273,6 +273,22 @@ rust::String smoke_import(rust::Str uri)
     return {};
 }
 
+rust::String smoke_type(rust::Str uri, rust::Str name)
+{
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    const QString module = qstring(uri);
+    const QString type = qstring(name);
+    component.loadFromModule(module, type);
+    if (component.isError()) {
+        return fail(QStringLiteral("%1 of %2: %3").arg(type, module, qmlErrors(component.errors())));
+    }
+    if (!component.isReady()) {
+        return fail(QStringLiteral("%1 of %2 does not finish loading").arg(type, module));
+    }
+    return {};
+}
+
 rust::String smoke_image(rust::Str path, std::int32_t width, std::int32_t height)
 {
     QImageReader reader(qstring(path));

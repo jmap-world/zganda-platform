@@ -53,6 +53,17 @@ const IMAGES: [(&str, i32, i32); 11] = [
 /// The video fixtures, one second each, and their frame size.
 const VIDEOS: [(&str, i32, i32); 2] = [("video-av1.mp4", 64, 48), ("video-h264.mp4", 64, 48)];
 
+/// QML types whose files import a module that their own module's import does not load, so that
+/// only loading the type shows whether the module is there: `org.kde.kitemmodels` for these.
+const TYPES: [(&str, &str); 3] = [
+    (
+        "org.kde.kirigamiaddons.statefulapp.private",
+        "ShortcutsEditor",
+    ),
+    ("org.kde.kirigamiaddons.delegates", "RoundedTreeDelegate"),
+    ("org.kde.kirigamiaddons.treeview", "TreeViewDecoration"),
+];
+
 const AUDIO: &str = "audio.opus";
 const PDF: &str = "document.pdf";
 
@@ -245,7 +256,12 @@ fn imports(prefix: &Path) -> Result<(), String> {
     }
     all(modules
         .iter()
-        .map(|module| verdict(ffi::smoke_import(module))))
+        .map(|module| verdict(ffi::smoke_import(module)))
+        .chain(
+            TYPES
+                .iter()
+                .map(|&(module, name)| verdict(ffi::smoke_type(module, name))),
+        ))
 }
 
 /// Refuses a build that lacks a plugin key of this system or one of KDE's plugins.

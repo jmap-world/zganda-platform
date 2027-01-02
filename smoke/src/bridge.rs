@@ -27,6 +27,8 @@ pub mod ffi {
         fn smoke_start() -> String;
         fn smoke_window() -> String;
         fn smoke_import(uri: &str) -> String;
+        /// Loads a module's QML type with everything its file imports, and creates nothing.
+        fn smoke_type(uri: &str, name: &str) -> String;
         fn smoke_image(path: &str, width: i32, height: i32) -> String;
         fn smoke_pdf(path: &str) -> String;
         fn smoke_video(path: &str, width: i32, height: i32) -> String;

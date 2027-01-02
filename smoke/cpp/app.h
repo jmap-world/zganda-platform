@@ -12,6 +12,7 @@
 rust::String smoke_start();
 rust::String smoke_window();
 rust::String smoke_import(rust::Str uri);
+rust::String smoke_type(rust::Str uri, rust::Str name);
 rust::String smoke_image(rust::Str path, std::int32_t width, std::int32_t height);
 rust::String smoke_pdf(rust::Str path);
 rust::String smoke_video(rust::Str path, std::int32_t width, std::int32_t height);
