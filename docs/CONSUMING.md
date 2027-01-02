@@ -331,7 +331,11 @@ symbol missing from the link may need one of those. What a consumer's build must
 - the CMake options `src/recipes/kde-consumer.ts` gives every project that finds the KDE
   packages: `msgfmt` and `msgmerge` for KF6I18n's macros, the base layer's static libintl on
   macOS and Windows, and on Windows its static zlib. On macOS the two programs are in the prefix's
-  `bin/`. The Windows variants ship neither, and the consumer names its own, such as MSYS2's;
+  `bin/`, with `xgettext`, `msgen` and `msgfilter`, which make a template and a catalogue from
+  source files. They are built without iconv, so they read and write UTF-8 and ASCII catalogues
+  alone; `msgen` marks a catalogue that holds only ASCII as `charset=ASCII`, to be changed to UTF-8
+  before other letters go in. The Windows variants ship none of them, and the consumer names its
+  own, such as MSYS2's;
 - Qt found before ECM's find modules go on `CMAKE_MODULE_PATH`, as the probe does: Qt
   Multimedia's static FFmpeg plugin needs Qt's own `FindFFmpeg`, which defines the targets its
   link interface names (`FFmpeg::avformat` and the rest), and Qt appends its module directory
@@ -418,18 +422,9 @@ unless `LANGUAGE` is set; KI18n then tries every language it lists, and the KDE 
 alone. Qt takes the direction of the layout from `qtbase`'s catalogue: without it a program in
 Arabic, Hebrew or Persian is laid out from left to right.
 
-A program ships these catalogues from the prefix's `translations/`, and a `qt.conf` that says where
-they are. On macOS Qt does not find them without one: it looks in `/translations`.
-
-- On macOS `qt.conf` is in `Contents/Resources/`, and its paths start at `Contents/`:
-
-  ```ini
-  [Paths]
-  Translations = Resources/translations
-  ```
-
-- On Windows, and in a macOS program without a bundle, it is beside the executable, and its paths
-  start there, so it gives `Translations = translations`.
+A program ships these catalogues from the prefix's `translations/`, and needs no `qt.conf` for them:
+Qt looks in `Contents/Resources/translations/` of a macOS bundle, and otherwise in `translations/`
+beside the executable. A `qt.conf` that sets `Translations` names another directory.
 
 The loaders reach the program through items of the link line that ask for their symbols,
 `-Wl,-u,_ecm_qm_loader_<catalogue>` on macOS and `-INCLUDE:ecm_qm_loader_<catalogue>` on Windows. A

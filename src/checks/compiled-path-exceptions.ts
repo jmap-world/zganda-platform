@@ -34,7 +34,13 @@ export interface CompiledPathException {
 const PREFIX = "{prefix}";
 const EVERY_KIND: readonly Kind[] = ["debug", "release"];
 /** The programs of gettext the base layer keeps; each links the libintl built with them. */
-const GETTEXT_PROGRAMS = ["bin/msgfmt", "bin/msgmerge"];
+const GETTEXT_PROGRAMS = [
+  "bin/msgen",
+  "bin/msgfilter",
+  "bin/msgfmt",
+  "bin/msgmerge",
+  "bin/xgettext",
+];
 
 /**
  * KConfig's update program, which the KDE layer keeps because KConfig's CMake package names it,
@@ -140,23 +146,23 @@ export const COMPILED_PATH_EXCEPTIONS: readonly CompiledPathException[] = [
   },
   {
     component: "gettext",
-    files: ["bin/msgfmt"],
+    files: ["bin/msgfmt", "bin/xgettext"],
     kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
-      "gettext's data directory, which holds the ITS rules msgfmt reads for XML formats, " +
+      "gettext's data directory, which holds the ITS rules the programs read for XML formats, " +
       "passed through relocate() first",
     text: `${PREFIX}/share/gettext`,
   },
   {
     component: "gettext",
-    files: ["bin/msgmerge"],
+    files: ["bin/msgen", "bin/msgfilter", "bin/msgmerge", "bin/xgettext"],
     kinds: EVERY_KIND,
     layer: "base",
     os: "macos",
     reason:
-      "the directory of msgmerge's colouring styles, under gettext's data directory, passed " +
+      "the directory of the programs' colouring styles, under gettext's data directory, passed " +
       "through relocate() first",
     text: `${PREFIX}/share/gettext/styles`,
   },

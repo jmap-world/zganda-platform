@@ -84,15 +84,16 @@ test("no static GLib or libffi is built: one process holds one GLib", () => {
   expect(names).not.toContain("libffi");
 });
 
-test("macOS builds the whole of gettext with its own libintl, keeping msgfmt and msgmerge", () => {
+test("macOS builds the whole of gettext with its own libintl, keeping the programs that make catalogues", () => {
   const gettext = named("gettext");
   expect(gettext.build).toBe("autotools");
   expect(gettext.platforms).toEqual(["macos-arm64"]);
   expect(gettext.options).toContain("--with-included-libintl");
   expect(gettext.options).not.toContain("--disable-nls");
   const { gettext: kept = [] } = KEPT;
-  expect(kept).toContain("bin/msgfmt");
-  expect(kept).toContain("bin/msgmerge");
+  for (const program of ["msgen", "msgfilter", "msgfmt", "msgmerge", "xgettext"]) {
+    expect(kept).toContain(`bin/${program}`);
+  }
 });
 
 const WINDOWS_ONLY: readonly PlatformId[] = ["windows-x64", "windows-arm64"];

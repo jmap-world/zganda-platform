@@ -18,7 +18,15 @@ import { writeFlags } from "./base-flags";
 
 /** The files of each component the layer keeps, by path or by the start of a path. */
 export const KEPT: Readonly<Record<string, readonly string[]>> = {
-  gettext: ["include/libintl.h", "lib/libintl.", "bin/msgfmt", "bin/msgmerge"],
+  gettext: [
+    "include/libintl.h",
+    "lib/libintl.",
+    "bin/msgen",
+    "bin/msgfilter",
+    "bin/msgfmt",
+    "bin/msgmerge",
+    "bin/xgettext",
+  ],
   "gettext-runtime": ["include/libintl.h", "lib/libintl.", "lib/intl."],
   libiconv: [
     "include/iconv.h",

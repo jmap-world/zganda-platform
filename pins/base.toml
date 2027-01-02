@@ -292,7 +292,7 @@ license = "LGPL-2.1-or-later AND GPL-3.0-or-later"
 purl = "pkg:generic/gettext@{version}"
 build = "autotools"
 # libintl is built from gettext's own sources, which NLS turned off would leave out. Relocatable,
-# msgfmt and msgmerge find their data from where they are, not from the build's prefix.
+# gettext's programs find their data from where they are, not from the build's prefix.
 options = [
   "--with-included-libintl",
   "--enable-relocatable",

@@ -229,7 +229,8 @@ would do it at once, is refused by zizmor, and the later starts cover it.
 checks the binary (its needed libraries, its hardening) and runs its checks: a Kirigami window,
 every QML module and every module that the QML files import, each image, media and PDF format, and
 translations. The checks run in Arabic, so that the catalogues of Qt and the KDE libraries must load
-and the layout must turn from right to left.
+and the layout must turn from right to left. On macOS they also make a catalogue with the layers'
+gettext programs.
 
 ## Publishing
 

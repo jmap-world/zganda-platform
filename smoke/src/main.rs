@@ -20,6 +20,8 @@ mod catalogues;
 mod checks;
 #[cfg(windows)]
 mod crash;
+#[cfg(target_os = "macos")]
+mod gettext;
 
 use std::path::Path;
 use std::process::{Command, ExitCode};

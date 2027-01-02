@@ -20,10 +20,13 @@ pub enum Check {
     Translations,
     QmlAot,
     Plugins,
+    /// The Windows variants hold no gettext programs.
+    #[cfg(target_os = "macos")]
+    Gettext,
 }
 
 /// The checks `all` runs: every check.
-const ALL: [Check; 9] = [
+const ALL: &[Check] = &[
     Check::Window,
     Check::Imports,
     Check::Images,
@@ -33,6 +36,8 @@ const ALL: [Check; 9] = [
     Check::Translations,
     Check::QmlAot,
     Check::Plugins,
+    #[cfg(target_os = "macos")]
+    Check::Gettext,
 ];
 
 /// The image fixtures and the size each decodes to: 32 by 24, so that a transposed decode fails.
@@ -157,6 +162,8 @@ impl Check {
             Check::Translations => "translations",
             Check::QmlAot => "qml-aot",
             Check::Plugins => "plugins",
+            #[cfg(target_os = "macos")]
+            Check::Gettext => "gettext",
         }
     }
 
@@ -194,6 +201,8 @@ impl Check {
             }
             Check::QmlAot => verdict(ffi::smoke_qml_aot()),
             Check::Plugins => plugins(),
+            #[cfg(target_os = "macos")]
+            Check::Gettext => crate::gettext::check(&places.prefix),
         }
     }
 }

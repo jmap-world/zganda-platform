@@ -84,14 +84,15 @@ A grant lives in a tool's configuration with its reason, and here.
   `COMPILED_PATH_EXCEPTIONS` in `src/checks/compiled-path-exceptions.ts` lists. Each entry names
   the whole string, with `{prefix}` for the build's prefix, one layer, the exact files that may
   hold it, and its reason; the build log names every string it lets through. Most entries are
-  for gettext's `bin/msgfmt` and `bin/msgmerge` in the macOS base layer: the install prefix,
+  for gettext's `bin/msgen`, `bin/msgfilter`, `bin/msgfmt`, `bin/msgmerge` and `bin/xgettext` in
+  the macOS base layer: the install prefix,
   the program directory, the locale directory, `lib`, `lib/gettext`, `share/gettext` and
   `share/gettext/styles` under the prefix. gettext is built with `--enable-relocatable`, so each
   is a key that the program replaces at run time with the directory it is installed in; gnulib's
   `relocatable.c` keeps the original string for that. The same string in another file, and any
   other string, is refused. libintl's locale directory reaches every program that links
   libintl: a later layer that ships one adds its exact files to the entry. Granted by the
-  developer on 2026-12-11. Revisit if gettext gains a way to compile in no prefix. The others are
+  developer on 2026-12-11, and for the three programs added on 2027-01-02. Revisit if gettext gains a way to compile in no prefix. The others are
   for KConfig's `kconf_update` in the KDE layer: the prefix's `lib` on every system and, in
   Windows debug builds only, the program's own path, both held as UTF-16. The own path is used
   only by a KConfigCore function the program never calls. Every other link removes that
