@@ -16,22 +16,28 @@
 //! directory of the files the checks decode.
 
 mod bridge;
+mod catalogues;
 mod checks;
 #[cfg(windows)]
 mod crash;
 
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 /// Set in the process that runs the checks.
 const CHILD: &str = "SMOKE_CHILD";
 
-/// Runs the checks in a process of their own. An exit code of 0, 1 or 2, which the program itself
-/// uses, is passed on.
+/// Runs the checks in a process of their own, in the language whose catalogues it puts beside the
+/// program. An exit code of 0, 1 or 2, which the program itself uses, is passed on.
 fn supervise() -> ExitCode {
     let status = std::env::current_exe().and_then(|program| {
-        Command::new(program)
+        if let (Some(prefix), Some(dir)) = (std::env::var_os("SMOKE_PREFIX"), program.parent()) {
+            catalogues::ship(Path::new(&prefix), dir)?;
+        }
+        Command::new(&program)
             .args(std::env::args_os().skip(1))
             .env(CHILD, "1")
+            .env("LANGUAGE", catalogues::LANGUAGE)
             .status()
     });
     match status {

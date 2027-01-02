@@ -22,7 +22,9 @@
 #include <QAudioDecoder>
 #include <QByteArray>
 #include <QElapsedTimer>
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QIcon>
 #include <QImage>
 #include <QImageReader>
@@ -411,6 +413,22 @@ rust::String smoke_translations(rust::Str prefix)
     QTranslator qt;
     if (!qt.load(QStringLiteral("qtbase_de"), root + QStringLiteral("/translations")) || qt.isEmpty()) {
         failures.append(QStringLiteral("qtbase_de does not load from %1/translations").arg(root));
+    }
+
+    // The catalogues of the program's language, which KI18n and the KDE libraries load when the
+    // application starts. Qt takes the direction of the layout from its own.
+    const QString messages = QString::fromLocal8Bit(qgetenv("LANGUAGE")) + QStringLiteral("/LC_MESSAGES");
+    QStringList missing = QDir(locale + QLatin1Char('/') + messages).entryList({QStringLiteral("*.qm")});
+    missing.append(QStringLiteral("qtbase_%1.qm").arg(QString::fromLocal8Bit(qgetenv("LANGUAGE"))));
+    const auto loaded = g_app->findChildren<QTranslator *>();
+    for (const QTranslator *translator : loaded) {
+        missing.removeAll(QFileInfo(translator->filePath()).fileName());
+    }
+    if (!missing.isEmpty()) {
+        failures.append(QStringLiteral("not loaded at the start: ") + missing.join(QStringLiteral(", ")));
+    }
+    if (!QGuiApplication::isRightToLeft()) {
+        failures.append(QStringLiteral("the layout is not from right to left"));
     }
     return fail(failures.join(QStringLiteral("; ")));
 }

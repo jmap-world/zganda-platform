@@ -228,7 +228,8 @@ would do it at once, is refused by zizmor, and the later starts cover it.
 `smoke.yml` builds the smoke program against every layer of a variant with the variant's flags,
 checks the binary (its needed libraries, its hardening) and runs its checks: a Kirigami window,
 every QML module and every module that the QML files import, each image, media and PDF format, and
-translations.
+translations. The checks run in Arabic, so that the catalogues of Qt and the KDE libraries must load
+and the layout must turn from right to left.
 
 ## Publishing
 
