@@ -341,6 +341,9 @@ symbol missing from the link may need one of those. What a consumer's build must
   `find_package(KF6QQC2DesktopStyle)`: the desktop style's QML imports `org.kde.kirigami` and
   `org.kde.sonnet`, but its CMake package finds neither package, and these define the plugin
   targets of the two modules;
+- `find_package(KF6ItemModels)` beside `find_package(KF6KirigamiAddons)`, for the same reason:
+  Kirigami Addons' shortcuts editor (`ShortcutsEditor`), `RoundedTreeDelegate` and
+  `TreeViewDecoration` import `org.kde.kitemmodels`;
 - on macOS, `-lc++` for a program that uses no crate with C++ in it, such as a second binary of a
   package, since the build script's link arguments go to every binary. The link line CMake gives
   leaves out the C++ library, which a C++ compiler driver adds by itself and rustc, which links

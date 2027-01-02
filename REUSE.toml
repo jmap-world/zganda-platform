@@ -331,6 +331,7 @@ path = [
   "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch",
   "patches/kiconthemes/kiconthemes-02-static-linktarget.patch",
   "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch",
+  "patches/kitemmodels/**",
   "patches/qqc2-desktop-style/**",
   "patches/sonnet/**",
 ]

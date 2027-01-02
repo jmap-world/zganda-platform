@@ -77,6 +77,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
     "kirigami-addons-01-internal-contains.patch",
     "kirigami-addons-02-compile-qml-after-its-imports.patch",
   ],
+  kitemmodels: ["kitemmodels-01-static-qml-module.patch"],
   knotifications: ["knotifications-01-static-qml-module.patch"],
   kwindowsystem: ["kwindowsystem-01-static-qml-module.patch"],
   "qqc2-desktop-style": [

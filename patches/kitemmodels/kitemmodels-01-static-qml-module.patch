@@ -1,0 +1,26 @@
+diff --git a/KF6ItemModelsConfig.cmake.in b/KF6ItemModelsConfig.cmake.in
+--- a/KF6ItemModelsConfig.cmake.in
++++ b/KF6ItemModelsConfig.cmake.in
+@@ -3,5 +3,11 @@
+ include(CMakeFindDependencyMacro)
+ find_dependency(Qt6Core @REQUIRED_QT_VERSION@)
+ 
++if (NOT @BUILD_SHARED_LIBS@)
++    if (@Qt6Qml_FOUND@)
++        find_dependency(Qt6Qml @REQUIRED_QT_VERSION@)
++    endif()
++endif()
++
+ 
+ include("${CMAKE_CURRENT_LIST_DIR}/KF6ItemModelsTargets.cmake")
+diff --git a/src/qml/CMakeLists.txt b/src/qml/CMakeLists.txt
+--- a/src/qml/CMakeLists.txt
++++ b/src/qml/CMakeLists.txt
+@@ -2,6 +2,7 @@
+     URI "org.kde.kitemmodels"
+     VERSION 1.0
+     GENERATE_PLUGIN_SOURCE
++    INSTALLED_PLUGIN_TARGET KF6::itemmodelsplugin
+     DEPENDENCIES
+         QtCore
+ )
