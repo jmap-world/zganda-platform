@@ -35,7 +35,7 @@ version.
   libiconv from their download directories, MSYS2's base archive and its packages from
   repo.msys2.org, gas-preprocessor, pinned by commit, the Visual Studio Build Tools release from
   microsoft/winget-pkgs, and Xcode from the macOS runner image's toolset file in
-  actions/runner-images.
+  actions/runner-images. kirigami-app-components, pinned by commit, is moved once a week instead.
 - **Licence** is the SPDX expression of what the platform ships from the component, read from its
   licence files. The pin's `license` records the expression for the exact tarball; an entry
   whose files carry several licences names the main ones.

@@ -9,7 +9,8 @@
 # Renovate reads each version from the tags of the project's mirror in KDE's organisation on
 # GitHub, named by `packageName`, and not from KDE's own GitLab, invent.kde.org: lookups there
 # fail from GitHub's runners, where Renovate runs. `depName` stays the project's path on
-# invent.kde.org, which renovate.json groups by.
+# invent.kde.org, which renovate.json groups by. kirigami-app-components alone follows a branch of
+# its mirror, which its `depName` names.
 #
 # Components are built in the order of this file, each against those above it and the layers
 # below. The kde recipe (src/recipes/kde.ts) gives every build the options all of them share; the
@@ -328,7 +329,7 @@ patches = [
 # Needed by the interface: actions declared in QML, a searchable list of them, an editor of their
 # shortcuts and a settings view.
 # It follows its main branch, pinned by commit, since its releases are few and lack fixes of the
-# list and the editor; renovate.json moves it once a week. The first patch makes the static package
+# list and the editor; Renovate opens its update on Mondays. The first patch makes the static package
 # find the packages its libraries link. The second gives the settings module's plugins names of
 # their own, since Kirigami Addons installs archives of the same names, names their link targets
 # with the package's namespace, and orders the two modules' build as Kirigami's third patch does.

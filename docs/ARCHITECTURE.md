@@ -275,7 +275,7 @@ Every version, checksum and digest is written once, in `pins/`. The exceptions a
 in `mise.toml`, the action commits and the Renovate image's digest in the workflows, and the smoke
 program's crates in `smoke/Cargo.lock`.
 
-Renovate moves every pin to its latest release as soon as it appears, through the managers and
+With the exceptions below, Renovate moves every pin to its latest release as soon as it appears, through the managers and
 datasources of [`renovate.json`](../renovate.json): a `# renovate:` comment above each version in
 `pins/` names its datasource. A pin that moves empties its checksums, and two post-upgrade tasks
 fill them in the same pull request: `bun src/build-tools-pin.ts` fills the compiler and
@@ -309,7 +309,9 @@ lifts that for Rust.
 The KDE pins follow the tags of KDE's mirrors on GitHub (`github.com/KDE/<project>`), which carry the
 tags of KDE's own GitLab, invent.kde.org: lookups there fail from GitHub's runners, where Renovate
 runs. Only `vX.Y.Z` tags are read, so release candidates are left out. The tarballs still come from
-download.kde.org.
+download.kde.org. kirigami-app-components follows its main branch instead, until its releases
+settle: its pin is a commit, its tarball comes from the GitHub mirror, and Renovate opens its pull
+request only on Mondays (UTC), since each move rebuilds every variant's KDE layer.
 
 The GitHub runner labels are pins too, written in two places: each platform's `runner` in
 `src/platform.ts`, which the layer and smoke jobs run on, and the literal `runs-on` of the other

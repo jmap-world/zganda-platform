@@ -234,7 +234,7 @@ fn imported_modules(qml: &str) -> Vec<&str> {
 }
 
 /// Every qmldir and QML file under `dir`, in a stable order. Qt's `designer` directories are left
-/// out: Qt Creator alone loads their files, which import a module of its own.
+/// out: only Qt's visual designers load their files, which import a module of their own.
 fn qml_files(dir: &Path, found: &mut Vec<PathBuf>) -> Result<(), String> {
     let entries =
         std::fs::read_dir(dir).map_err(|e| format!("cannot list {}: {e}", dir.display()))?;

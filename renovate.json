@@ -94,7 +94,7 @@
       "groupName": "KDE Frameworks"
     },
     {
-      "description": "kirigami-app-components follows its main branch, where most commits only synchronise translations. It moves once a week, on Mondays (UTC), as the lock files do, and not at every commit: each move rebuilds the KDE layer of every variant.",
+      "description": "kirigami-app-components follows its main branch, where most commits only synchronise translations. Its pull request is opened only on Mondays (UTC), as that of the lock files is, and not at every commit: each move rebuilds the KDE layer of every variant. A pull request left open takes later commits on any day.",
       "matchDepNames": ["https://github.com/KDE/kirigami-app-components"],
       "schedule": ["* * * * 1"]
     },
