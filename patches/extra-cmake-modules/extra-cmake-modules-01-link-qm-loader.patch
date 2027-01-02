@@ -1,0 +1,43 @@
+diff --git a/modules/ECMPoQmTools.cmake b/modules/ECMPoQmTools.cmake
+index 525f760..79e6029 100644
+--- a/modules/ECMPoQmTools.cmake
++++ b/modules/ECMPoQmTools.cmake
+@@ -115,6 +115,7 @@ function(ecm_create_qm_loader sourcesvar_or_target catalog_name)
+     set(loader_base ${CMAKE_CURRENT_BINARY_DIR}/ECMQmLoader-${catalog_name})
+ 
+     set(QM_LOADER_CATALOG_NAME "${catalog_name}")
++    string(MAKE_C_IDENTIFIER "${catalog_name}" QM_LOADER_SYMBOL)
+ 
+     set(QM_LOADER_CPP_FILE "${loader_base}.cpp")
+     configure_file(
+@@ -124,6 +125,16 @@ function(ecm_create_qm_loader sourcesvar_or_target catalog_name)
+     )
+     if (TARGET ${sourcesvar_or_target})
+         target_sources(${sourcesvar_or_target} PRIVATE ${QM_LOADER_CPP_FILE})
++        if (target_type STREQUAL "STATIC_LIBRARY")
++            # Nothing refers to the loader, so the linker takes it from a static
++            # library only when told to.
++            if (MSVC)
++                set(loader_reference "-INCLUDE:ecm_qm_loader_${QM_LOADER_SYMBOL}")
++            else()
++                set(loader_reference "-Wl,-u,_ecm_qm_loader_${QM_LOADER_SYMBOL}")
++            endif()
++            target_link_libraries(${sourcesvar_or_target} INTERFACE "${loader_reference}")
++        endif()
+     else()
+         set(${sourcesvar_or_target} "${${sourcesvar_or_target}}" ${QM_LOADER_CPP_FILE} PARENT_SCOPE)
+     endif()
+diff --git a/modules/ECMQmLoader.cpp.in b/modules/ECMQmLoader.cpp.in
+index 0e12f87..b6117e6 100644
+--- a/modules/ECMQmLoader.cpp.in
++++ b/modules/ECMQmLoader.cpp.in
+@@ -166,3 +166,9 @@ namespace {
+ }
+ 
+ Q_COREAPP_STARTUP_FUNCTION(loadOnMainThread)
++
++// Named on the link line of programs that use the library when it is static:
++// without a reference the linker leaves this file out of them.
++extern "C" void ecm_qm_loader_@QM_LOADER_SYMBOL@()
++{
++}

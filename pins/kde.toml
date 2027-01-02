@@ -21,6 +21,8 @@
 # system's code is inert elsewhere.
 
 # Build: the CMake modules every KDE project is built with.
+# The patch makes each static library that loads a catalogue of its own ask the linker for the
+# loader, which nothing else refers to. Without it static programs leave the loader out.
 [[component]]
 name = "extra-cmake-modules"
 layer = "kde"
@@ -33,6 +35,9 @@ license = "BSD-3-Clause"
 purl = "pkg:generic/kde/extra-cmake-modules@{version}"
 build = "kde"
 options = []
+patches = [
+  { file = "patches/extra-cmake-modules/extra-cmake-modules-01-link-qm-loader.patch", sha256 = "10d7eff312db19d4be5a209b837a223cae33975ca654ab757a47d96f7bfd4887" },
+]
 
 # Needed by the interface, Kirigami Addons, qqc2-desktop-style and Breeze.
 # The patch names the QML plugin's link target with its namespace, as the package exports it.
@@ -94,7 +99,8 @@ omitted = ["the geo: URI handler"]
 # The first patch, from vcpkg, makes the static package find the QML packages its QML module links;
 # it is vcpkg's change, moved to the lines of this release. The second and third name the link
 # targets of the QML plugins, `org.kde.ki18n` and `org.kde.i18n.localeData`, with their namespace,
-# as the package exports them.
+# as the package exports them. The fourth makes a program that uses the static library link the file
+# that loads Qt's own catalogue, from which Qt takes the direction of the layout.
 [[component]]
 name = "ki18n"
 layer = "kde"
@@ -111,6 +117,7 @@ patches = [
   { file = "patches/ki18n/ki18n-01-vcpkg-fix-qml-dependencies.patch", sha256 = "6c246b0c2155d86cf83c930f51cd9a7dcf35e32def9769c2d78bff49096ef5b2" },
   { file = "patches/ki18n/ki18n-02-static-linktarget.patch", sha256 = "b5dd6ef2a711623d43fd43bc5457e1a224a744090b3e8748555405d57d447383" },
   { file = "patches/ki18n/ki18n-03-localedata-static-linktarget.patch", sha256 = "4a7864ee5182036aca197edabc067a2cce716edfde2d9eb2322370254ed2b835" },
+  { file = "patches/ki18n/ki18n-04-link-qt-translations.patch", sha256 = "0420d6dd58c2ff7773c9d69a792610413b8dfb9e20efe11f1725366c9e539d49" },
 ]
 
 # Needed by KIconThemes, Kirigami Addons and Breeze.
@@ -307,7 +314,8 @@ patches = [
 # second builds Kirigami's icon without network images: Qt is built without `qml-network`, so QML
 # reaches no network and the icon has no network reply to wait for. The third declares the modules
 # that QML files import and upstream does not name, so that qmlcachegen compiles the same bindings in
-# every build. OpenMP is never looked for: a static program would have to link the machine's runtime.
+# every build. The fourth gives the catalogue loader to the library's target, as Extra CMake Modules'
+# patch needs. OpenMP is never looked for: a static program would have to link the machine's runtime.
 [[component]]
 name = "kirigami"
 layer = "kde"
@@ -324,6 +332,7 @@ patches = [
   { file = "patches/kirigami/kirigami-01-vcpkg-fix-static-dependencies.patch", sha256 = "23b603a6545a9a51327663a6071265d59346ce16e788bf6943e56da7cf398999" },
   { file = "patches/kirigami/kirigami-02-no-qml-network.patch", sha256 = "c4fd3307ac7b0ea9aa4e15d63474bf4cf9f1b6ba65775becfe5e929b1061fe4d" },
   { file = "patches/kirigami/kirigami-03-compile-qml-after-its-imports.patch", sha256 = "51f35a1ee7f78fd3dc8c27c83d2f5c6474a19004b134aa5a7697280bb8c469e5" },
+  { file = "patches/kirigami/kirigami-04-link-qm-loader.patch", sha256 = "f2bedae6895bd63200800411d74dc17b0109e0e4e54c9f58aa927080050ccae5" },
 ]
 
 # Needed by the interface: actions declared in QML, a searchable list of them, an editor of their
@@ -353,8 +362,8 @@ patches = [
 # Needed by the interface: the desktop style of Qt Quick Controls.
 # The first two patches build the desktop style's plugins and Kirigami's platform plugin,
 # `KirigamiPlasmaFactory`, exported as `KF6::org.kde.desktop`, as static plugins, and name their
-# link targets with their namespace. The third declares a module that QML files import and upstream
-# does not name, so that qmlcachegen compiles the same bindings in every build.
+# link targets with their namespace; the second also gives the catalogue loader to the style's
+# target. The third declares a module that QML files import and upstream does not name, so that qmlcachegen compiles the same bindings in every build.
 [[component]]
 name = "qqc2-desktop-style"
 layer = "kde"
@@ -369,7 +378,7 @@ build = "kde"
 options = []
 patches = [
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-01-static.patch", sha256 = "8ff29f2d5a02981a9d80e0aec953dcd6514c7b6ec3a81d0c0a7fcd33584cc024" },
-  { file = "patches/qqc2-desktop-style/qqc2-desktop-style-02-static-linktarget.patch", sha256 = "de0c99aa965f641be98187c0cca1f47b97b8688328c264454ba93fb8690e6653" },
+  { file = "patches/qqc2-desktop-style/qqc2-desktop-style-02-static-linktarget.patch", sha256 = "74718bdb016bdfa938b97d7c8e926bf41a4cdfdd1a81e7249a8f0c2ac198b1e2" },
   { file = "patches/qqc2-desktop-style/qqc2-desktop-style-03-compile-qml-after-its-imports.patch", sha256 = "e282c45d46e7b72cac1eb402ee855425024581a59770c1ac327d3fa8c7871270" },
 ]
 
