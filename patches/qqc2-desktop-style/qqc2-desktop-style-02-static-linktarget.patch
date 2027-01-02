@@ -1,16 +1,21 @@
-diff -ruN a/qqc2-desktop-style-6.32.0/CMakeLists.txt b/qqc2-desktop-style-6.32.0/CMakeLists.txt
---- a/CMakeLists.txt	2026-12-09 14:59:36.530340578 +1100
-+++ b/CMakeLists.txt	2026-12-09 14:59:36.597738120 +1100
-@@ -102,7 +102,7 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index dab6613..e8b936e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -102,10 +102,9 @@ if (KF6IconThemes_FOUND AND KF6ColorScheme_FOUND)
      add_subdirectory(kirigami-plasmadesktop-integration)
  endif()
  
 -ecm_add_qml_module(org_kde_desktop URI "org.kde.desktop" VERSION 1.0 GENERATE_PLUGIN_SOURCE DEPENDENCIES "org.kde.qqc2desktopstyle.private" "org.kde.desktop.private")
 +ecm_add_qml_module(org_kde_desktop URI "org.kde.desktop" VERSION 1.0 GENERATE_PLUGIN_SOURCE INSTALLED_PLUGIN_TARGET KF6::org_kde_desktop DEPENDENCIES "org.kde.qqc2desktopstyle.private" "org.kde.desktop.private")
  
- ecm_create_qm_loader(org_kde_desktop_QM_LOADER qqc2desktopstyle_qt)
- target_sources(org_kde_desktop PRIVATE ${org_kde_desktop_QM_LOADER})
-@@ -172,6 +172,7 @@
+-ecm_create_qm_loader(org_kde_desktop_QM_LOADER qqc2desktopstyle_qt)
+-target_sources(org_kde_desktop PRIVATE ${org_kde_desktop_QM_LOADER})
++ecm_create_qm_loader(org_kde_desktop qqc2desktopstyle_qt)
+ 
+ ecm_target_qml_sources(org_kde_desktop
+     VERSION 1.0
+@@ -172,6 +171,7 @@ ecm_add_qml_module(org_kde_desktop_private
      URI "org.kde.desktop.private"
      VERSION 1.0
      GENERATE_PLUGIN_SOURCE
@@ -18,9 +23,10 @@ diff -ruN a/qqc2-desktop-style-6.32.0/CMakeLists.txt b/qqc2-desktop-style-6.32.0
      DEPENDENCIES "org.kde.qqc2desktopstyle.private"
  )
  
-diff -ruN a/qqc2-desktop-style-6.32.0/plugin/CMakeLists.txt b/qqc2-desktop-style-6.32.0/plugin/CMakeLists.txt
---- a/plugin/CMakeLists.txt	2026-12-09 14:59:36.531207082 +1100
-+++ b/plugin/CMakeLists.txt	2026-12-09 14:59:36.597914454 +1100
+diff --git a/plugin/CMakeLists.txt b/plugin/CMakeLists.txt
+index 9638284..55f78d0 100644
+--- a/plugin/CMakeLists.txt
++++ b/plugin/CMakeLists.txt
 @@ -1,4 +1,4 @@
 -ecm_add_qml_module(qqc2desktopstyleplugin URI org.kde.qqc2desktopstyle.private GENERATE_PLUGIN_SOURCE DEPENDENCIES QtQuick)
 +ecm_add_qml_module(qqc2desktopstyleplugin URI org.kde.qqc2desktopstyle.private GENERATE_PLUGIN_SOURCE DEPENDENCIES QtQuick INSTALLED_PLUGIN_TARGET KF6::qqc2desktopstyleplugin)

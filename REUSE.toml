@@ -331,6 +331,8 @@ path = [
   "patches/kirigami-addons/kirigami-addons-01-internal-contains.patch",
   "patches/kiconthemes/kiconthemes-02-static-linktarget.patch",
   "patches/kiconthemes/kiconthemes-03-static-engine-plugin.patch",
+  "patches/ki18n/ki18n-04-link-qt-translations.patch",
+  "patches/kirigami/kirigami-04-link-qm-loader.patch",
   "patches/kitemmodels/**",
   "patches/qqc2-desktop-style/**",
   "patches/sonnet/**",
@@ -371,6 +373,7 @@ SPDX-License-Identifier = "BSD-2-Clause"
 
 [[annotations]]
 path = [
+  "patches/extra-cmake-modules/**",
   "patches/ki18n/ki18n-02-static-linktarget.patch",
   "patches/ki18n/ki18n-03-localedata-static-linktarget.patch",
 ]

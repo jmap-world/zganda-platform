@@ -1,0 +1,31 @@
+diff --git a/src/i18n/klocalizedstring.cpp b/src/i18n/klocalizedstring.cpp
+index 94fe895..23a6ab7 100644
+--- a/src/i18n/klocalizedstring.cpp
++++ b/src/i18n/klocalizedstring.cpp
+@@ -369,8 +369,12 @@ void KLocalizedStringPrivateStatics::initializeLanguageChangeHandler()
+     app->installEventFilter(languageChangeEventHandler);
+ }
+ 
++// Defined in main.cpp, which loads Qt's translations when the program starts.
++void linkQtTranslations();
++
+ static void initializeLanguageChangeHandlerStartupHook()
+ {
++    linkQtTranslations();
+     if (staticsKLSP.exists()) {
+         staticsKLSP->initializeLanguageChangeHandler();
+     }
+diff --git a/src/i18n/main.cpp b/src/i18n/main.cpp
+index 939ba75..b8440cd 100644
+--- a/src/i18n/main.cpp
++++ b/src/i18n/main.cpp
+@@ -122,3 +122,9 @@ static void load()
+ }
+ 
+ Q_COREAPP_STARTUP_FUNCTION(load)
++
++// Called from klocalizedstring.cpp, so that a program linked with the static
++// library gets this file too.
++void linkQtTranslations()
++{
++}

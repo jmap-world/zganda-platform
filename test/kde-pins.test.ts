@@ -56,12 +56,14 @@ const dataDirOf = (options: readonly string[], variant: Variant): string => {
 const PATCHES: Readonly<Record<string, string[]>> = {
   breeze: ["breeze-01-static-style.patch"],
   "breeze-icons": ["breeze-icons-01-no-dark-check-on-windows.patch"],
+  "extra-cmake-modules": ["extra-cmake-modules-01-link-qm-loader.patch"],
   kcolorscheme: ["kcolorscheme-01-vcpkg-fix-static-dependencies.patch"],
   kconfig: ["kconfig-01-static-linktarget.patch"],
   ki18n: [
     "ki18n-01-vcpkg-fix-qml-dependencies.patch",
     "ki18n-02-static-linktarget.patch",
     "ki18n-03-localedata-static-linktarget.patch",
+    "ki18n-04-link-qt-translations.patch",
   ],
   kiconthemes: [
     "kiconthemes-01-vcpkg-export-qml-modules.patch",
@@ -72,6 +74,7 @@ const PATCHES: Readonly<Record<string, string[]>> = {
     "kirigami-01-vcpkg-fix-static-dependencies.patch",
     "kirigami-02-no-qml-network.patch",
     "kirigami-03-compile-qml-after-its-imports.patch",
+    "kirigami-04-link-qm-loader.patch",
   ],
   "kirigami-addons": [
     "kirigami-addons-01-internal-contains.patch",
