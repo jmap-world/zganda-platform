@@ -334,7 +334,8 @@ symbol missing from the link may need one of those. What a consumer's build must
   `bin/`, with `xgettext`, `msgen` and `msgfilter`, which make a template and a catalogue from
   source files. They are built without iconv, so they read and write UTF-8 and ASCII catalogues
   alone; `msgen` marks a catalogue that holds only ASCII as `charset=ASCII`, to be changed to UTF-8
-  before other letters go in. The Windows variants ship none of them, and the consumer names its
+  before other letters go in. `msgen` aborts on a template that names a source file with a space in
+  its path, or standard input. The Windows variants ship none of them, and the consumer names its
   own, such as MSYS2's;
 - Qt found before ECM's find modules go on `CMAKE_MODULE_PATH`, as the probe does: Qt
   Multimedia's static FFmpeg plugin needs Qt's own `FindFFmpeg`, which defines the targets its

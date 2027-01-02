@@ -21,7 +21,12 @@ const LOCALE: &str = if cfg!(windows) {
 
 /// Copies the catalogues of `LANGUAGE` from the layers in `prefix` into `dir`, the program's.
 pub fn ship(prefix: &Path, dir: &Path) -> io::Result<()> {
-    // Without a qt.conf Qt looks in `translations`, beside the program.
+    // Without a qt.conf Qt looks in `translations`, beside the program. One left in the build
+    // directory would name the place itself, and hide that Qt no longer finds it.
+    match fs::remove_file(dir.join("qt.conf")) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
     let qt = dir.join("translations");
     fs::create_dir_all(&qt)?;
     let name = format!("qtbase_{LANGUAGE}.qm");
