@@ -320,7 +320,9 @@ options = [
 ]
 # The included libxml converts text with iconv. On macOS iconv is in libiconv, which configure
 # does not add once its test finds the system's iconv not working, so the link names it.
-options_macos = ["LIBS=-liconv"]
+# The SDK of macOS 27 declares pipe2, which older systems do not have. configure finds it whatever
+# the deployment target is, and the programs then crash where it is missing, so it is named absent.
+options_macos = ["LIBS=-liconv", "ac_cv_func_pipe2=no"]
 platforms = ["macos-arm64"]
 
 # On Windows only libintl is built, from the gettext-runtime directory of the same release:
